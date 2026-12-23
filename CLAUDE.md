@@ -11,6 +11,17 @@ make test       # Run all tests with colored output
 go test -v ./evaluator/...  # Run tests for a specific package
 ```
 
+## The move to Rust
+
+Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
+what Go gets wrong. `conformance/` holds the programs both implementations are
+checked against, `benchmarks/` the ones they are timed with.
+
+```bash
+go build -o target/ghost ./cmd
+cargo run --release -p ghost-conformance -- --go target/ghost
+```
+
 ## Architecture Overview
 
 Ghost is a tree-walking interpreter written in Go. The execution pipeline follows this flow:

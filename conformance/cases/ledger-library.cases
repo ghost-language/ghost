@@ -1,0 +1,227 @@
+Bugs S1 to S19 of RUST.md section 4.4.
+
+=== an-error-in-a-handler-is-reported [S1]
+import "ghost:http"
+http.handle("/", function(request) { nope() })
+http.listen({{port}}, function() { })
+--- request GET /
+--- out
+GET / -> 500
+--- fault name error at 2:38
+--- go out
+GET / -> 200
+
+=== handlers-take-turns [S2]
+import "ghost:http"
+import "ghost:os"
+n = 0
+http.handle("/", function(request) {
+	seen = n
+	os.sleep(20)
+	n = seen + 1
+	console.log(n)
+})
+http.listen({{port}}, function() { })
+--- note One request at a time cannot show the race; it does show that state lasts between requests.
+--- request GET /
+--- request GET /
+--- request GET /
+--- out
+1
+2
+3
+GET / -> 200
+GET / -> 200
+GET / -> 200
+--- go varies
+
+=== ready-is-not-called-when-the-port-is-taken [S3]
+import "ghost:http"
+http.listen({{busy-port}}, function() { console.log("ready") })
+--- fault system error at 2:6
+--- go out
+ready
+--- go err
+system error: `http.listen()` could not listen on port <port>: listen tcp :<port>: bind: address already in use
+ --> main.gs:2:6
+  |
+2 | http.listen(<port>, function() { console.log("ready") })
+  |      ^^^^^^
+
+=== decoded-keys-keep-their-order [S4]
+import "ghost:json"
+console.log(json.decode("{\"z\": 1, \"a\": 2, \"m\": 3, \"b\": 4, \"y\": 5}").keys())
+--- out
+["z", "a", "m", "b", "y"]
+--- go varies
+
+=== decoded-integers-are-exact [S5]
+import "ghost:json"
+console.log(json.decode("[9007199254740993]"))
+--- out
+[9007199254740993]
+--- go out
+[9007199254740992]
+
+=== an-empty-list-encodes-as-a-list [S6]
+import "ghost:json"
+console.log(json.encode({a: []}))
+--- out
+{"a":[]}
+--- go out
+{"a":null}
+
+=== a-date-encodes-as-text [S7]
+import "ghost:json"
+import "ghost:date"
+console.log(json.encode([date.of(2024, 1, 2), date.duration(0, 0, 1)]))
+--- out
+["2024-01-02T00:00:00Z","P1D"]
+--- go out
+[null,null]
+
+=== a-function-does-not-encode [S7]
+import "ghost:json"
+json.encode([type])
+--- fault type error at 2:6
+--- go silent
+
+=== encoding-keeps-order-and-text [S8]
+import "ghost:json"
+console.log(json.encode({z: 1, a: "<&>"}))
+--- out
+{"z":1,"a":"<&>"}
+--- go out
+{"a":"\u003c\u0026\u003e","z":1}
+
+=== random-honours-negative-bounds [S9]
+import "ghost:random"
+ok = true
+for (i = 0; i < 100; i++) {
+	x = random.random(-5, -1)
+	y = random.random(-10)
+	if (x < -5 or x > -1 or y < -10 or y > 0) { ok = false }
+}
+console.log(ok)
+--- out
+true
+--- go out
+false
+
+=== nan-wins-wherever-it-is [S10]
+import "ghost:math"
+console.log(math.min(math.nan, 1), math.min(1, math.nan), math.max(1, math.nan))
+--- out
+NaN NaN NaN
+--- go out
+NaN 1 1
+
+=== transpose-keeps-integers [S11]
+import "ghost:math"
+console.log(math.transpose([[9007199254740993, 2]]))
+--- out
+[[9007199254740993], [2]]
+--- go out
+[[9007199254740992], [2]]
+
+=== matmul-names-itself [S12]
+import "ghost:math"
+math.matmul([1, 2], [3])
+--- err
+value error: `math.matmul()` expects the width of the first operand to match the height of the second, got 2 and 1
+ --> main.gs:2:6
+  |
+2 | math.matmul([1, 2], [3])
+  |      ^^^^^^
+--- go err
+value error: `math.dot()` expects the width of the first operand to match the height of the second, got 2 and 1
+ --> main.gs:2:6
+  |
+2 | math.matmul([1, 2], [3])
+  |      ^^^^^^
+
+=== a-machine-dependent-zone [S13]
+import "ghost:date"
+date.ofInZone(2024, 1, 1, "Local")
+--- fault value error at 2:6
+--- go silent
+
+=== an-empty-zone [S13]
+import "ghost:date"
+date.ofInZone(2024, 1, 1, "")
+--- fault value error at 2:6
+--- go silent
+
+=== days-across-a-thousand-years [S14]
+import "ghost:date"
+console.log(date.differenceInDays(date.of(2024, 1, 1), date.of(1000, 1, 1)))
+--- out
+374008
+--- go out
+106751
+
+=== nanoseconds-that-do-not-fit [S14]
+import "ghost:date"
+date.toUnixNano(date.of(1000, 1, 1))
+--- fault value error at 2:6
+--- go silent
+
+=== too-many-hours [S15]
+import "ghost:date"
+date.addHours(date.of(2024, 1, 1), 9223372036854775807)
+--- fault value error at 2:6
+--- go silent
+
+=== too-many-months [S15]
+import "ghost:date"
+date.addMonths(date.of(2024, 1, 31), 9223372036854775807)
+--- fault value error at 2:6
+--- go silent
+
+=== literal-text-in-a-date-format [S16]
+import "ghost:date"
+console.log(date.format(date.of(2024, 1, 2), "yyyy-MM-dd 'at' HH:mm"))
+--- out
+2024-01-02 at 00:00
+--- go out
+2024-01-02 'AMt' 00:00
+
+=== a-time-without-seconds [S17]
+import "ghost:date"
+console.log(date.parseISO("2024-01-15T09:30"))
+--- out
+2024-01-15T09:30:00Z
+--- go err
+value error: `date.parseISO()` cannot read `2024-01-15T09:30` as an ISO 8601 date
+ --> main.gs:2:18
+  |
+2 | console.log(date.parseISO("2024-01-15T09:30"))
+  |                  ^^^^^^^^
+  |
+  = help: an ISO date looks like 2024-01-15 or 2024-01-15T09:30:00Z
+
+=== reading-several-lines [S18]
+console.log(console.read())
+console.log(console.read("prompt> "))
+console.log(console.read())
+--- stdin
+ada
+lovelace
+--- out
+ada
+prompt> lovelace
+null
+--- go out
+ada
+prompt> null
+null
+
+=== a-request-prints-in-order [S19]
+import "ghost:http"
+http.handle("/", function(request) { console.log(request) })
+http.listen({{port}}, function() { })
+--- request GET /
+--- out
+{method: "GET", host: "ghost.test", contentLength: 0, protocol: "HTTP/1.1", protocolMajor: 1, protocolMinor: 1, body: ""}
+GET / -> 200
+--- go varies

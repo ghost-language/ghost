@@ -1,0 +1,130 @@
+=== duration-to-string-1
+import "ghost:date"
+result = (date.duration(1, 2, 3, 4, 5, 6).toString())
+console.log(type(result), result)
+--- out
+string P1Y2M3DT4H5M6S
+
+=== duration-to-string-2
+import "ghost:date"
+result = (date.duration(0, 1, 0).toString())
+console.log(type(result), result)
+--- out
+string P1M
+
+=== duration-to-string-3
+import "ghost:date"
+result = (date.duration(0, 0, 0).toString())
+console.log(type(result), result)
+--- out
+string PT0S
+
+=== duration-to-string-4
+import "ghost:date"
+result = (date.duration(-1, -2, -3).toString())
+console.log(type(result), result)
+--- out
+string P-1Y-2M-3D
+
+=== duration-type
+import "ghost:date"
+result = (type(date.duration(1, 2, 3)))
+console.log(type(result), result)
+--- out
+string duration
+
+=== duration-component-accessors-1
+import "ghost:date"
+result = (date.duration(1, 2, 3, 4, 5, 6).years())
+console.log(type(result), result)
+--- out
+number 1
+
+=== duration-component-accessors-2
+import "ghost:date"
+result = (date.duration(1, 2, 3, 4, 5, 6).months())
+console.log(type(result), result)
+--- out
+number 2
+
+=== duration-component-accessors-3
+import "ghost:date"
+result = (date.duration(1, 2, 3, 4, 5, 6).days())
+console.log(type(result), result)
+--- out
+number 3
+
+=== duration-component-accessors-4
+import "ghost:date"
+result = (date.duration(1, 2, 3, 4, 5, 6).hours())
+console.log(type(result), result)
+--- out
+number 4
+
+=== duration-component-accessors-5
+import "ghost:date"
+result = (date.duration(1, 2, 3, 4, 5, 6).minutes())
+console.log(type(result), result)
+--- out
+number 5
+
+=== duration-component-accessors-6
+import "ghost:date"
+result = (date.duration(1, 2, 3, 4, 5, 6).seconds())
+console.log(type(result), result)
+--- out
+number 6
+
+=== duration-between-and-apply-1
+import "ghost:date"
+result = (date.addDuration(date.of(2024, 1, 15), date.durationBetween(date.of(2024, 8, 3, 22, 15, 45), date.of(2024, 1, 15))) == date.of(2024, 8, 3, 22, 15, 45))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== duration-between-and-apply-2
+import "ghost:date"
+result = (date.subDuration(date.of(2024, 8, 3, 22, 15, 45), date.durationBetween(date.of(2024, 8, 3, 22, 15, 45), date.of(2024, 1, 15))) == date.of(2024, 1, 15))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== duration-argument-errors-1
+import "ghost:date"
+date.duration(1, -1, 0)
+--- err
+value error: `date.duration()` expects every component to point the same direction - all positive, all negative, or zero
+ --> main.gs:2:6
+  |
+2 | date.duration(1, -1, 0)
+  |      ^^^^^^^^
+
+=== duration-argument-errors-2
+import "ghost:date"
+date.duration(1, 2)
+--- err
+argument error: `date.duration()` expects between 3 and 6 arguments, got 2
+ --> main.gs:2:6
+  |
+2 | date.duration(1, 2)
+  |      ^^^^^^^^
+
+=== duration-argument-errors-3
+import "ghost:date"
+date.durationBetween(date.now())
+--- err
+argument error: `date.durationBetween()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.durationBetween(date.now())
+  |      ^^^^^^^^^^^^^^^
+
+=== duration-argument-errors-4
+import "ghost:date"
+date.addDuration(date.now(), "not a duration")
+--- err
+argument error: `date.addDuration()` expects argument 2 to be a duration, got string
+ --> main.gs:2:6
+  |
+2 | date.addDuration(date.now(), "not a duration")
+  |      ^^^^^^^^^^^

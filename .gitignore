@@ -17,3 +17,6 @@
 # vendor/
 
 dist/
+
+# Cargo build output
+/target/

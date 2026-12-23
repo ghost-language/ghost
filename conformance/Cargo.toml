@@ -1,0 +1,16 @@
+[package]
+name = "ghost-conformance"
+version = "0.0.0"
+description = "Runs the same Ghost programs against every implementation and compares what they print"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+default-run = "ghost-conformance"
+
+[[bin]]
+name = "ghost-conformance"
+path = "src/main.rs"
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -1,0 +1,471 @@
+=== list-transformation-1
+result = ([1, 2, 3].map(function(x) { return x * 2 }).toString())
+console.log(type(result), result)
+--- out
+string [2, 4, 6]
+
+=== list-transformation-2
+result = ([1, 2, 3].map(function(x, i) { return i }).toString())
+console.log(type(result), result)
+--- out
+string [0, 1, 2]
+
+=== list-transformation-3
+result = ([].map(function(x) { return x }).toString())
+console.log(type(result), result)
+--- out
+string []
+
+=== list-transformation-4
+result = ([1, 2, 3, 4].filter(function(x) { return x % 2 == 0 }).toString())
+console.log(type(result), result)
+--- out
+string [2, 4]
+
+=== list-transformation-5
+result = ([1, 2, 3].filter(function(x) { return false }).toString())
+console.log(type(result), result)
+--- out
+string []
+
+=== list-transformation-6
+result = ([1, 2, 3, 4].reduce(function(acc, x) { return acc + x }).toString())
+console.log(type(result), result)
+--- out
+string 10
+
+=== list-transformation-7
+result = ([1, 2, 3].reduce(function(acc, x) { return acc + x }, 100).toString())
+console.log(type(result), result)
+--- out
+string 106
+
+=== list-transformation-8
+total = []; [1, 2, 3].each(function(x) { total.push(x * 10) });
+result = (total.toString())
+console.log(type(result), result)
+--- out
+string [10, 20, 30]
+
+=== list-transformation-9
+result = ([1, 2, 2, 3, 1].unique().toString())
+console.log(type(result), result)
+--- out
+string [1, 2, 3]
+
+=== list-transformation-10
+result = ([3, 1, 2].sort().toString())
+console.log(type(result), result)
+--- out
+string [1, 2, 3]
+
+=== list-transformation-11 [V11]
+result = (["b", "a", "c"].sort().toString())
+console.log(type(result), result)
+--- out
+string ["a", "b", "c"]
+--- go out
+string [a, b, c]
+
+=== list-transformation-12
+result = ([3, 1, 2].sort(function(a, b) { return b - a }).toString())
+console.log(type(result), result)
+--- out
+string [3, 2, 1]
+
+=== list-transformation-13
+result = ([1, 2, 3].reverse().toString())
+console.log(type(result), result)
+--- out
+string [3, 2, 1]
+
+=== list-transformation-14
+result = ([1, 2, 3, 4, 5].slice(1, 3).toString())
+console.log(type(result), result)
+--- out
+string [2, 3]
+
+=== list-transformation-15
+result = ([1, 2, 3].slice(1).toString())
+console.log(type(result), result)
+--- out
+string [2, 3]
+
+=== list-transformation-16
+result = ([1, 2, 3, 4, 5].filter(function(x) { return x % 2 == 0 }).map(function(x) { return x * 10 }).toString())
+console.log(type(result), result)
+--- out
+string [20, 40]
+
+=== list-contains-1
+result = ([1, 2, 3].contains(2))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-contains-2
+result = ([1, 2, 3].contains(9))
+console.log(type(result), result)
+--- out
+boolean false
+
+=== list-contains-3
+result = ([[1, 2], [3, 4]].contains([1, 2]))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-contains-4
+result = ([{x: 1}, {x: 2}].contains({x: 1}))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-contains-5
+result = ([{x: 1}, {x: 2}].contains({x: 3}))
+console.log(type(result), result)
+--- out
+boolean false
+
+=== list-pop-is-from-the-back-1
+a = [1, 2, 3];
+result = (a.pop())
+console.log(type(result), result)
+--- out
+number 3
+
+=== list-pop-is-from-the-back-2
+a = [1, 2, 3]; a.pop();
+result = (a.toString())
+console.log(type(result), result)
+--- out
+string [1, 2]
+
+=== list-pop-is-from-the-back-3
+a = [1, 2, 3]; a.shift();
+result = (a.toString())
+console.log(type(result), result)
+--- out
+string [2, 3]
+
+=== list-pop-is-from-the-back-4
+a = [1, 2, 3];
+result = (a.shift())
+console.log(type(result), result)
+--- out
+number 1
+
+=== list-transformation-errors-1
+[1].map()
+--- err
+argument error: `list.map()` expects 1 argument, got 0
+ --> main.gs:1:5
+  |
+1 | [1].map()
+  |     ^^^
+
+=== list-transformation-errors-2
+[].reduce(function(acc, x) { return acc })
+--- err
+argument error: `list.reduce()` needs an initial value to reduce an empty list
+ --> main.gs:1:4
+  |
+1 | [].reduce(function(acc, x) { return acc })
+  |    ^^^^^^
+
+=== list-transformation-errors-3
+[3, [1]].sort()
+--- err
+argument error: `list.sort()` needs a comparator to sort anything but a list of only numbers or only strings
+ --> main.gs:1:10
+  |
+1 | [3, [1]].sort()
+  |          ^^^^
+  |
+  = help: pass a function that takes two elements and returns a negative, zero, or positive number
+
+=== list-transformation-errors-4
+[1, 2].slice(5)
+--- err
+index error: `list.slice()` start index 5 is out of range for a list of length 2
+ --> main.gs:1:8
+  |
+1 | [1, 2].slice(5)
+  |        ^^^^^
+
+=== list-search-1
+result = ([1, 2, 3].indexOf(2))
+console.log(type(result), result)
+--- out
+number 1
+
+=== list-search-2
+result = ([1, 2, 3].indexOf(9))
+console.log(type(result), result)
+--- out
+number -1
+
+=== list-search-3
+result = ([[1, 2], [3, 4]].indexOf([3, 4]))
+console.log(type(result), result)
+--- out
+number 1
+
+=== list-search-4
+result = ([1, 2, 3, 4].findIndex(function(x) { return x % 2 == 0 }))
+console.log(type(result), result)
+--- out
+number 1
+
+=== list-search-5
+result = ([1, 3, 5].findIndex(function(x) { return x % 2 == 0 }))
+console.log(type(result), result)
+--- out
+number -1
+
+=== list-search-6
+result = ([1, 2, 3, 4].find(function(x) { return x % 2 == 0 }).toString())
+console.log(type(result), result)
+--- out
+string 2
+
+=== list-search-7
+result = ([1, 3, 5].find(function(x) { return x % 2 == 0 }).toString())
+console.log(type(result), result)
+--- out
+string null
+
+=== list-search-8
+result = ([1, 2, 3].some(function(x) { return x > 2 }))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-search-9
+result = ([1, 2, 3].some(function(x) { return x > 5 }))
+console.log(type(result), result)
+--- out
+boolean false
+
+=== list-search-10
+result = ([1, 2, 3].every(function(x) { return x > 0 }))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-search-11
+result = ([1, 2, 3].every(function(x) { return x > 1 }))
+console.log(type(result), result)
+--- out
+boolean false
+
+=== list-search-12
+result = ([].isEmpty())
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-search-13
+result = ([1].isEmpty())
+console.log(type(result), result)
+--- out
+boolean false
+
+=== list-flatten-and-chunk-1
+result = ([1, [2, 3], [4, [5, 6]]].flatten().toString())
+console.log(type(result), result)
+--- out
+string [1, 2, 3, 4, 5, 6]
+
+=== list-flatten-and-chunk-2
+result = ([[1], [2], [3]].flatten().toString())
+console.log(type(result), result)
+--- out
+string [1, 2, 3]
+
+=== list-flatten-and-chunk-3
+result = ([].flatten().toString())
+console.log(type(result), result)
+--- out
+string []
+
+=== list-flatten-and-chunk-4
+result = ([1, 2, 3].flatMap(function(x) { return [x, x * 10] }).toString())
+console.log(type(result), result)
+--- out
+string [1, 10, 2, 20, 3, 30]
+
+=== list-flatten-and-chunk-5
+result = ([1, 2, 3].flatMap(function(x) { return x * 2 }).toString())
+console.log(type(result), result)
+--- out
+string [2, 4, 6]
+
+=== list-flatten-and-chunk-6
+result = ([1, 2, 3, 4, 5].chunk(2).toString())
+console.log(type(result), result)
+--- out
+string [[1, 2], [3, 4], [5]]
+
+=== list-flatten-and-chunk-7
+result = ([1, 2, 3].chunk(1).toString())
+console.log(type(result), result)
+--- out
+string [[1], [2], [3]]
+
+=== list-flatten-and-chunk-8
+result = ([].chunk(3).toString())
+console.log(type(result), result)
+--- out
+string []
+
+=== list-fill-1
+result = ([1, 2, 3, 4].fill(0).toString())
+console.log(type(result), result)
+--- out
+string [0, 0, 0, 0]
+
+=== list-fill-2
+result = ([1, 2, 3, 4].fill(0, 1).toString())
+console.log(type(result), result)
+--- out
+string [1, 0, 0, 0]
+
+=== list-fill-3
+result = ([1, 2, 3, 4].fill(0, 1, 3).toString())
+console.log(type(result), result)
+--- out
+string [1, 0, 0, 4]
+
+=== list-fill-4
+a = [1, 2, 3]; a.fill(9);
+result = (a.toString())
+console.log(type(result), result)
+--- out
+string [1, 2, 3]
+
+=== list-front-and-position-mutation-1
+a = [2, 3]; a.unshift(1);
+result = (a.toString())
+console.log(type(result), result)
+--- out
+string [1, 2, 3]
+
+=== list-front-and-position-mutation-2
+a = [2, 3];
+result = (a.unshift(1))
+console.log(type(result), result)
+--- out
+number 3
+
+=== list-front-and-position-mutation-3
+a = [1, 2, 4]; a.insertAt(2, 3);
+result = (a.toString())
+console.log(type(result), result)
+--- out
+string [1, 2, 3, 4]
+
+=== list-front-and-position-mutation-4
+a = [1, 2, 4];
+result = (a.insertAt(2, 3))
+console.log(type(result), result)
+--- out
+number 4
+
+=== list-front-and-position-mutation-5
+a = [1, 2]; a.insertAt(99, 3);
+result = (a.toString())
+console.log(type(result), result)
+--- out
+string [1, 2, 3]
+
+=== list-front-and-position-mutation-6
+a = [1, 2]; a.insertAt(-5, 0);
+result = (a.toString())
+console.log(type(result), result)
+--- out
+string [0, 1, 2]
+
+=== list-front-and-position-mutation-7
+a = [1, 2, 3];
+result = (a.removeAt(1))
+console.log(type(result), result)
+--- out
+number 2
+
+=== list-front-and-position-mutation-8
+a = [1, 2, 3]; a.removeAt(1);
+result = (a.toString())
+console.log(type(result), result)
+--- out
+string [1, 3]
+
+=== list-front-and-position-mutation-9
+a = [1, 2, 3];
+result = (a.removeAt(9).toString())
+console.log(type(result), result)
+--- out
+string null
+
+=== list-search-and-mutation-errors-1
+[1].find()
+--- err
+argument error: `list.find()` expects 1 argument, got 0
+ --> main.gs:1:5
+  |
+1 | [1].find()
+  |     ^^^^
+
+=== list-search-and-mutation-errors-2
+[1].indexOf()
+--- err
+argument error: `list.indexOf()` expects 1 argument, got 0
+ --> main.gs:1:5
+  |
+1 | [1].indexOf()
+  |     ^^^^^^^
+
+=== list-search-and-mutation-errors-3
+[1, 2].chunk(0)
+--- err
+value error: `list.chunk()` size has to be positive, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].chunk(0)
+  |        ^^^^^
+
+=== list-search-and-mutation-errors-4
+[1, 2].chunk(-1)
+--- err
+value error: `list.chunk()` size has to be positive, got -1
+ --> main.gs:1:8
+  |
+1 | [1, 2].chunk(-1)
+  |        ^^^^^
+
+=== list-search-and-mutation-errors-5
+[1, 2].fill(0, 5)
+--- err
+index error: `list.fill()` start index 5 is out of range for a list of length 2
+ --> main.gs:1:8
+  |
+1 | [1, 2].fill(0, 5)
+  |        ^^^^
+
+=== list-search-and-mutation-errors-6
+[1, 2].fill(0, 0, 5)
+--- err
+index error: `list.fill()` end index 5 is out of range for a list of length 2
+ --> main.gs:1:8
+  |
+1 | [1, 2].fill(0, 0, 5)
+  |        ^^^^
+
+=== list-search-and-mutation-errors-7
+[1].insertAt(0)
+--- err
+argument error: `list.insertAt()` expects 2 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | [1].insertAt(0)
+  |     ^^^^^^^^

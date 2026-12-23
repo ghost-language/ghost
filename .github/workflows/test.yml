@@ -59,6 +59,36 @@ jobs:
     - name: Benchmarks
       run: make bench
 
+  # The programs in conformance/ are what the Rust implementation is held to.
+  # Running them against Go is what keeps the recorded answers true.
+  conformance:
+    name: Conformance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+
+    - name: Check out code
+      uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+
+    - name: Check formatting
+      run: cargo fmt --all --check
+
+    - name: Lint
+      run: cargo clippy --locked --all-targets -- -D warnings
+
+    - name: Test the runner
+      run: cargo test --locked
+
+    - name: Run the suite against Go
+      run: |
+        go build -o target/ghost ./cmd
+        cargo run --locked --release -p ghost-conformance -- --go target/ghost
+
   # The release workflow is only exercised when a release is published, by
   # which point the tag is already cut and a broken .goreleaser.yml is
   # expensive to discover. Validating the config on every pull request moves

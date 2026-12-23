@@ -1,0 +1,308 @@
+=== map-methods-1 [V11]
+result = ({"a": 1, "b": 2}.keys().sort().toString())
+console.log(type(result), result)
+--- out
+string ["a", "b"]
+--- go out
+string [a, b]
+
+=== map-methods-2
+result = ({"a": 1, "b": 2}.values().sort().toString())
+console.log(type(result), result)
+--- out
+string [1, 2]
+
+=== map-methods-3
+result = ({"a": 1}.get("a").toString())
+console.log(type(result), result)
+--- out
+string 1
+
+=== map-methods-4
+result = ({"a": 1}.get("missing", 42).toString())
+console.log(type(result), result)
+--- out
+string 42
+
+=== map-methods-5
+result = ({"a": 1}.get("missing").toString())
+console.log(type(result), result)
+--- out
+string null
+
+=== map-methods-6
+result = ({}.length().toString())
+console.log(type(result), result)
+--- out
+string 0
+
+=== map-methods-7
+result = ({"a": 1, "b": 2}.length().toString())
+console.log(type(result), result)
+--- out
+string 2
+
+=== map-methods-8
+m = {}; m.set("a", 1);
+result = (m.get("a").toString())
+console.log(type(result), result)
+--- out
+string 1
+
+=== map-methods-9 [V11]
+m = {"a": 1}; m.set("a", 2).set("b", 3);
+result = (m.keys().sort().toString())
+console.log(type(result), result)
+--- out
+string ["a", "b"]
+--- go out
+string [a, b]
+
+=== map-methods-10 [V11]
+result = ({"a": 1}.merge({"b": 2}).keys().sort().toString())
+console.log(type(result), result)
+--- out
+string ["a", "b"]
+--- go out
+string [a, b]
+
+=== map-methods-11
+result = ({"a": 1}.merge({"a": 2}).get("a").toString())
+console.log(type(result), result)
+--- out
+string 2
+
+=== map-methods-12 [V11]
+x = {"a": 1}; x.merge({"b": 2});
+result = (x.keys().sort().toString())
+console.log(type(result), result)
+--- out
+string ["a"]
+--- go out
+string [a]
+
+=== map-methods-13 [V11]
+result = ({"a": 1, "b": 2}.entries().map(function(pair) { return pair.join(":") }).sort().toString())
+console.log(type(result), result)
+--- out
+string ["a:1", "b:2"]
+--- go out
+string [a:1, b:2]
+
+=== map-methods-14
+result = ({}.entries().toString())
+console.log(type(result), result)
+--- out
+string []
+
+=== map-methods-15
+m = {"a": 1, "b": 2};
+result = (m.remove("a").toString())
+console.log(type(result), result)
+--- out
+string 1
+
+=== map-methods-16 [V11]
+m = {"a": 1, "b": 2}; m.remove("a");
+result = (m.keys().sort().toString())
+console.log(type(result), result)
+--- out
+string ["b"]
+--- go out
+string [b]
+
+=== map-methods-17
+result = ({"a": 1}.remove("missing").toString())
+console.log(type(result), result)
+--- out
+string null
+
+=== map-method-booleans-1
+result = ({"a": 1}.has("a"))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== map-method-booleans-2
+result = ({"a": 1}.has("b"))
+console.log(type(result), result)
+--- out
+boolean false
+
+=== map-method-booleans-3
+result = ({"a": null}.has("a"))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== map-method-errors-1
+{}.get()
+--- err
+argument error: `map.get()` expects between 1 and 2 arguments, got 0
+ --> main.gs:1:4
+  |
+1 | {}.get()
+  |    ^^^
+
+=== map-method-errors-2
+{}.set("a")
+--- err
+argument error: `map.set()` expects 2 arguments, got 1
+ --> main.gs:1:4
+  |
+1 | {}.set("a")
+  |    ^^^
+
+=== map-method-errors-3
+{}.merge(1)
+--- err
+argument error: `map.merge()` expects argument 1 to be a map, got number
+ --> main.gs:1:4
+  |
+1 | {}.merge(1)
+  |    ^^^^^
+
+=== map-method-errors-4
+{}.remove()
+--- err
+argument error: `map.remove()` expects 1 argument, got 0
+ --> main.gs:1:4
+  |
+1 | {}.remove()
+  |    ^^^^^^
+
+=== map-method-errors-5
+{}.remove([1])
+--- err
+type error: `map.remove()` cannot use list as a map key
+ --> main.gs:1:4
+  |
+1 | {}.remove([1])
+  |    ^^^^^^
+  |
+  = help: a map key has to be a string, a number, or a boolean
+
+=== map-method-errors-6
+{}.entries(1)
+--- err
+argument error: `map.entries()` expects 0 arguments, got 1
+ --> main.gs:1:4
+  |
+1 | {}.entries(1)
+  |    ^^^^^^^
+
+=== map-preserves-insertion-order-1 [V11]
+result = ({z: 1, a: 2, m: 3, b: 4}.keys().toString())
+console.log(type(result), result)
+--- out
+string ["z", "a", "m", "b"]
+--- go out
+string [z, a, m, b]
+
+=== map-preserves-insertion-order-2
+result = ({z: 1, a: 2, m: 3, b: 4}.values().toString())
+console.log(type(result), result)
+--- out
+string [1, 2, 3, 4]
+
+=== map-preserves-insertion-order-3
+result = (`${ {z: 1, a: 2, m: 3, b: 4} }`)
+console.log(type(result), result)
+--- out
+string {z: 1, a: 2, m: 3, b: 4}
+
+=== map-preserves-insertion-order-4 [V11]
+result = ({x: 1, x: 2}.keys().toString())
+console.log(type(result), result)
+--- out
+string ["x"]
+--- go out
+string [x]
+
+=== map-preserves-insertion-order-5
+result = ({x: 1, x: 2}.values().toString())
+console.log(type(result), result)
+--- out
+string [2]
+
+=== map-preserves-insertion-order-6 [V11]
+m = {}; m.set("z", 1); m.set("a", 2); m.set("z", 99);
+result = (m.keys().toString())
+console.log(type(result), result)
+--- out
+string ["z", "a"]
+--- go out
+string [z, a]
+
+=== map-preserves-insertion-order-7
+m = {}; m.set("z", 1); m.set("a", 2); m.set("z", 99);
+result = (m.values().toString())
+console.log(type(result), result)
+--- out
+string [99, 2]
+
+=== map-preserves-insertion-order-8 [V11]
+m = {}; m["x"] = 1; m.y = 2; m["x"] = 99;
+result = (m.keys().toString())
+console.log(type(result), result)
+--- out
+string ["x", "y"]
+--- go out
+string [x, y]
+
+=== map-preserves-insertion-order-9
+m = {}; m["x"] = 1; m.y = 2; m["x"] = 99;
+result = (m.values().toString())
+console.log(type(result), result)
+--- out
+string [99, 2]
+
+=== map-preserves-insertion-order-10 [V11]
+m = {a: 1, b: 2, c: 3}; m.remove("b"); m.set("d", 4);
+result = (m.keys().toString())
+console.log(type(result), result)
+--- out
+string ["a", "c", "d"]
+--- go out
+string [a, c, d]
+
+=== map-preserves-insertion-order-11 [V11]
+result = ({a: 1, b: 2}.merge({b: 99, c: 3}).keys().toString())
+console.log(type(result), result)
+--- out
+string ["a", "b", "c"]
+--- go out
+string [a, b, c]
+
+=== map-preserves-insertion-order-12
+result = ({a: 1, b: 2}.merge({b: 99, c: 3}).values().toString())
+console.log(type(result), result)
+--- out
+string [1, 99, 3]
+
+=== map-preserves-insertion-order-13 [V11]
+result = ({a: 1, b: 2}.entries().toString())
+console.log(type(result), result)
+--- out
+string [["a", 1], ["b", 2]]
+--- go out
+string [[a, 1], [b, 2]]
+
+=== map-preserves-insertion-order-14
+result = ({z: 1, a: 2, m: 3, b: 4})
+console.log(type(result), result)
+--- out
+map {z: 1, a: 2, m: 3, b: 4}
+
+=== map-for-in-preserves-insertion-order [V11]
+m = {z: 1, a: 2, m: 3, b: 4}
+order = []
+for (k, v in m) {
+	order.push(k)
+}
+result = (order.toString())
+console.log(type(result), result)
+--- out
+string ["z", "a", "m", "b"]
+--- go out
+string [z, a, m, b]

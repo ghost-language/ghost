@@ -28,7 +28,7 @@ Go implementation.
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 69 entries. The ones that matter most:
+  §4 lists 74 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -46,7 +46,7 @@ Go implementation.
 
 ## 2. Decisions
 
-Settled on 2026-12-23, except D8, which the Phase 0 spike answers. Where they
+Settled on 2026-12-23. D8 was measured, not argued: see *Memory* in §6. Where they
 compete, **speed in games comes first**: Ghost's main use is Lumen, so D8, D11
 and §6 are chosen for frame time over simplicity.
 
@@ -60,7 +60,7 @@ and §6 are chosen for frame time over simplicity.
 | **D5** | **Must seeded random sequences match Go's?** `random.seed(42)` exposes Go's `math/rand` algorithm, and `math.noise` and Lumen's fixed seed inherit it. | No. Name a small portable algorithm in the spec and promise its sequence from 1.0 onward. Existing seeded worlds and the outputs printed on the docs' neural-network page change once. |
 | **D6** | **What replaces `ghost.extend()`?** It loads Go plugins, which Rust cannot. It also fails in any binary built with the release configuration (T1). | Drop it from 1.0. Native extension happens through the embedding API. Revisit with WebAssembly modules, which are portable and sandboxed; a Rust dynamic-library version would inherit the same toolchain-matching problem. |
 | **D7** | **Module exports and resolution** (SPEC §13.16, §13.19, open decision 10). | Resolve relative to the importing file. Add `export`; a module that marks nothing exports what it declares, but not what it imported. |
-| **D8** | **How is memory reclaimed?** Go's collector handles cycles; plain `Rc` leaks them, and every named function forms one with its scope. | **Open; decided by the spike.** The favourite is an incremental tracing collector: a register machine lists every live value, copying a value costs nothing extra, and the host can run it in small slices between frames. The rival is reference counting plus a cycle collector, which frees native resources promptly but pays on every copy. The deciding figure is the worst pause, then throughput. |
+| **D8** | **How is memory reclaimed?** Go's collector handles cycles; plain `Rc` leaks them, and every named function forms one with its scope. | **An incremental tracing collector.** With 100,000 live objects its worst pause was 0.4 ms, against 2 to 13 ms for reference counting with a cycle collector, and it ran the benchmarks up to 1.5 times as fast. It uses more memory: up to 38 MB where counting used 20. |
 | **D9** | **Can a string hold bytes that are not UTF-8?** Go's can: `file.read` on a binary file and writing it back is lossless today. Rust's `String` cannot. | No. `file.read` raises a `System` error naming the offset. Binary data gets its own type later (issue #106 asks for binary support). This is a real, small loss of function. |
 | **D10** | **Which platforms ship?** Go builds nine, including 32-bit x86 and ARM Linux. | Keep all nine as a target, but make only 64-bit Linux, macOS and Windows block a release. |
 | **D11** | **Tree-walking or bytecode?** Go walks the syntax tree. | Compile to bytecode and run it on a virtual machine, from the first version. See *Compiler and machine* in §6. |
@@ -120,6 +120,8 @@ into the right one.
 | L23 | `1e+5` and `1E5` are syntax errors, as is `-9223372036854775808`, which `math.smallestInteger` can hold. | Accept all three. | | run |
 | L24 | `console.log([1, 2,])` is an error, though maps allow a trailing comma. | Allow in lists, calls and parameters. | | run |
 | L25 | A block that runs nothing has no value rather than `null`: `z = while (false) { 1 }` then `console.log(z)` is an internal error. | `null`. | | run |
+| L26 | A library function that answers nothing has no value rather than `null`: `x = console.log("a")` then `console.log(x)` is an internal error, as is `console.log(file.write(…))`. | `null`, as from a Ghost function that returns nothing. | yes | run |
+| L27 | "The end of the file cannot start an expression" is the one message that starts with a capital. | Lower case. | | run |
 
 Already open in `SPEC.md`, and simplest to build in from the start: §13.16 and
 §13.19 (D7), §13.23 (call a function held in a field), §13.24 (reserved words
@@ -180,6 +182,8 @@ a stack overflow or an exhausted heap, so C1–C6 end the process, host included
 | S15 | `addHours` and `addMonths` with large counts wrap to unrelated dates. | `Value` error. | | run |
 | S16 | `date.format(d, "yyyy-MM-dd at HH:mm")` → `2024-01-02 AMt 00:00`. Literal text cannot be written. | Quote literals with `'…'`, as date-fns does. | | run |
 | S17 | `date.parseISO("2024-01-15T09:30")` is refused. | Accept missing seconds, read as UTC. | | run |
+| S18 | `console.read()` throws away everything after the first line when input is piped, so a second read answers `null`. | Keep what was read ahead. | | run |
+| S19 | Printing an `http` request shows its fields in random order. | Declaration order. | | run |
 
 ### 4.5 Modules, tooling and embedding
 
@@ -191,6 +195,7 @@ a stack overflow or an exhausted heap, so C1–C6 end the process, host included
 | T4 | An imported module prints its names in random order. | Declaration order. | | run |
 | T5 | `os.args()` includes Ghost's own flags: `ghost -t x.gs a` → `[-t, x.gs, a]`. The docs say element 0 is the script. | Start at the script. | yes | run |
 | T6 | After `ghost.execute(…)`, a report for the calling file quotes no source, because the string replaced it. | Give evaluated text its own source. | | run |
+| T7 | An unknown flag is reported in the format of Go's `flag` package, and the exit code is 0. | A Ghost message, exit code 2. | yes | run |
 
 ### 4.6 Intentional behaviour to keep
 
@@ -321,7 +326,8 @@ language in games.
 
 **Targets.** No program above slower than twice Lua's time, which is 2.7 to 12
 times faster than today. No collection pause over 1 ms with 100,000 live
-objects. These are goals until the spike measures something.
+objects. The Phase 0 prototype met both (see *Memory*), but it left work out, so
+they stay targets until the real machine is measured.
 
 What the design does to reach them:
 
@@ -345,9 +351,59 @@ Not in 1.0: compiling to machine code. It multiplies the work, and iOS and
 consoles do not allow it. Also worth its own decision after 1.0: a built-in 2D
 vector, since `[x, y]` arithmetic allocates a list each time.
 
-Speed is checked from Phase 2a, not at the end. The programs above join a
-benchmark set with a particle system, collision checks and drawing HUD text,
-and a change that slows one by more than 10% needs a reason.
+Speed is checked from Phase 2a, not at the end. `benchmarks/` holds the
+programs above plus a particle system, collision checks and HUD text, and a change that slows one by more than 10% needs a reason.
+
+### Memory
+
+Phase 0 built a cut-down register machine twice, with an incremental tracing
+collector and with reference counts plus a trial-deletion cycle collector.
+Everything else was the same code. It had calls, closures, lists, instances,
+strings and one native object. It had no call traces, no checks for unset
+names, no imports and few methods, so expect the real machine to be slower.
+
+Whole-process times, best of five:
+
+| Program | Tracing | Counting | Lua 5.4 |
+|---|---|---|---|
+| `allocation` | 37 ms | 39 ms | 81 ms |
+| `calls` | 66 ms | 97 ms | 55 ms |
+| `collisions` | 25 ms | 37 ms | 16 ms |
+| `entities` | 25 ms | 32 ms | 22 ms |
+| `grid` | 20 ms | 24 ms | 12 ms |
+| `native` | 36 ms | 51 ms | 34 ms |
+| `particles` | 92 ms | 95 ms | 111 ms |
+| `text` | 26 ms | 25 ms | 43 ms |
+
+Worst collector pause over 300 frames, median of three runs, with the
+workloads in `benchmarks/pauses/`:
+
+| Workload | Tracing, paced by allocation | Tracing, 0.5 ms per frame from the host | Counting |
+|---|---|---|---|
+| `scene`: 100,000 nodes with parent links | 0.42 ms | 0.54 ms | 7.5 ms |
+| `level`: the same, all dropped at once | 0.23 ms | 0.53 ms | 11.2 ms |
+| `big-list`: one list of 100,000 | 0.12 ms | 0.50 ms | 5.9 ms |
+| `closures`: 50,000 callbacks | 0.16 ms | 0.53 ms | 2.3 ms |
+
+Collecting cycles less often made counting's worst pause longer, not shorter.
+Never collecting them removed the pauses, but `scene` then leaked 80 MB in 300
+frames. Dropping 100,000 nodes without cycles still took 2.7 ms, because
+counting frees everything at once.
+
+What the prototype settled for the real collector:
+
+- **Mark from a snapshot.** Overwriting or removing a reference marks the old
+  value, and new objects start out marked. The only step that cannot be split
+  is scanning the registers at the start.
+- **A list remembers how far it has been scanned.** `removeAt` moves elements
+  past that point. Rescanning the list instead stalled a frame for 2 ms.
+- **Pace by what survived the last cycle,** not by what is allocated.
+- **Test with a collector that never rests and poisons what it frees.** The first
+  version of that test passed with the write barrier deleted. The case
+  `values-held-while-memory-is-reclaimed` fails when the barrier is missing from a
+  field write, an index write, a captured variable, `pop` or `removeAt`.
+- **Native resources need an explicit release.** Tracing frees them late, so a
+  host object that holds a texture or a file needs a way to let go of it now.
 
 ### Host API, in outline
 
@@ -413,27 +469,23 @@ is small enough to write directly, which gives key order and exact integers.
 
 ## 7. Conformance suite
 
+Built, in `conformance/`: 2,257 cases that run in seconds, and CI runs all of
+them against Go. `conformance/README.md` describes the format.
+
 The Go tests assert on Go objects, so they do not carry over. Their *programs*
-do. Building this first is what makes "100%" measurable.
+do: they were logged from the scanner while the Go tests ran, not copied by
+hand. The rest are the bundled examples, the documentation snippets that run on
+their own, every library function and method called wrongly, and at least one
+case for each entry in §4.
 
-```
-conformance/
-  lang/ stdlib/ errors/ cli/
-    compound-assign.gs
-    compound-assign.out      # stdout
-    compound-assign.err      # the full report, without colour
-  divergences.toml           # case → ledger ID → what Go prints instead
-```
-
-- **Sources:** the inputs in the evaluator, parser, fault and module tests
-  (extracted by logging from the shared `evaluate()` helper, not by hand); the
-  programs in `examples/`; every snippet in `SPEC.md` and on the site; and one
-  case for each entry in §4.
-- **Two modes.** Against Go, a case must match unless `divergences.toml` names
-  it, and then it must print exactly the recorded old output. Against Rust,
-  every case must match. A difference nobody has explained fails the build.
-- **Unstable values** (time, randomness, directory names) are masked by the
+- **Two modes.** Against Go, a case must print what Go prints, including the
+  recorded misbehaviour where the ledger says Go is wrong. Against Rust, every
+  case must show the intended behaviour. A difference nobody has explained
+  fails the build.
+- **Unstable values** (time, versions, directory names, ports) are masked by the
   runner.
+- **Not covered yet:** the embedding API, colour, REPL history, documentation
+  snippets that need context to run, and random sequences, which wait for D5.
 - **Fuzzing.** Generate programs from the grammar and run both binaries. New
   differences become either a fix or a ledger entry. Separately, fuzz the Rust
   scanner and parser for panics.
@@ -449,7 +501,7 @@ Each phase ends on a check that either passes or does not.
 
 | Phase | Work | Done when |
 |---|---|---|
-| **0. Groundwork** | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down register machine: calls, closures, lists, instances and one native object. Report pauses and the five programs in *Performance*. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
+| **0. Groundwork** | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down register machine: calls, closures, lists, instances and one native object. Report pauses and the programs in `benchmarks/`. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
 | **1. Front end** | Scanner, parser, faults, renderer, colour, source registry. | Every syntax-error case matches byte for byte. The parser survives fuzzing without a panic. |
 | **2a. Compiler and machine** | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Chunk verification holds under fuzzing. `fib` and the tile grid meet their target. |
 | **2b. Language core** | Lists, maps, classes and traits, modules, value methods, collection, the crash limits in §4.2, `console`, `type`. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |

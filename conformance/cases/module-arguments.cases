@@ -1,0 +1,7405 @@
+Every module function called wrongly: with nothing, with the wrong type, and
+with too much.
+
+=== console-read
+console.read({})
+--- err
+argument error: `console.read()` expects argument 1 to be a string, got map
+ --> main.gs:1:9
+  |
+1 | console.read({})
+  |         ^^^^
+
+=== console-read-2
+console.read("text", "text")
+--- err
+argument error: `console.read()` expects between 0 and 1 arguments, got 2
+ --> main.gs:1:9
+  |
+1 | console.read("text", "text")
+  |         ^^^^
+
+=== console-read-3
+console.read(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `console.read()` expects between 0 and 1 arguments, got 9
+ --> main.gs:1:9
+  |
+1 | console.read(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |         ^^^^
+
+=== date-addDays
+import "ghost:date"
+date.addDays()
+--- err
+argument error: `date.addDays()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.addDays()
+  |      ^^^^^^^
+
+=== date-addDays-2
+import "ghost:date"
+date.addDays({})
+--- err
+argument error: `date.addDays()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.addDays({})
+  |      ^^^^^^^
+
+=== date-addDays-3
+import "ghost:date"
+date.addDays("text", "text")
+--- err
+argument error: `date.addDays()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.addDays("text", "text")
+  |      ^^^^^^^
+
+=== date-addDays-4
+import "ghost:date"
+date.addDays(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.addDays()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.addDays(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^
+
+=== date-addDuration
+import "ghost:date"
+date.addDuration()
+--- err
+argument error: `date.addDuration()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.addDuration()
+  |      ^^^^^^^^^^^
+
+=== date-addDuration-2
+import "ghost:date"
+date.addDuration({})
+--- err
+argument error: `date.addDuration()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.addDuration({})
+  |      ^^^^^^^^^^^
+
+=== date-addDuration-3
+import "ghost:date"
+date.addDuration("text", "text")
+--- err
+argument error: `date.addDuration()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.addDuration("text", "text")
+  |      ^^^^^^^^^^^
+
+=== date-addDuration-4
+import "ghost:date"
+date.addDuration(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.addDuration()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.addDuration(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^
+
+=== date-addHours
+import "ghost:date"
+date.addHours()
+--- err
+argument error: `date.addHours()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.addHours()
+  |      ^^^^^^^^
+
+=== date-addHours-2
+import "ghost:date"
+date.addHours({})
+--- err
+argument error: `date.addHours()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.addHours({})
+  |      ^^^^^^^^
+
+=== date-addHours-3
+import "ghost:date"
+date.addHours("text", "text")
+--- err
+argument error: `date.addHours()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.addHours("text", "text")
+  |      ^^^^^^^^
+
+=== date-addHours-4
+import "ghost:date"
+date.addHours(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.addHours()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.addHours(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== date-addMinutes
+import "ghost:date"
+date.addMinutes()
+--- err
+argument error: `date.addMinutes()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.addMinutes()
+  |      ^^^^^^^^^^
+
+=== date-addMinutes-2
+import "ghost:date"
+date.addMinutes({})
+--- err
+argument error: `date.addMinutes()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.addMinutes({})
+  |      ^^^^^^^^^^
+
+=== date-addMinutes-3
+import "ghost:date"
+date.addMinutes("text", "text")
+--- err
+argument error: `date.addMinutes()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.addMinutes("text", "text")
+  |      ^^^^^^^^^^
+
+=== date-addMinutes-4
+import "ghost:date"
+date.addMinutes(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.addMinutes()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.addMinutes(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== date-addMonths
+import "ghost:date"
+date.addMonths()
+--- err
+argument error: `date.addMonths()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.addMonths()
+  |      ^^^^^^^^^
+
+=== date-addMonths-2
+import "ghost:date"
+date.addMonths({})
+--- err
+argument error: `date.addMonths()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.addMonths({})
+  |      ^^^^^^^^^
+
+=== date-addMonths-3
+import "ghost:date"
+date.addMonths("text", "text")
+--- err
+argument error: `date.addMonths()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.addMonths("text", "text")
+  |      ^^^^^^^^^
+
+=== date-addMonths-4
+import "ghost:date"
+date.addMonths(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.addMonths()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.addMonths(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^
+
+=== date-addSeconds
+import "ghost:date"
+date.addSeconds()
+--- err
+argument error: `date.addSeconds()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.addSeconds()
+  |      ^^^^^^^^^^
+
+=== date-addSeconds-2
+import "ghost:date"
+date.addSeconds({})
+--- err
+argument error: `date.addSeconds()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.addSeconds({})
+  |      ^^^^^^^^^^
+
+=== date-addSeconds-3
+import "ghost:date"
+date.addSeconds("text", "text")
+--- err
+argument error: `date.addSeconds()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.addSeconds("text", "text")
+  |      ^^^^^^^^^^
+
+=== date-addSeconds-4
+import "ghost:date"
+date.addSeconds(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.addSeconds()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.addSeconds(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== date-addWeeks
+import "ghost:date"
+date.addWeeks()
+--- err
+argument error: `date.addWeeks()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.addWeeks()
+  |      ^^^^^^^^
+
+=== date-addWeeks-2
+import "ghost:date"
+date.addWeeks({})
+--- err
+argument error: `date.addWeeks()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.addWeeks({})
+  |      ^^^^^^^^
+
+=== date-addWeeks-3
+import "ghost:date"
+date.addWeeks("text", "text")
+--- err
+argument error: `date.addWeeks()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.addWeeks("text", "text")
+  |      ^^^^^^^^
+
+=== date-addWeeks-4
+import "ghost:date"
+date.addWeeks(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.addWeeks()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.addWeeks(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== date-addYears
+import "ghost:date"
+date.addYears()
+--- err
+argument error: `date.addYears()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.addYears()
+  |      ^^^^^^^^
+
+=== date-addYears-2
+import "ghost:date"
+date.addYears({})
+--- err
+argument error: `date.addYears()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.addYears({})
+  |      ^^^^^^^^
+
+=== date-addYears-3
+import "ghost:date"
+date.addYears("text", "text")
+--- err
+argument error: `date.addYears()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.addYears("text", "text")
+  |      ^^^^^^^^
+
+=== date-addYears-4
+import "ghost:date"
+date.addYears(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.addYears()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.addYears(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== date-day
+import "ghost:date"
+date.day()
+--- err
+argument error: `date.day()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.day()
+  |      ^^^
+
+=== date-day-2
+import "ghost:date"
+date.day({})
+--- err
+argument error: `date.day()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.day({})
+  |      ^^^
+
+=== date-day-3
+import "ghost:date"
+date.day("text", "text")
+--- err
+argument error: `date.day()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.day("text", "text")
+  |      ^^^
+
+=== date-day-4
+import "ghost:date"
+date.day(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.day()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.day(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^
+
+=== date-differenceInDays
+import "ghost:date"
+date.differenceInDays()
+--- err
+argument error: `date.differenceInDays()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.differenceInDays()
+  |      ^^^^^^^^^^^^^^^^
+
+=== date-differenceInDays-2
+import "ghost:date"
+date.differenceInDays({})
+--- err
+argument error: `date.differenceInDays()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.differenceInDays({})
+  |      ^^^^^^^^^^^^^^^^
+
+=== date-differenceInDays-3
+import "ghost:date"
+date.differenceInDays("text", "text")
+--- err
+argument error: `date.differenceInDays()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.differenceInDays("text", "text")
+  |      ^^^^^^^^^^^^^^^^
+
+=== date-differenceInDays-4
+import "ghost:date"
+date.differenceInDays(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.differenceInDays()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.differenceInDays(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^^^^^^
+
+=== date-differenceInHours
+import "ghost:date"
+date.differenceInHours()
+--- err
+argument error: `date.differenceInHours()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.differenceInHours()
+  |      ^^^^^^^^^^^^^^^^^
+
+=== date-differenceInHours-2
+import "ghost:date"
+date.differenceInHours({})
+--- err
+argument error: `date.differenceInHours()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.differenceInHours({})
+  |      ^^^^^^^^^^^^^^^^^
+
+=== date-differenceInHours-3
+import "ghost:date"
+date.differenceInHours("text", "text")
+--- err
+argument error: `date.differenceInHours()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.differenceInHours("text", "text")
+  |      ^^^^^^^^^^^^^^^^^
+
+=== date-differenceInHours-4
+import "ghost:date"
+date.differenceInHours(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.differenceInHours()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.differenceInHours(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^^^^^^^
+
+=== date-differenceInMinutes
+import "ghost:date"
+date.differenceInMinutes()
+--- err
+argument error: `date.differenceInMinutes()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.differenceInMinutes()
+  |      ^^^^^^^^^^^^^^^^^^^
+
+=== date-differenceInMinutes-2
+import "ghost:date"
+date.differenceInMinutes({})
+--- err
+argument error: `date.differenceInMinutes()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.differenceInMinutes({})
+  |      ^^^^^^^^^^^^^^^^^^^
+
+=== date-differenceInMinutes-3
+import "ghost:date"
+date.differenceInMinutes("text", "text")
+--- err
+argument error: `date.differenceInMinutes()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.differenceInMinutes("text", "text")
+  |      ^^^^^^^^^^^^^^^^^^^
+
+=== date-differenceInMinutes-4
+import "ghost:date"
+date.differenceInMinutes(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.differenceInMinutes()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.differenceInMinutes(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^^^^^^^^^
+
+=== date-differenceInSeconds
+import "ghost:date"
+date.differenceInSeconds()
+--- err
+argument error: `date.differenceInSeconds()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.differenceInSeconds()
+  |      ^^^^^^^^^^^^^^^^^^^
+
+=== date-differenceInSeconds-2
+import "ghost:date"
+date.differenceInSeconds({})
+--- err
+argument error: `date.differenceInSeconds()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.differenceInSeconds({})
+  |      ^^^^^^^^^^^^^^^^^^^
+
+=== date-differenceInSeconds-3
+import "ghost:date"
+date.differenceInSeconds("text", "text")
+--- err
+argument error: `date.differenceInSeconds()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.differenceInSeconds("text", "text")
+  |      ^^^^^^^^^^^^^^^^^^^
+
+=== date-differenceInSeconds-4
+import "ghost:date"
+date.differenceInSeconds(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.differenceInSeconds()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.differenceInSeconds(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^^^^^^^^^
+
+=== date-duration
+import "ghost:date"
+date.duration()
+--- err
+argument error: `date.duration()` expects between 3 and 6 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.duration()
+  |      ^^^^^^^^
+
+=== date-duration-2
+import "ghost:date"
+date.duration({})
+--- err
+argument error: `date.duration()` expects between 3 and 6 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.duration({})
+  |      ^^^^^^^^
+
+=== date-duration-3
+import "ghost:date"
+date.duration("text", "text")
+--- err
+argument error: `date.duration()` expects between 3 and 6 arguments, got 2
+ --> main.gs:2:6
+  |
+2 | date.duration("text", "text")
+  |      ^^^^^^^^
+
+=== date-duration-4
+import "ghost:date"
+date.duration(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.duration()` expects between 3 and 6 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.duration(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== date-durationBetween
+import "ghost:date"
+date.durationBetween()
+--- err
+argument error: `date.durationBetween()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.durationBetween()
+  |      ^^^^^^^^^^^^^^^
+
+=== date-durationBetween-2
+import "ghost:date"
+date.durationBetween({})
+--- err
+argument error: `date.durationBetween()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.durationBetween({})
+  |      ^^^^^^^^^^^^^^^
+
+=== date-durationBetween-3
+import "ghost:date"
+date.durationBetween("text", "text")
+--- err
+argument error: `date.durationBetween()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.durationBetween("text", "text")
+  |      ^^^^^^^^^^^^^^^
+
+=== date-durationBetween-4
+import "ghost:date"
+date.durationBetween(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.durationBetween()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.durationBetween(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^^^^^
+
+=== date-endOfDay
+import "ghost:date"
+date.endOfDay()
+--- err
+argument error: `date.endOfDay()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.endOfDay()
+  |      ^^^^^^^^
+
+=== date-endOfDay-2
+import "ghost:date"
+date.endOfDay({})
+--- err
+argument error: `date.endOfDay()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.endOfDay({})
+  |      ^^^^^^^^
+
+=== date-endOfDay-3
+import "ghost:date"
+date.endOfDay("text", "text")
+--- err
+argument error: `date.endOfDay()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.endOfDay("text", "text")
+  |      ^^^^^^^^
+
+=== date-endOfDay-4
+import "ghost:date"
+date.endOfDay(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.endOfDay()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.endOfDay(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== date-endOfMonth
+import "ghost:date"
+date.endOfMonth()
+--- err
+argument error: `date.endOfMonth()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.endOfMonth()
+  |      ^^^^^^^^^^
+
+=== date-endOfMonth-2
+import "ghost:date"
+date.endOfMonth({})
+--- err
+argument error: `date.endOfMonth()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.endOfMonth({})
+  |      ^^^^^^^^^^
+
+=== date-endOfMonth-3
+import "ghost:date"
+date.endOfMonth("text", "text")
+--- err
+argument error: `date.endOfMonth()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.endOfMonth("text", "text")
+  |      ^^^^^^^^^^
+
+=== date-endOfMonth-4
+import "ghost:date"
+date.endOfMonth(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.endOfMonth()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.endOfMonth(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== date-endOfWeek
+import "ghost:date"
+date.endOfWeek()
+--- err
+argument error: `date.endOfWeek()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.endOfWeek()
+  |      ^^^^^^^^^
+
+=== date-endOfWeek-2
+import "ghost:date"
+date.endOfWeek({})
+--- err
+argument error: `date.endOfWeek()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.endOfWeek({})
+  |      ^^^^^^^^^
+
+=== date-endOfWeek-3
+import "ghost:date"
+date.endOfWeek("text", "text")
+--- err
+argument error: `date.endOfWeek()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.endOfWeek("text", "text")
+  |      ^^^^^^^^^
+
+=== date-endOfWeek-4
+import "ghost:date"
+date.endOfWeek(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.endOfWeek()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.endOfWeek(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^
+
+=== date-endOfYear
+import "ghost:date"
+date.endOfYear()
+--- err
+argument error: `date.endOfYear()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.endOfYear()
+  |      ^^^^^^^^^
+
+=== date-endOfYear-2
+import "ghost:date"
+date.endOfYear({})
+--- err
+argument error: `date.endOfYear()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.endOfYear({})
+  |      ^^^^^^^^^
+
+=== date-endOfYear-3
+import "ghost:date"
+date.endOfYear("text", "text")
+--- err
+argument error: `date.endOfYear()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.endOfYear("text", "text")
+  |      ^^^^^^^^^
+
+=== date-endOfYear-4
+import "ghost:date"
+date.endOfYear(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.endOfYear()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.endOfYear(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^
+
+=== date-format
+import "ghost:date"
+date.format()
+--- err
+argument error: `date.format()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.format()
+  |      ^^^^^^
+
+=== date-format-2
+import "ghost:date"
+date.format({})
+--- err
+argument error: `date.format()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.format({})
+  |      ^^^^^^
+
+=== date-format-3
+import "ghost:date"
+date.format("text", "text")
+--- err
+argument error: `date.format()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.format("text", "text")
+  |      ^^^^^^
+
+=== date-format-4
+import "ghost:date"
+date.format(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.format()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.format(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== date-fromUnix
+import "ghost:date"
+date.fromUnix()
+--- err
+argument error: `date.fromUnix()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.fromUnix()
+  |      ^^^^^^^^
+
+=== date-fromUnix-2
+import "ghost:date"
+date.fromUnix({})
+--- err
+argument error: `date.fromUnix()` expects argument 1 to be a number, got map
+ --> main.gs:2:6
+  |
+2 | date.fromUnix({})
+  |      ^^^^^^^^
+
+=== date-fromUnix-3
+import "ghost:date"
+date.fromUnix("text", "text")
+--- err
+argument error: `date.fromUnix()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.fromUnix("text", "text")
+  |      ^^^^^^^^
+
+=== date-fromUnix-4
+import "ghost:date"
+date.fromUnix(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.fromUnix()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.fromUnix(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== date-hour
+import "ghost:date"
+date.hour()
+--- err
+argument error: `date.hour()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.hour()
+  |      ^^^^
+
+=== date-hour-2
+import "ghost:date"
+date.hour({})
+--- err
+argument error: `date.hour()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.hour({})
+  |      ^^^^
+
+=== date-hour-3
+import "ghost:date"
+date.hour("text", "text")
+--- err
+argument error: `date.hour()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.hour("text", "text")
+  |      ^^^^
+
+=== date-hour-4
+import "ghost:date"
+date.hour(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.hour()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.hour(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== date-inTimeZone
+import "ghost:date"
+date.inTimeZone()
+--- err
+argument error: `date.inTimeZone()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.inTimeZone()
+  |      ^^^^^^^^^^
+
+=== date-inTimeZone-2
+import "ghost:date"
+date.inTimeZone({})
+--- err
+argument error: `date.inTimeZone()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.inTimeZone({})
+  |      ^^^^^^^^^^
+
+=== date-inTimeZone-3
+import "ghost:date"
+date.inTimeZone("text", "text")
+--- err
+argument error: `date.inTimeZone()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.inTimeZone("text", "text")
+  |      ^^^^^^^^^^
+
+=== date-inTimeZone-4
+import "ghost:date"
+date.inTimeZone(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.inTimeZone()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.inTimeZone(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== date-isLeapYear
+import "ghost:date"
+date.isLeapYear()
+--- err
+argument error: `date.isLeapYear()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.isLeapYear()
+  |      ^^^^^^^^^^
+
+=== date-isLeapYear-2
+import "ghost:date"
+date.isLeapYear({})
+--- err
+argument error: `date.isLeapYear()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.isLeapYear({})
+  |      ^^^^^^^^^^
+
+=== date-isLeapYear-3
+import "ghost:date"
+date.isLeapYear("text", "text")
+--- err
+argument error: `date.isLeapYear()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.isLeapYear("text", "text")
+  |      ^^^^^^^^^^
+
+=== date-isLeapYear-4
+import "ghost:date"
+date.isLeapYear(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.isLeapYear()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.isLeapYear(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== date-isSameDay
+import "ghost:date"
+date.isSameDay()
+--- err
+argument error: `date.isSameDay()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.isSameDay()
+  |      ^^^^^^^^^
+
+=== date-isSameDay-2
+import "ghost:date"
+date.isSameDay({})
+--- err
+argument error: `date.isSameDay()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.isSameDay({})
+  |      ^^^^^^^^^
+
+=== date-isSameDay-3
+import "ghost:date"
+date.isSameDay("text", "text")
+--- err
+argument error: `date.isSameDay()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.isSameDay("text", "text")
+  |      ^^^^^^^^^
+
+=== date-isSameDay-4
+import "ghost:date"
+date.isSameDay(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.isSameDay()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.isSameDay(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^
+
+=== date-isWeekend
+import "ghost:date"
+date.isWeekend()
+--- err
+argument error: `date.isWeekend()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.isWeekend()
+  |      ^^^^^^^^^
+
+=== date-isWeekend-2
+import "ghost:date"
+date.isWeekend({})
+--- err
+argument error: `date.isWeekend()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.isWeekend({})
+  |      ^^^^^^^^^
+
+=== date-isWeekend-3
+import "ghost:date"
+date.isWeekend("text", "text")
+--- err
+argument error: `date.isWeekend()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.isWeekend("text", "text")
+  |      ^^^^^^^^^
+
+=== date-isWeekend-4
+import "ghost:date"
+date.isWeekend(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.isWeekend()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.isWeekend(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^
+
+=== date-minute
+import "ghost:date"
+date.minute()
+--- err
+argument error: `date.minute()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.minute()
+  |      ^^^^^^
+
+=== date-minute-2
+import "ghost:date"
+date.minute({})
+--- err
+argument error: `date.minute()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.minute({})
+  |      ^^^^^^
+
+=== date-minute-3
+import "ghost:date"
+date.minute("text", "text")
+--- err
+argument error: `date.minute()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.minute("text", "text")
+  |      ^^^^^^
+
+=== date-minute-4
+import "ghost:date"
+date.minute(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.minute()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.minute(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== date-month
+import "ghost:date"
+date.month()
+--- err
+argument error: `date.month()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.month()
+  |      ^^^^^
+
+=== date-month-2
+import "ghost:date"
+date.month({})
+--- err
+argument error: `date.month()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.month({})
+  |      ^^^^^
+
+=== date-month-3
+import "ghost:date"
+date.month("text", "text")
+--- err
+argument error: `date.month()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.month("text", "text")
+  |      ^^^^^
+
+=== date-month-4
+import "ghost:date"
+date.month(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.month()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.month(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== date-now
+import "ghost:date"
+date.now({})
+--- err
+argument error: `date.now()` expects 0 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.now({})
+  |      ^^^
+
+=== date-now-2
+import "ghost:date"
+date.now("text", "text")
+--- err
+argument error: `date.now()` expects 0 arguments, got 2
+ --> main.gs:2:6
+  |
+2 | date.now("text", "text")
+  |      ^^^
+
+=== date-now-3
+import "ghost:date"
+date.now(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.now()` expects 0 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.now(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^
+
+=== date-of
+import "ghost:date"
+date.of()
+--- err
+argument error: `date.of()` expects between 3 and 6 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.of()
+  |      ^^
+
+=== date-of-2
+import "ghost:date"
+date.of({})
+--- err
+argument error: `date.of()` expects between 3 and 6 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.of({})
+  |      ^^
+
+=== date-of-3
+import "ghost:date"
+date.of("text", "text")
+--- err
+argument error: `date.of()` expects between 3 and 6 arguments, got 2
+ --> main.gs:2:6
+  |
+2 | date.of("text", "text")
+  |      ^^
+
+=== date-of-4
+import "ghost:date"
+date.of(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.of()` expects between 3 and 6 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.of(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^
+
+=== date-ofInZone
+import "ghost:date"
+date.ofInZone()
+--- err
+argument error: `date.ofInZone()` expects between 4 and 7 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.ofInZone()
+  |      ^^^^^^^^
+
+=== date-ofInZone-2
+import "ghost:date"
+date.ofInZone({})
+--- err
+argument error: `date.ofInZone()` expects between 4 and 7 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.ofInZone({})
+  |      ^^^^^^^^
+
+=== date-ofInZone-3
+import "ghost:date"
+date.ofInZone("text", "text")
+--- err
+argument error: `date.ofInZone()` expects between 4 and 7 arguments, got 2
+ --> main.gs:2:6
+  |
+2 | date.ofInZone("text", "text")
+  |      ^^^^^^^^
+
+=== date-ofInZone-4
+import "ghost:date"
+date.ofInZone(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.ofInZone()` expects between 4 and 7 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.ofInZone(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== date-parseISO
+import "ghost:date"
+date.parseISO()
+--- err
+argument error: `date.parseISO()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.parseISO()
+  |      ^^^^^^^^
+
+=== date-parseISO-2
+import "ghost:date"
+date.parseISO({})
+--- err
+argument error: `date.parseISO()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | date.parseISO({})
+  |      ^^^^^^^^
+
+=== date-parseISO-3
+import "ghost:date"
+date.parseISO("text", "text")
+--- err
+argument error: `date.parseISO()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.parseISO("text", "text")
+  |      ^^^^^^^^
+
+=== date-parseISO-4
+import "ghost:date"
+date.parseISO(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.parseISO()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.parseISO(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== date-second
+import "ghost:date"
+date.second()
+--- err
+argument error: `date.second()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.second()
+  |      ^^^^^^
+
+=== date-second-2
+import "ghost:date"
+date.second({})
+--- err
+argument error: `date.second()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.second({})
+  |      ^^^^^^
+
+=== date-second-3
+import "ghost:date"
+date.second("text", "text")
+--- err
+argument error: `date.second()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.second("text", "text")
+  |      ^^^^^^
+
+=== date-second-4
+import "ghost:date"
+date.second(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.second()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.second(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== date-startOfDay
+import "ghost:date"
+date.startOfDay()
+--- err
+argument error: `date.startOfDay()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.startOfDay()
+  |      ^^^^^^^^^^
+
+=== date-startOfDay-2
+import "ghost:date"
+date.startOfDay({})
+--- err
+argument error: `date.startOfDay()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.startOfDay({})
+  |      ^^^^^^^^^^
+
+=== date-startOfDay-3
+import "ghost:date"
+date.startOfDay("text", "text")
+--- err
+argument error: `date.startOfDay()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.startOfDay("text", "text")
+  |      ^^^^^^^^^^
+
+=== date-startOfDay-4
+import "ghost:date"
+date.startOfDay(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.startOfDay()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.startOfDay(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== date-startOfMonth
+import "ghost:date"
+date.startOfMonth()
+--- err
+argument error: `date.startOfMonth()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.startOfMonth()
+  |      ^^^^^^^^^^^^
+
+=== date-startOfMonth-2
+import "ghost:date"
+date.startOfMonth({})
+--- err
+argument error: `date.startOfMonth()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.startOfMonth({})
+  |      ^^^^^^^^^^^^
+
+=== date-startOfMonth-3
+import "ghost:date"
+date.startOfMonth("text", "text")
+--- err
+argument error: `date.startOfMonth()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.startOfMonth("text", "text")
+  |      ^^^^^^^^^^^^
+
+=== date-startOfMonth-4
+import "ghost:date"
+date.startOfMonth(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.startOfMonth()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.startOfMonth(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^^
+
+=== date-startOfWeek
+import "ghost:date"
+date.startOfWeek()
+--- err
+argument error: `date.startOfWeek()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.startOfWeek()
+  |      ^^^^^^^^^^^
+
+=== date-startOfWeek-2
+import "ghost:date"
+date.startOfWeek({})
+--- err
+argument error: `date.startOfWeek()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.startOfWeek({})
+  |      ^^^^^^^^^^^
+
+=== date-startOfWeek-3
+import "ghost:date"
+date.startOfWeek("text", "text")
+--- err
+argument error: `date.startOfWeek()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.startOfWeek("text", "text")
+  |      ^^^^^^^^^^^
+
+=== date-startOfWeek-4
+import "ghost:date"
+date.startOfWeek(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.startOfWeek()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.startOfWeek(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^
+
+=== date-startOfYear
+import "ghost:date"
+date.startOfYear()
+--- err
+argument error: `date.startOfYear()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.startOfYear()
+  |      ^^^^^^^^^^^
+
+=== date-startOfYear-2
+import "ghost:date"
+date.startOfYear({})
+--- err
+argument error: `date.startOfYear()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.startOfYear({})
+  |      ^^^^^^^^^^^
+
+=== date-startOfYear-3
+import "ghost:date"
+date.startOfYear("text", "text")
+--- err
+argument error: `date.startOfYear()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.startOfYear("text", "text")
+  |      ^^^^^^^^^^^
+
+=== date-startOfYear-4
+import "ghost:date"
+date.startOfYear(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.startOfYear()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.startOfYear(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^
+
+=== date-subDays
+import "ghost:date"
+date.subDays()
+--- err
+argument error: `date.subDays()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.subDays()
+  |      ^^^^^^^
+
+=== date-subDays-2
+import "ghost:date"
+date.subDays({})
+--- err
+argument error: `date.subDays()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.subDays({})
+  |      ^^^^^^^
+
+=== date-subDays-3
+import "ghost:date"
+date.subDays("text", "text")
+--- err
+argument error: `date.subDays()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.subDays("text", "text")
+  |      ^^^^^^^
+
+=== date-subDays-4
+import "ghost:date"
+date.subDays(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.subDays()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.subDays(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^
+
+=== date-subDuration
+import "ghost:date"
+date.subDuration()
+--- err
+argument error: `date.subDuration()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.subDuration()
+  |      ^^^^^^^^^^^
+
+=== date-subDuration-2
+import "ghost:date"
+date.subDuration({})
+--- err
+argument error: `date.subDuration()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.subDuration({})
+  |      ^^^^^^^^^^^
+
+=== date-subDuration-3
+import "ghost:date"
+date.subDuration("text", "text")
+--- err
+argument error: `date.subDuration()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.subDuration("text", "text")
+  |      ^^^^^^^^^^^
+
+=== date-subDuration-4
+import "ghost:date"
+date.subDuration(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.subDuration()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.subDuration(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^
+
+=== date-subHours
+import "ghost:date"
+date.subHours()
+--- err
+argument error: `date.subHours()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.subHours()
+  |      ^^^^^^^^
+
+=== date-subHours-2
+import "ghost:date"
+date.subHours({})
+--- err
+argument error: `date.subHours()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.subHours({})
+  |      ^^^^^^^^
+
+=== date-subHours-3
+import "ghost:date"
+date.subHours("text", "text")
+--- err
+argument error: `date.subHours()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.subHours("text", "text")
+  |      ^^^^^^^^
+
+=== date-subHours-4
+import "ghost:date"
+date.subHours(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.subHours()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.subHours(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== date-subMinutes
+import "ghost:date"
+date.subMinutes()
+--- err
+argument error: `date.subMinutes()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.subMinutes()
+  |      ^^^^^^^^^^
+
+=== date-subMinutes-2
+import "ghost:date"
+date.subMinutes({})
+--- err
+argument error: `date.subMinutes()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.subMinutes({})
+  |      ^^^^^^^^^^
+
+=== date-subMinutes-3
+import "ghost:date"
+date.subMinutes("text", "text")
+--- err
+argument error: `date.subMinutes()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.subMinutes("text", "text")
+  |      ^^^^^^^^^^
+
+=== date-subMinutes-4
+import "ghost:date"
+date.subMinutes(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.subMinutes()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.subMinutes(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== date-subMonths
+import "ghost:date"
+date.subMonths()
+--- err
+argument error: `date.subMonths()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.subMonths()
+  |      ^^^^^^^^^
+
+=== date-subMonths-2
+import "ghost:date"
+date.subMonths({})
+--- err
+argument error: `date.subMonths()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.subMonths({})
+  |      ^^^^^^^^^
+
+=== date-subMonths-3
+import "ghost:date"
+date.subMonths("text", "text")
+--- err
+argument error: `date.subMonths()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.subMonths("text", "text")
+  |      ^^^^^^^^^
+
+=== date-subMonths-4
+import "ghost:date"
+date.subMonths(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.subMonths()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.subMonths(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^
+
+=== date-subSeconds
+import "ghost:date"
+date.subSeconds()
+--- err
+argument error: `date.subSeconds()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.subSeconds()
+  |      ^^^^^^^^^^
+
+=== date-subSeconds-2
+import "ghost:date"
+date.subSeconds({})
+--- err
+argument error: `date.subSeconds()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.subSeconds({})
+  |      ^^^^^^^^^^
+
+=== date-subSeconds-3
+import "ghost:date"
+date.subSeconds("text", "text")
+--- err
+argument error: `date.subSeconds()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.subSeconds("text", "text")
+  |      ^^^^^^^^^^
+
+=== date-subSeconds-4
+import "ghost:date"
+date.subSeconds(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.subSeconds()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.subSeconds(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== date-subWeeks
+import "ghost:date"
+date.subWeeks()
+--- err
+argument error: `date.subWeeks()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.subWeeks()
+  |      ^^^^^^^^
+
+=== date-subWeeks-2
+import "ghost:date"
+date.subWeeks({})
+--- err
+argument error: `date.subWeeks()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.subWeeks({})
+  |      ^^^^^^^^
+
+=== date-subWeeks-3
+import "ghost:date"
+date.subWeeks("text", "text")
+--- err
+argument error: `date.subWeeks()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.subWeeks("text", "text")
+  |      ^^^^^^^^
+
+=== date-subWeeks-4
+import "ghost:date"
+date.subWeeks(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.subWeeks()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.subWeeks(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== date-subYears
+import "ghost:date"
+date.subYears()
+--- err
+argument error: `date.subYears()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | date.subYears()
+  |      ^^^^^^^^
+
+=== date-subYears-2
+import "ghost:date"
+date.subYears({})
+--- err
+argument error: `date.subYears()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.subYears({})
+  |      ^^^^^^^^
+
+=== date-subYears-3
+import "ghost:date"
+date.subYears("text", "text")
+--- err
+argument error: `date.subYears()` expects argument 1 to be a date, got string
+ --> main.gs:2:6
+  |
+2 | date.subYears("text", "text")
+  |      ^^^^^^^^
+
+=== date-subYears-4
+import "ghost:date"
+date.subYears(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.subYears()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.subYears(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== date-timeZone
+import "ghost:date"
+date.timeZone()
+--- err
+argument error: `date.timeZone()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.timeZone()
+  |      ^^^^^^^^
+
+=== date-timeZone-2
+import "ghost:date"
+date.timeZone({})
+--- err
+argument error: `date.timeZone()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.timeZone({})
+  |      ^^^^^^^^
+
+=== date-timeZone-3
+import "ghost:date"
+date.timeZone("text", "text")
+--- err
+argument error: `date.timeZone()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.timeZone("text", "text")
+  |      ^^^^^^^^
+
+=== date-timeZone-4
+import "ghost:date"
+date.timeZone(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.timeZone()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.timeZone(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== date-toUnix
+import "ghost:date"
+date.toUnix()
+--- err
+argument error: `date.toUnix()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.toUnix()
+  |      ^^^^^^
+
+=== date-toUnix-2
+import "ghost:date"
+date.toUnix({})
+--- err
+argument error: `date.toUnix()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.toUnix({})
+  |      ^^^^^^
+
+=== date-toUnix-3
+import "ghost:date"
+date.toUnix("text", "text")
+--- err
+argument error: `date.toUnix()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.toUnix("text", "text")
+  |      ^^^^^^
+
+=== date-toUnix-4
+import "ghost:date"
+date.toUnix(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.toUnix()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.toUnix(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== date-toUnixNano
+import "ghost:date"
+date.toUnixNano()
+--- err
+argument error: `date.toUnixNano()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.toUnixNano()
+  |      ^^^^^^^^^^
+
+=== date-toUnixNano-2
+import "ghost:date"
+date.toUnixNano({})
+--- err
+argument error: `date.toUnixNano()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.toUnixNano({})
+  |      ^^^^^^^^^^
+
+=== date-toUnixNano-3
+import "ghost:date"
+date.toUnixNano("text", "text")
+--- err
+argument error: `date.toUnixNano()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.toUnixNano("text", "text")
+  |      ^^^^^^^^^^
+
+=== date-toUnixNano-4
+import "ghost:date"
+date.toUnixNano(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.toUnixNano()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.toUnixNano(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== date-today
+import "ghost:date"
+date.today({})
+--- err
+argument error: `date.today()` expects 0 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | date.today({})
+  |      ^^^^^
+
+=== date-today-2
+import "ghost:date"
+date.today("text", "text")
+--- err
+argument error: `date.today()` expects 0 arguments, got 2
+ --> main.gs:2:6
+  |
+2 | date.today("text", "text")
+  |      ^^^^^
+
+=== date-today-3
+import "ghost:date"
+date.today(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.today()` expects 0 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | date.today(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== date-weekday
+import "ghost:date"
+date.weekday()
+--- err
+argument error: `date.weekday()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.weekday()
+  |      ^^^^^^^
+
+=== date-weekday-2
+import "ghost:date"
+date.weekday({})
+--- err
+argument error: `date.weekday()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.weekday({})
+  |      ^^^^^^^
+
+=== date-weekday-3
+import "ghost:date"
+date.weekday("text", "text")
+--- err
+argument error: `date.weekday()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.weekday("text", "text")
+  |      ^^^^^^^
+
+=== date-weekday-4
+import "ghost:date"
+date.weekday(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.weekday()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.weekday(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^
+
+=== date-year
+import "ghost:date"
+date.year()
+--- err
+argument error: `date.year()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.year()
+  |      ^^^^
+
+=== date-year-2
+import "ghost:date"
+date.year({})
+--- err
+argument error: `date.year()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.year({})
+  |      ^^^^
+
+=== date-year-3
+import "ghost:date"
+date.year("text", "text")
+--- err
+argument error: `date.year()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.year("text", "text")
+  |      ^^^^
+
+=== date-year-4
+import "ghost:date"
+date.year(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.year()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.year(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== date-zoneOffset
+import "ghost:date"
+date.zoneOffset()
+--- err
+argument error: `date.zoneOffset()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | date.zoneOffset()
+  |      ^^^^^^^^^^
+
+=== date-zoneOffset-2
+import "ghost:date"
+date.zoneOffset({})
+--- err
+argument error: `date.zoneOffset()` expects argument 1 to be a date, got map
+ --> main.gs:2:6
+  |
+2 | date.zoneOffset({})
+  |      ^^^^^^^^^^
+
+=== date-zoneOffset-3
+import "ghost:date"
+date.zoneOffset("text", "text")
+--- err
+argument error: `date.zoneOffset()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | date.zoneOffset("text", "text")
+  |      ^^^^^^^^^^
+
+=== date-zoneOffset-4
+import "ghost:date"
+date.zoneOffset(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `date.zoneOffset()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | date.zoneOffset(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== file-append
+import "ghost:file"
+file.append()
+--- err
+argument error: `file.append()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | file.append()
+  |      ^^^^^^
+
+=== file-append-2
+import "ghost:file"
+file.append({})
+--- err
+argument error: `file.append()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | file.append({})
+  |      ^^^^^^
+
+=== file-append-3
+import "ghost:file"
+file.append(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `file.append()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | file.append(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== file-copy
+import "ghost:file"
+file.copy()
+--- err
+argument error: `file.copy()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | file.copy()
+  |      ^^^^
+
+=== file-copy-2
+import "ghost:file"
+file.copy({})
+--- err
+argument error: `file.copy()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | file.copy({})
+  |      ^^^^
+
+=== file-copy-3
+import "ghost:file"
+file.copy("text", "text")
+--- err
+system error: `file.copy()` failed: stat <dir>/text: no such file or directory
+ --> main.gs:2:6
+  |
+2 | file.copy("text", "text")
+  |      ^^^^
+
+=== file-copy-4
+import "ghost:file"
+file.copy(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `file.copy()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | file.copy(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== file-delete
+import "ghost:file"
+file.delete()
+--- err
+argument error: `file.delete()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | file.delete()
+  |      ^^^^^^
+
+=== file-delete-2
+import "ghost:file"
+file.delete({})
+--- err
+argument error: `file.delete()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | file.delete({})
+  |      ^^^^^^
+
+=== file-delete-3
+import "ghost:file"
+file.delete("text", "text")
+--- err
+argument error: `file.delete()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | file.delete("text", "text")
+  |      ^^^^^^
+
+=== file-delete-4
+import "ghost:file"
+file.delete(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `file.delete()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | file.delete(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== file-exists
+import "ghost:file"
+file.exists()
+--- err
+argument error: `file.exists()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | file.exists()
+  |      ^^^^^^
+
+=== file-exists-2
+import "ghost:file"
+file.exists({})
+--- err
+argument error: `file.exists()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | file.exists({})
+  |      ^^^^^^
+
+=== file-exists-3
+import "ghost:file"
+file.exists("text", "text")
+--- err
+argument error: `file.exists()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | file.exists("text", "text")
+  |      ^^^^^^
+
+=== file-exists-4
+import "ghost:file"
+file.exists(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `file.exists()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | file.exists(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== file-isDirectory
+import "ghost:file"
+file.isDirectory()
+--- err
+argument error: `file.isDirectory()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | file.isDirectory()
+  |      ^^^^^^^^^^^
+
+=== file-isDirectory-2
+import "ghost:file"
+file.isDirectory({})
+--- err
+argument error: `file.isDirectory()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | file.isDirectory({})
+  |      ^^^^^^^^^^^
+
+=== file-isDirectory-3
+import "ghost:file"
+file.isDirectory("text", "text")
+--- err
+argument error: `file.isDirectory()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | file.isDirectory("text", "text")
+  |      ^^^^^^^^^^^
+
+=== file-isDirectory-4
+import "ghost:file"
+file.isDirectory(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `file.isDirectory()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | file.isDirectory(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^
+
+=== file-list
+import "ghost:file"
+file.list()
+--- err
+argument error: `file.list()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | file.list()
+  |      ^^^^
+
+=== file-list-2
+import "ghost:file"
+file.list({})
+--- err
+argument error: `file.list()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | file.list({})
+  |      ^^^^
+
+=== file-list-3
+import "ghost:file"
+file.list("text", "text")
+--- err
+argument error: `file.list()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | file.list("text", "text")
+  |      ^^^^
+
+=== file-list-4
+import "ghost:file"
+file.list(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `file.list()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | file.list(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== file-mkdir
+import "ghost:file"
+file.mkdir()
+--- err
+argument error: `file.mkdir()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | file.mkdir()
+  |      ^^^^^
+
+=== file-mkdir-2
+import "ghost:file"
+file.mkdir({})
+--- err
+argument error: `file.mkdir()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | file.mkdir({})
+  |      ^^^^^
+
+=== file-mkdir-3
+import "ghost:file"
+file.mkdir("text", "text")
+--- err
+argument error: `file.mkdir()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | file.mkdir("text", "text")
+  |      ^^^^^
+
+=== file-mkdir-4
+import "ghost:file"
+file.mkdir(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `file.mkdir()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | file.mkdir(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== file-move
+import "ghost:file"
+file.move()
+--- err
+argument error: `file.move()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | file.move()
+  |      ^^^^
+
+=== file-move-2
+import "ghost:file"
+file.move({})
+--- err
+argument error: `file.move()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | file.move({})
+  |      ^^^^
+
+=== file-move-3
+import "ghost:file"
+file.move("text", "text")
+--- err
+system error: `file.move()` failed: rename <dir>/text <dir>/text: no such file or directory
+ --> main.gs:2:6
+  |
+2 | file.move("text", "text")
+  |      ^^^^
+
+=== file-move-4
+import "ghost:file"
+file.move(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `file.move()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | file.move(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== file-read
+import "ghost:file"
+file.read()
+--- err
+argument error: `file.read()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | file.read()
+  |      ^^^^
+
+=== file-read-2
+import "ghost:file"
+file.read({})
+--- err
+argument error: `file.read()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | file.read({})
+  |      ^^^^
+
+=== file-read-3
+import "ghost:file"
+file.read("text", "text")
+--- err
+argument error: `file.read()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | file.read("text", "text")
+  |      ^^^^
+
+=== file-read-4
+import "ghost:file"
+file.read(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `file.read()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | file.read(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== file-size
+import "ghost:file"
+file.size()
+--- err
+argument error: `file.size()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | file.size()
+  |      ^^^^
+
+=== file-size-2
+import "ghost:file"
+file.size({})
+--- err
+argument error: `file.size()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | file.size({})
+  |      ^^^^
+
+=== file-size-3
+import "ghost:file"
+file.size("text", "text")
+--- err
+argument error: `file.size()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | file.size("text", "text")
+  |      ^^^^
+
+=== file-size-4
+import "ghost:file"
+file.size(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `file.size()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | file.size(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== file-write
+import "ghost:file"
+file.write()
+--- err
+argument error: `file.write()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | file.write()
+  |      ^^^^^
+
+=== file-write-2
+import "ghost:file"
+file.write({})
+--- err
+argument error: `file.write()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | file.write({})
+  |      ^^^^^
+
+=== file-write-3
+import "ghost:file"
+file.write("text", "text")
+--- err
+system error: `file.write()` failed: stat <dir>/text: no such file or directory
+ --> main.gs:2:6
+  |
+2 | file.write("text", "text")
+  |      ^^^^^
+  |
+  = help: `file.write` replaces the contents of a file that already exists; use `file.append` to create one
+
+=== file-write-4
+import "ghost:file"
+file.write(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `file.write()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | file.write(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== ghost-abort
+import "ghost:ghost"
+ghost.abort()
+--- err
+argument error: `ghost.abort()` expects 1 argument, got 0
+ --> main.gs:2:7
+  |
+2 | ghost.abort()
+  |       ^^^^^
+
+=== ghost-abort-2
+import "ghost:ghost"
+ghost.abort({})
+--- err
+argument error: `ghost.abort()` expects argument 1 to be a string or null, got map
+ --> main.gs:2:7
+  |
+2 | ghost.abort({})
+  |       ^^^^^
+
+=== ghost-abort-3
+import "ghost:ghost"
+ghost.abort("text", "text")
+--- err
+argument error: `ghost.abort()` expects 1 argument, got 2
+ --> main.gs:2:7
+  |
+2 | ghost.abort("text", "text")
+  |       ^^^^^
+
+=== ghost-abort-4
+import "ghost:ghost"
+ghost.abort(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `ghost.abort()` expects 1 argument, got 9
+ --> main.gs:2:7
+  |
+2 | ghost.abort(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |       ^^^^^
+
+=== ghost-execute
+import "ghost:ghost"
+ghost.execute()
+--- err
+argument error: `ghost.execute()` expects 1 argument, got 0
+ --> main.gs:2:7
+  |
+2 | ghost.execute()
+  |       ^^^^^^^
+
+=== ghost-execute-2
+import "ghost:ghost"
+ghost.execute({})
+--- err
+argument error: `ghost.execute()` expects argument 1 to be a string, got map
+ --> main.gs:2:7
+  |
+2 | ghost.execute({})
+  |       ^^^^^^^
+
+=== ghost-execute-3
+import "ghost:ghost"
+ghost.execute("text", "text")
+--- err
+argument error: `ghost.execute()` expects 1 argument, got 2
+ --> main.gs:2:7
+  |
+2 | ghost.execute("text", "text")
+  |       ^^^^^^^
+
+=== ghost-execute-4
+import "ghost:ghost"
+ghost.execute(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `ghost.execute()` expects 1 argument, got 9
+ --> main.gs:2:7
+  |
+2 | ghost.execute(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |       ^^^^^^^
+
+=== ghost-identifiers
+import "ghost:ghost"
+ghost.identifiers({})
+--- err
+argument error: `ghost.identifiers()` expects 0 arguments, got 1
+ --> main.gs:2:7
+  |
+2 | ghost.identifiers({})
+  |       ^^^^^^^^^^^
+
+=== ghost-identifiers-2
+import "ghost:ghost"
+ghost.identifiers("text", "text")
+--- err
+argument error: `ghost.identifiers()` expects 0 arguments, got 2
+ --> main.gs:2:7
+  |
+2 | ghost.identifiers("text", "text")
+  |       ^^^^^^^^^^^
+
+=== ghost-identifiers-3
+import "ghost:ghost"
+ghost.identifiers(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `ghost.identifiers()` expects 0 arguments, got 9
+ --> main.gs:2:7
+  |
+2 | ghost.identifiers(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |       ^^^^^^^^^^^
+
+=== ghost-version
+import "ghost:ghost"
+ghost.version()
+--- err
+property error: module `ghost` has no method `version`
+ --> main.gs:2:7
+  |
+2 | ghost.version()
+  |       ^^^^^^^
+
+=== http-handle
+import "ghost:http"
+http.handle()
+--- err
+argument error: `http.handle()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | http.handle()
+  |      ^^^^^^
+
+=== http-handle-2
+import "ghost:http"
+http.handle({})
+--- err
+argument error: `http.handle()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | http.handle({})
+  |      ^^^^^^
+
+=== http-handle-3
+import "ghost:http"
+http.handle("text", "text")
+--- err
+argument error: `http.handle()` expects argument 2 to be a function, got string
+ --> main.gs:2:6
+  |
+2 | http.handle("text", "text")
+  |      ^^^^^^
+
+=== http-handle-4
+import "ghost:http"
+http.handle(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `http.handle()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | http.handle(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== http-listen
+import "ghost:http"
+http.listen()
+--- err
+argument error: `http.listen()` expects between 1 and 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | http.listen()
+  |      ^^^^^^
+
+=== http-listen-2
+import "ghost:http"
+http.listen({})
+--- err
+argument error: `http.listen()` expects argument 1 to be a number, got map
+ --> main.gs:2:6
+  |
+2 | http.listen({})
+  |      ^^^^^^
+
+=== http-listen-3
+import "ghost:http"
+http.listen("text", "text")
+--- err
+argument error: `http.listen()` expects argument 1 to be a number, got string
+ --> main.gs:2:6
+  |
+2 | http.listen("text", "text")
+  |      ^^^^^^
+
+=== http-listen-4
+import "ghost:http"
+http.listen(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `http.listen()` expects between 1 and 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | http.listen(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== json-decode
+import "ghost:json"
+json.decode()
+--- err
+argument error: `json.decode()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | json.decode()
+  |      ^^^^^^
+
+=== json-decode-2
+import "ghost:json"
+json.decode({})
+--- err
+argument error: `json.decode()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | json.decode({})
+  |      ^^^^^^
+
+=== json-decode-3
+import "ghost:json"
+json.decode("text", "text")
+--- err
+argument error: `json.decode()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | json.decode("text", "text")
+  |      ^^^^^^
+
+=== json-decode-4
+import "ghost:json"
+json.decode(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `json.decode()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | json.decode(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== json-encode
+import "ghost:json"
+json.encode()
+--- err
+argument error: `json.encode()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | json.encode()
+  |      ^^^^^^
+
+=== json-encode-2
+import "ghost:json"
+json.encode("text", "text")
+--- err
+argument error: `json.encode()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | json.encode("text", "text")
+  |      ^^^^^^
+
+=== json-encode-3
+import "ghost:json"
+json.encode(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `json.encode()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | json.encode(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== math-abs
+import "ghost:math"
+math.abs()
+--- err
+argument error: `math.abs()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.abs()
+  |      ^^^
+
+=== math-abs-2
+import "ghost:math"
+math.abs({})
+--- err
+value error: `math.abs()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.abs({})
+  |      ^^^
+
+=== math-abs-3
+import "ghost:math"
+math.abs("text", "text")
+--- err
+argument error: `math.abs()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.abs("text", "text")
+  |      ^^^
+
+=== math-abs-4
+import "ghost:math"
+math.abs(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.abs()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.abs(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^
+
+=== math-acos
+import "ghost:math"
+math.acos()
+--- err
+argument error: `math.acos()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.acos()
+  |      ^^^^
+
+=== math-acos-2
+import "ghost:math"
+math.acos({})
+--- err
+value error: `math.acos()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.acos({})
+  |      ^^^^
+
+=== math-acos-3
+import "ghost:math"
+math.acos("text", "text")
+--- err
+argument error: `math.acos()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.acos("text", "text")
+  |      ^^^^
+
+=== math-acos-4
+import "ghost:math"
+math.acos(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.acos()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.acos(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-acosh
+import "ghost:math"
+math.acosh()
+--- err
+argument error: `math.acosh()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.acosh()
+  |      ^^^^^
+
+=== math-acosh-2
+import "ghost:math"
+math.acosh({})
+--- err
+value error: `math.acosh()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.acosh({})
+  |      ^^^^^
+
+=== math-acosh-3
+import "ghost:math"
+math.acosh("text", "text")
+--- err
+argument error: `math.acosh()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.acosh("text", "text")
+  |      ^^^^^
+
+=== math-acosh-4
+import "ghost:math"
+math.acosh(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.acosh()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.acosh(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-add
+import "ghost:math"
+math.add()
+--- err
+argument error: `math.add()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.add()
+  |      ^^^
+
+=== math-add-2
+import "ghost:math"
+math.add({})
+--- err
+argument error: `math.add()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.add({})
+  |      ^^^
+
+=== math-add-3
+import "ghost:math"
+math.add("text", "text")
+--- err
+value error: `math.add()` expected a number or a list of numbers, found string
+ --> main.gs:2:6
+  |
+2 | math.add("text", "text")
+  |      ^^^
+
+=== math-add-4
+import "ghost:math"
+math.add(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.add()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.add(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^
+
+=== math-angle
+import "ghost:math"
+math.angle()
+--- err
+argument error: `math.angle()` expects at least 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.angle()
+  |      ^^^^^
+
+=== math-angle-2
+import "ghost:math"
+math.angle({})
+--- err
+argument error: `math.angle()` expects at least 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.angle({})
+  |      ^^^^^
+
+=== math-angle-3
+import "ghost:math"
+math.angle("text", "text")
+--- err
+argument error: `math.angle()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.angle("text", "text")
+  |      ^^^^^
+
+=== math-angle-4
+import "ghost:math"
+math.angle(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+value error: `math.angle()` expects two points of two coordinates, got 9 coordinates
+ --> main.gs:2:6
+  |
+2 | math.angle(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-arange
+import "ghost:math"
+math.arange()
+--- err
+argument error: `math.arange()` expects between 1 and 3 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.arange()
+  |      ^^^^^^
+
+=== math-arange-2
+import "ghost:math"
+math.arange({})
+--- err
+argument error: `math.arange()` expects argument 1 to be a number, got map
+ --> main.gs:2:6
+  |
+2 | math.arange({})
+  |      ^^^^^^
+
+=== math-arange-3
+import "ghost:math"
+math.arange("text", "text")
+--- err
+argument error: `math.arange()` expects argument 1 to be a number, got string
+ --> main.gs:2:6
+  |
+2 | math.arange("text", "text")
+  |      ^^^^^^
+
+=== math-arange-4
+import "ghost:math"
+math.arange(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.arange()` expects between 1 and 3 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.arange(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== math-argmax
+import "ghost:math"
+math.argmax()
+--- err
+argument error: `math.argmax()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.argmax()
+  |      ^^^^^^
+
+=== math-argmax-2
+import "ghost:math"
+math.argmax({})
+--- err
+argument error: `math.argmax()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.argmax({})
+  |      ^^^^^^
+
+=== math-argmax-3
+import "ghost:math"
+math.argmax("text", "text")
+--- err
+argument error: `math.argmax()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.argmax("text", "text")
+  |      ^^^^^^
+
+=== math-argmin
+import "ghost:math"
+math.argmin()
+--- err
+argument error: `math.argmin()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.argmin()
+  |      ^^^^^^
+
+=== math-argmin-2
+import "ghost:math"
+math.argmin({})
+--- err
+argument error: `math.argmin()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.argmin({})
+  |      ^^^^^^
+
+=== math-argmin-3
+import "ghost:math"
+math.argmin("text", "text")
+--- err
+argument error: `math.argmin()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.argmin("text", "text")
+  |      ^^^^^^
+
+=== math-asin
+import "ghost:math"
+math.asin()
+--- err
+argument error: `math.asin()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.asin()
+  |      ^^^^
+
+=== math-asin-2
+import "ghost:math"
+math.asin({})
+--- err
+value error: `math.asin()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.asin({})
+  |      ^^^^
+
+=== math-asin-3
+import "ghost:math"
+math.asin("text", "text")
+--- err
+argument error: `math.asin()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.asin("text", "text")
+  |      ^^^^
+
+=== math-asin-4
+import "ghost:math"
+math.asin(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.asin()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.asin(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-asinh
+import "ghost:math"
+math.asinh()
+--- err
+argument error: `math.asinh()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.asinh()
+  |      ^^^^^
+
+=== math-asinh-2
+import "ghost:math"
+math.asinh({})
+--- err
+value error: `math.asinh()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.asinh({})
+  |      ^^^^^
+
+=== math-asinh-3
+import "ghost:math"
+math.asinh("text", "text")
+--- err
+argument error: `math.asinh()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.asinh("text", "text")
+  |      ^^^^^
+
+=== math-asinh-4
+import "ghost:math"
+math.asinh(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.asinh()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.asinh(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-atan
+import "ghost:math"
+math.atan()
+--- err
+argument error: `math.atan()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.atan()
+  |      ^^^^
+
+=== math-atan-2
+import "ghost:math"
+math.atan({})
+--- err
+value error: `math.atan()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.atan({})
+  |      ^^^^
+
+=== math-atan-3
+import "ghost:math"
+math.atan("text", "text")
+--- err
+argument error: `math.atan()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.atan("text", "text")
+  |      ^^^^
+
+=== math-atan-4
+import "ghost:math"
+math.atan(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.atan()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.atan(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-atan2
+import "ghost:math"
+math.atan2()
+--- err
+argument error: `math.atan2()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.atan2()
+  |      ^^^^^
+
+=== math-atan2-2
+import "ghost:math"
+math.atan2({})
+--- err
+argument error: `math.atan2()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.atan2({})
+  |      ^^^^^
+
+=== math-atan2-3
+import "ghost:math"
+math.atan2("text", "text")
+--- err
+value error: `math.atan2()` expected a number or a list of numbers, found string
+ --> main.gs:2:6
+  |
+2 | math.atan2("text", "text")
+  |      ^^^^^
+
+=== math-atan2-4
+import "ghost:math"
+math.atan2(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.atan2()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.atan2(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-atanh
+import "ghost:math"
+math.atanh()
+--- err
+argument error: `math.atanh()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.atanh()
+  |      ^^^^^
+
+=== math-atanh-2
+import "ghost:math"
+math.atanh({})
+--- err
+value error: `math.atanh()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.atanh({})
+  |      ^^^^^
+
+=== math-atanh-3
+import "ghost:math"
+math.atanh("text", "text")
+--- err
+argument error: `math.atanh()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.atanh("text", "text")
+  |      ^^^^^
+
+=== math-atanh-4
+import "ghost:math"
+math.atanh(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.atanh()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.atanh(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-cbrt
+import "ghost:math"
+math.cbrt()
+--- err
+argument error: `math.cbrt()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.cbrt()
+  |      ^^^^
+
+=== math-cbrt-2
+import "ghost:math"
+math.cbrt({})
+--- err
+value error: `math.cbrt()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.cbrt({})
+  |      ^^^^
+
+=== math-cbrt-3
+import "ghost:math"
+math.cbrt("text", "text")
+--- err
+argument error: `math.cbrt()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.cbrt("text", "text")
+  |      ^^^^
+
+=== math-cbrt-4
+import "ghost:math"
+math.cbrt(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.cbrt()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.cbrt(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-ceil
+import "ghost:math"
+math.ceil()
+--- err
+argument error: `math.ceil()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.ceil()
+  |      ^^^^
+
+=== math-ceil-2
+import "ghost:math"
+math.ceil({})
+--- err
+value error: `math.ceil()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.ceil({})
+  |      ^^^^
+
+=== math-ceil-3
+import "ghost:math"
+math.ceil("text", "text")
+--- err
+argument error: `math.ceil()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.ceil("text", "text")
+  |      ^^^^
+
+=== math-ceil-4
+import "ghost:math"
+math.ceil(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.ceil()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.ceil(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-clamp
+import "ghost:math"
+math.clamp()
+--- err
+argument error: `math.clamp()` expects 3 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.clamp()
+  |      ^^^^^
+
+=== math-clamp-2
+import "ghost:math"
+math.clamp({})
+--- err
+argument error: `math.clamp()` expects 3 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.clamp({})
+  |      ^^^^^
+
+=== math-clamp-3
+import "ghost:math"
+math.clamp("text", "text")
+--- err
+argument error: `math.clamp()` expects 3 arguments, got 2
+ --> main.gs:2:6
+  |
+2 | math.clamp("text", "text")
+  |      ^^^^^
+
+=== math-clamp-4
+import "ghost:math"
+math.clamp(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.clamp()` expects 3 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.clamp(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-combinations
+import "ghost:math"
+math.combinations()
+--- err
+argument error: `math.combinations()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.combinations()
+  |      ^^^^^^^^^^^^
+
+=== math-combinations-2
+import "ghost:math"
+math.combinations({})
+--- err
+argument error: `math.combinations()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.combinations({})
+  |      ^^^^^^^^^^^^
+
+=== math-combinations-3
+import "ghost:math"
+math.combinations("text", "text")
+--- err
+argument error: `math.combinations()` expects argument 1 to be a number, got string
+ --> main.gs:2:6
+  |
+2 | math.combinations("text", "text")
+  |      ^^^^^^^^^^^^
+
+=== math-combinations-4
+import "ghost:math"
+math.combinations(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.combinations()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.combinations(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^^
+
+=== math-copySign
+import "ghost:math"
+math.copySign()
+--- err
+argument error: `math.copySign()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.copySign()
+  |      ^^^^^^^^
+
+=== math-copySign-2
+import "ghost:math"
+math.copySign({})
+--- err
+argument error: `math.copySign()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.copySign({})
+  |      ^^^^^^^^
+
+=== math-copySign-3
+import "ghost:math"
+math.copySign("text", "text")
+--- err
+value error: `math.copySign()` expected a number or a list of numbers, found string
+ --> main.gs:2:6
+  |
+2 | math.copySign("text", "text")
+  |      ^^^^^^^^
+
+=== math-copySign-4
+import "ghost:math"
+math.copySign(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.copySign()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.copySign(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== math-cos
+import "ghost:math"
+math.cos()
+--- err
+argument error: `math.cos()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.cos()
+  |      ^^^
+
+=== math-cos-2
+import "ghost:math"
+math.cos({})
+--- err
+value error: `math.cos()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.cos({})
+  |      ^^^
+
+=== math-cos-3
+import "ghost:math"
+math.cos("text", "text")
+--- err
+argument error: `math.cos()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.cos("text", "text")
+  |      ^^^
+
+=== math-cos-4
+import "ghost:math"
+math.cos(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.cos()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.cos(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^
+
+=== math-cosh
+import "ghost:math"
+math.cosh()
+--- err
+argument error: `math.cosh()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.cosh()
+  |      ^^^^
+
+=== math-cosh-2
+import "ghost:math"
+math.cosh({})
+--- err
+value error: `math.cosh()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.cosh({})
+  |      ^^^^
+
+=== math-cosh-3
+import "ghost:math"
+math.cosh("text", "text")
+--- err
+argument error: `math.cosh()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.cosh("text", "text")
+  |      ^^^^
+
+=== math-cosh-4
+import "ghost:math"
+math.cosh(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.cosh()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.cosh(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-cross
+import "ghost:math"
+math.cross()
+--- err
+argument error: `math.cross()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.cross()
+  |      ^^^^^
+
+=== math-cross-2
+import "ghost:math"
+math.cross({})
+--- err
+argument error: `math.cross()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.cross({})
+  |      ^^^^^
+
+=== math-cross-3
+import "ghost:math"
+math.cross("text", "text")
+--- err
+argument error: `math.cross()` expects argument 1 to be a list, got string
+ --> main.gs:2:6
+  |
+2 | math.cross("text", "text")
+  |      ^^^^^
+
+=== math-cross-4
+import "ghost:math"
+math.cross(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.cross()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.cross(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-cumulativeProduct
+import "ghost:math"
+math.cumulativeProduct()
+--- err
+argument error: `math.cumulativeProduct()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.cumulativeProduct()
+  |      ^^^^^^^^^^^^^^^^^
+
+=== math-cumulativeProduct-2
+import "ghost:math"
+math.cumulativeProduct({})
+--- err
+argument error: `math.cumulativeProduct()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.cumulativeProduct({})
+  |      ^^^^^^^^^^^^^^^^^
+
+=== math-cumulativeProduct-3
+import "ghost:math"
+math.cumulativeProduct("text", "text")
+--- err
+argument error: `math.cumulativeProduct()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.cumulativeProduct("text", "text")
+  |      ^^^^^^^^^^^^^^^^^
+
+=== math-cumulativeSum
+import "ghost:math"
+math.cumulativeSum()
+--- err
+argument error: `math.cumulativeSum()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.cumulativeSum()
+  |      ^^^^^^^^^^^^^
+
+=== math-cumulativeSum-2
+import "ghost:math"
+math.cumulativeSum({})
+--- err
+argument error: `math.cumulativeSum()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.cumulativeSum({})
+  |      ^^^^^^^^^^^^^
+
+=== math-cumulativeSum-3
+import "ghost:math"
+math.cumulativeSum("text", "text")
+--- err
+argument error: `math.cumulativeSum()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.cumulativeSum("text", "text")
+  |      ^^^^^^^^^^^^^
+
+=== math-degrees
+import "ghost:math"
+math.degrees()
+--- err
+argument error: `math.degrees()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.degrees()
+  |      ^^^^^^^
+
+=== math-degrees-2
+import "ghost:math"
+math.degrees({})
+--- err
+value error: `math.degrees()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.degrees({})
+  |      ^^^^^^^
+
+=== math-degrees-3
+import "ghost:math"
+math.degrees("text", "text")
+--- err
+argument error: `math.degrees()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.degrees("text", "text")
+  |      ^^^^^^^
+
+=== math-degrees-4
+import "ghost:math"
+math.degrees(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.degrees()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.degrees(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^
+
+=== math-determinant
+import "ghost:math"
+math.determinant()
+--- err
+argument error: `math.determinant()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.determinant()
+  |      ^^^^^^^^^^^
+
+=== math-determinant-2
+import "ghost:math"
+math.determinant({})
+--- err
+argument error: `math.determinant()` expects argument 1 to be a list, got map
+ --> main.gs:2:6
+  |
+2 | math.determinant({})
+  |      ^^^^^^^^^^^
+
+=== math-determinant-3
+import "ghost:math"
+math.determinant("text", "text")
+--- err
+argument error: `math.determinant()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.determinant("text", "text")
+  |      ^^^^^^^^^^^
+
+=== math-determinant-4
+import "ghost:math"
+math.determinant(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.determinant()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.determinant(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^
+
+=== math-distance
+import "ghost:math"
+math.distance()
+--- err
+argument error: `math.distance()` expects at least 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.distance()
+  |      ^^^^^^^^
+
+=== math-distance-2
+import "ghost:math"
+math.distance({})
+--- err
+argument error: `math.distance()` expects at least 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.distance({})
+  |      ^^^^^^^^
+
+=== math-distance-3
+import "ghost:math"
+math.distance("text", "text")
+--- err
+argument error: `math.distance()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.distance("text", "text")
+  |      ^^^^^^^^
+
+=== math-distance-4
+import "ghost:math"
+math.distance(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+value error: `math.distance()` expects two points of the same number of coordinates, got 9 coordinates
+ --> main.gs:2:6
+  |
+2 | math.distance(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== math-divide
+import "ghost:math"
+math.divide()
+--- err
+argument error: `math.divide()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.divide()
+  |      ^^^^^^
+
+=== math-divide-2
+import "ghost:math"
+math.divide({})
+--- err
+argument error: `math.divide()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.divide({})
+  |      ^^^^^^
+
+=== math-divide-3
+import "ghost:math"
+math.divide("text", "text")
+--- err
+value error: `math.divide()` expected a number or a list of numbers, found string
+ --> main.gs:2:6
+  |
+2 | math.divide("text", "text")
+  |      ^^^^^^
+
+=== math-divide-4
+import "ghost:math"
+math.divide(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.divide()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.divide(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== math-dot
+import "ghost:math"
+math.dot()
+--- err
+argument error: `math.dot()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.dot()
+  |      ^^^
+
+=== math-dot-2
+import "ghost:math"
+math.dot({})
+--- err
+argument error: `math.dot()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.dot({})
+  |      ^^^
+
+=== math-dot-3
+import "ghost:math"
+math.dot("text", "text")
+--- err
+argument error: `math.dot()` expects argument 1 to be a list, got string
+ --> main.gs:2:6
+  |
+2 | math.dot("text", "text")
+  |      ^^^
+
+=== math-dot-4
+import "ghost:math"
+math.dot(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.dot()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.dot(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^
+
+=== math-erf
+import "ghost:math"
+math.erf()
+--- err
+argument error: `math.erf()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.erf()
+  |      ^^^
+
+=== math-erf-2
+import "ghost:math"
+math.erf({})
+--- err
+value error: `math.erf()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.erf({})
+  |      ^^^
+
+=== math-erf-3
+import "ghost:math"
+math.erf("text", "text")
+--- err
+argument error: `math.erf()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.erf("text", "text")
+  |      ^^^
+
+=== math-erf-4
+import "ghost:math"
+math.erf(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.erf()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.erf(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^
+
+=== math-erfc
+import "ghost:math"
+math.erfc()
+--- err
+argument error: `math.erfc()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.erfc()
+  |      ^^^^
+
+=== math-erfc-2
+import "ghost:math"
+math.erfc({})
+--- err
+value error: `math.erfc()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.erfc({})
+  |      ^^^^
+
+=== math-erfc-3
+import "ghost:math"
+math.erfc("text", "text")
+--- err
+argument error: `math.erfc()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.erfc("text", "text")
+  |      ^^^^
+
+=== math-erfc-4
+import "ghost:math"
+math.erfc(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.erfc()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.erfc(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-exp
+import "ghost:math"
+math.exp()
+--- err
+argument error: `math.exp()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.exp()
+  |      ^^^
+
+=== math-exp-2
+import "ghost:math"
+math.exp({})
+--- err
+value error: `math.exp()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.exp({})
+  |      ^^^
+
+=== math-exp-3
+import "ghost:math"
+math.exp("text", "text")
+--- err
+argument error: `math.exp()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.exp("text", "text")
+  |      ^^^
+
+=== math-exp-4
+import "ghost:math"
+math.exp(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.exp()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.exp(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^
+
+=== math-exp2
+import "ghost:math"
+math.exp2()
+--- err
+argument error: `math.exp2()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.exp2()
+  |      ^^^^
+
+=== math-exp2-2
+import "ghost:math"
+math.exp2({})
+--- err
+value error: `math.exp2()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.exp2({})
+  |      ^^^^
+
+=== math-exp2-3
+import "ghost:math"
+math.exp2("text", "text")
+--- err
+argument error: `math.exp2()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.exp2("text", "text")
+  |      ^^^^
+
+=== math-exp2-4
+import "ghost:math"
+math.exp2(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.exp2()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.exp2(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-expm1
+import "ghost:math"
+math.expm1()
+--- err
+argument error: `math.expm1()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.expm1()
+  |      ^^^^^
+
+=== math-expm1-2
+import "ghost:math"
+math.expm1({})
+--- err
+value error: `math.expm1()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.expm1({})
+  |      ^^^^^
+
+=== math-expm1-3
+import "ghost:math"
+math.expm1("text", "text")
+--- err
+argument error: `math.expm1()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.expm1("text", "text")
+  |      ^^^^^
+
+=== math-expm1-4
+import "ghost:math"
+math.expm1(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.expm1()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.expm1(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-factorial
+import "ghost:math"
+math.factorial()
+--- err
+argument error: `math.factorial()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.factorial()
+  |      ^^^^^^^^^
+
+=== math-factorial-2
+import "ghost:math"
+math.factorial({})
+--- err
+argument error: `math.factorial()` expects argument 1 to be a number, got map
+ --> main.gs:2:6
+  |
+2 | math.factorial({})
+  |      ^^^^^^^^^
+
+=== math-factorial-3
+import "ghost:math"
+math.factorial("text", "text")
+--- err
+argument error: `math.factorial()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.factorial("text", "text")
+  |      ^^^^^^^^^
+
+=== math-factorial-4
+import "ghost:math"
+math.factorial(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.factorial()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.factorial(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^
+
+=== math-flatten
+import "ghost:math"
+math.flatten()
+--- err
+argument error: `math.flatten()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.flatten()
+  |      ^^^^^^^
+
+=== math-flatten-2
+import "ghost:math"
+math.flatten({})
+--- err
+argument error: `math.flatten()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.flatten({})
+  |      ^^^^^^^
+
+=== math-flatten-3
+import "ghost:math"
+math.flatten("text", "text")
+--- err
+argument error: `math.flatten()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.flatten("text", "text")
+  |      ^^^^^^^
+
+=== math-floor
+import "ghost:math"
+math.floor()
+--- err
+argument error: `math.floor()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.floor()
+  |      ^^^^^
+
+=== math-floor-2
+import "ghost:math"
+math.floor({})
+--- err
+value error: `math.floor()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.floor({})
+  |      ^^^^^
+
+=== math-floor-3
+import "ghost:math"
+math.floor("text", "text")
+--- err
+argument error: `math.floor()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.floor("text", "text")
+  |      ^^^^^
+
+=== math-floor-4
+import "ghost:math"
+math.floor(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.floor()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.floor(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-full
+import "ghost:math"
+math.full()
+--- err
+argument error: `math.full()` expects between 2 and 3 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.full()
+  |      ^^^^
+
+=== math-full-2
+import "ghost:math"
+math.full({})
+--- err
+argument error: `math.full()` expects between 2 and 3 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.full({})
+  |      ^^^^
+
+=== math-full-3
+import "ghost:math"
+math.full("text", "text")
+--- err
+argument error: `math.full()` expects argument 2 to be a number, got string
+ --> main.gs:2:6
+  |
+2 | math.full("text", "text")
+  |      ^^^^
+
+=== math-full-4
+import "ghost:math"
+math.full(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.full()` expects between 2 and 3 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.full(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-gamma
+import "ghost:math"
+math.gamma()
+--- err
+argument error: `math.gamma()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.gamma()
+  |      ^^^^^
+
+=== math-gamma-2
+import "ghost:math"
+math.gamma({})
+--- err
+value error: `math.gamma()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.gamma({})
+  |      ^^^^^
+
+=== math-gamma-3
+import "ghost:math"
+math.gamma("text", "text")
+--- err
+argument error: `math.gamma()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.gamma("text", "text")
+  |      ^^^^^
+
+=== math-gamma-4
+import "ghost:math"
+math.gamma(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.gamma()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.gamma(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-gcd
+import "ghost:math"
+math.gcd()
+--- err
+argument error: `math.gcd()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.gcd()
+  |      ^^^
+
+=== math-gcd-2
+import "ghost:math"
+math.gcd({})
+--- err
+argument error: `math.gcd()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.gcd({})
+  |      ^^^
+
+=== math-gcd-3
+import "ghost:math"
+math.gcd("text", "text")
+--- err
+argument error: `math.gcd()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.gcd("text", "text")
+  |      ^^^
+
+=== math-hypot
+import "ghost:math"
+math.hypot()
+--- err
+argument error: `math.hypot()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.hypot()
+  |      ^^^^^
+
+=== math-hypot-2
+import "ghost:math"
+math.hypot({})
+--- err
+argument error: `math.hypot()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.hypot({})
+  |      ^^^^^
+
+=== math-hypot-3
+import "ghost:math"
+math.hypot("text", "text")
+--- err
+value error: `math.hypot()` expected a number or a list of numbers, found string
+ --> main.gs:2:6
+  |
+2 | math.hypot("text", "text")
+  |      ^^^^^
+
+=== math-hypot-4
+import "ghost:math"
+math.hypot(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.hypot()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.hypot(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-identity
+import "ghost:math"
+math.identity()
+--- err
+argument error: `math.identity()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.identity()
+  |      ^^^^^^^^
+
+=== math-identity-2
+import "ghost:math"
+math.identity({})
+--- err
+argument error: `math.identity()` expects argument 1 to be a number, got map
+ --> main.gs:2:6
+  |
+2 | math.identity({})
+  |      ^^^^^^^^
+
+=== math-identity-3
+import "ghost:math"
+math.identity("text", "text")
+--- err
+argument error: `math.identity()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.identity("text", "text")
+  |      ^^^^^^^^
+
+=== math-identity-4
+import "ghost:math"
+math.identity(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.identity()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.identity(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== math-inverse
+import "ghost:math"
+math.inverse()
+--- err
+argument error: `math.inverse()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.inverse()
+  |      ^^^^^^^
+
+=== math-inverse-2
+import "ghost:math"
+math.inverse({})
+--- err
+argument error: `math.inverse()` expects argument 1 to be a list, got map
+ --> main.gs:2:6
+  |
+2 | math.inverse({})
+  |      ^^^^^^^
+
+=== math-inverse-3
+import "ghost:math"
+math.inverse("text", "text")
+--- err
+argument error: `math.inverse()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.inverse("text", "text")
+  |      ^^^^^^^
+
+=== math-inverse-4
+import "ghost:math"
+math.inverse(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.inverse()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.inverse(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^
+
+=== math-isClose
+import "ghost:math"
+math.isClose()
+--- err
+argument error: `math.isClose()` expects between 2 and 3 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.isClose()
+  |      ^^^^^^^
+
+=== math-isClose-2
+import "ghost:math"
+math.isClose({})
+--- err
+argument error: `math.isClose()` expects between 2 and 3 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.isClose({})
+  |      ^^^^^^^
+
+=== math-isClose-3
+import "ghost:math"
+math.isClose("text", "text")
+--- err
+value error: `math.isClose()` expected a number or a list of numbers, found string
+ --> main.gs:2:6
+  |
+2 | math.isClose("text", "text")
+  |      ^^^^^^^
+
+=== math-isClose-4
+import "ghost:math"
+math.isClose(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.isClose()` expects between 2 and 3 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.isClose(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^
+
+=== math-isEven
+import "ghost:math"
+math.isEven()
+--- err
+argument error: `math.isEven()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.isEven()
+  |      ^^^^^^
+
+=== math-isEven-2
+import "ghost:math"
+math.isEven({})
+--- err
+value error: `math.isEven()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.isEven({})
+  |      ^^^^^^
+
+=== math-isEven-3
+import "ghost:math"
+math.isEven("text", "text")
+--- err
+argument error: `math.isEven()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.isEven("text", "text")
+  |      ^^^^^^
+
+=== math-isEven-4
+import "ghost:math"
+math.isEven(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.isEven()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.isEven(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== math-isFinite
+import "ghost:math"
+math.isFinite()
+--- err
+argument error: `math.isFinite()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.isFinite()
+  |      ^^^^^^^^
+
+=== math-isFinite-2
+import "ghost:math"
+math.isFinite({})
+--- err
+value error: `math.isFinite()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.isFinite({})
+  |      ^^^^^^^^
+
+=== math-isFinite-3
+import "ghost:math"
+math.isFinite("text", "text")
+--- err
+argument error: `math.isFinite()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.isFinite("text", "text")
+  |      ^^^^^^^^
+
+=== math-isFinite-4
+import "ghost:math"
+math.isFinite(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.isFinite()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.isFinite(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== math-isInfinite
+import "ghost:math"
+math.isInfinite()
+--- err
+argument error: `math.isInfinite()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.isInfinite()
+  |      ^^^^^^^^^^
+
+=== math-isInfinite-2
+import "ghost:math"
+math.isInfinite({})
+--- err
+value error: `math.isInfinite()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.isInfinite({})
+  |      ^^^^^^^^^^
+
+=== math-isInfinite-3
+import "ghost:math"
+math.isInfinite("text", "text")
+--- err
+argument error: `math.isInfinite()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.isInfinite("text", "text")
+  |      ^^^^^^^^^^
+
+=== math-isInfinite-4
+import "ghost:math"
+math.isInfinite(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.isInfinite()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.isInfinite(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== math-isInteger
+import "ghost:math"
+math.isInteger()
+--- err
+argument error: `math.isInteger()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.isInteger()
+  |      ^^^^^^^^^
+
+=== math-isInteger-2
+import "ghost:math"
+math.isInteger({})
+--- err
+value error: `math.isInteger()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.isInteger({})
+  |      ^^^^^^^^^
+
+=== math-isInteger-3
+import "ghost:math"
+math.isInteger("text", "text")
+--- err
+argument error: `math.isInteger()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.isInteger("text", "text")
+  |      ^^^^^^^^^
+
+=== math-isInteger-4
+import "ghost:math"
+math.isInteger(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.isInteger()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.isInteger(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^
+
+=== math-isNaN
+import "ghost:math"
+math.isNaN()
+--- err
+argument error: `math.isNaN()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.isNaN()
+  |      ^^^^^
+
+=== math-isNaN-2
+import "ghost:math"
+math.isNaN({})
+--- err
+value error: `math.isNaN()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.isNaN({})
+  |      ^^^^^
+
+=== math-isNaN-3
+import "ghost:math"
+math.isNaN("text", "text")
+--- err
+argument error: `math.isNaN()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.isNaN("text", "text")
+  |      ^^^^^
+
+=== math-isNaN-4
+import "ghost:math"
+math.isNaN(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.isNaN()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.isNaN(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-isNegative
+import "ghost:math"
+math.isNegative()
+--- err
+argument error: `math.isNegative()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.isNegative()
+  |      ^^^^^^^^^^
+
+=== math-isNegative-2
+import "ghost:math"
+math.isNegative({})
+--- err
+value error: `math.isNegative()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.isNegative({})
+  |      ^^^^^^^^^^
+
+=== math-isNegative-3
+import "ghost:math"
+math.isNegative("text", "text")
+--- err
+argument error: `math.isNegative()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.isNegative("text", "text")
+  |      ^^^^^^^^^^
+
+=== math-isNegative-4
+import "ghost:math"
+math.isNegative(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.isNegative()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.isNegative(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== math-isOdd
+import "ghost:math"
+math.isOdd()
+--- err
+argument error: `math.isOdd()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.isOdd()
+  |      ^^^^^
+
+=== math-isOdd-2
+import "ghost:math"
+math.isOdd({})
+--- err
+value error: `math.isOdd()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.isOdd({})
+  |      ^^^^^
+
+=== math-isOdd-3
+import "ghost:math"
+math.isOdd("text", "text")
+--- err
+argument error: `math.isOdd()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.isOdd("text", "text")
+  |      ^^^^^
+
+=== math-isOdd-4
+import "ghost:math"
+math.isOdd(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.isOdd()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.isOdd(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-isPositive
+import "ghost:math"
+math.isPositive()
+--- err
+argument error: `math.isPositive()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.isPositive()
+  |      ^^^^^^^^^^
+
+=== math-isPositive-2
+import "ghost:math"
+math.isPositive({})
+--- err
+value error: `math.isPositive()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.isPositive({})
+  |      ^^^^^^^^^^
+
+=== math-isPositive-3
+import "ghost:math"
+math.isPositive("text", "text")
+--- err
+argument error: `math.isPositive()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.isPositive("text", "text")
+  |      ^^^^^^^^^^
+
+=== math-isPositive-4
+import "ghost:math"
+math.isPositive(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.isPositive()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.isPositive(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== math-isPrime
+import "ghost:math"
+math.isPrime()
+--- err
+argument error: `math.isPrime()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.isPrime()
+  |      ^^^^^^^
+
+=== math-isPrime-2
+import "ghost:math"
+math.isPrime({})
+--- err
+argument error: `math.isPrime()` expects argument 1 to be a number, got map
+ --> main.gs:2:6
+  |
+2 | math.isPrime({})
+  |      ^^^^^^^
+
+=== math-isPrime-3
+import "ghost:math"
+math.isPrime("text", "text")
+--- err
+argument error: `math.isPrime()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.isPrime("text", "text")
+  |      ^^^^^^^
+
+=== math-isPrime-4
+import "ghost:math"
+math.isPrime(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.isPrime()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.isPrime(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^
+
+=== math-isZero
+import "ghost:math"
+math.isZero()
+--- err
+argument error: `math.isZero()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.isZero()
+  |      ^^^^^^
+
+=== math-isZero-2
+import "ghost:math"
+math.isZero({})
+--- err
+value error: `math.isZero()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.isZero({})
+  |      ^^^^^^
+
+=== math-isZero-3
+import "ghost:math"
+math.isZero("text", "text")
+--- err
+argument error: `math.isZero()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.isZero("text", "text")
+  |      ^^^^^^
+
+=== math-isZero-4
+import "ghost:math"
+math.isZero(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.isZero()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.isZero(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== math-lcm
+import "ghost:math"
+math.lcm()
+--- err
+argument error: `math.lcm()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.lcm()
+  |      ^^^
+
+=== math-lcm-2
+import "ghost:math"
+math.lcm({})
+--- err
+argument error: `math.lcm()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.lcm({})
+  |      ^^^
+
+=== math-lcm-3
+import "ghost:math"
+math.lcm("text", "text")
+--- err
+argument error: `math.lcm()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.lcm("text", "text")
+  |      ^^^
+
+=== math-lerp
+import "ghost:math"
+math.lerp()
+--- err
+argument error: `math.lerp()` expects 3 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.lerp()
+  |      ^^^^
+
+=== math-lerp-2
+import "ghost:math"
+math.lerp({})
+--- err
+argument error: `math.lerp()` expects 3 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.lerp({})
+  |      ^^^^
+
+=== math-lerp-3
+import "ghost:math"
+math.lerp("text", "text")
+--- err
+argument error: `math.lerp()` expects 3 arguments, got 2
+ --> main.gs:2:6
+  |
+2 | math.lerp("text", "text")
+  |      ^^^^
+
+=== math-lerp-4
+import "ghost:math"
+math.lerp(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.lerp()` expects 3 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.lerp(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-linspace
+import "ghost:math"
+math.linspace()
+--- err
+argument error: `math.linspace()` expects 3 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.linspace()
+  |      ^^^^^^^^
+
+=== math-linspace-2
+import "ghost:math"
+math.linspace({})
+--- err
+argument error: `math.linspace()` expects 3 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.linspace({})
+  |      ^^^^^^^^
+
+=== math-linspace-3
+import "ghost:math"
+math.linspace("text", "text")
+--- err
+argument error: `math.linspace()` expects 3 arguments, got 2
+ --> main.gs:2:6
+  |
+2 | math.linspace("text", "text")
+  |      ^^^^^^^^
+
+=== math-linspace-4
+import "ghost:math"
+math.linspace(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.linspace()` expects 3 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.linspace(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== math-log
+import "ghost:math"
+math.log()
+--- err
+argument error: `math.log()` expects between 1 and 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.log()
+  |      ^^^
+
+=== math-log-2
+import "ghost:math"
+math.log({})
+--- err
+value error: `math.log()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.log({})
+  |      ^^^
+
+=== math-log-3
+import "ghost:math"
+math.log("text", "text")
+--- err
+argument error: `math.log()` expects argument 2 to be a number, got string
+ --> main.gs:2:6
+  |
+2 | math.log("text", "text")
+  |      ^^^
+
+=== math-log-4
+import "ghost:math"
+math.log(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.log()` expects between 1 and 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.log(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^
+
+=== math-log10
+import "ghost:math"
+math.log10()
+--- err
+argument error: `math.log10()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.log10()
+  |      ^^^^^
+
+=== math-log10-2
+import "ghost:math"
+math.log10({})
+--- err
+value error: `math.log10()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.log10({})
+  |      ^^^^^
+
+=== math-log10-3
+import "ghost:math"
+math.log10("text", "text")
+--- err
+argument error: `math.log10()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.log10("text", "text")
+  |      ^^^^^
+
+=== math-log10-4
+import "ghost:math"
+math.log10(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.log10()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.log10(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-log1p
+import "ghost:math"
+math.log1p()
+--- err
+argument error: `math.log1p()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.log1p()
+  |      ^^^^^
+
+=== math-log1p-2
+import "ghost:math"
+math.log1p({})
+--- err
+value error: `math.log1p()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.log1p({})
+  |      ^^^^^
+
+=== math-log1p-3
+import "ghost:math"
+math.log1p("text", "text")
+--- err
+argument error: `math.log1p()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.log1p("text", "text")
+  |      ^^^^^
+
+=== math-log1p-4
+import "ghost:math"
+math.log1p(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.log1p()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.log1p(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-log2
+import "ghost:math"
+math.log2()
+--- err
+argument error: `math.log2()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.log2()
+  |      ^^^^
+
+=== math-log2-2
+import "ghost:math"
+math.log2({})
+--- err
+value error: `math.log2()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.log2({})
+  |      ^^^^
+
+=== math-log2-3
+import "ghost:math"
+math.log2("text", "text")
+--- err
+argument error: `math.log2()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.log2("text", "text")
+  |      ^^^^
+
+=== math-log2-4
+import "ghost:math"
+math.log2(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.log2()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.log2(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-logGamma
+import "ghost:math"
+math.logGamma()
+--- err
+argument error: `math.logGamma()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.logGamma()
+  |      ^^^^^^^^
+
+=== math-logGamma-2
+import "ghost:math"
+math.logGamma({})
+--- err
+value error: `math.logGamma()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.logGamma({})
+  |      ^^^^^^^^
+
+=== math-logGamma-3
+import "ghost:math"
+math.logGamma("text", "text")
+--- err
+argument error: `math.logGamma()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.logGamma("text", "text")
+  |      ^^^^^^^^
+
+=== math-logGamma-4
+import "ghost:math"
+math.logGamma(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.logGamma()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.logGamma(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== math-matmul [S12]
+import "ghost:math"
+math.matmul()
+--- err
+argument error: `math.matmul()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.matmul()
+  |      ^^^^^^
+--- go err
+argument error: `math.dot()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.matmul()
+  |      ^^^^^^
+
+=== math-matmul-2 [S12]
+import "ghost:math"
+math.matmul({})
+--- err
+argument error: `math.matmul()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.matmul({})
+  |      ^^^^^^
+--- go err
+argument error: `math.dot()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.matmul({})
+  |      ^^^^^^
+
+=== math-matmul-3 [S12]
+import "ghost:math"
+math.matmul("text", "text")
+--- err
+argument error: `math.matmul()` expects argument 1 to be a list, got string
+ --> main.gs:2:6
+  |
+2 | math.matmul("text", "text")
+  |      ^^^^^^
+--- go err
+argument error: `math.dot()` expects argument 1 to be a list, got string
+ --> main.gs:2:6
+  |
+2 | math.matmul("text", "text")
+  |      ^^^^^^
+
+=== math-matmul-4 [S12]
+import "ghost:math"
+math.matmul(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.matmul()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.matmul(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+--- go err
+argument error: `math.dot()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.matmul(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== math-max
+import "ghost:math"
+math.max()
+--- err
+argument error: `math.max()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.max()
+  |      ^^^
+
+=== math-max-2
+import "ghost:math"
+math.max({})
+--- err
+argument error: `math.max()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.max({})
+  |      ^^^
+
+=== math-max-3
+import "ghost:math"
+math.max("text", "text")
+--- err
+argument error: `math.max()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.max("text", "text")
+  |      ^^^
+
+=== math-maximum
+import "ghost:math"
+math.maximum()
+--- err
+argument error: `math.maximum()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.maximum()
+  |      ^^^^^^^
+
+=== math-maximum-2
+import "ghost:math"
+math.maximum({})
+--- err
+argument error: `math.maximum()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.maximum({})
+  |      ^^^^^^^
+
+=== math-maximum-3
+import "ghost:math"
+math.maximum("text", "text")
+--- err
+value error: `math.maximum()` expected a number or a list of numbers, found string
+ --> main.gs:2:6
+  |
+2 | math.maximum("text", "text")
+  |      ^^^^^^^
+
+=== math-maximum-4
+import "ghost:math"
+math.maximum(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.maximum()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.maximum(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^
+
+=== math-mean
+import "ghost:math"
+math.mean()
+--- err
+argument error: `math.mean()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.mean()
+  |      ^^^^
+
+=== math-mean-2
+import "ghost:math"
+math.mean({})
+--- err
+argument error: `math.mean()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.mean({})
+  |      ^^^^
+
+=== math-mean-3
+import "ghost:math"
+math.mean("text", "text")
+--- err
+argument error: `math.mean()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.mean("text", "text")
+  |      ^^^^
+
+=== math-median
+import "ghost:math"
+math.median()
+--- err
+argument error: `math.median()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.median()
+  |      ^^^^^^
+
+=== math-median-2
+import "ghost:math"
+math.median({})
+--- err
+argument error: `math.median()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.median({})
+  |      ^^^^^^
+
+=== math-median-3
+import "ghost:math"
+math.median("text", "text")
+--- err
+argument error: `math.median()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.median("text", "text")
+  |      ^^^^^^
+
+=== math-min
+import "ghost:math"
+math.min()
+--- err
+argument error: `math.min()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.min()
+  |      ^^^
+
+=== math-min-2
+import "ghost:math"
+math.min({})
+--- err
+argument error: `math.min()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.min({})
+  |      ^^^
+
+=== math-min-3
+import "ghost:math"
+math.min("text", "text")
+--- err
+argument error: `math.min()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.min("text", "text")
+  |      ^^^
+
+=== math-minimum
+import "ghost:math"
+math.minimum()
+--- err
+argument error: `math.minimum()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.minimum()
+  |      ^^^^^^^
+
+=== math-minimum-2
+import "ghost:math"
+math.minimum({})
+--- err
+argument error: `math.minimum()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.minimum({})
+  |      ^^^^^^^
+
+=== math-minimum-3
+import "ghost:math"
+math.minimum("text", "text")
+--- err
+value error: `math.minimum()` expected a number or a list of numbers, found string
+ --> main.gs:2:6
+  |
+2 | math.minimum("text", "text")
+  |      ^^^^^^^
+
+=== math-minimum-4
+import "ghost:math"
+math.minimum(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.minimum()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.minimum(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^
+
+=== math-mod
+import "ghost:math"
+math.mod()
+--- err
+argument error: `math.mod()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.mod()
+  |      ^^^
+
+=== math-mod-2
+import "ghost:math"
+math.mod({})
+--- err
+argument error: `math.mod()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.mod({})
+  |      ^^^
+
+=== math-mod-3
+import "ghost:math"
+math.mod("text", "text")
+--- err
+value error: `math.mod()` expected a number or a list of numbers, found string
+ --> main.gs:2:6
+  |
+2 | math.mod("text", "text")
+  |      ^^^
+
+=== math-mod-4
+import "ghost:math"
+math.mod(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.mod()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.mod(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^
+
+=== math-mode
+import "ghost:math"
+math.mode()
+--- err
+argument error: `math.mode()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.mode()
+  |      ^^^^
+
+=== math-mode-2
+import "ghost:math"
+math.mode({})
+--- err
+argument error: `math.mode()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.mode({})
+  |      ^^^^
+
+=== math-mode-3
+import "ghost:math"
+math.mode("text", "text")
+--- err
+argument error: `math.mode()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.mode("text", "text")
+  |      ^^^^
+
+=== math-multiply
+import "ghost:math"
+math.multiply()
+--- err
+argument error: `math.multiply()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.multiply()
+  |      ^^^^^^^^
+
+=== math-multiply-2
+import "ghost:math"
+math.multiply({})
+--- err
+argument error: `math.multiply()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.multiply({})
+  |      ^^^^^^^^
+
+=== math-multiply-3
+import "ghost:math"
+math.multiply("text", "text")
+--- err
+value error: `math.multiply()` expected a number or a list of numbers, found string
+ --> main.gs:2:6
+  |
+2 | math.multiply("text", "text")
+  |      ^^^^^^^^
+
+=== math-multiply-4
+import "ghost:math"
+math.multiply(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.multiply()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.multiply(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== math-noise
+import "ghost:math"
+math.noise()
+--- err
+argument error: `math.noise()` expects between 1 and 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.noise()
+  |      ^^^^^
+
+=== math-noise-2
+import "ghost:math"
+math.noise({})
+--- err
+argument error: `math.noise()` expects argument 1 to be a number, got map
+ --> main.gs:2:6
+  |
+2 | math.noise({})
+  |      ^^^^^
+
+=== math-noise-3
+import "ghost:math"
+math.noise("text", "text")
+--- err
+argument error: `math.noise()` expects argument 1 to be a number, got string
+ --> main.gs:2:6
+  |
+2 | math.noise("text", "text")
+  |      ^^^^^
+
+=== math-noise-4
+import "ghost:math"
+math.noise(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.noise()` expects between 1 and 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.noise(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-norm
+import "ghost:math"
+math.norm()
+--- err
+argument error: `math.norm()` expects between 1 and 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.norm()
+  |      ^^^^
+
+=== math-norm-2
+import "ghost:math"
+math.norm({})
+--- err
+argument error: `math.norm()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.norm({})
+  |      ^^^^
+
+=== math-norm-3
+import "ghost:math"
+math.norm("text", "text")
+--- err
+argument error: `math.norm()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.norm("text", "text")
+  |      ^^^^
+
+=== math-norm-4
+import "ghost:math"
+math.norm(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.norm()` expects between 1 and 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.norm(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-normalize
+import "ghost:math"
+math.normalize()
+--- err
+argument error: `math.normalize()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.normalize()
+  |      ^^^^^^^^^
+
+=== math-normalize-2
+import "ghost:math"
+math.normalize({})
+--- err
+argument error: `math.normalize()` expects argument 1 to be a list, got map
+ --> main.gs:2:6
+  |
+2 | math.normalize({})
+  |      ^^^^^^^^^
+
+=== math-normalize-3
+import "ghost:math"
+math.normalize("text", "text")
+--- err
+argument error: `math.normalize()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.normalize("text", "text")
+  |      ^^^^^^^^^
+
+=== math-normalize-4
+import "ghost:math"
+math.normalize(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.normalize()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.normalize(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^
+
+=== math-ones
+import "ghost:math"
+math.ones()
+--- err
+argument error: `math.ones()` expects between 1 and 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.ones()
+  |      ^^^^
+
+=== math-ones-2
+import "ghost:math"
+math.ones({})
+--- err
+argument error: `math.ones()` expects argument 1 to be a number, got map
+ --> main.gs:2:6
+  |
+2 | math.ones({})
+  |      ^^^^
+
+=== math-ones-3
+import "ghost:math"
+math.ones("text", "text")
+--- err
+argument error: `math.ones()` expects argument 1 to be a number, got string
+ --> main.gs:2:6
+  |
+2 | math.ones("text", "text")
+  |      ^^^^
+
+=== math-ones-4
+import "ghost:math"
+math.ones(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.ones()` expects between 1 and 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.ones(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-outer
+import "ghost:math"
+math.outer()
+--- err
+argument error: `math.outer()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.outer()
+  |      ^^^^^
+
+=== math-outer-2
+import "ghost:math"
+math.outer({})
+--- err
+argument error: `math.outer()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.outer({})
+  |      ^^^^^
+
+=== math-outer-3
+import "ghost:math"
+math.outer("text", "text")
+--- err
+argument error: `math.outer()` expects argument 1 to be a list, got string
+ --> main.gs:2:6
+  |
+2 | math.outer("text", "text")
+  |      ^^^^^
+
+=== math-outer-4
+import "ghost:math"
+math.outer(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.outer()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.outer(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-percentile
+import "ghost:math"
+math.percentile()
+--- err
+argument error: `math.percentile()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.percentile()
+  |      ^^^^^^^^^^
+
+=== math-percentile-2
+import "ghost:math"
+math.percentile({})
+--- err
+argument error: `math.percentile()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.percentile({})
+  |      ^^^^^^^^^^
+
+=== math-percentile-3
+import "ghost:math"
+math.percentile("text", "text")
+--- err
+argument error: `math.percentile()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.percentile("text", "text")
+  |      ^^^^^^^^^^
+
+=== math-percentile-4
+import "ghost:math"
+math.percentile(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.percentile()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.percentile(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== math-permutations
+import "ghost:math"
+math.permutations()
+--- err
+argument error: `math.permutations()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.permutations()
+  |      ^^^^^^^^^^^^
+
+=== math-permutations-2
+import "ghost:math"
+math.permutations({})
+--- err
+argument error: `math.permutations()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.permutations({})
+  |      ^^^^^^^^^^^^
+
+=== math-permutations-3
+import "ghost:math"
+math.permutations("text", "text")
+--- err
+argument error: `math.permutations()` expects argument 1 to be a number, got string
+ --> main.gs:2:6
+  |
+2 | math.permutations("text", "text")
+  |      ^^^^^^^^^^^^
+
+=== math-permutations-4
+import "ghost:math"
+math.permutations(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.permutations()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.permutations(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^^^
+
+=== math-pow
+import "ghost:math"
+math.pow()
+--- err
+argument error: `math.pow()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.pow()
+  |      ^^^
+
+=== math-pow-2
+import "ghost:math"
+math.pow({})
+--- err
+argument error: `math.pow()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.pow({})
+  |      ^^^
+
+=== math-pow-3
+import "ghost:math"
+math.pow("text", "text")
+--- err
+value error: `math.pow()` expected a number or a list of numbers, found string
+ --> main.gs:2:6
+  |
+2 | math.pow("text", "text")
+  |      ^^^
+
+=== math-pow-4
+import "ghost:math"
+math.pow(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.pow()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.pow(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^
+
+=== math-product
+import "ghost:math"
+math.product()
+--- err
+argument error: `math.product()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.product()
+  |      ^^^^^^^
+
+=== math-product-2
+import "ghost:math"
+math.product({})
+--- err
+argument error: `math.product()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.product({})
+  |      ^^^^^^^
+
+=== math-product-3
+import "ghost:math"
+math.product("text", "text")
+--- err
+argument error: `math.product()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.product("text", "text")
+  |      ^^^^^^^
+
+=== math-quantile
+import "ghost:math"
+math.quantile()
+--- err
+argument error: `math.quantile()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.quantile()
+  |      ^^^^^^^^
+
+=== math-quantile-2
+import "ghost:math"
+math.quantile({})
+--- err
+argument error: `math.quantile()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.quantile({})
+  |      ^^^^^^^^
+
+=== math-quantile-3
+import "ghost:math"
+math.quantile("text", "text")
+--- err
+argument error: `math.quantile()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.quantile("text", "text")
+  |      ^^^^^^^^
+
+=== math-quantile-4
+import "ghost:math"
+math.quantile(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.quantile()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.quantile(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== math-radians
+import "ghost:math"
+math.radians()
+--- err
+argument error: `math.radians()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.radians()
+  |      ^^^^^^^
+
+=== math-radians-2
+import "ghost:math"
+math.radians({})
+--- err
+value error: `math.radians()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.radians({})
+  |      ^^^^^^^
+
+=== math-radians-3
+import "ghost:math"
+math.radians("text", "text")
+--- err
+argument error: `math.radians()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.radians("text", "text")
+  |      ^^^^^^^
+
+=== math-radians-4
+import "ghost:math"
+math.radians(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.radians()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.radians(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^
+
+=== math-randomInt
+import "ghost:math"
+math.randomInt()
+--- err
+argument error: `math.randomInt()` expects between 1 and 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.randomInt()
+  |      ^^^^^^^^^
+
+=== math-randomInt-2
+import "ghost:math"
+math.randomInt({})
+--- err
+argument error: `math.randomInt()` expects argument 1 to be a number, got map
+ --> main.gs:2:6
+  |
+2 | math.randomInt({})
+  |      ^^^^^^^^^
+
+=== math-randomInt-3
+import "ghost:math"
+math.randomInt("text", "text")
+--- err
+argument error: `math.randomInt()` expects argument 1 to be a number, got string
+ --> main.gs:2:6
+  |
+2 | math.randomInt("text", "text")
+  |      ^^^^^^^^^
+
+=== math-randomInt-4
+import "ghost:math"
+math.randomInt(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.randomInt()` expects between 1 and 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.randomInt(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^
+
+=== math-randomSeed
+import "ghost:math"
+math.randomSeed()
+--- err
+argument error: `math.randomSeed()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.randomSeed()
+  |      ^^^^^^^^^^
+
+=== math-randomSeed-2
+import "ghost:math"
+math.randomSeed({})
+--- err
+argument error: `math.randomSeed()` expects argument 1 to be a number, got map
+ --> main.gs:2:6
+  |
+2 | math.randomSeed({})
+  |      ^^^^^^^^^^
+
+=== math-randomSeed-3
+import "ghost:math"
+math.randomSeed("text", "text")
+--- err
+argument error: `math.randomSeed()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.randomSeed("text", "text")
+  |      ^^^^^^^^^^
+
+=== math-randomSeed-4
+import "ghost:math"
+math.randomSeed(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.randomSeed()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.randomSeed(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== math-reciprocal
+import "ghost:math"
+math.reciprocal()
+--- err
+argument error: `math.reciprocal()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.reciprocal()
+  |      ^^^^^^^^^^
+
+=== math-reciprocal-2
+import "ghost:math"
+math.reciprocal({})
+--- err
+value error: `math.reciprocal()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.reciprocal({})
+  |      ^^^^^^^^^^
+
+=== math-reciprocal-3
+import "ghost:math"
+math.reciprocal("text", "text")
+--- err
+argument error: `math.reciprocal()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.reciprocal("text", "text")
+  |      ^^^^^^^^^^
+
+=== math-reciprocal-4
+import "ghost:math"
+math.reciprocal(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.reciprocal()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.reciprocal(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== math-remainder
+import "ghost:math"
+math.remainder()
+--- err
+argument error: `math.remainder()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.remainder()
+  |      ^^^^^^^^^
+
+=== math-remainder-2
+import "ghost:math"
+math.remainder({})
+--- err
+argument error: `math.remainder()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.remainder({})
+  |      ^^^^^^^^^
+
+=== math-remainder-3
+import "ghost:math"
+math.remainder("text", "text")
+--- err
+value error: `math.remainder()` expected a number or a list of numbers, found string
+ --> main.gs:2:6
+  |
+2 | math.remainder("text", "text")
+  |      ^^^^^^^^^
+
+=== math-remainder-4
+import "ghost:math"
+math.remainder(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.remainder()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.remainder(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^
+
+=== math-reshape
+import "ghost:math"
+math.reshape()
+--- err
+argument error: `math.reshape()` expects between 2 and 3 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.reshape()
+  |      ^^^^^^^
+
+=== math-reshape-2
+import "ghost:math"
+math.reshape({})
+--- err
+argument error: `math.reshape()` expects between 2 and 3 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.reshape({})
+  |      ^^^^^^^
+
+=== math-reshape-3
+import "ghost:math"
+math.reshape("text", "text")
+--- err
+argument error: `math.reshape()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.reshape("text", "text")
+  |      ^^^^^^^
+
+=== math-reshape-4
+import "ghost:math"
+math.reshape(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.reshape()` expects between 2 and 3 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.reshape(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^
+
+=== math-round
+import "ghost:math"
+math.round()
+--- err
+argument error: `math.round()` expects between 1 and 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.round()
+  |      ^^^^^
+
+=== math-round-2
+import "ghost:math"
+math.round({})
+--- err
+value error: `math.round()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.round({})
+  |      ^^^^^
+
+=== math-round-3
+import "ghost:math"
+math.round("text", "text")
+--- err
+argument error: `math.round()` expects argument 2 to be a number, got string
+ --> main.gs:2:6
+  |
+2 | math.round("text", "text")
+  |      ^^^^^
+
+=== math-round-4
+import "ghost:math"
+math.round(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.round()` expects between 1 and 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.round(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-sampleStandardDeviation
+import "ghost:math"
+math.sampleStandardDeviation()
+--- err
+argument error: `math.sampleStandardDeviation()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.sampleStandardDeviation()
+  |      ^^^^^^^^^^^^^^^^^^^^^^^
+
+=== math-sampleStandardDeviation-2
+import "ghost:math"
+math.sampleStandardDeviation({})
+--- err
+argument error: `math.sampleStandardDeviation()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.sampleStandardDeviation({})
+  |      ^^^^^^^^^^^^^^^^^^^^^^^
+
+=== math-sampleStandardDeviation-3
+import "ghost:math"
+math.sampleStandardDeviation("text", "text")
+--- err
+argument error: `math.sampleStandardDeviation()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.sampleStandardDeviation("text", "text")
+  |      ^^^^^^^^^^^^^^^^^^^^^^^
+
+=== math-sampleVariance
+import "ghost:math"
+math.sampleVariance()
+--- err
+argument error: `math.sampleVariance()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.sampleVariance()
+  |      ^^^^^^^^^^^^^^
+
+=== math-sampleVariance-2
+import "ghost:math"
+math.sampleVariance({})
+--- err
+argument error: `math.sampleVariance()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.sampleVariance({})
+  |      ^^^^^^^^^^^^^^
+
+=== math-sampleVariance-3
+import "ghost:math"
+math.sampleVariance("text", "text")
+--- err
+argument error: `math.sampleVariance()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.sampleVariance("text", "text")
+  |      ^^^^^^^^^^^^^^
+
+=== math-shape
+import "ghost:math"
+math.shape()
+--- err
+argument error: `math.shape()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.shape()
+  |      ^^^^^
+
+=== math-shape-2
+import "ghost:math"
+math.shape({})
+--- err
+argument error: `math.shape()` expects argument 1 to be a list, got map
+ --> main.gs:2:6
+  |
+2 | math.shape({})
+  |      ^^^^^
+
+=== math-shape-3
+import "ghost:math"
+math.shape("text", "text")
+--- err
+argument error: `math.shape()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.shape("text", "text")
+  |      ^^^^^
+
+=== math-shape-4
+import "ghost:math"
+math.shape(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.shape()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.shape(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-sign
+import "ghost:math"
+math.sign()
+--- err
+argument error: `math.sign()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.sign()
+  |      ^^^^
+
+=== math-sign-2
+import "ghost:math"
+math.sign({})
+--- err
+value error: `math.sign()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.sign({})
+  |      ^^^^
+
+=== math-sign-3
+import "ghost:math"
+math.sign("text", "text")
+--- err
+argument error: `math.sign()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.sign("text", "text")
+  |      ^^^^
+
+=== math-sign-4
+import "ghost:math"
+math.sign(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.sign()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.sign(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-sin
+import "ghost:math"
+math.sin()
+--- err
+argument error: `math.sin()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.sin()
+  |      ^^^
+
+=== math-sin-2
+import "ghost:math"
+math.sin({})
+--- err
+value error: `math.sin()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.sin({})
+  |      ^^^
+
+=== math-sin-3
+import "ghost:math"
+math.sin("text", "text")
+--- err
+argument error: `math.sin()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.sin("text", "text")
+  |      ^^^
+
+=== math-sin-4
+import "ghost:math"
+math.sin(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.sin()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.sin(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^
+
+=== math-sinh
+import "ghost:math"
+math.sinh()
+--- err
+argument error: `math.sinh()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.sinh()
+  |      ^^^^
+
+=== math-sinh-2
+import "ghost:math"
+math.sinh({})
+--- err
+value error: `math.sinh()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.sinh({})
+  |      ^^^^
+
+=== math-sinh-3
+import "ghost:math"
+math.sinh("text", "text")
+--- err
+argument error: `math.sinh()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.sinh("text", "text")
+  |      ^^^^
+
+=== math-sinh-4
+import "ghost:math"
+math.sinh(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.sinh()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.sinh(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-smoothstep
+import "ghost:math"
+math.smoothstep()
+--- err
+argument error: `math.smoothstep()` expects 3 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.smoothstep()
+  |      ^^^^^^^^^^
+
+=== math-smoothstep-2
+import "ghost:math"
+math.smoothstep({})
+--- err
+argument error: `math.smoothstep()` expects 3 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.smoothstep({})
+  |      ^^^^^^^^^^
+
+=== math-smoothstep-3
+import "ghost:math"
+math.smoothstep("text", "text")
+--- err
+argument error: `math.smoothstep()` expects 3 arguments, got 2
+ --> main.gs:2:6
+  |
+2 | math.smoothstep("text", "text")
+  |      ^^^^^^^^^^
+
+=== math-smoothstep-4
+import "ghost:math"
+math.smoothstep(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.smoothstep()` expects 3 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.smoothstep(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== math-solve
+import "ghost:math"
+math.solve()
+--- err
+argument error: `math.solve()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.solve()
+  |      ^^^^^
+
+=== math-solve-2
+import "ghost:math"
+math.solve({})
+--- err
+argument error: `math.solve()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.solve({})
+  |      ^^^^^
+
+=== math-solve-3
+import "ghost:math"
+math.solve("text", "text")
+--- err
+argument error: `math.solve()` expects argument 1 to be a list, got string
+ --> main.gs:2:6
+  |
+2 | math.solve("text", "text")
+  |      ^^^^^
+
+=== math-solve-4
+import "ghost:math"
+math.solve(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.solve()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.solve(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-sort
+import "ghost:math"
+math.sort()
+--- err
+argument error: `math.sort()` expects between 1 and 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.sort()
+  |      ^^^^
+
+=== math-sort-2
+import "ghost:math"
+math.sort({})
+--- err
+argument error: `math.sort()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.sort({})
+  |      ^^^^
+
+=== math-sort-3
+import "ghost:math"
+math.sort("text", "text")
+--- err
+argument error: `math.sort()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.sort("text", "text")
+  |      ^^^^
+
+=== math-sort-4
+import "ghost:math"
+math.sort(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.sort()` expects between 1 and 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.sort(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-sqrt
+import "ghost:math"
+math.sqrt()
+--- err
+argument error: `math.sqrt()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.sqrt()
+  |      ^^^^
+
+=== math-sqrt-2
+import "ghost:math"
+math.sqrt({})
+--- err
+value error: `math.sqrt()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.sqrt({})
+  |      ^^^^
+
+=== math-sqrt-3
+import "ghost:math"
+math.sqrt("text", "text")
+--- err
+argument error: `math.sqrt()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.sqrt("text", "text")
+  |      ^^^^
+
+=== math-sqrt-4
+import "ghost:math"
+math.sqrt(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.sqrt()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.sqrt(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-square
+import "ghost:math"
+math.square()
+--- err
+argument error: `math.square()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.square()
+  |      ^^^^^^
+
+=== math-square-2
+import "ghost:math"
+math.square({})
+--- err
+value error: `math.square()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.square({})
+  |      ^^^^^^
+
+=== math-square-3
+import "ghost:math"
+math.square("text", "text")
+--- err
+argument error: `math.square()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.square("text", "text")
+  |      ^^^^^^
+
+=== math-square-4
+import "ghost:math"
+math.square(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.square()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.square(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^
+
+=== math-standardDeviation
+import "ghost:math"
+math.standardDeviation()
+--- err
+argument error: `math.standardDeviation()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.standardDeviation()
+  |      ^^^^^^^^^^^^^^^^^
+
+=== math-standardDeviation-2
+import "ghost:math"
+math.standardDeviation({})
+--- err
+argument error: `math.standardDeviation()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.standardDeviation({})
+  |      ^^^^^^^^^^^^^^^^^
+
+=== math-standardDeviation-3
+import "ghost:math"
+math.standardDeviation("text", "text")
+--- err
+argument error: `math.standardDeviation()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.standardDeviation("text", "text")
+  |      ^^^^^^^^^^^^^^^^^
+
+=== math-subtract
+import "ghost:math"
+math.subtract()
+--- err
+argument error: `math.subtract()` expects 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.subtract()
+  |      ^^^^^^^^
+
+=== math-subtract-2
+import "ghost:math"
+math.subtract({})
+--- err
+argument error: `math.subtract()` expects 2 arguments, got 1
+ --> main.gs:2:6
+  |
+2 | math.subtract({})
+  |      ^^^^^^^^
+
+=== math-subtract-3
+import "ghost:math"
+math.subtract("text", "text")
+--- err
+value error: `math.subtract()` expected a number or a list of numbers, found string
+ --> main.gs:2:6
+  |
+2 | math.subtract("text", "text")
+  |      ^^^^^^^^
+
+=== math-subtract-4
+import "ghost:math"
+math.subtract(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.subtract()` expects 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.subtract(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== math-sum
+import "ghost:math"
+math.sum()
+--- err
+argument error: `math.sum()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.sum()
+  |      ^^^
+
+=== math-sum-2
+import "ghost:math"
+math.sum({})
+--- err
+argument error: `math.sum()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.sum({})
+  |      ^^^
+
+=== math-sum-3
+import "ghost:math"
+math.sum("text", "text")
+--- err
+argument error: `math.sum()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.sum("text", "text")
+  |      ^^^
+
+=== math-tan
+import "ghost:math"
+math.tan()
+--- err
+argument error: `math.tan()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.tan()
+  |      ^^^
+
+=== math-tan-2
+import "ghost:math"
+math.tan({})
+--- err
+value error: `math.tan()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.tan({})
+  |      ^^^
+
+=== math-tan-3
+import "ghost:math"
+math.tan("text", "text")
+--- err
+argument error: `math.tan()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.tan("text", "text")
+  |      ^^^
+
+=== math-tan-4
+import "ghost:math"
+math.tan(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.tan()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.tan(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^
+
+=== math-tanh
+import "ghost:math"
+math.tanh()
+--- err
+argument error: `math.tanh()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.tanh()
+  |      ^^^^
+
+=== math-tanh-2
+import "ghost:math"
+math.tanh({})
+--- err
+value error: `math.tanh()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.tanh({})
+  |      ^^^^
+
+=== math-tanh-3
+import "ghost:math"
+math.tanh("text", "text")
+--- err
+argument error: `math.tanh()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.tanh("text", "text")
+  |      ^^^^
+
+=== math-tanh-4
+import "ghost:math"
+math.tanh(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.tanh()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.tanh(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== math-trace
+import "ghost:math"
+math.trace()
+--- err
+argument error: `math.trace()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.trace()
+  |      ^^^^^
+
+=== math-trace-2
+import "ghost:math"
+math.trace({})
+--- err
+argument error: `math.trace()` expects argument 1 to be a list, got map
+ --> main.gs:2:6
+  |
+2 | math.trace({})
+  |      ^^^^^
+
+=== math-trace-3
+import "ghost:math"
+math.trace("text", "text")
+--- err
+argument error: `math.trace()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.trace("text", "text")
+  |      ^^^^^
+
+=== math-trace-4
+import "ghost:math"
+math.trace(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.trace()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.trace(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== math-transpose
+import "ghost:math"
+math.transpose()
+--- err
+argument error: `math.transpose()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.transpose()
+  |      ^^^^^^^^^
+
+=== math-transpose-2
+import "ghost:math"
+math.transpose({})
+--- err
+argument error: `math.transpose()` expects argument 1 to be a list, got map
+ --> main.gs:2:6
+  |
+2 | math.transpose({})
+  |      ^^^^^^^^^
+
+=== math-transpose-3
+import "ghost:math"
+math.transpose("text", "text")
+--- err
+argument error: `math.transpose()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.transpose("text", "text")
+  |      ^^^^^^^^^
+
+=== math-transpose-4
+import "ghost:math"
+math.transpose(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.transpose()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.transpose(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^
+
+=== math-truncate
+import "ghost:math"
+math.truncate()
+--- err
+argument error: `math.truncate()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.truncate()
+  |      ^^^^^^^^
+
+=== math-truncate-2
+import "ghost:math"
+math.truncate({})
+--- err
+value error: `math.truncate()` expected a number or a list of numbers, found map
+ --> main.gs:2:6
+  |
+2 | math.truncate({})
+  |      ^^^^^^^^
+
+=== math-truncate-3
+import "ghost:math"
+math.truncate("text", "text")
+--- err
+argument error: `math.truncate()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | math.truncate("text", "text")
+  |      ^^^^^^^^
+
+=== math-truncate-4
+import "ghost:math"
+math.truncate(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.truncate()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | math.truncate(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== math-unique
+import "ghost:math"
+math.unique()
+--- err
+argument error: `math.unique()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.unique()
+  |      ^^^^^^
+
+=== math-unique-2
+import "ghost:math"
+math.unique({})
+--- err
+argument error: `math.unique()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.unique({})
+  |      ^^^^^^
+
+=== math-unique-3
+import "ghost:math"
+math.unique("text", "text")
+--- err
+argument error: `math.unique()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.unique("text", "text")
+  |      ^^^^^^
+
+=== math-variance
+import "ghost:math"
+math.variance()
+--- err
+argument error: `math.variance()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | math.variance()
+  |      ^^^^^^^^
+
+=== math-variance-2
+import "ghost:math"
+math.variance({})
+--- err
+argument error: `math.variance()` expects numbers or lists of numbers, got map
+ --> main.gs:2:6
+  |
+2 | math.variance({})
+  |      ^^^^^^^^
+
+=== math-variance-3
+import "ghost:math"
+math.variance("text", "text")
+--- err
+argument error: `math.variance()` expects numbers or lists of numbers, got string
+ --> main.gs:2:6
+  |
+2 | math.variance("text", "text")
+  |      ^^^^^^^^
+
+=== math-zeros
+import "ghost:math"
+math.zeros()
+--- err
+argument error: `math.zeros()` expects between 1 and 2 arguments, got 0
+ --> main.gs:2:6
+  |
+2 | math.zeros()
+  |      ^^^^^
+
+=== math-zeros-2
+import "ghost:math"
+math.zeros({})
+--- err
+argument error: `math.zeros()` expects argument 1 to be a number, got map
+ --> main.gs:2:6
+  |
+2 | math.zeros({})
+  |      ^^^^^
+
+=== math-zeros-3
+import "ghost:math"
+math.zeros("text", "text")
+--- err
+argument error: `math.zeros()` expects argument 1 to be a number, got string
+ --> main.gs:2:6
+  |
+2 | math.zeros("text", "text")
+  |      ^^^^^
+
+=== math-zeros-4
+import "ghost:math"
+math.zeros(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `math.zeros()` expects between 1 and 2 arguments, got 9
+ --> main.gs:2:6
+  |
+2 | math.zeros(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^
+
+=== os-args
+import "ghost:os"
+os.args({})
+--- err
+argument error: `os.args()` expects 0 arguments, got 1
+ --> main.gs:2:4
+  |
+2 | os.args({})
+  |    ^^^^
+
+=== os-args-2
+import "ghost:os"
+os.args("text", "text")
+--- err
+argument error: `os.args()` expects 0 arguments, got 2
+ --> main.gs:2:4
+  |
+2 | os.args("text", "text")
+  |    ^^^^
+
+=== os-args-3
+import "ghost:os"
+os.args(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `os.args()` expects 0 arguments, got 9
+ --> main.gs:2:4
+  |
+2 | os.args(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |    ^^^^
+
+=== os-exit
+import "ghost:os"
+os.exit()
+--- err
+argument error: `os.exit()` expects between 1 and 2 arguments, got 0
+ --> main.gs:2:4
+  |
+2 | os.exit()
+  |    ^^^^
+
+=== os-exit-2
+import "ghost:os"
+os.exit({})
+--- err
+argument error: `os.exit()` expects argument 1 to be a number, got map
+ --> main.gs:2:4
+  |
+2 | os.exit({})
+  |    ^^^^
+
+=== os-exit-3
+import "ghost:os"
+os.exit("text", "text")
+--- err
+argument error: `os.exit()` expects argument 1 to be a number, got string
+ --> main.gs:2:4
+  |
+2 | os.exit("text", "text")
+  |    ^^^^
+
+=== os-exit-4
+import "ghost:os"
+os.exit(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `os.exit()` expects between 1 and 2 arguments, got 9
+ --> main.gs:2:4
+  |
+2 | os.exit(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |    ^^^^
+
+=== os-name
+import "ghost:os"
+os.name()
+--- err
+property error: module `os` has no method `name`
+ --> main.gs:2:4
+  |
+2 | os.name()
+  |    ^^^^
+
+=== os-sleep
+import "ghost:os"
+os.sleep()
+--- err
+argument error: `os.sleep()` expects 1 argument, got 0
+ --> main.gs:2:4
+  |
+2 | os.sleep()
+  |    ^^^^^
+
+=== os-sleep-2
+import "ghost:os"
+os.sleep({})
+--- err
+argument error: `os.sleep()` expects argument 1 to be a number, got map
+ --> main.gs:2:4
+  |
+2 | os.sleep({})
+  |    ^^^^^
+
+=== os-sleep-3
+import "ghost:os"
+os.sleep("text", "text")
+--- err
+argument error: `os.sleep()` expects 1 argument, got 2
+ --> main.gs:2:4
+  |
+2 | os.sleep("text", "text")
+  |    ^^^^^
+
+=== os-sleep-4
+import "ghost:os"
+os.sleep(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `os.sleep()` expects 1 argument, got 9
+ --> main.gs:2:4
+  |
+2 | os.sleep(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |    ^^^^^
+
+=== path-basename
+import "ghost:path"
+path.basename()
+--- err
+argument error: `path.basename()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | path.basename()
+  |      ^^^^^^^^
+
+=== path-basename-2
+import "ghost:path"
+path.basename({})
+--- err
+argument error: `path.basename()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | path.basename({})
+  |      ^^^^^^^^
+
+=== path-basename-3
+import "ghost:path"
+path.basename("text", "text")
+--- err
+argument error: `path.basename()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | path.basename("text", "text")
+  |      ^^^^^^^^
+
+=== path-basename-4
+import "ghost:path"
+path.basename(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `path.basename()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | path.basename(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^
+
+=== path-dirname
+import "ghost:path"
+path.dirname()
+--- err
+argument error: `path.dirname()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | path.dirname()
+  |      ^^^^^^^
+
+=== path-dirname-2
+import "ghost:path"
+path.dirname({})
+--- err
+argument error: `path.dirname()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | path.dirname({})
+  |      ^^^^^^^
+
+=== path-dirname-3
+import "ghost:path"
+path.dirname("text", "text")
+--- err
+argument error: `path.dirname()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | path.dirname("text", "text")
+  |      ^^^^^^^
+
+=== path-dirname-4
+import "ghost:path"
+path.dirname(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `path.dirname()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | path.dirname(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^
+
+=== path-extname
+import "ghost:path"
+path.extname()
+--- err
+argument error: `path.extname()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | path.extname()
+  |      ^^^^^^^
+
+=== path-extname-2
+import "ghost:path"
+path.extname({})
+--- err
+argument error: `path.extname()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | path.extname({})
+  |      ^^^^^^^
+
+=== path-extname-3
+import "ghost:path"
+path.extname("text", "text")
+--- err
+argument error: `path.extname()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | path.extname("text", "text")
+  |      ^^^^^^^
+
+=== path-extname-4
+import "ghost:path"
+path.extname(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `path.extname()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | path.extname(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^
+
+=== path-isAbsolute
+import "ghost:path"
+path.isAbsolute()
+--- err
+argument error: `path.isAbsolute()` expects 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | path.isAbsolute()
+  |      ^^^^^^^^^^
+
+=== path-isAbsolute-2
+import "ghost:path"
+path.isAbsolute({})
+--- err
+argument error: `path.isAbsolute()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | path.isAbsolute({})
+  |      ^^^^^^^^^^
+
+=== path-isAbsolute-3
+import "ghost:path"
+path.isAbsolute("text", "text")
+--- err
+argument error: `path.isAbsolute()` expects 1 argument, got 2
+ --> main.gs:2:6
+  |
+2 | path.isAbsolute("text", "text")
+  |      ^^^^^^^^^^
+
+=== path-isAbsolute-4
+import "ghost:path"
+path.isAbsolute(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `path.isAbsolute()` expects 1 argument, got 9
+ --> main.gs:2:6
+  |
+2 | path.isAbsolute(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^^^^^^^
+
+=== path-join
+import "ghost:path"
+path.join()
+--- err
+argument error: `path.join()` expects at least 1 argument, got 0
+ --> main.gs:2:6
+  |
+2 | path.join()
+  |      ^^^^
+
+=== path-join-2
+import "ghost:path"
+path.join({})
+--- err
+argument error: `path.join()` expects argument 1 to be a string, got map
+ --> main.gs:2:6
+  |
+2 | path.join({})
+  |      ^^^^
+
+=== path-join-3
+import "ghost:path"
+path.join(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `path.join()` expects argument 1 to be a string, got number
+ --> main.gs:2:6
+  |
+2 | path.join(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |      ^^^^
+
+=== random-currentSeed
+import "ghost:random"
+random.currentSeed()
+--- err
+property error: module `random` has no method `currentSeed`
+ --> main.gs:2:8
+  |
+2 | random.currentSeed()
+  |        ^^^^^^^^^^^
+
+=== random-random
+import "ghost:random"
+random.random({})
+--- err
+argument error: `random.random()` expects argument 1 to be a number, got map
+ --> main.gs:2:8
+  |
+2 | random.random({})
+  |        ^^^^^^
+
+=== random-random-2
+import "ghost:random"
+random.random("text", "text")
+--- err
+argument error: `random.random()` expects argument 1 to be a number, got string
+ --> main.gs:2:8
+  |
+2 | random.random("text", "text")
+  |        ^^^^^^
+
+=== random-random-3
+import "ghost:random"
+random.random(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `random.random()` expects between 0 and 2 arguments, got 9
+ --> main.gs:2:8
+  |
+2 | random.random(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |        ^^^^^^
+
+=== random-seed
+import "ghost:random"
+random.seed({})
+--- err
+argument error: `random.seed()` expects argument 1 to be a number, got map
+ --> main.gs:2:8
+  |
+2 | random.seed({})
+  |        ^^^^
+
+=== random-seed-2
+import "ghost:random"
+random.seed("text", "text")
+--- err
+argument error: `random.seed()` expects between 0 and 1 arguments, got 2
+ --> main.gs:2:8
+  |
+2 | random.seed("text", "text")
+  |        ^^^^
+
+=== random-seed-3
+import "ghost:random"
+random.seed(1, 2, 3, 4, 5, 6, 7, 8, 9)
+--- err
+argument error: `random.seed()` expects between 0 and 1 arguments, got 9
+ --> main.gs:2:8
+  |
+2 | random.seed(1, 2, 3, 4, 5, 6, 7, 8, 9)
+  |        ^^^^
