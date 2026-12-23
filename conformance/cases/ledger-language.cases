@@ -1063,3 +1063,105 @@ type error: cannot use `<` between null and number
   |
 2 | for (i = i; i < 7; i++) { console.log(i) }
   |               ^
+
+=== a-returned-error-names-the-method [L38]
+class A { v() { return 1 + "a" } }
+new A().v()
+--- err
+type error: cannot use `+` between number and string
+ --> main.gs:1:26
+  |
+1 | class A { v() { return 1 + "a" } }
+  |                          ^
+  |
+  = in A.v(), called at main.gs:2:9
+--- go err
+type error: cannot use `+` between number and string
+ --> main.gs:1:26
+  |
+1 | class A { v() { return 1 + "a" } }
+  |                          ^
+
+=== a-method-can-be-a-callback [L39]
+class Scale {
+	constructor(by) { this.by = by }
+	apply(n) { return n * this.by }
+}
+double = new Scale(2)
+console.log([1, 2, 3].map(double.apply))
+console.log(double.apply == double.apply, double.apply == new Scale(2).apply)
+--- out
+[2, 4, 6]
+true false
+--- go err
+name error: `this` can only be used inside a class
+ --> main.gs:3:24
+  |
+3 |     apply(n) { return n * this.by }
+  |                           ^^^^
+
+=== super-stands-before-a-dot [L40]
+class P { }
+class D extends P { v() { x = super return x } }
+console.log(new D().v())
+--- err
+syntax error: `super` has to be followed by a method or property
+ --> main.gs:2:31
+  |
+2 | class D extends P { v() { x = super return x } }
+  |                               ^^^^^
+  |
+  = help: write `super.name()`
+--- go out
+super
+
+=== arguments-are-counted-before-fields-are-set [L41]
+class D { a = console.log("set") constructor(n) { } }
+new D()
+--- err
+argument error: `D()` expects at least 1 argument, got 0
+ --> main.gs:2:1
+  |
+2 | new D()
+  | ^^^
+--- go out
+set
+--- go err
+argument error: `D()` expects at least 1 argument, got 0
+ --> main.gs:2:1
+  |
+2 | new D()
+  | ^^^
+
+=== a-function-in-a-field-can-be-called [L42]
+class Button { constructor() { this.click = function(n) { return n + 1 } } }
+console.log(new Button().click(1))
+--- out
+2
+--- go err
+property error: class `Button` has no method `click`
+ --> main.gs:2:26
+  |
+2 | console.log(new Button().click(1))
+  |                          ^^^^^
+
+=== super-cannot-be-called [L40]
+class P { constructor(a) { } }
+class C extends P { constructor(a) { super(a) } }
+new C(1)
+--- err
+syntax error: `super` has to be followed by a method or property
+ --> main.gs:2:38
+  |
+2 | class C extends P { constructor(a) { super(a) } }
+  |                                      ^^^^^
+  |
+  = help: write `super.constructor()`
+--- go err
+type error: cannot call super, which is not a function
+ --> main.gs:2:43
+  |
+2 | class C extends P { constructor(a) { super(a) } }
+  |                                           ^
+  |
+  = in C(), called at main.gs:3:1

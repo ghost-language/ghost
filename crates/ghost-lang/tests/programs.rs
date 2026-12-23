@@ -238,3 +238,44 @@ console.log(z, z.merge({b: z.keys()}).length())
 ";
     assert_eq!(run(text), expected);
 }
+
+/// Instances that gain fields and stacks that grow while calls remember where
+/// things were.
+#[test]
+fn instances_change_while_their_methods_run() {
+    let text = r#"
+trait Tagged { tags = [] tag(t) { this.tags.push(t) return this } }
+class Point {
+    x = 0
+    constructor(x, y = this.x) { this.x = x; this.y = y }
+    add(other) { return new Point(this.x + other.x, this.y + other.y) }
+    deep(n) { return n > 0 ? this.deep(n - 1) : this.x }
+}
+class Named extends Point {
+    use Tagged
+    label = `at ${this.x}`
+    copies = [1, 2].map(function(n) { return n + this.x })
+    constructor(...all) { super.constructor(...all) this.name = this.add(this).x }
+    deep(n) { f = function() { return super.deep(n) } return f() + 1 }
+}
+points = []
+for (i in 1 .. 12) {
+    p = i % 3 == 0 ? new Point(i) : new Named(i, i * 2)
+    if (i % 4 == 0) { p.a = i p.b = p.a p.c = 3 p.d = 4 p.e = 5 p.f = 6 }
+    p.x += 1
+    points.push(p)
+}
+sum = 0
+for (p in points) { sum += p.x + p.y p.y = p.add(p).y p.last = sum }
+console.log(sum, points.map(function(p) { return p.name }), points[3].f, points[0].f, points[11].last)
+n = points[0]
+console.log(n.deep(300), n.tag("a").tag("b").tags, points[1].tags, n.label, n.copies)
+console.log([1, 2].map(n.deep), n.deep == n.deep)
+"#;
+    let expected = "\
+186 [2, 4, null, 8, 10, null, 14, 16, null, 20, 22, null] 6 null 186
+303 [\"a\", \"b\"] [] at 0 [1, 2]
+[4, 5] true
+";
+    assert_eq!(run(text), expected);
+}

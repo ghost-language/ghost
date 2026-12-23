@@ -64,6 +64,12 @@ impl Writer<'_> {
                 self.out.push_str("module ");
                 self.out.push_str(module.name);
             }
+            Value::Class(_) => self.out.push_str("class"),
+            Value::Trait(_) => self.out.push_str("trait"),
+            Value::Instance(instance) => {
+                self.out.push_str("class instance ");
+                self.out.push_str(&instance.class.body.name);
+            }
             Value::List(list) => {
                 if !self.enter(list.address()) {
                     return self.out.push_str("[...]");

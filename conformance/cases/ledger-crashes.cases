@@ -131,3 +131,9 @@ console.log(math.isPrime(9223372036854775783))
 --- out
 true
 --- go hangs
+
+=== an-instance-that-makes-itself [C9]
+class A { c = new A() }
+new A()
+--- fault value error at 1:15
+--- go crashes

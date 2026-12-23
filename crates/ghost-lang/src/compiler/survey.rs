@@ -7,7 +7,7 @@
 //! meet them in the same order.
 
 use crate::names::Symbol;
-use crate::tree::{Block, ExprId, ExprKind, Place, Stmt, Target, Tree};
+use crate::tree::{Block, ExprId, ExprKind, Function, Member, Place, Stmt, Target, Tree};
 use std::collections::HashMap;
 
 /// Whether a variable has a value when its block begins.
@@ -230,6 +230,44 @@ impl Surveyor<'_> {
         assigns
     }
 
+    fn function(&mut self, function: &Function, is_method: bool) {
+        let before = self.open(true);
+        for parameter in &function.parameters {
+            let given = match parameter.default {
+                Some(_) => Given::Sometimes,
+                None => Given::Always,
+            };
+            self.declare(parameter.name.symbol, given);
+        }
+        if is_method {
+            self.declare(Symbol::THIS, Given::Always);
+        }
+        for parameter in &function.parameters {
+            if let Some(value) = parameter.default {
+                self.expression(value);
+            }
+        }
+        self.block(&function.body);
+        self.close(before);
+    }
+
+    /// Reads the methods of a class or trait, and then its fields as the one
+    /// function that sets them.
+    fn members(&mut self, members: &[Member]) {
+        for method in super::class::methods(members) {
+            self.function(method, true);
+        }
+        let fields = super::class::fields(members);
+        if !fields.is_empty() {
+            let before = self.open(true);
+            self.declare(Symbol::THIS, Given::Always);
+            for (_, value) in fields {
+                self.expression(value);
+            }
+            self.close(before);
+        }
+    }
+
     /// Reads an expression that is not a chain.
     fn single(&mut self, id: ExprId) -> bool {
         let tree = self.tree;
@@ -346,34 +384,33 @@ impl Surveyor<'_> {
                 if let Some(name) = function.name {
                     self.declare(name.symbol, Given::No);
                 }
-                let before = self.open(true);
-                for parameter in &function.parameters {
-                    let given = match parameter.default {
-                        Some(_) => Given::Sometimes,
-                        None => Given::Always,
-                    };
-                    self.declare(parameter.name.symbol, given);
-                }
-                for parameter in &function.parameters {
-                    if let Some(value) = parameter.default {
-                        self.expression(value);
-                    }
-                }
-                self.block(&function.body);
-                self.close(before);
+                self.function(function, false);
                 function.name.is_some()
             }
-            ExprKind::Class(_)
-            | ExprKind::Trait(_)
-            | ExprKind::Import(_)
+            ExprKind::This | ExprKind::Super => {
+                self.refer(Symbol::THIS);
+                false
+            }
+            ExprKind::Class(class) => {
+                for name in class.parent.iter().chain(super::class::traits(&class.members)) {
+                    self.refer(name.symbol);
+                }
+                self.members(&class.members);
+                self.declare(class.name.symbol, Given::No);
+                true
+            }
+            ExprKind::Trait(declared) => {
+                self.members(&declared.members);
+                self.declare(declared.name.symbol, Given::No);
+                true
+            }
+            ExprKind::Import(_)
             | ExprKind::Missing
             | ExprKind::Null
             | ExprKind::Bool(_)
             | ExprKind::Integer(_)
             | ExprKind::Decimal(_)
             | ExprKind::String(_)
-            | ExprKind::This
-            | ExprKind::Super
             | ExprKind::Break
             | ExprKind::Continue
             | ExprKind::Binary(..)

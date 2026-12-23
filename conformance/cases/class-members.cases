@@ -261,7 +261,7 @@ import error: no module found at `geometry.gs`
 === a-method-does-not-shadow-an-import-6
 origin = 7
 
-=== bare-sibling-calls-are-not-defined-1
+=== bare-sibling-calls-are-not-defined-1 [L38]
 class W {
 	constructor(n) { this.n = n }
 	describe() { return this.n }
@@ -275,9 +275,18 @@ name error: `describe` is not defined
 4 |     show() { return describe() }
   |                     ^^^^^^^^
   |
+  = in W.show(), called at main.gs:6:10
+  = help: `describe` is a member of `W`; reach it through `this.describe`
+--- go err
+name error: `describe` is not defined
+ --> main.gs:4:18
+  |
+4 |     show() { return describe() }
+  |                     ^^^^^^^^
+  |
   = help: `describe` is a member of `W`; reach it through `this.describe`
 
-=== bare-sibling-calls-are-not-defined-2
+=== bare-sibling-calls-are-not-defined-2 [L38]
 class W {
 	helper() { return 42 }
 	show() { return helper() }
@@ -290,15 +299,33 @@ name error: `helper` is not defined
 3 |     show() { return helper() }
   |                     ^^^^^^
   |
+  = in W.show(), called at main.gs:5:9
+  = help: `helper` is a member of `W`; reach it through `this.helper`
+--- go err
+name error: `helper` is not defined
+ --> main.gs:3:18
+  |
+3 |     show() { return helper() }
+  |                     ^^^^^^
+  |
   = help: `helper` is a member of `W`; reach it through `this.helper`
 
-=== bare-sibling-call-help-names-the-receiver
+=== bare-sibling-call-help-names-the-receiver [L38]
 class W {
 	describe() { return 1 }
 	show() { return describe() }
 }
 new W().show()
 --- err
+name error: `describe` is not defined
+ --> main.gs:3:18
+  |
+3 |     show() { return describe() }
+  |                     ^^^^^^^^
+  |
+  = in W.show(), called at main.gs:5:9
+  = help: `describe` is a member of `W`; reach it through `this.describe`
+--- go err
 name error: `describe` is not defined
  --> main.gs:3:18
   |

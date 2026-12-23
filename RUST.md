@@ -28,7 +28,7 @@ Go implementation.
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 85 entries. The ones that matter most:
+  §4 lists 91 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -132,15 +132,19 @@ into the right one.
 | L35 | A misspelled name is only compared with the names of the block it is in: `counter = 1; function f() { return countr }` gets no suggestion. | Every name the code can see. | | run |
 | L36 | `i = 5; for (i = i; i < 7; i++)` compares null with 7, because the first value is worked out with the loop's own `i` already there. | The first value is worked out before the loop's variable exists. | | run |
 | L37 | A suggestion may be one slip further off than the rule says, and for short names that is any name: an undefined `a`, `foo` or `i` is answered with "did you mean `os`?". | Keep to the rule: one slip in three letters, and no more than three. | | run |
+| L38 | A method whose `return` fails is missing from the report's calls, though one that fails anywhere else is there. | Every call in flight is named. | | run |
+| L39 | A method read from an instance forgets it: `list.map(scale.apply)` fails at its first `this`. | It keeps the instance. Reading it twice gives equal functions. | | run |
+| L40 | `super` by itself is a value that prints as `super` and does nothing. | Syntax error unless a method or property follows. | yes | run |
+| L41 | `new` sets the fields before it counts the constructor's arguments, so a refused call has already run them. | Count first. | yes | run |
+| L42 | A function held in a field cannot be called through it: `button.click()` says there is no such method (SPEC §13.23). | It is called. A method of the same name wins. | | run |
 
 Already open in `SPEC.md`, and simplest to build in from the start: §13.16 and
-§13.19 (D7), §13.23 (call a function held in a field), and §12's
-`math.floorDiv`.
+§13.19 (D7), and §12's `math.floorDiv`.
 
 ### 4.2 Crashes
 
 `CLAUDE.md` says a Ghost program cannot take the host down. Go cannot recover
-a stack overflow or an exhausted heap, so C1–C6 end the process, host included.
+a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host included.
 
 | ID | Today | Rust | Evidence |
 |---|---|---|---|
@@ -152,6 +156,7 @@ a stack overflow or an exhausted heap, so C1–C6 end the process, host included
 | C6 | `math.identity(200000)` does the same through its product. | The same check, on the total. | run |
 | C7 | `list.chunk` with a huge size, `math.randomInt` over the full range, and registering one HTTP path twice are each reported as an internal error. | Ordinary results or ordinary faults. | run |
 | C8 | `math.isPrime(9223372036854775783)` did not finish in 5 seconds; the divisor check overflows, so it cannot. | Deterministic Miller–Rabin. | run |
+| C9 | `class A { c = new A() }` followed by `new A()` overflows the stack: setting a field does not count as a call. | It counts. | run |
 
 ### 4.3 Values
 
@@ -367,14 +372,21 @@ list each time.
 Speed is checked from Phase 2a, not at the end. `benchmarks/` holds the
 programs above plus a particle system, collision checks and HUD text, and a change that slows one by more than 10% needs a reason.
 
-The real machine so far, best of several, whole process. The other programs need
-parts of Phase 2b:
+The real machine so far, best of several, whole process. `native` needs
+the math module, and so does the last line of `entities`, which was timed without it:
 
 | Program | Rust | Lua 5.4 | |
 |---|---|---|---|
-| `calls` | 38 ms | 42 ms | meets the target |
+| `allocation` | 44 ms | 58 ms | meets the target; nothing is collected yet |
+| `calls` | 40 ms | 42 ms | meets the target |
+| `collisions` | 27 ms | 12 ms | just over: map entries are looked up by hashing the name every time |
+| `entities` | 17 ms | 17 ms | meets the target |
 | `grid` | 12 ms | 9 ms | meets the target |
-| `collisions` | 48 ms | 12 ms | 2b: map entries are looked up by hashing the name every time |
+| `particles` | 56 ms | 78 ms | meets the target |
+| `text` | 34 ms | 33 ms | meets the target |
+
+One thing got slower: `list.shift()` takes the time of the whole list, and in Go
+it does not. Lists need room at the front, which comes with the collector.
 
 ### Machine code
 
@@ -522,23 +534,55 @@ Lumen could be compiled into the `ghost` binary, and should not be:
   what shows that the embedding API is good enough for anyone else.
 
 Nothing a game sees changes either way: it still imports `lumen:canvas` and
-runs with `lumen`. Keep SDL2 for the port, so that rendering differences come
-from the port and not from a new library.
+runs with `lumen`. What it draws with may change: see *Rune* below. Pictures
+taken from the Go build are what either choice is checked against.
 
-### Desktop apps
+### Rune, for games and desktop apps
 
-An idea, not decided and not part of 1.0: native desktop apps written in Ghost, drawn
-with [GPUI](https://gpui.rs), the Rust interface library the Zed editor is
-built on. It would be a third program next to `ghost` and Lumen, for the reasons
-Lumen is separate, with its own way to package an app into one file.
+[Rune](https://github.com/anomalyco/rune) is a Rust framework that draws its
+own interfaces on the GPU, and brings windows, text, sound, effects and motion
+with it. It replaces GPUI, which this plan named before, as the base for native
+desktop apps written in Ghost, and is the first choice to replace SDL2 under
+Lumen. This is from reading it at `080b627`, not from building on it.
 
-It fits because a GPUI view is a function that builds a tree of elements and
-attaches closures to it, which a Ghost class with a `render()` method can say.
-What stands against it for now: GPUI is at 0.3 and still changes, and it has far
-more surface than a first version should offer.
+What it has that Lumen needs:
 
-It is written down here because it asks for things from the host API that a game
-does not, and Phase 5 should allow for them:
+- **Shaders.** A program can take over the drawing of each frame and is handed
+  the GPU to do it with. Lumen's README names shaders as the one thing that
+  cannot be worked around today.
+- **Sound.** Decoders for WAV, FLAC, MP3, Ogg Vorbis and Opus, and a mixer with
+  a volume and a balance for each track.
+- **Frames without a window**, on a clock the program sets. `make examples`
+  needs that.
+- **Nothing to install.** Lumen's players on Linux install SDL2 today. It also
+  runs on phones and in browsers, which SDL2 leaves to us.
+
+What stands against it:
+
+- **It has no gamepads.** Lumen does, so they would come from another crate.
+- **It draws interfaces, not sprites.** One element for each tile is the wrong
+  tool. Lumen would keep its own batches of sprites and draw them in the frame it
+  is handed, with Rune for text, menus and the error screen.
+- **It is not released.** It asks its users to pin a commit, had about 400
+  commits in the last two days, and takes issues but no pull requests. A bug that
+  stops Lumen would wait for someone else, or need a fork.
+- **It is large**: nearly 100 crates. What that does to the size of a packaged game has
+  not been measured.
+
+So Phase 5 tries it before Phase 7 depends on it. The slice of Lumen is built
+on Rune, and it stays if that slice draws the same pixels as the Go build, keeps
+a frame of 10,000 sprites within its time, plays a sound and reads a gamepad.
+If not, Lumen is ported on SDL2 as it is, and Rune is left to desktop apps.
+Rune is a dependency of Lumen or of the app program, never of `ghost-lang`.
+
+**Desktop apps** are an idea, not part of 1.0. They would be a third program next
+to `ghost` and Lumen, with its own way to package an app into one file. Rune has
+a crate for being driven from another language, which is sent only what changed
+in the tree of elements, and it runs JavaScript interfaces in much this way
+already. A Ghost class with a `render()` method can say the same.
+
+Both ask for things from the host API that Lumen today does not, and Phase 5
+should allow for them:
 
 - A host keeps Ghost functions and calls them much later, and lets go of them.
 - The host owns the main loop and calls in when something happens, not each
@@ -624,10 +668,10 @@ Each phase ends on a check that either passes or does not.
 | **0. Groundwork** *(done, but for the † entries and the crate name)* | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down register machine: calls, closures, lists, instances and one native object. Report pauses and the programs in `benchmarks/`. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
 | **1. Front end** *(done)* | Scanner, parser, faults, renderer, colour, source registry. | Every syntax-error case matches byte for byte. The parser survives fuzzing without a panic. |
 | **2a. Compiler and machine** *(done)* | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Chunk verification holds under fuzzing. `fib` and the tile grid meet their target. |
-| **2b. Language core** | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
+| **2b. Language core** *(classes, traits, value methods and list arithmetic are done)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
 | **3. Standard library** | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
 | **4. Command line** | Flags, exit codes, REPL, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
-| **5. Embedding** | The host API and its documentation. Port a slice of Lumen: window, canvas, image and one input module. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. |
+| **5. Embedding** | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
 | **7. Lumen** | The rest of the engine, in its own repository: audio, fonts, joystick, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |
 | **8. Hardening** | Differential fuzzing, long-running leak tests, performance. Run Chisel's and Studio's suites. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. Every benchmark meets its target, inside Lumen as well as alone. |

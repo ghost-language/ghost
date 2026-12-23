@@ -159,7 +159,7 @@ console.log({a: 1}.toString(), f.toString(), Plain.toString())
 console.log(new Plain().toString(), new Named().toString())
 --- out
 {a: 1} function class
-instance Plain mine
+class instance Plain mine
 --- go err
 property error: a map has no method `toString`
  --> main.gs:4:20

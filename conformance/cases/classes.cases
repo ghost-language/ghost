@@ -1,0 +1,100 @@
+=== a-trait-method-finds-super-from-the-class-using-it
+trait Loud { speak() { return super.speak() + "!" } }
+class Dog { speak() { return "woof" } }
+class Cat { speak() { return "meow" } }
+class LoudDog extends Dog { use Loud }
+class LoudCat extends Cat { use Loud }
+console.log(new LoudDog().speak(), new LoudCat().speak())
+--- out
+woof! meow!
+
+=== the-first-trait-used-wins
+trait A { name() { return "a" } }
+trait B { name() { return "b" } other() { return "b" } }
+class C { use A, B }
+class D { use B use A }
+console.log(new C().name(), new C().other(), new D().name())
+--- out
+a b b
+
+=== fields-are-set-in-order-for-each-instance
+trait T { b = this.a + 1 }
+class P { a = 1 list = [] }
+class C extends P { use T c = this.b + 1 a = 10 }
+x = new C()
+y = new C()
+x.list.push(1)
+console.log(x.a, x.b, x.c, x.list, y.list)
+--- out
+10 2 3 [1] []
+
+=== a-field-is-not-set-until-its-turn
+class A { x = this.y y = 3 z = this.y }
+a = new A()
+console.log(a.x, a.y, a.z)
+--- out
+null 3 3
+
+=== instances-take-any-number-of-fields
+class Bag { }
+bags = [new Bag(), new Bag()]
+for (bag in bags) {
+	bag.a = 1 bag.b = 2 bag.c = 3 bag.d = 4 bag.e = 5
+	bag.f = 6 bag.g = 7 bag.h = 8 bag.i = 9 bag.j = 10
+	bag.a += bag.j
+}
+bags[1].k = 11
+console.log(bags[0].a, bags[0].i, bags[0].j, bags[0].k, bags[1].k)
+--- out
+11 9 10 null 11
+
+=== one-line-meets-instances-of-several-classes
+class A { size = 1 grow() { return this.size + 1 } }
+class B { name = "b" size = 10 grow() { return this.size + 10 } }
+class C extends A { size = 100 }
+for (thing in [new A(), new B(), new C(), new A(), {size: 7, grow: function() { return 0 }}]) {
+	console.log(thing.size, thing.grow())
+}
+--- out
+1 2
+10 20
+100 101
+1 2
+7 0
+
+=== a-constructor-always-answers-the-instance
+class A { constructor() { this.x = 1 return 5 } }
+console.log(new A().x, new A(1, 2).x)
+--- out
+1 1
+
+=== super-and-this-from-a-function-in-a-method
+class P { name(end) { return "P" + end } }
+class C extends P {
+	end = "."
+	name(end = ".") {
+		f = function() { return function() { return super.name(end) + this.end } }
+		return f()()
+	}
+}
+console.log(new C().name(), new C().name("?"))
+--- out
+P.. P?.
+
+=== classes-are-values
+function make(n) {
+	class Local { value() { return n } }
+	return Local
+}
+One = make(1)
+Two = make(2)
+console.log(new One().value(), new Two().value(), One == Two, One == One, type(One), type(new One()))
+--- out
+1 2 false true class instance
+
+=== arguments-can-be-spread-into-new-and-super
+class P { constructor(a, b) { this.sum = a + b } }
+class C extends P { constructor(...all) { super.constructor(...all) } }
+console.log(new C(...[1, 2]).sum, new P(...[3], 4).sum)
+--- out
+3 7

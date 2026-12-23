@@ -78,6 +78,8 @@ impl Compiler<'_> {
         for (index, declared) in declared.into_iter().enumerate() {
             let register = match first {
                 Some(first) if index == 0 => first,
+                // It is already in the first register.
+                _ if declared.name == Symbol::THIS && !declared.shared => 0,
                 _ => self.temporary(),
             };
             variables.push(Variable {
@@ -114,6 +116,9 @@ impl Compiler<'_> {
             let Variable { register, shared, state, .. } = self.innermost()[index];
             if state != State::Unset {
                 if shared {
+                    if self.innermost()[index].name == Symbol::THIS {
+                        self.emit(Op::Move(register, 0), Span::default());
+                    }
                     self.emit(Op::Share(register), Span::default());
                 }
                 self.see(index);
@@ -175,6 +180,9 @@ impl Compiler<'_> {
     fn see(&mut self, index: usize) {
         let here = self.here() as u32;
         let Variable { name, register, shared, .. } = self.innermost()[index];
+        if name == Symbol::THIS {
+            return;
+        }
         let location = if shared { Location::Cell(register) } else { Location::Register(register) };
         let record = self.building().scopes.last().and_then(|scope| scope.record);
         if let Some(record) = record {
@@ -254,6 +262,23 @@ impl Compiler<'_> {
     /// Reads a variable. Without somewhere to put it, one that is already in a
     /// register is used where it is.
     pub(super) fn read(&mut self, name: Symbol, span: Span, to: Option<Reg>) -> Reg {
+        self.read_or(name, span, to, |_| Op::Undefined(name))
+    }
+
+    /// Reads a variable, or the marker if nothing has that name.
+    pub(super) fn read_if_set(&mut self, name: Symbol, span: Span, to: Reg) {
+        self.read_or(name, span, Some(to), Op::Unset);
+    }
+
+    /// Reads a variable, with an instruction for when there is none. It is
+    /// given the register to fill.
+    fn read_or(
+        &mut self,
+        name: Symbol,
+        span: Span,
+        to: Option<Reg>,
+        otherwise: impl Fn(Reg) -> Op,
+    ) -> Reg {
         let Candidates { mut maybe, certain } = self.candidates(name);
         let builtin = match certain {
             None => self.around.builtins.get(&name).copied(),
@@ -269,7 +294,7 @@ impl Compiler<'_> {
                 (Some(access), _) => self.fetch(access, to, span),
                 (None, Some(value)) => self.load(value, to, span),
                 (None, None) => {
-                    self.emit(Op::Undefined(name), span);
+                    self.emit(otherwise(to), span);
                 }
             }
             return to;
@@ -293,12 +318,14 @@ impl Compiler<'_> {
         }
         match (last, certain, builtin) {
             (Some(place), ..) => {
-                self.emit(Op::GetGlobal(found, place), span);
+                let faults = matches!(otherwise(found), Op::Undefined(_));
+                let op = if faults { Op::GetGlobal } else { Op::PeekGlobal };
+                self.emit(op(found, place), span);
             }
             (None, Some(access), _) => self.fetch(access, found, span),
             (None, None, Some(value)) => self.load(value, found, span),
             (None, None, None) => {
-                self.emit(Op::Undefined(name), span);
+                self.emit(otherwise(found), span);
             }
         }
         self.aim_here(done);

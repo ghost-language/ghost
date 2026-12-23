@@ -9,6 +9,7 @@ use crate::fault::{Fault, Kind};
 use crate::tree::BinaryOp;
 use crate::value::{Gc, Key, List, Map, Outcome, Value, whole};
 use std::cmp::Ordering;
+use std::rc::Rc;
 
 /// The longest list one operation will make, a gigabyte's worth. Past this a
 /// program is mistaken, and failing here is kinder than running out of memory.
@@ -242,9 +243,20 @@ fn same_alone(left: Value, right: Value) -> Option<bool> {
         (Value::Bool(a), Value::Bool(b)) => a == b,
         (Value::Integer(a), Value::Integer(b)) => a == b,
         (Value::String(a), Value::String(b)) => a == b || **a == **b,
-        (Value::Function(a), Value::Function(b)) => a == b,
+        // Reading a method twice from one instance makes two functions that are
+        // the same in every way.
+        (Value::Function(a), Value::Function(b)) => {
+            a == b
+                || a.receiver.is_some()
+                    && a.receiver == b.receiver
+                    && a.home == b.home
+                    && Rc::ptr_eq(&a.chunk, &b.chunk)
+        }
         (Value::Native(a), Value::Native(b)) => a == b,
         (Value::Module(a), Value::Module(b)) => a == b,
+        (Value::Class(a), Value::Class(b)) => a == b,
+        (Value::Trait(a), Value::Trait(b)) => a == b,
+        (Value::Instance(a), Value::Instance(b)) => a == b,
         (Value::List(_), Value::List(_)) | (Value::Map(_), Value::Map(_)) => return None,
         _ => decimals(left, right).is_some_and(|(a, b)| a == b),
     })
@@ -409,7 +421,9 @@ mod tests {
     fn deep_and_circular_lists_compare_without_recursion() {
         let mut heap = Heap::default();
         let nest = |heap: &mut Heap| {
-            (0..100_000).fold(Value::Integer(1), |inner, _| heap.list(vec![inner]))
+            // Deep enough to overflow a stack, except under Miri, which is slow.
+            let depth = if cfg!(miri) { 100 } else { 100_000 };
+            (0..depth).fold(Value::Integer(1), |inner, _| heap.list(vec![inner]))
         };
         let (a, b) = (nest(&mut heap), nest(&mut heap));
         assert!(same(a, b));

@@ -80,6 +80,16 @@ impl Parser<'_> {
         left
     }
 
+    /// Reports a `super` in a class that nothing is read from.
+    fn check_super(&mut self) {
+        if self.bodies == 0 || self.next_is(TokenKind::Dot) {
+            return;
+        }
+        let instead = if self.next_is(TokenKind::LeftParen) { "constructor" } else { "name" };
+        let message = "`super` has to be followed by a method or property";
+        self.report(self.current.span, message).help = Some(format!("write `super.{instead}()`"));
+    }
+
     /// Reads what an expression can start with, or reports that it cannot start
     /// like this.
     fn prefix(&mut self) -> Option<ExprId> {
@@ -92,7 +102,10 @@ impl Parser<'_> {
             True => ExprKind::Bool(true),
             False => ExprKind::Bool(false),
             This => ExprKind::This,
-            Super => ExprKind::Super,
+            Super => {
+                self.check_super();
+                ExprKind::Super
+            }
             Number => return Some(self.number()),
             TemplateText | TemplateEnd => return Some(self.template()),
             Bang | Minus => return Some(self.unary()),

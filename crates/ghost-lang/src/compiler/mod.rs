@@ -6,12 +6,14 @@
 //! through its block and knows, at every use, whether it is certainly set,
 //! certainly not, or either. Only the last needs a check in the program.
 
+mod class;
 mod control;
 mod expression;
 mod survey;
 mod variables;
 
 use crate::bytecode::{Chunk, MAX_REGISTERS, Op, Reg, Scope, Shared};
+use crate::class::Site;
 use crate::fault::{Fault, Kind};
 use crate::names::{Names, Symbol};
 use crate::source::{Position, Span};
@@ -159,10 +161,13 @@ impl Compiler<'_> {
         chunk.code.len() - 1
     }
 
-    /// Writes an instruction that is completed by a name.
+    /// Writes an instruction that uses a property or method.
     fn emit_named(&mut self, op: Op, span: Span, name: Symbol, name_span: Span) {
         self.emit(op, span);
-        self.emit(Op::Name(name), name_span);
+        let sites = &mut self.building().chunk.sites;
+        sites.push(Site::new(name));
+        let index = sites.len() as u32 - 1;
+        self.emit(Op::Site(index), name_span);
     }
 
     /// Where the next instruction will be.
@@ -375,7 +380,14 @@ impl Compiler<'_> {
 
     /// Compiles a function and puts it in a register.
     fn function(&mut self, function: &Function, to: Reg, span: Span) {
+        let index = self.function_in(function, false);
+        self.emit(Op::Function(to, index), span);
+    }
+
+    /// Compiles a function and answers its number in the one around it.
+    fn function_in(&mut self, function: &Function, is_method: bool) -> u32 {
         self.functions.push(Building::new());
+        self.building().chunk.is_method = is_method;
         self.open_scope(None);
 
         let count = function.parameters.len();
@@ -393,12 +405,14 @@ impl Compiler<'_> {
         }
         self.statements(&function.body, None);
         self.close_scope(1);
+        self.finish_inner_function()
+    }
 
+    fn finish_inner_function(&mut self) -> u32 {
         let chunk = self.finish_function();
         let functions = &mut self.building().chunk.functions;
         functions.push(chunk);
-        let index = functions.len() as u32 - 1;
-        self.emit(Op::Function(to, index), span);
+        functions.len() as u32 - 1
     }
 
     fn finish_function(&mut self) -> Rc<Chunk> {
@@ -443,6 +457,7 @@ impl Compiler<'_> {
             .iter()
             .flat_map(|function| &function.scopes)
             .flat_map(|scope| &scope.variables)
+            .filter(|variable| variable.name != Symbol::THIS)
             .map(|variable| (variable.name, crate::bytecode::Location::Outside, 0))
             .collect();
         Scope { outer: None, names }

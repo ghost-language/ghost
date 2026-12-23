@@ -11,6 +11,7 @@
 #![allow(unsafe_code)]
 
 use crate::bytecode::Chunk;
+use crate::class::{Body, Class, Layout};
 use crate::fault::Fault;
 use crate::library::Args;
 use crate::machine::Machine;
@@ -47,6 +48,9 @@ pub(crate) enum Value {
     Function(Gc<Function>),
     Native(Gc<Native>),
     Module(Gc<Module>),
+    Class(Gc<Class>),
+    Trait(Gc<Body>),
+    Instance(Gc<Instance>),
     /// A variable shared with a closure. No program ever sees one.
     Cell(Gc<Cell<Value>>),
 }
@@ -102,6 +106,9 @@ impl Value {
             Value::Map(_) => "map",
             Value::Function(_) | Value::Native(_) => "function",
             Value::Module(_) => "library_module",
+            Value::Class(_) => "class",
+            Value::Trait(_) => "trait",
+            Value::Instance(_) => "instance",
         }
     }
 }
@@ -384,12 +391,87 @@ impl Map {
     }
 }
 
+/// An instance of a class.
+pub(crate) struct Instance {
+    pub class: Gc<Class>,
+    layout: Cell<Gc<Layout>>,
+    /// As many as the layout has names. One that has not been given its first
+    /// value yet holds the marker.
+    fields: UnsafeCell<Vec<Value>>,
+}
+
+impl Instance {
+    pub fn new(class: Gc<Class>) -> Instance {
+        let mut fields = Vec::with_capacity(class.size.get());
+        fields.extend_from_slice(&class.template);
+        Instance { class, layout: Cell::new(class.layout), fields: UnsafeCell::new(fields) }
+    }
+
+    #[inline(always)]
+    pub fn layout(&self) -> Gc<Layout> {
+        self.layout.get()
+    }
+
+    #[inline(always)]
+    fn fields(&self) -> &Vec<Value> {
+        // SAFETY: as for `List`.
+        unsafe { &*self.fields.get() }
+    }
+
+    #[inline(always)]
+    #[allow(clippy::mut_from_ref)]
+    fn fields_mut(&self) -> &mut Vec<Value> {
+        // SAFETY: as above.
+        unsafe { &mut *self.fields.get() }
+    }
+
+    #[inline(always)]
+    pub fn get(&self, place: u32) -> Value {
+        self.fields()[place as usize]
+    }
+
+    /// Copies a field to `to`, answering false when it has no value yet.
+    ///
+    /// # Safety
+    ///
+    /// As for [`Value::copy`].
+    #[inline(always)]
+    pub unsafe fn copy(&self, place: u32, to: *mut Value) -> bool {
+        let field = &self.fields()[place as usize];
+        // SAFETY: up to the caller.
+        unsafe { Value::copy(field, to) };
+        !field.is_unset()
+    }
+
+    #[inline(always)]
+    pub fn set(&self, place: u32, value: Value) {
+        self.fields_mut()[place as usize] = value;
+    }
+
+    /// Adds a field, going on to the layout that has it.
+    #[inline(always)]
+    pub fn add(&self, value: Value, layout: Gc<Layout>) {
+        let fields = self.fields_mut();
+        if fields.len() == fields.capacity() {
+            // The next one can make room from the start.
+            self.class.size.set(self.class.size.get().max(fields.len() + 1));
+        }
+        fields.push(value);
+        self.layout.set(layout);
+    }
+}
+
 /// A function and the variables it shares with where it was made.
+#[derive(Clone)]
 pub(crate) struct Function {
     pub chunk: Rc<Chunk>,
     pub cells: Box<[Gc<Cell<Value>>]>,
     /// The names of the file it was written in.
     pub globals: Gc<Globals>,
+    /// The class whose method it is, or is inside, which `super` starts from.
+    pub home: Cell<Option<Gc<Class>>>,
+    /// The instance a method was read from as a value.
+    pub receiver: Option<Gc<Instance>>,
 }
 
 /// A function written in Rust.
@@ -494,7 +576,7 @@ mod tests {
     fn a_long_chain_of_lists_is_freed_without_recursion() {
         let mut heap = Heap::default();
         let mut list = heap.list(Vec::new());
-        for _ in 0..200_000 {
+        for _ in 0..if cfg!(miri) { 200 } else { 200_000 } {
             list = heap.list(vec![list]);
         }
     }

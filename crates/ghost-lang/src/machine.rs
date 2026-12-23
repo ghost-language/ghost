@@ -10,8 +10,11 @@
 //! deep they can go does not depend on where Ghost runs.
 #![allow(unsafe_code)]
 
+mod class;
+
 use crate::broadcast::broadcast;
 use crate::bytecode::{Chunk, Location, NO_REGISTER, Op, Reg, Shared, Side};
+use crate::class::Site;
 use crate::color::Profile;
 use crate::compiler::Strings;
 use crate::display;
@@ -24,6 +27,7 @@ use crate::source::{Position, Sources, Span};
 use crate::suggest::nearest;
 use crate::tree::{BinaryOp, LogicalOp};
 use crate::value::{Function, Gc, Globals, Heap, Key, List, Map, Native, Outcome, Value, whole};
+use class::Called;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::Write;
@@ -68,6 +72,8 @@ pub(crate) struct Machine {
     /// The regular expressions used so far.
     pub patterns: Patterns,
     methods: Methods,
+    /// The name `constructor`.
+    constructor: Symbol,
     /// The registers of every call in progress.
     pub stack: Vec<Value>,
     frames: Vec<Frame>,
@@ -86,6 +92,7 @@ impl Machine {
         Machine {
             builtins: library::builtins(&mut heap, &mut names),
             methods: Methods::new(&mut names),
+            constructor: names.intern("constructor"),
             heap,
             names,
             sources: Sources::default(),
@@ -105,13 +112,19 @@ impl Machine {
 
     /// Runs a file from its first statement to its last.
     pub fn execute(&mut self, chunk: Rc<Chunk>, globals: Gc<Globals>) -> Outcome<()> {
-        let file = self.heap.add(Function { chunk, cells: Box::default(), globals });
+        let file = self.heap.add(Function {
+            chunk,
+            cells: Box::default(),
+            globals,
+            home: Cell::new(None),
+            receiver: None,
+        });
         // The last program may have been cut short.
         self.frames.clear();
         self.held.clear();
         self.callbacks = 0;
         self.stack_start = stack_address();
-        self.enter(file, 0, 0)?;
+        self.enter::<false>(file, 0, 0)?;
         self.run(0).map(drop)
     }
 
@@ -140,7 +153,7 @@ impl Machine {
             }
             Value::Function(function) => {
                 let floor = self.frames.len();
-                self.enter(function, base, given.len()).and_then(|()| self.run(floor))
+                self.enter::<false>(function, base, given.len()).and_then(|()| self.run(floor))
             }
             Value::Native(native) => {
                 let count = given.len().min(native.arity.1.into());
@@ -161,9 +174,15 @@ impl Machine {
         list
     }
 
-    /// Starts a call. Its arguments are already in the registers after `base`.
+    /// Starts a call. Its arguments are already in the registers after `base`,
+    /// and if it is `METHOD` the instance it is called on is in that one.
     #[inline(always)]
-    fn enter(&mut self, function: Gc<Function>, base: usize, count: usize) -> Outcome<()> {
+    fn enter<const METHOD: bool>(
+        &mut self,
+        function: Gc<Function>,
+        base: usize,
+        count: usize,
+    ) -> Outcome<()> {
         let chunk = &*function.chunk;
         if self.frames.len() > MAX_CALLS {
             return Err(too_deep());
@@ -174,6 +193,10 @@ impl Machine {
         }
         if count != chunk.parameters || chunk.rest {
             self.fit_arguments(chunk, base, count)?;
+        }
+        if !METHOD && chunk.is_method {
+            // A method by itself is one that was read from an instance.
+            self.stack[base] = function.receiver.map_or(Value::Null, Value::Instance);
         }
         // SAFETY: the stack was just made long enough.
         let registers = unsafe { self.stack.as_mut_ptr().add(base) };
@@ -222,6 +245,7 @@ impl Machine {
         let mut pc: *const Op;
         let mut base: *mut Value;
         let mut constants: *const Value;
+        let mut sites: *const Site;
         // The instruction being run.
         let mut at: *const Op;
 
@@ -245,6 +269,7 @@ impl Machine {
                 rebase!();
                 pc = frame!().pc;
                 constants = frame!().function.chunk.constants.as_ptr();
+                sites = frame!().function.chunk.sites.as_ptr();
             }};
         }
         load!();
@@ -310,11 +335,12 @@ impl Machine {
                     }
                 }};
             }
-            macro_rules! name {
+            // The use of a property or method that completes an instruction.
+            macro_rules! site {
                 () => {{
-                    let Op::Name(name) = (unsafe { *pc }) else { unreachable!() };
+                    let Op::Site(index) = (unsafe { *pc }) else { unreachable!() };
                     pc = unsafe { pc.add(1) };
-                    name
+                    unsafe { &*sites.add(index as usize) }
                 }};
             }
             macro_rules! arithmetic {
@@ -385,6 +411,36 @@ impl Machine {
                     jump_when!(holds == $wanted);
                 }};
             }
+            // Starts a Ghost function whose arguments are in the registers after
+            // the first.
+            macro_rules! start {
+                ($method:literal, $callee:expr, $first:expr, $count:expr) => {{
+                    if self.is_interrupted() {
+                        break stopped();
+                    }
+                    let callee: Gc<Function> = $callee;
+                    let start = frame!().base + $first as usize;
+                    attempt!(self.enter::<$method>(callee, start, $count as usize));
+                    let chunk = &*callee.chunk;
+                    pc = chunk.code.as_ptr();
+                    constants = chunk.constants.as_ptr();
+                    sites = chunk.sites.as_ptr();
+                    base = unsafe { self.stack.as_mut_ptr().add(start) };
+                }};
+            }
+            // Goes on with a method call once it is known what is called.
+            macro_rules! go_on {
+                ($called:expr, $first:expr, $count:expr) => {
+                    match $called {
+                        Called::Done => rebase!(),
+                        Called::Function => {
+                            rebase!();
+                            call!($first, $count);
+                        }
+                        Called::Method(method) => start!(true, method, $first, $count),
+                    }
+                };
+            }
             // Runs whatever is in a register, with the arguments after it. The
             // call is over at once if it is written in Rust.
             macro_rules! call {
@@ -392,15 +448,7 @@ impl Machine {
                     let first = $first;
                     frame!().pc = pc;
                     if let Value::Function(callee) = get!(first) {
-                        if self.is_interrupted() {
-                            break stopped();
-                        }
-                        let start = frame!().base + first as usize;
-                        attempt!(self.enter(callee, start, $count as usize));
-                        let chunk = &*callee.chunk;
-                        pc = chunk.code.as_ptr();
-                        constants = chunk.constants.as_ptr();
-                        base = unsafe { self.stack.as_mut_ptr().add(start) };
+                        start!(false, callee, first, $count);
                     } else {
                         attempt!(self.call_native(first, $count as usize));
                         rebase!();
@@ -425,7 +473,7 @@ impl Machine {
                 Op::Null(to) => set!(to, Value::Null),
                 Op::Bool(to, value) => set!(to, Value::Bool(value)),
                 Op::Move(to, from) => copy!(to, at!(from)),
-                Op::Function(to, index) => self.close_over(to, index),
+                Op::Function(to, index) => self.make_function(to, index),
                 Op::Template(to, first, count) => attempt!(self.template(to, first, count)),
 
                 Op::Unset(to) => set!(to, Value::Unset),
@@ -580,13 +628,30 @@ impl Machine {
                     _ => attempt!(self.set_index(object, index, value)),
                 },
                 Op::GetProperty(to, object) => {
-                    let name = name!();
-                    frame!().pc = pc;
-                    attempt!(self.get_property(to, object, name));
+                    let site = site!();
+                    match get!(object) {
+                        Value::Instance(instance)
+                            if let Some(place) = site.place(instance.layout())
+                                && unsafe { instance.copy(place, at!(to)) } => {}
+                        _ => {
+                            frame!().pc = pc;
+                            attempt!(self.get_property(to, object, site));
+                        }
+                    }
                 }
                 Op::SetProperty(object, value) => {
-                    let name = name!();
-                    attempt!(self.set_property(object, value, name));
+                    let site = site!();
+                    match get!(object) {
+                        Value::Instance(instance)
+                            if let Some(place) = site.place(instance.layout()) =>
+                        {
+                            match site.next() {
+                                None => instance.set(place, get!(value)),
+                                Some(next) => instance.add(get!(value), next),
+                            }
+                        }
+                        _ => attempt!(self.set_property(object, value, site)),
+                    }
                 }
                 Op::Unpack(first, from, count) => attempt!(self.unpack(first, from, count)),
                 Op::ExpectMap(register) => attempt!(self.expect_map(register)),
@@ -604,23 +669,53 @@ impl Machine {
                     call!(first, count);
                 }
                 Op::CallMethod(first, count) => {
-                    let name = name!();
+                    let site = site!();
                     frame!().pc = pc;
-                    let is_done = attempt!(self.call_method(first, count as usize, name));
-                    rebase!();
-                    if !is_done {
-                        call!(first, count);
+                    match get!(first) {
+                        Value::Instance(instance)
+                            if let Some(method) = site.method(instance.layout()) =>
+                        {
+                            start!(true, method, first, count);
+                        }
+                        _ => {
+                            let called = attempt!(self.call_method(first, count as usize, site));
+                            go_on!(called, first, count);
+                        }
                     }
                 }
                 Op::CallMethodSpread(first) => {
-                    let name = name!();
+                    let site = site!();
                     let count = self.spread_arguments(first);
                     frame!().pc = pc;
-                    let is_done = attempt!(self.call_method(first, count, name));
-                    rebase!();
-                    if !is_done {
-                        call!(first, count);
+                    let called = attempt!(self.call_method(first, count, site));
+                    go_on!(called, first, count);
+                }
+                Op::CallSuper(first, count) => {
+                    let site = site!();
+                    frame!().pc = pc;
+                    let called = attempt!(self.find_super(first, count as usize, site));
+                    go_on!(called, first, count);
+                }
+                Op::CallSuperSpread(first) => {
+                    let site = site!();
+                    let count = self.spread_arguments(first);
+                    frame!().pc = pc;
+                    let called = attempt!(self.find_super(first, count, site));
+                    go_on!(called, first, count);
+                }
+                Op::New(to, first, count) => {
+                    if self.is_interrupted() {
+                        break stopped();
                     }
+                    frame!().pc = pc;
+                    attempt!(self.construct(to, first, count as usize));
+                    load!();
+                }
+                Op::NewSpread(to, first) => {
+                    let count = self.spread_arguments(first);
+                    frame!().pc = pc;
+                    attempt!(self.construct(to, first, count));
+                    load!();
                 }
                 Op::Return(from) => {
                     copy!(0, at!(from));
@@ -631,7 +726,15 @@ impl Machine {
                     finish!();
                 }
 
-                Op::Name(_) => unreachable!("the verifier checked"),
+                Op::Class(first, index) => attempt!(self.make_class(first, index)),
+                Op::Trait(to, index) => self.make_trait(to, index),
+                Op::Super(object) => attempt!(self.check_super(object)),
+                Op::GetSuper(to, object) => {
+                    let site = site!();
+                    self.get_super(to, object, site);
+                }
+
+                Op::Site(_) => unreachable!("the verifier checked"),
             }
         };
 
@@ -662,8 +765,14 @@ impl Machine {
     }
 
     #[inline(never)]
-    fn close_over(&mut self, to: Reg, index: u32) {
+    fn make_function(&mut self, to: Reg, index: u32) {
         let around = self.frames[self.frames.len() - 1].function;
+        let made = self.close_over(around, index);
+        self.set(to, Value::Function(made));
+    }
+
+    /// Makes one of the functions written inside the one on top.
+    fn close_over(&mut self, around: Gc<Function>, index: u32) -> Gc<Function> {
         let chunk = around.chunk.functions[index as usize].clone();
         let cells = chunk
             .shared
@@ -673,8 +782,8 @@ impl Machine {
                 Shared::Upvalue(index) => around.cells[index as usize],
             })
             .collect();
-        let made = self.heap.add(Function { chunk, cells, globals: around.globals });
-        self.set(to, Value::Function(made));
+        let (globals, home) = (around.globals, around.home.clone());
+        self.heap.add(Function { chunk, cells, globals, home, receiver: None })
     }
 
     #[inline(never)]
@@ -816,11 +925,7 @@ impl Machine {
                 .and_then(|index| text.chars().nth(index))
                 .map(|character| self.heap.string(character.to_string())),
             Value::Map(map) => map.get(map_key(index)?),
-            _ => {
-                let message = format!("cannot index {}", object.type_name());
-                let help = "indexing works on lists, maps, and strings";
-                return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
-            }
+            _ => return Err(not_indexable(object)),
         };
         self.set(to, found.unwrap_or(Value::Null));
         Ok(())
@@ -851,18 +956,24 @@ impl Machine {
                 map.set(map_key(index)?, value);
                 Ok(())
             }
-            _ => {
-                let message = format!("cannot assign into {}", object.type_name());
+            Value::String(_) => {
+                let message = "cannot assign into string";
                 let help = "only lists and maps can be assigned into by index";
                 Err(Box::new(Fault::new(Kind::Type, message).with_help(help)))
             }
+            _ => Err(not_indexable(object)),
         }
     }
 
     #[inline(never)]
-    fn get_property(&mut self, to: Reg, object: Reg, name: Symbol) -> Outcome<()> {
-        let object = self.get(object);
+    fn get_property(&mut self, to: Reg, object: Reg, site: &Site) -> Outcome<()> {
+        let (object, name) = (self.get(object), site.name);
         match object {
+            Value::Instance(instance) => {
+                let value = self.member(instance, site);
+                self.set(to, value);
+                Ok(())
+            }
             Value::Map(map) => {
                 let value = self.entry(map, name).unwrap_or(Value::Null);
                 self.set(to, value);
@@ -877,6 +988,13 @@ impl Machine {
                 fault.position = self.position();
                 Err(Box::new(fault))
             }
+            Value::Class(class) => {
+                let (class, name) = (&class.body.name, self.names.text(name));
+                let message =
+                    format!("class `{class}` has no property `{name}` to read on the class itself");
+                let help = format!("properties are read on instances: `new {class}().{name}`");
+                Err(Box::new(Fault::new(Kind::Property, message).with_help(help)))
+            }
             _ => {
                 let name = self.names.text(name);
                 let message = format!("cannot read property `{name}` of {}", object.type_name());
@@ -886,15 +1004,19 @@ impl Machine {
     }
 
     #[inline(never)]
-    fn set_property(&mut self, object: Reg, value: Reg, name: Symbol) -> Outcome<()> {
-        let object = self.get(object);
-        let Value::Map(map) = object else {
-            let message = format!("cannot set a property on {}", object.type_name());
-            let help = "properties can be set on class instances and on maps";
-            return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
-        };
-        let key = self.strings.get(name, &self.names, &mut self.heap);
-        map.set(map_key(key)?, self.get(value));
+    fn set_property(&mut self, object: Reg, value: Reg, site: &Site) -> Outcome<()> {
+        match self.get(object) {
+            Value::Instance(instance) => self.set_member(instance, site, self.get(value)),
+            Value::Map(map) => {
+                let key = self.strings.get(site.name, &self.names, &mut self.heap);
+                map.set(map_key(key)?, self.get(value));
+            }
+            object => {
+                let message = format!("cannot set a property on {}", object.type_name());
+                let help = "properties can be set on class instances and on maps";
+                return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
+            }
+        }
         Ok(())
     }
 
@@ -1021,12 +1143,10 @@ impl Machine {
         args.len()
     }
 
-    /// Calls a method written in Rust, leaving its answer where the object was.
-    /// Answers false if the method is a function the object holds, having put
-    /// that function there instead for the machine to call.
+    /// Calls a method written in Rust, or finds the one written in Ghost.
     #[inline(never)]
-    fn call_method(&mut self, first: Reg, count: usize, name: Symbol) -> Outcome<bool> {
-        let object = self.get(first);
+    fn call_method(&mut self, first: Reg, count: usize, site: &Site) -> Outcome<Called> {
+        let (object, name) = (self.get(first), site.name);
         let start = self.base() + first as usize + 1;
         // Calls the method if the type has it, and otherwise carries on.
         macro_rules! try_method {
@@ -1038,18 +1158,23 @@ impl Machine {
                     let answer = (method.run)(self, $receiver, args);
                     self.held.truncate(held);
                     self.set(first, answer?);
-                    return Ok(true);
+                    return Ok(Called::Done);
                 }
             };
         }
         match object {
+            Value::Instance(instance) => {
+                if let Some(called) = self.find_method(instance, site, first) {
+                    return Ok(called);
+                }
+            }
             Value::List(list) => try_method!(list, list),
             Value::Map(map) => {
                 // A function the map holds goes before a method of the same name.
                 let entry = self.entry(map, name);
                 if let Some(entry @ (Value::Function(_) | Value::Native(_))) = entry {
                     self.set(first, entry);
-                    return Ok(false);
+                    return Ok(Called::Function);
                 }
                 try_method!(map, map);
                 if let Some(entry) = entry {
@@ -1062,20 +1187,34 @@ impl Machine {
                 let args = Args { name: native.name, start, count };
                 let answer = self.call_rust(&native, args)?;
                 self.set(first, answer);
-                return Ok(true);
+                return Ok(Called::Done);
             }
             _ => {}
         }
+        self.universal_method(object, first, count, name)
+    }
+
+    /// Calls the one method that every value has.
+    fn universal_method(
+        &mut self,
+        object: Value,
+        first: Reg,
+        count: usize,
+        name: Symbol,
+    ) -> Outcome<Called> {
         if name != self.methods.to_string {
             return Err(self.no_method(object, name));
         }
         let answer = library::to_string(self, object, count)?;
         self.set(first, answer);
-        Ok(true)
+        Ok(Called::Done)
     }
 
     #[cold]
     fn no_method(&self, object: Value, name: Symbol) -> Box<Fault> {
+        if let Value::Instance(instance) = object {
+            return self.no_member(&instance.class, name);
+        }
         let name = self.names.text(name);
         let kind = object.type_name();
         if let Value::Module(module) = object {
@@ -1088,6 +1227,13 @@ impl Machine {
                 }
                 None => fault,
             });
+        }
+        if let Value::Class(class) = object {
+            let class = &class.body.name;
+            let message =
+                format!("class `{class}` has no method `{name}` to call on the class itself");
+            let help = format!("methods are called on instances: `new {class}().{name}()`");
+            return Box::new(Fault::new(Kind::Property, message).with_help(help));
         }
         let article = if matches!(object, Value::Map(_)) { "a " } else { "" };
         fault(Kind::Property, format!("{article}{kind} has no method `{name}`"))
@@ -1116,8 +1262,13 @@ impl Machine {
             fault.position = self.position();
         }
         while self.frames.len() > floor {
-            self.frames.pop();
-            if self.frames.len() > floor {
+            // What sets fields is not a call the program wrote, and neither is a
+            // constructor that was still waiting for it.
+            let is_call = self.frames.pop().is_some_and(|frame| {
+                let chunk = &frame.function.chunk;
+                !chunk.is_initializer && frame.pc != chunk.code.as_ptr()
+            });
+            if is_call && self.frames.len() > floor {
                 let frame = TraceFrame { name: Some(self.call_name()), position: self.position() };
                 *fault = fault.with_frame(frame);
             }
@@ -1135,8 +1286,12 @@ impl Machine {
         (span != Span::default()).then_some(Position { source: chunk.source?, span })
     }
 
-    /// The name of the function being called, as the call is written.
+    /// The name of the function being called: its class and name for a method,
+    /// and otherwise as the call is written.
     fn call_name(&self) -> String {
+        if let Some(name) = self.method_name() {
+            return name;
+        }
         let written = self
             .position()
             .map(|position| position.span.of(self.sources.text(position.source)))
@@ -1144,13 +1299,48 @@ impl Machine {
         format!("{}()", written.unwrap_or("function"))
     }
 
+    /// The name of the method being called, if it is one.
+    fn method_name(&self) -> Option<String> {
+        let frame = self.frames.last()?;
+        let chunk = &frame.function.chunk;
+        // SAFETY: as for `position`.
+        let next = unsafe { frame.pc.offset_from(chunk.code.as_ptr()) } as usize;
+        let class = |register: Reg| match self.stack[frame.base + register as usize] {
+            Value::Instance(instance) => Some(instance.class),
+            _ => None,
+        };
+        if let Op::New(instance, ..) | Op::NewSpread(instance, _) =
+            *chunk.code.get(next.checked_sub(1)?)?
+        {
+            return Some(format!("{}()", class(instance)?.body.name));
+        }
+        let (Op::CallMethod(first, _)
+        | Op::CallMethodSpread(first)
+        | Op::CallSuper(first, _)
+        | Op::CallSuperSpread(first)) = *chunk.code.get(next.checked_sub(2)?)?
+        else {
+            return None;
+        };
+        let Op::Site(site) = chunk.code[next - 1] else { return None };
+        let name = self.names.text(chunk.sites[site as usize].name);
+        Some(format!("{}.{name}()", class(first)?.body.name))
+    }
+
     #[cold]
     fn undefined(&self, name: Symbol, at: *const Op) -> Box<Fault> {
+        let symbol = name;
         let name = self.names.text(name);
         let fault = Fault::new(Kind::Name, format!("`{name}` is not defined"));
         let import = |module: &str| format!("import it: `import \"ghost:{module}\"`");
         if library::MODULES.contains(&name) {
             let help = format!("`{name}` is not a global — {}", import(name));
+            return Box::new(fault.with_help(help));
+        }
+        // A method is not a variable, and it is easy to think it is.
+        let home = self.frames.last().and_then(|frame| frame.function.home.get());
+        if let Some(home) = home.filter(|home| home.methods.contains_key(&symbol)) {
+            let class = &home.body.name;
+            let help = format!("`{name}` is a member of `{class}`; reach it through `this.{name}`");
             return Box::new(fault.with_help(help));
         }
         let visible = self.visible_names(at);
@@ -1294,6 +1484,12 @@ fn too_many_callbacks(name: &str) -> Box<Fault> {
     let help =
         format!("the function given to `{name}` probably leads back to this call every time");
     Box::new(Fault::new(Kind::Value, message).with_help(help))
+}
+
+fn not_indexable(object: Value) -> Box<Fault> {
+    let message = format!("cannot index {}", object.type_name());
+    let help = "indexing works on lists, maps, and strings";
+    Box::new(Fault::new(Kind::Type, message).with_help(help))
 }
 
 #[cold]

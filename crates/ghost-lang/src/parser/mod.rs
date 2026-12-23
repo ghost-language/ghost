@@ -18,6 +18,7 @@ use crate::token::{Token, TokenKind};
 use crate::tree::{
     BinaryOp, Block, Expr, ExprId, ExprKind, MapKey, Name, Place, Stmt, Target, Tree,
 };
+pub(crate) use declaration::clash_help;
 use expression::Level;
 
 /// How deeply expressions and blocks may nest. Each level uses the native
@@ -60,6 +61,8 @@ struct Parser<'a> {
     blocks: usize,
     /// How many loops are open in the function being read.
     loops: usize,
+    /// How many class and trait bodies are open.
+    bodies: usize,
     /// Set once nesting went too deep, to how many faults there were by then.
     /// Everything after that is a consequence.
     gave_up_after: Option<usize>,
@@ -78,6 +81,7 @@ impl<'a> Parser<'a> {
             depth: 0,
             blocks: 0,
             loops: 0,
+            bodies: 0,
             gave_up_after: None,
         }
     }
