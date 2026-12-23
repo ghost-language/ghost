@@ -14,48 +14,52 @@ console.log(a, b, empty);
 const limit = 3;
 limit = 4;
 --- err
-name error: `limit` is a `const`, so it cannot be assigned to again
+name error: `limit` is a `const`, so it can't be assigned to again
  --> main.gs:2:1
   |
 2 | limit = 4;
   | ^^^^^
   |
+  = `limit` is declared at main.gs:1:7
   = help: make it with `let` if it has to change
 
 === a-const-cannot-be-counted-up
 const limit = 3;
 function f() { limit++; }
 --- err
-name error: `limit` is a `const`, so it cannot be assigned to again
+name error: `limit` is a `const`, so it can't be assigned to again
  --> main.gs:2:16
   |
 2 | function f() { limit++; }
   |                ^^^^^
   |
+  = `limit` is declared at main.gs:1:7
   = help: make it with `let` if it has to change
 
 === a-const-cannot-be-added-to
 const limit = 3;
 limit += 1;
 --- err
-name error: `limit` is a `const`, so it cannot be assigned to again
+name error: `limit` is a `const`, so it can't be assigned to again
  --> main.gs:2:1
   |
 2 | limit += 1;
   | ^^^^^
   |
+  = `limit` is declared at main.gs:1:7
   = help: make it with `let` if it has to change
 
 === a-const-from-a-pattern
 const [a, b] = [1, 2];
 [a, b] = [b, a];
 --- err
-name error: `a` is a `const`, so it cannot be assigned to again
+name error: `a` is a `const`, so it can't be assigned to again
  --> main.gs:2:2
   |
 2 | [a, b] = [b, a];
   |  ^
   |
+  = `a` is declared at main.gs:1:8
   = help: make it with `let` if it has to change
 
 === a-misspelled-assignment
@@ -63,7 +67,7 @@ let score = 0;
 function win() { scoer = score + 1; }
 win();
 --- err
-name error: `scoer` is assigned to, but nothing declares it
+name error: there is no variable called `scoer`
  --> main.gs:2:18
   |
 2 | function win() { scoer = score + 1; }
@@ -75,7 +79,7 @@ name error: `scoer` is assigned to, but nothing declares it
 console.log("not reached");
 total = 1;
 --- err
-name error: `total` is assigned to, but nothing declares it
+name error: there is no variable called `total`
  --> main.gs:2:1
   |
 2 | total = 1;
@@ -149,6 +153,7 @@ name error: `x` is used before it is declared
 3 |     console.log(x);
   |                 ^
   |
+  = `x` is declared at main.gs:4:6
   = help: move its declaration further up
 
 === a-parameter-is-already-declared
@@ -181,6 +186,7 @@ name error: `later` is used before it is declared
 1 | function f() { return later; }
   |                       ^^^^^
   |
+  = `later` is declared at main.gs:3:5
   = in f(), called at main.gs:2:1
   = help: its declaration has not run yet
 
@@ -195,6 +201,7 @@ name error: `later` is used before it is declared
 1 | function f() { later = 1; }
   |                ^^^^^
   |
+  = `later` is declared at main.gs:3:5
   = in f(), called at main.gs:2:1
   = help: its declaration has not run yet
 
@@ -210,12 +217,13 @@ kept [0, 1, 2, "a1"]
 === a-const-in-a-counting-loop
 for (const i = 0; i < 2; i++) {}
 --- err
-name error: `i` is a `const`, so it cannot be assigned to again
+name error: `i` is a `const`, so it can't be assigned to again
  --> main.gs:1:26
   |
 1 | for (const i = 0; i < 2; i++) {}
   |                          ^
   |
+  = `i` is declared at main.gs:1:12
   = help: make it with `let` if it has to change
 
 === a-loop-without-a-let

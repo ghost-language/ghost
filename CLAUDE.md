@@ -17,7 +17,7 @@ Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
 what Go gets wrong. `crates/ghost-lang` is the Rust implementation: so far the
 scanner, parser, compiler, bytecode machine, error reports, colour, classes,
 imports, the methods of values, every module, and a collector. `let`, `const`,
-`;` and `export` are only in Rust: Go stays as it was, and the two no longer read
+`;`, `export` and most of what classes can do are only in Rust: Go stays as it was, and the two no longer read
 the same programs.
 `crates/ghost-cli` is the `ghost` command, its prompt and line editor.
 `conformance/` holds the programs it is checked against, `benchmarks/` the ones it
@@ -37,8 +37,10 @@ MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-deterministic-floats" cargo +nightly 
 
 A program goes from `scanner.rs` through `parser/` to a `tree.rs`, from there
 through `compiler/` to `bytecode.rs`, and is run by `machine.rs`. `class.rs`
-holds classes and the layouts instances share, and `machine/class.rs` what the
-machine does with them. `heap.rs` is the memory values live in and its collector,
+holds classes, traits and interfaces, and `machine/class.rs` makes them and decides
+who may use which member. A `Site` is one place in a program that uses a name: it
+remembers what it found for the last class it met, and only what the code there may
+use. `heap.rs` is the memory values live in and its collector,
 which works in small steps between instructions. Code that overwrites or removes
 a value inside an object has to tell `Heap::lose`, and code in Rust that calls
 back into the program keeps what it needs in `Machine::hold`.
@@ -48,8 +50,23 @@ Everything that is true of an operator, whoever applies it, is in `ops.rs`.
 `convert.rs` is `ghost convert`, which turns programs from before 1.0 into ones
 with `let` and `;`. The parser reads those in its `older` mode.
 
+In a class, `private`, `static`, `readonly`, `get`, `set`, `abstract`, `interface`,
+`implements` and `is` are names that the parser takes for words only where they can
+be one (`Symbol::PRIVATE` and so on in `names.rs`). An instance has the fields its
+class declares and no others. SPEC §8.8 has every rule, `conformance/cases/class-rules.cases`
+a case for each, and `docs/classes.md` is the page for the documentation site.
+
 A statement ends with `;`, `let` and `const` make variables, and `=` only changes
 one that exists. New reports go through `Fault`, one for each mistake.
+
+Reports: a `Fault` says what kind of failure it is, in a sentence, and where. Code
+that fails because of a value adds `about(part, value)`, which is all the machine
+does. `explain.rs` later reads the source again and works out what the value was
+called, where it came from and what would fix it. `render/drawn.rs` draws that for a
+terminal and `render/plain.rs` writes it for a file or a pipe, which is what
+`conformance/` compares. Messages start lower-case, say "can't", name values with
+their article ("a number") and quote code in backticks. All colour is a `Role` in
+`color.rs`.
 
 ## Architecture Overview
 
@@ -102,7 +119,8 @@ The scanner does the work: a template is scanned as alternating chunk and expres
 Classes follow JavaScript/TypeScript conventions. Methods are declared by name
 with no `function` keyword, instances are built with `new`, and `super`
 resolves members on the superclass of the class that declared the running
-method.
+method. `super(...)` in a constructor calls the parent's, and is short for
+`super.constructor(...)`; it is only in Rust.
 
 ```ghost
 trait Loud {
@@ -123,7 +141,7 @@ class Dog extends Animal {
     use Loud;
 
     constructor(name) {
-        super.constructor(name);
+        super(name);
     }
 
     speak() { return super.speak() + " woof"; }
@@ -140,6 +158,9 @@ so a sibling method is reached as `this.method()` and a method never shadows an
 import of the same name (§14 decision 12).
 
 ## Error handling
+
+This section is about the Go implementation. *The move to Rust* above says what is
+different there.
 
 Every failure in Ghost is a `*fault.Fault`: a `Kind`, a sentence, a position with
 a width, an optional suggested fix, and the calls that were in flight. Nothing

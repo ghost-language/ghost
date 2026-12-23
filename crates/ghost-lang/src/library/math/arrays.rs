@@ -94,7 +94,7 @@ pub(super) const METHODS: Functions = &[
         let mut values = vector(machine, args, 0)?;
         let length = length(&values);
         if length == 0.0 {
-            let message = format!("`{}` cannot normalize a vector of length zero", args.name);
+            let message = format!("`{}` can't normalize a vector of length zero", args.name);
             return Err(fault(Kind::Value, message));
         }
         values.iter_mut().for_each(|value| *value /= length);
@@ -137,7 +137,7 @@ pub(super) const METHODS: Functions = &[
         let mut answer = vec![0.0; items.len()];
         answer.iter_mut().step_by(width + 1).for_each(|value| *value = 1.0);
         if eliminate(decimals(&items), width, &mut answer, width).is_none() {
-            let message = format!("`{}` cannot invert a singular matrix", args.name);
+            let message = format!("`{}` can't invert a singular matrix", args.name);
             return Err(fault(Kind::Value, message));
         }
         Ok(matrix_list(machine, &answer, width))
@@ -152,7 +152,7 @@ pub(super) const METHODS: Functions = &[
         }
         let mut answer = decimals(&right.items);
         if eliminate(decimals(&items), size, &mut answer, right.width).is_none() {
-            let message = format!("`{}` cannot solve a singular system", args.name);
+            let message = format!("`{}` can't solve a singular system", args.name);
             return Err(fault(Kind::Value, message));
         }
         if right.is_vector {
@@ -254,7 +254,7 @@ fn reshape(machine: &mut Machine, args: Args) -> Outcome {
     }
     let infer = |known: usize| match total.checked_rem(known) {
         Some(0) => Ok(total / known),
-        _ => Err(wrong(format!("cannot infer a dimension for {total} values"))),
+        _ => Err(wrong(format!("can't infer a dimension for {total} values"))),
     };
     let (height, width) = match sizes {
         [Some(height), Some(width)] => (height, width),
@@ -263,7 +263,7 @@ fn reshape(machine: &mut Machine, args: Args) -> Outcome {
         [None, None] => return Err(wrong("can infer only one dimension".into())),
     };
     if height.checked_mul(width) != Some(total) {
-        return Err(wrong(format!("cannot fit {total} values into the requested shape")));
+        return Err(wrong(format!("can't fit {total} values into the requested shape")));
     }
     if args.count == 2 {
         return Ok(machine.heap.list(numbers));
@@ -335,7 +335,7 @@ fn matrix(machine: &Machine, args: Args, index: usize) -> Outcome<Matrix> {
             Value::List(row) => row,
             other => {
                 let wanted = format!("argument {number} to be a list of numbers or a list of rows");
-                let got = other.type_name();
+                let got = other.described();
                 return Err(wrong(format!("{wanted}, got {got} at index {position}")));
             }
         };
@@ -358,7 +358,7 @@ fn read_row(args: Args, index: usize, row: Gc<List>, items: &mut Vec<Value>) -> 
             number @ (Value::Integer(_) | Value::Decimal(_)) => items.push(number),
             other => {
                 let wanted = format!("argument {} to be a list of numbers", index + 1);
-                let got = other.type_name();
+                let got = other.described();
                 let message =
                     format!("`{}` expects {wanted}, got {got} at index {position}", args.name);
                 return Err(fault(Kind::Argument, message));

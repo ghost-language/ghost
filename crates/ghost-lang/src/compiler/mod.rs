@@ -14,7 +14,7 @@ mod variables;
 
 use crate::bytecode::{Chunk, ImportPlan, MAX_REGISTERS, Op, Reg, Scope, Shared};
 use crate::class::Site;
-use crate::fault::{Fault, Kind};
+use crate::fault::{Clue, Fault, Kind};
 use crate::names::{Names, Symbol, Symbols};
 use crate::source::{Position, Span};
 use crate::tree::{Block, ExprId, Function, Import, Name, Place, Stmt, Target, Tree};
@@ -33,6 +33,8 @@ pub(crate) struct Surroundings<'a> {
     /// One string object for each name or string a program spells out.
     pub strings: &'a mut Strings,
     pub stars: &'a Stars,
+    /// Where text that a program runs was run. See [`Chunk::outside`].
+    pub outside: Rc<[Position]>,
 }
 
 /// The names that each path gives to `import *`, for those that could be read.
@@ -117,7 +119,7 @@ pub(crate) fn compile(
     for (_, name) in tree.exports.iter().filter(|_| all_known && !inside) {
         if globals.find(name.symbol).is_none() {
             let text = compiler.around.names.text(name.symbol);
-            let message = format!("cannot export `{text}`, which this file does not define");
+            let message = format!("can't export `{text}`, which this file does not define");
             compiler.report(Kind::Name, name.span, message, None);
         }
     }
@@ -169,8 +171,27 @@ struct Compiler<'a> {
     problem: Option<Box<Fault>>,
 }
 
+/// What a function is for.
+#[derive(Clone, Copy, PartialEq)]
+enum Job {
+    /// To be called by itself.
+    Plain,
+    Method,
+    Constructor,
+    /// A getter or a setter.
+    Accessor,
+}
+
+/// How many arguments a function has to be given.
+fn required(function: &Function) -> usize {
+    let fixed = function.parameters.len() - usize::from(function.rest);
+    let last = function.parameters[..fixed].iter().rposition(|p| p.default.is_none());
+    last.map_or(0, |last| last + 1)
+}
+
 /// A function being compiled.
 struct Building {
+    job: Job,
     chunk: Chunk,
     /// Where each constant is, by its bits. Strings are found by address.
     constants: HashMap<(u8, u64), u32>,
@@ -190,6 +211,7 @@ struct Loop {
 impl Building {
     fn new() -> Self {
         Building {
+            job: Job::Plain,
             chunk: Chunk::default(),
             constants: HashMap::new(),
             scopes: Vec::new(),
@@ -295,11 +317,22 @@ impl Compiler<'_> {
     // Problems
 
     fn report(&mut self, kind: Kind, span: Span, message: String, help: Option<&str>) {
+        let mut fault = Fault::new(kind, message);
+        fault.help = help.map(str::to_string);
+        self.report_fault(fault, span);
+    }
+
+    fn report_fault(&mut self, mut fault: Fault, span: Span) {
         if self.problem.is_none() {
-            let position = Position { source: self.tree.source, span };
-            let mut fault = Fault::at(kind, position, message);
-            fault.help = help.map(str::to_string);
+            fault.position = Some(Position { source: self.tree.source, span });
             self.problem = Some(Box::new(fault));
+        }
+    }
+
+    /// Adds to what was just reported.
+    fn clue(&mut self, clue: Clue) {
+        if let Some(fault) = &mut self.problem {
+            fault.clues = vec![clue];
         }
     }
 
@@ -376,15 +409,27 @@ impl Compiler<'_> {
             Stmt::Compound { target, operator, value, span } => {
                 self.compound(target, *operator, *value, *span);
             }
-            Stmt::Return { value, span } => {
-                let op = match value {
-                    Some(value) => Op::Return(self.value(*value, None)),
-                    None => Op::ReturnNull,
-                };
-                self.emit(op, *span);
-            }
+            Stmt::Return { value, span } => match value {
+                Some(value) => {
+                    let value = self.value(*value, None);
+                    let is_accessor = self.building().job == Job::Accessor;
+                    let op = if is_accessor { Op::Answer(value) } else { Op::Return(value) };
+                    self.emit(op, *span);
+                }
+                None => self.return_nothing(*span),
+            },
         }
         self.release(mark);
+    }
+
+    fn return_nothing(&mut self, span: Span) {
+        if self.building().job == Job::Accessor {
+            let null = self.temporary();
+            self.emit(Op::Null(null), span);
+            self.emit(Op::Answer(null), span);
+        } else {
+            self.emit(Op::ReturnNull, span);
+        }
     }
 
     fn assign(&mut self, target: &Target, value: ExprId, is_new: bool) {
@@ -405,9 +450,9 @@ impl Compiler<'_> {
                 }
             }
             Target::Place(Place::Property { object, name, span }) => {
-                let object = self.held(*object, &[value]);
+                let held = self.held(*object, &[value]);
                 let value = self.value(value, None);
-                let op = Op::SetProperty(object, value);
+                let op = self.assign_property(*object, held, value);
                 self.emit_named(op, *span, name.symbol, name.span);
             }
             Target::Place(Place::Index { object, index, span }) => {
@@ -476,28 +521,34 @@ impl Compiler<'_> {
 
     /// Compiles a function and puts it in a register.
     fn function(&mut self, function: &Function, to: Reg, span: Span) {
-        let index = self.function_in(function, false);
+        let index = self.function_in(function, Job::Plain);
         self.emit(Op::Function(to, index), span);
     }
 
     /// Compiles a function and answers its number in the one around it.
-    fn function_in(&mut self, function: &Function, is_method: bool) -> u32 {
-        self.functions.push(Building::new());
-        self.building().chunk.is_method = is_method;
+    fn function_in(&mut self, function: &Function, job: Job) -> u32 {
+        self.functions.push(Building { job, ..Building::new() });
+        self.building().chunk.is_method = job != Job::Plain;
         self.open_scope(None);
 
         let count = function.parameters.len();
         let fixed = count - usize::from(function.rest);
-        let required = function.parameters[..fixed].iter().rposition(|p| p.default.is_none());
         let chunk = &mut self.building().chunk;
         chunk.parameters = fixed;
         chunk.rest = function.rest;
-        chunk.required = required.map_or(0, |last| last + 1);
+        chunk.required = required(function);
 
         // Each default can use the parameters before it.
         for parameter in &function.parameters {
             let Some(value) = parameter.default else { continue };
             self.default_value(parameter.name.symbol, value);
+        }
+        for parameter in function.parameters.iter().filter(|parameter| parameter.is_field) {
+            let Name { symbol, span } = parameter.name;
+            let mark = self.mark();
+            let value = self.read(symbol, span, None);
+            self.emit_named(Op::InitProperty(0, value), span, symbol, span);
+            self.release(mark);
         }
         self.statements(&function.body, None);
         self.close_scope(1);
@@ -512,9 +563,10 @@ impl Compiler<'_> {
     }
 
     fn finish_function(&mut self) -> Rc<Chunk> {
-        self.emit(Op::ReturnNull, Span::default());
+        self.return_nothing(Span::default());
         let mut chunk = self.functions.pop().expect("a function was being compiled").chunk;
         chunk.source = Some(self.tree.source);
+        chunk.outside = self.around.outside.clone();
         chunk.registers = chunk.registers.max(1);
         if self.problem.is_none()
             && let Err(why) = chunk.verify(self.globals.len())

@@ -262,7 +262,7 @@ string [1, 2]
 === list-operator-errors-1
 [1, 2] + [1, 2, 3];
 --- err
-value error: cannot use `+` between these values: shapes 2 and 3 cannot be combined
+value error: can't use `+` on these values: shapes 2 and 3 can't be combined
  --> main.gs:1:8
   |
 1 | [1, 2] + [1, 2, 3];
@@ -271,7 +271,7 @@ value error: cannot use `+` between these values: shapes 2 and 3 cannot be combi
 === list-operator-errors-2
 ["a"] + [1];
 --- err
-value error: cannot use `+` between these values: expected a number or a list of numbers, found string
+value error: can't use `+` on these values: expected a number or a list of numbers, found a string
  --> main.gs:1:7
   |
 1 | ["a"] + [1];
@@ -280,7 +280,7 @@ value error: cannot use `+` between these values: expected a number or a list of
 === list-operator-errors-3
 [[1, 2], [3]] + 1;
 --- err
-value error: cannot use `+` between these values: lists have to be rectangular to combine elementwise
+value error: can't use `+` on these values: lists have to be rectangular to combine elementwise
  --> main.gs:1:15
   |
 1 | [[1, 2], [3]] + 1;
@@ -289,7 +289,7 @@ value error: cannot use `+` between these values: lists have to be rectangular t
 === list-operator-errors-4
 [1, 2] / 0;
 --- err
-value error: cannot divide by zero
+value error: can't divide by zero
  --> main.gs:1:8
   |
 1 | [1, 2] / 0;
@@ -298,7 +298,7 @@ value error: cannot divide by zero
 === list-operator-errors-5
 [1, 2] % 0;
 --- err
-value error: cannot take the remainder of a division by zero
+value error: can't take the remainder of a division by zero
  --> main.gs:1:8
   |
 1 | [1, 2] % 0;
@@ -307,7 +307,7 @@ value error: cannot take the remainder of a division by zero
 === list-operator-errors-6
 [1, 2] + true;
 --- err
-type error: cannot use `+` between list and boolean
+type error: can't add a list and a boolean
  --> main.gs:1:8
   |
 1 | [1, 2] + true;
@@ -316,7 +316,7 @@ type error: cannot use `+` between list and boolean
 === list-operator-errors-7
 "a" + [1];
 --- err
-type error: cannot use `+` between string and list
+type error: can't add a string and a list
  --> main.gs:1:5
   |
 1 | "a" + [1];
@@ -325,7 +325,7 @@ type error: cannot use `+` between string and list
 === list-operator-errors-8
 [1, 2] < [3, 4];
 --- err
-type error: cannot use `<` between two lists
+type error: can't compare two lists with `<`
  --> main.gs:1:8
   |
 1 | [1, 2] < [3, 4];

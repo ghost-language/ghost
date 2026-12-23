@@ -2,7 +2,6 @@
 
 use super::arguments::Args;
 use super::{Listed, number, range};
-use crate::display;
 use crate::fault::{Fault, Kind};
 use crate::machine::Machine;
 use crate::ops::{MAX_ITEMS, MAX_TEXT, fault};
@@ -59,7 +58,7 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
     ("repeat", "string.repeat()", ONE, |machine, text, args| {
         let count = machine.integer(args, 0)?;
         let Ok(times) = usize::try_from(count) else {
-            let message = format!("`string.repeat()` count cannot be negative, got {count}");
+            let message = format!("`string.repeat()` count can't be negative, got {count}");
             return Err(fault(Kind::Value, message));
         };
         check_length(text.len().checked_mul(times))?;
@@ -136,7 +135,7 @@ fn check_length(length: Option<usize>) -> Outcome<()> {
 
 #[cold]
 pub(crate) fn too_long() -> Box<Fault> {
-    fault(Kind::Value, format!("a string cannot be longer than {MAX_TEXT} bytes"))
+    fault(Kind::Value, format!("a string can't be longer than {MAX_TEXT} bytes"))
 }
 
 /// What brings a string up to the length that is the first argument.
@@ -169,7 +168,7 @@ fn format_text(machine: &mut Machine, text: Gc<Str>, args: Args) -> Outcome {
             Some('%') => made.push('%'),
             Some('s') => {
                 if used < args.count {
-                    display::write(&mut made, machine.argument(args, used));
+                    machine.write(args, &mut made, machine.argument(args, used))?;
                 }
                 used += 1;
             }

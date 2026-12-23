@@ -92,7 +92,7 @@ nope();
 --- out
 before
 --- err
-name error: `nope` is not defined
+name error: there is no variable called `nope`
  --> main.gs:2:1
   |
 2 | nope();
@@ -129,12 +129,12 @@ Press Ctrl + C to exit
 >> printed
 >> 
 --- err
-syntax error: the end of the file cannot start an expression
+syntax error: the end of the file can't start an expression
  --> repl.gs:1:4
   |
 1 | x +
   |    ^
-name error: `nope` is not defined
+name error: there is no variable called `nope`
  --> repl.gs:1:1
   |
 1 | nope
@@ -153,7 +153,7 @@ missing();
 before
 (executed in: <time>)
 --- err
-name error: `missing` is not defined
+name error: there is no variable called `missing`
  --> main.gs:2:1
   |
 2 | missing();
@@ -241,7 +241,7 @@ x
 >> 1
 >> 
 --- err
-name error: `missing` is not defined
+name error: there is no variable called `missing`
  --> main.gs:2:1
   |
 2 | missing();
@@ -336,7 +336,7 @@ Press Ctrl + C to exit
 >> >> >> 6
 >> 
 --- err
-name error: `missing` is not defined
+name error: there is no variable called `missing`
  --> repl.gs:1:5
   |
 1 | x = missing;
@@ -355,7 +355,7 @@ Press Ctrl + C to exit
 >> function
 >> >> 
 --- err
-name error: `missing` is not defined
+name error: there is no variable called `missing`
  --> repl.gs:1:23
   |
 1 | function f() { return missing(); }

@@ -11,8 +11,8 @@
 
 use crate::class::Site;
 use crate::names::Symbol;
-use crate::source::{SourceId, Span};
-use crate::tree::{BinaryOp, LogicalOp, Name};
+use crate::source::{Position, SourceId, Span};
+use crate::tree::{BinaryOp, LogicalOp, Name, Sort};
 use crate::value::Value;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -116,6 +116,8 @@ pub(crate) enum Op {
     JumpNotEqual(Reg, Reg, bool),
     /// Takes the jump that follows if a `case` matches. Any two values compare.
     JumpSame(Reg, Reg),
+    /// As `JumpEqual`, for `value is Type`.
+    JumpIs(Reg, Reg, bool),
 
     // Collections
     /// From a run of registers.
@@ -134,6 +136,9 @@ pub(crate) enum Op {
     GetProperty(Reg, Reg),
     /// Object, value. Followed by the property.
     SetProperty(Reg, Reg),
+    /// The same where a `readonly` field gets its value: in what declares it, or as
+    /// `this.name = …` in a constructor.
+    InitProperty(Reg, Reg),
     /// The start of a run, the list, and how many of its elements to put there.
     Unpack(Reg, Reg, u16),
     /// Faults unless the value is a map, for a pattern that expects one.
@@ -165,17 +170,22 @@ pub(crate) enum Op {
     NewSpread(Reg, Reg),
     Return(Reg),
     ReturnNull,
+    /// Ends a getter or a setter. It was called by an instruction that uses a
+    /// property, and that says where the answer goes.
+    Answer(Reg),
 
     // Classes
-    /// The first of a run: where the class goes, the one it extends, and then
-    /// the traits it uses.
+    /// The first of a run: where the class, trait or interface goes, the class it
+    /// extends, then the traits it uses, and the interfaces it implements.
     Class(Reg, u32),
-    Trait(Reg, u32),
+    /// Works out a new class's static fields. The register after it is free.
+    SetUp(Reg),
     /// Faults unless there is a class for `super` to mean. The register holds
     /// `this`.
     Super(Reg),
-    /// As `GetProperty`, for `super.name`.
+    /// As `GetProperty` and `SetProperty`, for `super.name`.
     GetSuper(Reg, Reg),
+    SetSuper(Reg, Reg),
 
     // Imports. The module goes in the first register, and what is taken from it
     // in the ones after.
@@ -216,6 +226,9 @@ pub(crate) struct Scope {
 #[derive(Default)]
 pub(crate) struct Chunk {
     pub source: Option<SourceId>,
+    /// For text that a program runs, where that was: what can be used there can be
+    /// used in the text. The nearest comes first.
+    pub outside: Rc<[Position]>,
     pub code: Vec<Op>,
     /// What a fault at each instruction points at.
     pub spans: Vec<Span>,
@@ -249,18 +262,52 @@ pub(crate) struct Chunk {
     pub round: Cell<u32>,
 }
 
-/// What a class or trait declares. The functions are among those of the chunk it
-/// is in.
+/// What a class, a trait or an interface declares. The functions are among those of
+/// the chunk it is in.
 pub(crate) struct ClassPlan {
-    pub name: Symbol,
+    pub sort: Sort,
+    pub name: Name,
+    /// All of it.
+    pub whole: Span,
     pub parent: Option<Name>,
     pub traits: Vec<Name>,
-    pub methods: Vec<(Name, u32)>,
-    pub fields: Vec<Name>,
-    /// The fields' first values, if they are all known now.
-    pub constants: Option<Box<[Value]>>,
+    pub interfaces: Vec<Name>,
+    pub members: Vec<MemberPlan>,
     /// The function that sets the fields, if there are any.
     pub initializer: Option<u32>,
+    /// The same for the static ones.
+    pub statics: Option<u32>,
+}
+
+pub(crate) struct MemberPlan {
+    pub name: Name,
+    pub what: Planned,
+    pub private: bool,
+    pub is_static: bool,
+    pub readonly: bool,
+}
+
+/// What a member is. Methods are numbers of functions.
+#[derive(Clone, Copy)]
+pub(crate) enum Planned {
+    /// A field and its first value, if that is known now.
+    Field(Option<Value>),
+    /// A field unless there is one already.
+    Assigned,
+    Method(u32),
+    Get(u32),
+    Set(u32),
+    /// A method that has to be there, and how many arguments it is sure to get.
+    Required(usize),
+}
+
+impl Planned {
+    fn function(self) -> Option<u32> {
+        match self {
+            Planned::Method(index) | Planned::Get(index) | Planned::Set(index) => Some(index),
+            _ => None,
+        }
+    }
 }
 
 /// What an import asks for.
@@ -338,17 +385,16 @@ impl Chunk {
                 Op::Site(index) if index as usize >= self.sites.len() => {
                     return wrong(at, "no such site");
                 }
-                Op::Class(first, index) | Op::Trait(first, index) => {
+                Op::Class(first, index) => {
                     let Some(plan) = self.classes.get(index as usize) else {
                         return wrong(at, "no such class");
                     };
-                    let is_class = matches!(op, Op::Class(..));
-                    let run = if is_class { 2 + plan.traits.len() } else { 1 };
+                    let run = 2 + plan.traits.len() + plan.interfaces.len();
                     if first as usize + run > self.registers {
                         return wrong(at, "no such register");
                     }
-                    let mut functions =
-                        plan.methods.iter().map(|method| method.1).chain(plan.initializer);
+                    let methods = plan.members.iter().filter_map(|member| member.what.function());
+                    let mut functions = methods.chain(plan.initializer).chain(plan.statics);
                     if functions.any(|index| index as usize >= self.functions.len()) {
                         return wrong(at, "no such function");
                     }
@@ -503,6 +549,7 @@ impl Op {
             | Op::JumpLessEqual(a, b, _)
             | Op::JumpGreater(a, b, _)
             | Op::JumpGreaterEqual(a, b, _)
+            | Op::JumpIs(a, b, _)
             | Op::JumpSame(a, b) => {
                 registers[0].0 = a;
                 registers[1].0 = b;
@@ -526,7 +573,11 @@ impl Op {
                 registers[0] = (first, count);
                 registers[1].0 = list;
             }
-            Op::GetProperty(a, b) | Op::SetProperty(a, b) | Op::GetSuper(a, b) => {
+            Op::GetProperty(a, b)
+            | Op::SetProperty(a, b)
+            | Op::InitProperty(a, b)
+            | Op::GetSuper(a, b)
+            | Op::SetSuper(a, b) => {
                 registers[0].0 = a;
                 registers[1].0 = b;
                 operands.next = Follow::Site;
@@ -567,13 +618,12 @@ impl Op {
                 registers[0].0 = a;
                 registers[1] = (first, 2);
             }
+            Op::SetUp(first) => registers[0] = (first, 2),
             // The rest is checked with what they refer to.
-            Op::Class(a, _)
-            | Op::Trait(a, _)
-            | Op::Super(a)
-            | Op::Import(a, _)
-            | Op::Imported(a, _) => registers[0].0 = a,
-            Op::Return(a) => {
+            Op::Class(a, _) | Op::Super(a) | Op::Import(a, _) | Op::Imported(a, _) => {
+                registers[0].0 = a
+            }
+            Op::Return(a) | Op::Answer(a) => {
                 registers[0].0 = a;
                 operands.next = Follow::Nothing;
             }
@@ -592,6 +642,7 @@ impl Op {
             BinaryOp::LessEqual => Op::JumpLessEqual(left, right, wanted),
             BinaryOp::Greater => Op::JumpGreater(left, right, wanted),
             BinaryOp::GreaterEqual => Op::JumpGreaterEqual(left, right, wanted),
+            BinaryOp::Is => Op::JumpIs(left, right, wanted),
             _ => return None,
         })
     }

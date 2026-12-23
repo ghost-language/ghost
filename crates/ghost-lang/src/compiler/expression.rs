@@ -6,6 +6,7 @@
 //! first free register, which is then taken.
 
 use super::Compiler;
+use super::class::Declaration;
 use crate::bytecode::{Op, Reg, Side};
 use crate::ops;
 use crate::source::Span;
@@ -43,7 +44,7 @@ impl Compiler<'_> {
         }
         while self.chain.len() > floor {
             let id = self.chain.pop().expect("the loop checked");
-            let Expr { kind, span } = &tree[id];
+            let Expr { kind, span, .. } = &tree[id];
             if let Some(number) = known {
                 if let ExprKind::Binary(operator, _, right) = kind
                     && let Some(right) = self.literal(*right)
@@ -113,13 +114,13 @@ impl Compiler<'_> {
             }
             ExprKind::Property { object, name } => {
                 let to = answer(self);
-                let op = if self.is_super(*object) { Op::GetSuper } else { Op::GetProperty };
-                self.emit_named(op(to, left), span, name.symbol, name.span);
+                let op = self.read_property(*object, to, left);
+                self.emit_named(op, span, name.symbol, name.span);
                 to
             }
             ExprKind::Call { callee, arguments } => {
                 let at = match &self.tree[*callee] {
-                    Expr { kind: ExprKind::Name(_), span } => *span,
+                    Expr { kind: ExprKind::Name(_), span, .. } => *span,
                     Expr { kind: ExprKind::Property { name, .. }, .. } => name.span,
                     _ => span,
                 };
@@ -142,12 +143,14 @@ impl Compiler<'_> {
             ExprKind::Step { target, increase } => {
                 let op = Op::Step(0, *increase);
                 match *target {
-                    Place::Property { name, span: dot, .. } => {
+                    Place::Property { object, name, span: dot } => {
                         let (old, new) = (self.temporary(), self.temporary());
-                        self.emit_named(Op::GetProperty(old, left), dot, name.symbol, name.span);
+                        let read = self.read_property(object, old, left);
+                        self.emit_named(read, dot, name.symbol, name.span);
                         self.emit(Op::Move(new, old), span);
                         self.emit_step(op, new, span);
-                        self.emit_named(Op::SetProperty(left, new), dot, name.symbol, name.span);
+                        let assign = self.assign_property(object, left, new);
+                        self.emit_named(assign, dot, name.symbol, name.span);
                         self.settle(old, to, mark)
                     }
                     Place::Index { index, span: bracket, .. } => {
@@ -303,7 +306,7 @@ impl Compiler<'_> {
             *waiting = 0;
         };
         for item in items {
-            if let Expr { kind: ExprKind::Spread(inner), span } = &self.tree[*item] {
+            if let Expr { kind: ExprKind::Spread(inner), span, .. } = &self.tree[*item] {
                 add(self, &mut waiting);
                 let more = self.value(*inner, None);
                 self.emit(Op::Spread(list, more), *span);
@@ -323,7 +326,7 @@ impl Compiler<'_> {
     /// Compiles an expression that is not a chain.
     fn single(&mut self, id: ExprId, to: Option<Reg>) -> Reg {
         let tree = self.tree;
-        let Expr { kind, span } = &tree[id];
+        let Expr { kind, span, .. } = &tree[id];
         let span = *span;
         if let ExprKind::Name(name) = kind {
             return self.read(*name, span, to);
@@ -472,12 +475,9 @@ impl Compiler<'_> {
                 self.release(mark + usize::from(to as usize == mark));
                 to
             }
-            ExprKind::Class(class) => {
-                let made = self.class(class.name, class.parent, &class.members, true, span);
-                self.settle(made, to, mark)
-            }
-            ExprKind::Trait(declared) => {
-                let made = self.class(declared.name, None, &declared.members, false, span);
+            ExprKind::Class(_) | ExprKind::Trait(_) | ExprKind::Interface(_) => {
+                let declared = Declaration::of(kind).expect("it is one of the three");
+                let made = self.class(&declared, tree[id].whole, span);
                 self.settle(made, to, mark)
             }
             ExprKind::Import(import) => {
@@ -523,7 +523,7 @@ impl Compiler<'_> {
     /// Compiles an expression for what it does, not for its value.
     pub(super) fn effect(&mut self, id: ExprId) {
         let mark = self.mark();
-        let Expr { kind, span } = &self.tree[id];
+        let Expr { kind, span, .. } = &self.tree[id];
         match kind {
             ExprKind::If { .. }
             | ExprKind::While { .. }
@@ -561,11 +561,13 @@ impl Compiler<'_> {
                 self.compound_name(name.symbol, name.span, operator, value, span);
             }
             Place::Property { object, name, span: dot } => {
-                let object = self.held(object, &[value]);
+                let from = self.held(object, &[value]);
                 let held = self.temporary();
-                self.emit_named(Op::GetProperty(held, object), dot, name.symbol, name.span);
+                let read = self.read_property(object, held, from);
+                self.emit_named(read, dot, name.symbol, name.span);
                 self.binary(operator, held, value, held, span);
-                self.emit_named(Op::SetProperty(object, held), dot, name.symbol, name.span);
+                let assign = self.assign_property(object, from, held);
+                self.emit_named(assign, dot, name.symbol, name.span);
             }
             Place::Index { object, index, span: bracket } => {
                 let object = self.held(object, &[index, value]);
@@ -583,7 +585,7 @@ impl Compiler<'_> {
     pub(super) fn jump_if(&mut self, id: ExprId, wanted: bool) -> Vec<usize> {
         let tree = self.tree;
         let mark = self.mark();
-        let Expr { kind, span } = &tree[id];
+        let Expr { kind, span, .. } = &tree[id];
         let jumps = match kind {
             ExprKind::Unary(UnaryOp::Not, inner) => self.jump_if(*inner, !wanted),
             ExprKind::Bool(value) => {

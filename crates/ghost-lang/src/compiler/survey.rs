@@ -7,6 +7,7 @@
 //! meet them in the same order.
 
 use super::Stars;
+use super::class::Declaration;
 use crate::names::Symbol;
 use crate::source::Span;
 use crate::tree::{Block, ExprId, ExprKind, Function, Member, Name, Place, Stmt, Target, Tree};
@@ -352,20 +353,22 @@ impl Surveyor<'_> {
         self.close(before);
     }
 
-    /// Reads the methods of a class or trait, and then its fields as the one
-    /// function that sets them.
+    /// Reads the functions of a class or trait, and then its fields and its static
+    /// ones, each as the one function that sets them.
     fn members(&mut self, members: &[Member]) {
-        for method in super::class::methods(members) {
-            self.function(method, true);
+        for function in super::class::functions(members) {
+            self.function(function, true);
         }
-        let fields = super::class::fields(members);
-        if !fields.is_empty() {
-            let before = self.open(true);
-            self.declare(Symbol::THIS, Given::Always);
-            for (_, value) in fields {
-                self.expression(value);
+        for is_static in [false, true] {
+            let fields = super::class::fields(members, is_static);
+            if !fields.is_empty() {
+                let before = self.open(true);
+                self.declare(Symbol::THIS, Given::Always);
+                for value in fields.into_iter().filter_map(|field| field.1) {
+                    self.expression(value);
+                }
+                self.close(before);
             }
-            self.close(before);
         }
     }
 
@@ -497,16 +500,10 @@ impl Surveyor<'_> {
                 self.refer(Symbol::THIS);
                 false
             }
-            ExprKind::Class(class) => {
-                for name in class.parent.iter().chain(super::class::traits(&class.members)) {
-                    self.refer(name.symbol);
-                }
-                self.members(&class.members);
-                self.define(class.name.symbol, class.name.span);
-                true
-            }
-            ExprKind::Trait(declared) => {
-                self.members(&declared.members);
+            kind @ (ExprKind::Class(_) | ExprKind::Trait(_) | ExprKind::Interface(_)) => {
+                let declared = Declaration::of(kind).expect("it is one of the three");
+                declared.uses().for_each(|name| self.refer(name.symbol));
+                self.members(declared.members);
                 self.define(declared.name.symbol, declared.name.span);
                 true
             }

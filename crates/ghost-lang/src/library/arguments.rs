@@ -3,7 +3,8 @@
 //! This is the only place a problem with an argument is worded, so that every
 //! function describes one in the same way.
 
-use crate::fault::{Fault, Kind};
+use crate::display;
+use crate::fault::{Fault, Kind, Part};
 use crate::machine::Machine;
 use crate::ops::fault;
 use crate::value::{Arity, Gc, Key, List, Map, Outcome, Str, Value, whole};
@@ -21,10 +22,16 @@ pub(crate) struct Args {
 
 impl Args {
     #[cold]
-    pub fn refuse(self, index: usize, wanted: &str, got: &str) -> Box<Fault> {
+    pub fn refuse(self, index: usize, wanted: &str, value: Value) -> Box<Fault> {
+        self.refuse_for(index, wanted, &value.described(), value)
+    }
+
+    /// The same, where the type of the value does not say what is wrong with it.
+    #[cold]
+    pub fn refuse_for(self, index: usize, wanted: &str, got: &str, value: Value) -> Box<Fault> {
         let (name, number) = (self.name, index + 1);
         let message = format!("`{name}` expects argument {number} to be {wanted}, got {got}");
-        fault(Kind::Argument, message)
+        Box::new(Fault::new(Kind::Argument, message).about(Part::Argument(index), value))
     }
 }
 
@@ -70,7 +77,7 @@ impl Machine {
     pub fn number(&self, args: Args, index: usize) -> Outcome {
         match self.argument(args, index) {
             value @ (Value::Integer(_) | Value::Decimal(_)) => Ok(value),
-            other => Err(args.refuse(index, "a number", other.type_name())),
+            other => Err(args.refuse(index, "a number", other)),
         }
     }
 
@@ -82,35 +89,35 @@ impl Machine {
             Value::Decimal(value) if whole(value).is_some() || value.trunc() == value => {
                 Ok(value as i64)
             }
-            other => Err(args.refuse(index, "a whole number", &crate::display::text(other))),
+            other => Err(args.refuse_for(index, "a whole number", &display::text(other), other)),
         }
     }
 
     pub fn boolean(&self, args: Args, index: usize) -> Outcome<bool> {
         match self.argument(args, index) {
             Value::Bool(value) => Ok(value),
-            other => Err(args.refuse(index, "a boolean", other.type_name())),
+            other => Err(args.refuse(index, "a boolean", other)),
         }
     }
 
     pub fn string(&self, args: Args, index: usize) -> Outcome<Gc<Str>> {
         match self.argument(args, index) {
             Value::String(text) => Ok(text),
-            other => Err(args.refuse(index, "a string", other.type_name())),
+            other => Err(args.refuse(index, "a string", other)),
         }
     }
 
     pub fn list(&self, args: Args, index: usize) -> Outcome<Gc<List>> {
         match self.argument(args, index) {
             Value::List(list) => Ok(list),
-            other => Err(args.refuse(index, "a list", other.type_name())),
+            other => Err(args.refuse(index, "a list", other)),
         }
     }
 
     pub fn map(&self, args: Args, index: usize) -> Outcome<Gc<Map>> {
         match self.argument(args, index) {
             Value::Map(map) => Ok(map),
-            other => Err(args.refuse(index, "a map", other.type_name())),
+            other => Err(args.refuse(index, "a map", other)),
         }
     }
 
@@ -118,7 +125,7 @@ impl Machine {
     pub fn function(&self, args: Args, index: usize) -> Outcome {
         match self.argument(args, index) {
             value @ (Value::Function(_) | Value::Native(_)) => Ok(value),
-            other => Err(args.refuse(index, "a function", other.type_name())),
+            other => Err(args.refuse(index, "a function", other)),
         }
     }
 
@@ -127,10 +134,11 @@ impl Machine {
         Key::new(value).ok_or_else(|| {
             let name = args.name;
             if let Value::Decimal(_) = value {
-                return fault(Kind::Value, format!("`{name}` cannot use NaN as a map key"));
+                return fault(Kind::Value, format!("`{name}` can't use NaN as a map key"));
             }
-            let message = format!("`{name}` cannot use {} as a map key", value.type_name());
-            Box::new(Fault::new(Kind::Type, message).with_help(crate::library::KEY_HELP))
+            let message = format!("`{name}` can't use {} as a map key", value.described());
+            let fault = Fault::new(Kind::Type, message).with_help(crate::library::KEY_HELP);
+            Box::new(fault.about(Part::Argument(index), value))
         })
     }
 }

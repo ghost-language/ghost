@@ -14,7 +14,7 @@ use crate::library::{self, SCHEME};
 use crate::names::Symbol;
 use crate::ops::fault;
 use crate::parser::{self, scheme};
-use crate::source::SourceId;
+use crate::source::{Position, SourceId};
 use crate::suggest::nearest;
 use crate::tree::Tree;
 use crate::value::{Gc, Globals, Key, Map, Member, Module, Outcome, Value};
@@ -148,7 +148,7 @@ impl Machine {
         let source = self.sources.add(name, text);
         let tree = parser::parse(&self.sources, source, &mut self.names)?;
         let globals = self.heap.add(Globals::default());
-        let chunk = self.compile(&tree, Whole::File, globals).map_err(|fault| vec![*fault])?;
+        let chunk = self.compile_file(&tree, globals).map_err(|fault| vec![*fault])?;
         Ok((chunk, globals))
     }
 
@@ -164,8 +164,14 @@ impl Machine {
             Some(globals) => globals,
             None => *self.session.insert(self.heap.add(Globals::default())),
         };
-        let chunk = self.compile(&tree, Whole::Text, globals).map_err(|fault| vec![*fault])?;
+        let chunk = self
+            .compile(&tree, Whole::Text, globals, Rc::default())
+            .map_err(|fault| vec![*fault])?;
         Ok((chunk, globals))
+    }
+
+    fn compile_file(&mut self, tree: &Tree, globals: Gc<Globals>) -> Outcome<Rc<Chunk>> {
+        self.compile(tree, Whole::File, globals, Rc::default())
     }
 
     pub(super) fn compile(
@@ -173,6 +179,7 @@ impl Machine {
         tree: &Tree,
         whole: Whole<'_>,
         globals: Gc<Globals>,
+        outside: Rc<[Position]>,
     ) -> Outcome<Rc<Chunk>> {
         let mut stars = Stars::default();
         for path in &tree.stars {
@@ -187,6 +194,7 @@ impl Machine {
             builtins: &self.builtins,
             strings: &mut self.strings,
             stars: &stars,
+            outside,
         };
         compiler::compile(tree, whole, &globals, around)
     }
@@ -253,7 +261,7 @@ impl Machine {
                 unreachable!("it was read just now")
             };
             let globals = self.heap.add(Globals::default());
-            Ok((self.compile(&tree, Whole::File, globals)?, globals))
+            Ok((self.compile_file(&tree, globals)?, globals))
         });
         let (chunk, globals) = started.map_err(|fault| self.failed_import(fault))?;
         let function = self.file(chunk, globals);
@@ -270,7 +278,7 @@ impl Machine {
         if fault.position.is_none() {
             return fault;
         }
-        let frame = Frame { name: self.importing(), position: self.position() };
+        let frame = Frame::new(self.importing(), self.position());
         Box::new(fault.with_frame(frame))
     }
 
@@ -288,7 +296,7 @@ impl Machine {
     #[cold]
     fn circular(&self, plan: &ImportPlan, asked: &str) -> Box<Fault> {
         let effect = if plan.whole {
-            "it cannot be bound to a name yet"
+            "it can't be bound to a name yet"
         } else {
             "nothing can be taken from it yet"
         };
@@ -402,8 +410,14 @@ impl Machine {
         let (module, name) = (self.names.text(module), self.names.text(name));
         let message = format!("module `{module}` does not define `{name}`");
         let meant = nearest(name, known.map(|name| self.names.text(name)));
-        let help = meant.map(|meant| format!("did you mean `{meant}`?"));
-        Box::new(Fault { help, ..Fault::new(Kind::Import, message) })
+        let fault = Fault::new(Kind::Import, message);
+        Box::new(match meant {
+            Some(meant) => fault.meaning(meant),
+            None if name == module && library::MODULES.contains(&name) => {
+                fault.with_help(format!("for the whole module write `import \"{SCHEME}:{name}\"`"))
+            }
+            None => fault,
+        })
     }
 
     /// For a name that a file has and does not offer.
@@ -449,8 +463,12 @@ impl Machine {
         let Some(known) = self.schemes.iter().find(|known| known.name == scheme) else {
             let message = format!("no scheme named `{scheme}:` is registered");
             let meant = nearest(scheme, self.schemes.iter().map(|known| known.name));
-            let help = meant.map(|meant| format!("did you mean `{meant}:`?"));
-            return Err((Box::new(Fault { help, ..Fault::new(Kind::Import, message) }), None));
+            let fault = Fault::new(Kind::Import, message);
+            let fault = match meant {
+                Some(meant) => fault.meaning(&format!("{meant}:")),
+                None => fault,
+            };
+            return Err((Box::new(fault), None));
         };
         if let Some(entry) = known.entries.iter().find(|entry| entry.0 == name) {
             return Ok(entry.1);

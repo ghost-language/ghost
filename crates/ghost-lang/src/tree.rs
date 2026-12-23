@@ -72,6 +72,8 @@ pub struct Name {
 pub struct Block {
     /// The statements, in order.
     pub statements: Vec<Stmt>,
+    /// All of it.
+    pub span: Span,
 }
 
 /// A statement.
@@ -170,6 +172,8 @@ pub struct Expr {
     pub kind: ExprKind,
     /// What a report about it underlines.
     pub span: Span,
+    /// All of it, and the brackets around it if it has any.
+    pub whole: Span,
 }
 
 /// The kinds of expression.
@@ -300,6 +304,8 @@ pub enum ExprKind {
     Class(Box<Class>),
     /// A trait.
     Trait(Box<Trait>),
+    /// An interface.
+    Interface(Box<Interface>),
     /// An import of any form.
     Import(Box<Import>),
 }
@@ -339,6 +345,8 @@ pub enum BinaryOp {
     GreaterEqual,
     /// `..`
     Range,
+    /// `value is Type`
+    Is,
 }
 
 /// The operators that may leave their right side alone.
@@ -408,6 +416,18 @@ pub struct Parameter {
     pub name: Name,
     /// What it is when no argument is given.
     pub default: Option<ExprId>,
+    /// Whether it is also a field, as in `constructor(public x)`. The class has a
+    /// [`Member`] for that.
+    pub is_field: bool,
+}
+
+/// The four that have members.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Sort {
+    Class,
+    Abstract,
+    Trait,
+    Interface,
 }
 
 /// A class.
@@ -415,8 +435,12 @@ pub struct Parameter {
 pub struct Class {
     /// Its name.
     pub name: Name,
+    /// Whether it is written `abstract class`.
+    pub is_abstract: bool,
     /// The class it extends.
     pub parent: Option<Name>,
+    /// The interfaces it implements.
+    pub interfaces: Vec<Name>,
     /// Its members, in order.
     pub members: Vec<Member>,
 }
@@ -426,24 +450,87 @@ pub struct Class {
 pub struct Trait {
     /// Its name.
     pub name: Name,
+    /// The interfaces it implements.
+    pub interfaces: Vec<Name>,
     /// Its members, in order.
     pub members: Vec<Member>,
 }
 
-/// Something declared in a class or trait.
+/// An interface.
 #[derive(Clone, Debug)]
-pub enum Member {
-    /// `name = value`, worked out afresh for each instance.
+pub struct Interface {
+    /// Its name.
+    pub name: Name,
+    /// The interfaces it extends.
+    pub interfaces: Vec<Name>,
+    /// Its members, all of them [`MemberKind::Required`].
+    pub members: Vec<Member>,
+}
+
+/// Something declared in a class, a trait or an interface.
+#[derive(Clone, Debug)]
+pub struct Member {
+    /// What it is.
+    pub kind: MemberKind,
+    /// Whether only the code of what declares it can use it.
+    pub private: bool,
+    /// Whether it belongs to the class and not to each instance.
+    pub is_static: bool,
+    /// Whether it is a field that keeps its first value.
+    pub readonly: bool,
+}
+
+/// The kinds of member.
+#[derive(Clone, Debug)]
+pub enum MemberKind {
+    /// `name = value;` or `name;`. The value is worked out afresh for each instance.
     Field {
         /// The field.
         name: Name,
         /// Its first value.
-        value: ExprId,
+        value: Option<ExprId>,
     },
-    /// `name(parameters) {…}`. It always has a name.
+    /// A field that a parameter of the constructor declares, which sets it too.
+    Given(Name),
+    /// A field that only `this.name = …` in the constructor declares, unless the
+    /// class inherits one.
+    Assigned(Name),
+    /// `name(parameters) {…}`. A function here always has a name.
     Method(Function),
-    /// `use Trait, Other`, in a class only.
+    /// `name(parameters);`, which has no body.
+    Required(Function),
+    /// `get name() {…}`
+    Get(Function),
+    /// `set name(value) {…}`
+    Set(Function),
+    /// `use Trait, Other;`, in a class only.
     Use(Vec<Name>),
+}
+
+impl Member {
+    /// What it declares.
+    pub fn name(&self) -> Option<Name> {
+        match &self.kind {
+            MemberKind::Field { name, .. }
+            | MemberKind::Given(name)
+            | MemberKind::Assigned(name) => Some(*name),
+            MemberKind::Method(function)
+            | MemberKind::Required(function)
+            | MemberKind::Get(function)
+            | MemberKind::Set(function) => function.name,
+            MemberKind::Use(_) => None,
+        }
+    }
+
+    /// The function it runs, if it is one that has a body.
+    pub fn function(&self) -> Option<&Function> {
+        match &self.kind {
+            MemberKind::Method(function)
+            | MemberKind::Get(function)
+            | MemberKind::Set(function) => Some(function),
+            _ => None,
+        }
+    }
 }
 
 /// An import.

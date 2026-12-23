@@ -31,7 +31,7 @@ fn decode(machine: &mut Machine, args: Args) -> Outcome {
         let column = before.rsplit('\n').next().unwrap_or(before).chars().count() + 1;
         let what = wrong.what;
         let place = format!("at line {line}, column {column}");
-        fault(Kind::Value, format!("`{}` cannot read this as JSON: {what}, {place}", args.name))
+        fault(Kind::Value, format!("`{}` can't read this as JSON: {what}, {place}", args.name))
     })?;
     if matches!(value, Value::List(_) | Value::Map(_)) {
         return Ok(value);
@@ -328,9 +328,7 @@ impl Reader<'_> {
 fn encode(machine: &mut Machine, args: Args) -> Outcome {
     let value = machine.argument(args, 0);
     if !matches!(value, Value::List(_) | Value::Map(_)) {
-        let (name, got) = (args.name, value.type_name());
-        let message = format!("`{name}` expects argument 1 to be a list or a map, got {got}");
-        return Err(fault(Kind::Argument, message));
+        return Err(args.refuse(0, "a list or a map", value));
     }
     let mut writer = Writer { name: args.name, out: String::new(), open: Vec::new() };
     writer.value(value)?;
@@ -415,7 +413,7 @@ impl Writer {
                 self.go_deeper(Part::Map(map, 0))?;
             }
             _ => {
-                let message = format!("`{}` cannot encode {}", self.name, value.type_name());
+                let message = format!("`{}` can't encode {}", self.name, value.described());
                 let help = "JSON has lists, maps, strings, numbers, booleans and null";
                 return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
             }
@@ -427,12 +425,11 @@ impl Writer {
         let name = self.name;
         if self.open.iter().any(|open| open.address() == part.address()) {
             let what = if matches!(part, Part::List(..)) { "list" } else { "map" };
-            let message = format!("`{name}` cannot encode a {what} that contains itself");
+            let message = format!("`{name}` can't encode a {what} that contains itself");
             return Err(fault(Kind::Value, message));
         }
         if self.open.len() >= MAX_DEPTH {
-            let message =
-                format!("`{name}` cannot encode values nested more than {MAX_DEPTH} deep");
+            let message = format!("`{name}` can't encode values nested more than {MAX_DEPTH} deep");
             return Err(fault(Kind::Value, message));
         }
         self.open.push(part);
@@ -451,7 +448,7 @@ impl Writer {
             if keys.any(|key| matches!(key, Value::String(other) if *text == **other)) {
                 let name = self.name;
                 let message =
-                    format!("`{name}` cannot tell the keys `{text}` and `\"{text}\"` apart");
+                    format!("`{name}` can't tell the keys `{text}` and `\"{text}\"` apart");
                 let help = "a JSON object has only strings for keys";
                 return Err(Box::new(Fault::new(Kind::Value, message).with_help(help)));
             }
@@ -464,7 +461,7 @@ impl Writer {
     fn number(&mut self, value: f64) -> Outcome<()> {
         if !value.is_finite() {
             let value = display::text(Value::Decimal(value));
-            return Err(fault(Kind::Value, format!("`{}` cannot encode {value}", self.name)));
+            return Err(fault(Kind::Value, format!("`{}` can't encode {value}", self.name)));
         }
         if value != 0.0 && value.abs() < 1e-6 {
             write!(self.out, "{value:e}").expect("writing to a string does not fail");

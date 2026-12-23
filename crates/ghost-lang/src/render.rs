@@ -1,121 +1,110 @@
-//! Lays a fault out as the report a reader sees:
+//! Lays a fault out as the report a reader sees.
+//!
+//! In a terminal it is drawn:
 //!
 //! ```text
-//! type error: cannot use `+` between number and boolean
-//!  --> example.gs:3:15
+//!  TYPE ERROR   Can't add a number and a string
+//!
+//!   shop.gs:4
+//!   3 │   let subtotal = price * count;
+//!   4 │   return subtotal + label;
+//!     │          ───┬────   ──┬──
+//!     │             │         ╰ string  "each"
+//!     │             ╰ number  24
+//!
+//!   Try  put it in a template
+//!        return `${subtotal}${label}`;
+//!
+//!   called from  total()  shop.gs:9
+//! ```
+//!
+//! In a file, or anywhere else a program may be reading, it is plain:
+//!
+//! ```text
+//! type error: can't add a number and a string
+//!  --> shop.gs:4:21
 //!   |
-//! 3 | total = count + true
-//!   |               ^
+//! 4 |     return subtotal + label;
+//!   |                     ^
 //!   |
-//!   = help: both sides of `+` have to be the same type
+//!   = `subtotal` is the number 24
+//!   = `label` is the string "each"
+//!   = in total(), called at shop.gs:9:13
+//!   = help: put it in a template
+//!   = write: return `${subtotal}${label}`;
 //! ```
 //!
 //! A part with nothing to say is left out.
 
+mod drawn;
+mod plain;
+
 use crate::color::Profile;
-use crate::fault::{Fault, Frame};
-use crate::source::{Place, Sources};
+use crate::fault::Fault;
+use crate::source::Sources;
+
+/// How reports are laid out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    /// The whole picture, for a terminal.
+    Drawn,
+    /// Half as tall, for a prompt, where whoever reads it has just typed the line.
+    Quiet,
+    /// Without drawing, for a file or another program.
+    Plain,
+}
+
+/// How reports look to one reader.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    /// How they are laid out.
+    pub layout: Layout,
+    /// Whether they are coloured. A plain one never is.
+    pub profile: Profile,
+    /// How many characters fit beside each other.
+    pub width: usize,
+}
+
+/// The width of a terminal that does not say.
+const WIDTH: usize = 80;
+
+impl Look {
+    /// What to print before and after reports, so that a drawing has some room
+    /// around it.
+    pub fn room(self) -> &'static str {
+        if self.layout == Layout::Drawn { "\n" } else { "" }
+    }
+}
+
+impl From<Profile> for Look {
+    /// Whatever can show colour can show a drawing.
+    fn from(profile: Profile) -> Look {
+        let layout = if profile == Profile::Colored { Layout::Drawn } else { Layout::Plain };
+        Look { layout, profile, width: WIDTH }
+    }
+}
 
 /// The caret has to line up under the right character, and the only way to be
 /// sure of that is to print tabs as a known number of spaces.
 const TAB: usize = 4;
 
-/// A longer line is shown as a window around the fault, because a caret that
-/// has wrapped off the screen points at nothing.
-const WINDOW: usize = 96;
-
-const ELLIPSIS: &str = "...";
-
-pub fn report(fault: &Fault, sources: &Sources, profile: Profile) -> String {
-    let heading = profile.error(&format!("{}:", fault.kind));
-    let mut out = format!("{heading} {}", fault.message);
-
-    let Some(place) = fault.position.and_then(|position| sources.locate(position)) else {
-        notes(&mut out, fault, sources, profile, 1, false);
-        return out;
-    };
-
-    let number = place.line.to_string();
-    let margin = " ".repeat(number.len());
-    let location = format!("{}:{}:{}", place.name, place.line, place.column);
-    out += &format!("\n{margin}{}{}", profile.gutter("--> "), profile.location(&location));
-
-    if let Some((text, indent, width)) = snippet(&place) {
-        let rule = profile.gutter(&format!("{margin} |"));
-        let gutter = profile.gutter(&format!("{number} |"));
-        let carets = profile.caret(&"^".repeat(width));
-        out += &format!("\n{rule}\n{gutter} {text}\n{rule} {}{carets}", " ".repeat(indent));
-    }
-
-    notes(&mut out, fault, sources, profile, number.len(), true);
-    out
-}
-
-/// The calls and the suggestion, each on a row of its own under the snippet.
-fn notes(
-    out: &mut String,
-    fault: &Fault,
-    sources: &Sources,
-    profile: Profile,
-    width: usize,
-    located: bool,
-) {
-    if fault.trace.is_empty() && fault.help.is_none() {
-        return;
-    }
-    let margin = " ".repeat(width);
-    let marker = profile.gutter(&format!("{margin} ="));
-    if located {
-        *out += &format!("\n{}", profile.gutter(&format!("{margin} |")));
-    }
-    for frame in &fault.trace {
-        *out += &format!("\n{marker} {}", profile.note(&called(frame, sources)));
-    }
-    if fault.hidden > 0 {
-        let plural = if fault.hidden == 1 { "" } else { "s" };
-        let rest = format!("and {} more call{plural}", fault.hidden);
-        *out += &format!("\n{marker} {}", profile.note(&rest));
-    }
-    if let Some(help) = &fault.help {
-        *out += &format!("\n{marker} {} {help}", profile.help("help:"));
+/// One fault, on its own.
+pub(crate) fn report(fault: &Fault, sources: &Sources, look: Look) -> String {
+    match look.layout {
+        Layout::Drawn => drawn::report(fault, sources, look),
+        Layout::Quiet => drawn::quiet(fault, sources, look),
+        Layout::Plain => plain::report(fault, sources),
     }
 }
 
-fn called(frame: &Frame, sources: &Sources) -> String {
-    let name = frame.name.as_deref().unwrap_or("an anonymous function");
-    match frame.position.and_then(|position| sources.describe(position)) {
-        Some(place) => format!("in {name}, called at {place}"),
-        None => format!("in {name}"),
+/// Everything wrong with a program.
+pub(crate) fn reports(faults: &[Fault], sources: &Sources, look: Look) -> String {
+    if look.layout == Layout::Drawn && faults.len() > 1 {
+        return drawn::list(faults, sources, look);
     }
-}
-
-/// The line to quote, how far in the carets start, and how many there are.
-fn snippet(place: &Place) -> Option<(String, usize, usize)> {
-    let line: Vec<char> = place.text?.chars().collect();
-    let start = (place.column - 1).min(line.len());
-    // A span may run on to later lines. Only its first one is shown.
-    let end = (start + place.length).min(line.len());
-
-    let mut text = Vec::new();
-    expand(&line[..start], &mut text);
-    let indent = text.len();
-    expand(&line[start..end], &mut text);
-    let width = (text.len() - indent).max(1);
-    expand(&line[end..], &mut text);
-
-    let (text, indent, width) = window(&text, indent, width);
-    Some((text.trim_end_matches(' ').to_string(), indent, width))
-}
-
-fn expand(line: &[char], out: &mut Vec<char>) {
-    for &character in line {
-        if character == '\t' {
-            let stop = out.len() + TAB - out.len() % TAB;
-            out.resize(stop, ' ');
-        } else {
-            out.push(visible(character));
-        }
-    }
+    let between = if look.layout == Layout::Plain { "\n" } else { "\n\n" };
+    let all: Vec<_> = faults.iter().map(|fault| report(fault, sources, look)).collect();
+    all.join(between)
 }
 
 /// Swaps a control character for the symbol that stands for it. Printed as it
@@ -130,20 +119,7 @@ fn visible(character: char) -> char {
     }
 }
 
-/// Trims a line too wide to print, keeping the marked part in view.
-fn window(text: &[char], indent: usize, width: usize) -> (String, usize, usize) {
-    if text.len() <= WINDOW {
-        return (text.iter().collect(), indent, width);
-    }
-    // Centred on the marked part, then pulled back inside the line.
-    let start = (indent + width / 2).saturating_sub(WINDOW / 2).min(text.len() - WINDOW);
-    let end = start + WINDOW;
-
-    let shown: String = text[start..end].iter().collect();
-    let (before, after) =
-        (if start > 0 { ELLIPSIS } else { "" }, if end < text.len() { ELLIPSIS } else { "" });
-    // A marked part wider than the window starts to the left of it.
-    let from = indent.max(start);
-    let to = (indent + width).min(end).max(from + 1);
-    (format!("{before}{shown}{after}"), from - start + before.len(), to - from)
+/// The same for some text that is not a line of code.
+fn cleaned(text: &str) -> String {
+    text.chars().map(|c| if c == '\n' { c } else { visible(c) }).collect()
 }

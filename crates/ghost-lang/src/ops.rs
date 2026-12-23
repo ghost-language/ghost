@@ -5,7 +5,7 @@
 //! wrong answer.
 #![deny(clippy::arithmetic_side_effects)]
 
-use crate::fault::{Fault, Kind};
+use crate::fault::{Fault, Kind, Part};
 use crate::tree::BinaryOp;
 use crate::value::{Gc, Key, List, Map, Outcome, Value, whole};
 use std::cmp::Ordering;
@@ -34,6 +34,7 @@ impl BinaryOp {
             BinaryOp::Greater => ">",
             BinaryOp::GreaterEqual => ">=",
             BinaryOp::Range => "..",
+            BinaryOp::Is => "is",
         }
     }
 }
@@ -82,8 +83,8 @@ pub(crate) fn arithmetic(operator: BinaryOp, left: Value, right: Value) -> Optio
     let (a, b) = decimals(left, right)?;
     if b == 0.0 {
         let problem = match operator {
-            BinaryOp::Divide => Some("cannot divide by zero"),
-            BinaryOp::Remainder => Some("cannot take the remainder of a division by zero"),
+            BinaryOp::Divide => Some("can't divide by zero"),
+            BinaryOp::Remainder => Some("can't take the remainder of a division by zero"),
             _ => None,
         };
         if let Some(problem) = problem {
@@ -122,7 +123,7 @@ pub(crate) fn step(value: Value, increase: bool) -> Outcome {
             value.checked_add(change).map(Value::Integer).ok_or_else(|| too_large(symbol))
         }
         Value::Decimal(value) => Ok(Value::Decimal(value + change as f64)),
-        _ => Err(fault(Kind::Type, format!("cannot use `{symbol}` on {}", value.type_name()))),
+        _ => Err(refused(value, format!("can't use `{symbol}` on {}", value.described()))),
     }
 }
 
@@ -133,7 +134,7 @@ pub(crate) fn negate(value: Value) -> Outcome {
             value.checked_neg().map(Value::Integer).ok_or_else(|| too_large("-"))
         }
         Value::Decimal(value) => Ok(Value::Decimal(-value)),
-        _ => Err(fault(Kind::Type, format!("cannot negate {}", value.type_name()))),
+        _ => Err(refused(value, format!("can't negate {}", value.described()))),
     }
 }
 
@@ -284,8 +285,8 @@ fn same_alone(left: Value, right: Value) -> Option<bool> {
         // the same in every way.
         (Value::Function(a), Value::Function(b)) => {
             a == b
-                || a.receiver.is_some()
-                    && a.receiver == b.receiver
+                || !matches!(a.receiver, Value::Null)
+                    && same_alone(a.receiver, b.receiver) == Some(true)
                     && a.home == b.home
                     && Rc::ptr_eq(&a.chunk, &b.chunk)
         }
@@ -374,26 +375,59 @@ pub(crate) fn range(left: Value, right: Value) -> Outcome<(i64, i64)> {
     Ok((first, last.saturating_sub(first).saturating_add(1)))
 }
 
+/// The one operand of an operator that has no meaning for it.
+#[cold]
+fn refused(value: Value, message: String) -> Box<Fault> {
+    Box::new(Fault::new(Kind::Type, message).about(Part::Operand, value))
+}
+
 /// An operator that has no meaning for its operands.
 #[cold]
 pub(crate) fn unsuited(operator: BinaryOp, left: Value, right: Value) -> Box<Fault> {
-    let (operator, left, right) = (operator.symbol(), left.type_name(), right.type_name());
-    let operands = if left == right {
-        let ending = if left.ends_with(['s', 'x']) { "es" } else { "s" };
-        format!("two {left}{ending}")
+    Box::new(
+        unsuited_items(operator, left, right).about(Part::Left, left).about(Part::Right, right),
+    )
+}
+
+/// The same for values inside of the operands.
+#[cold]
+pub(crate) fn unsuited_items(operator: BinaryOp, left: Value, right: Value) -> Fault {
+    use BinaryOp::{Add, Divide, Multiply, Range, Remainder, Subtract};
+    let kind = left.type_name();
+    let alike = kind == right.type_name() && kind != "null";
+    let (a, b) = if alike {
+        (format!("one {kind}"), "another".to_string())
     } else {
-        format!("{left} and {right}")
+        (left.described(), right.described())
     };
-    let mut fault = Fault::new(Kind::Type, format!("cannot use `{operator}` between {operands}"));
-    if left == "list" && right == "list" {
+    let both = if alike {
+        format!("two {kind}{}", if kind.ends_with('s') { "es" } else { "s" })
+    } else {
+        format!("{a} and {b}")
+    };
+    let mut fault = Fault::new(
+        Kind::Type,
+        match operator {
+            Add => format!("can't add {both}"),
+            Subtract if alike => format!("can't subtract {a} from {b}"),
+            Subtract => format!("can't subtract {b} from {a}"),
+            Multiply => format!("can't multiply {a} by {b}"),
+            Divide => format!("can't divide {a} by {b}"),
+            Remainder => format!("can't take the remainder of {both}"),
+            Range => format!("can't make a range from {a} to {b}"),
+            _ if alike => format!("can't compare {both} with `{}`", operator.symbol()),
+            _ => format!("can't compare {a} with {b}"),
+        },
+    );
+    if let (Value::List(_), Value::List(_)) = (left, right) {
         let covers = "list arithmetic covers `+`, `-`, `*`, `/`, and `%`";
         fault = fault.with_help(format!("{covers}; to join two lists use `concat`"));
     }
-    if left == "date" && right == "date" {
+    if let (Value::Date(_), Value::Date(_)) = (left, right) {
         let covers = "date arithmetic goes through the date module";
         fault = fault.with_help(format!("{covers} - addDays, differenceInDays, and the rest"));
     }
-    Box::new(fault)
+    fault
 }
 
 #[cfg(test)]

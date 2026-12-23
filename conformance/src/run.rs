@@ -118,8 +118,13 @@ pub fn run(binary: &Path, root: &Path, case: &Case) -> io::Result<Outcome> {
 
     let mask = |text: Vec<u8>| {
         let text = String::from_utf8_lossy(&text).replace("\r\n", "\n");
-        let text = mask_directory(&text, &directory.to_string_lossy());
-        mask_version(&mask_time(&text.replace(&port, "<port>").replace(&busy_port, "<port>")))
+        let mut text = mask_directory(&text, &directory.to_string_lossy());
+        for (name, port) in [("{{port}}", &port), ("{{busy-port}}", &busy_port)] {
+            if case.program.contains(name) {
+                text = mask_number(&text, port);
+            }
+        }
+        mask_version(&mask_time(&text))
     };
     Ok(Outcome {
         out: mask(out.join().expect("reading does not panic")) + &answers,
@@ -231,6 +236,22 @@ fn mask_directory(text: &str, directory: &str) -> String {
         out.extend(["<dir>", &part[..end].replace('\\', "/"), &part[end..]]);
     }
     out
+}
+
+/// Hides a port, but not where its digits are only part of a longer number.
+fn mask_number(text: &str, number: &str) -> String {
+    let (mut masked, mut last) = (String::new(), 0);
+    let is_digit = |byte: Option<&u8>| byte.is_some_and(u8::is_ascii_digit);
+    for (at, _) in text.match_indices(number) {
+        let end = at + number.len();
+        let before = at.checked_sub(1).and_then(|before| text.as_bytes().get(before));
+        if !is_digit(before) && !is_digit(text.as_bytes().get(end)) {
+            masked += &text[last..at];
+            masked += "<port>";
+            last = end;
+        }
+    }
+    masked + &text[last..]
 }
 
 /// `-t` reports a duration, which is never the same twice.
@@ -351,6 +372,13 @@ mod tests {
             mask_directory("at C:\\t\\d\\e: a\\b C:\\t", r"\\?\C:\t"),
             "at <dir>/d/e: a\\b <dir>"
         );
+    }
+
+    #[test]
+    fn ports_are_masked_but_not_inside_other_numbers() {
+        assert_eq!(mask_number("on 41681: :41681", "41681"), "on <port>: :<port>");
+        let decimal = "-0.9838941681774888 416810";
+        assert_eq!(mask_number(decimal, "41681"), decimal);
     }
 
     #[test]

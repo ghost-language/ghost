@@ -74,6 +74,9 @@ and §6 are chosen for frame time over simplicity.
 | **D19** | **How does a program wait for something?** | `async` and `await`, as in JavaScript, on one thread. See *Waiting* in §6. |
 | **D20** | **What is the standard library for?** | Any kind of program: games, servers, command-line tools, desktop programs. See *A library for any program* in §6. |
 | **D21** | **What becomes of the comparison with Go?** | It has done its work: at `c9b6eda` all 2,421 cases agreed, or differed where §4 says they should. D16 and D17 make programs that Go cannot read, so from there the suite is Ghost's own. `ghost convert` turns older programs into new ones, the cases among them. |
+| **D22** | **How does a program add to what a class or function does?** PHP has magic methods for it. | With decorators, which are ordinary functions, and by reading what a class declares while a program runs. Nothing catches names that do not exist: that would hide misspellings, which are reported now. See *Decorators* in §6. |
+| **D23** | **Macros?** | Wanted, and later: they are built on the shape of the syntax, so that has to be settled first. What they would be for decides whether decorators are enough. See *Macros* in §6. |
+| **D24** | **Is Ghost typed?** | As PHP is: a type can be written for a parameter, a field and what a function gives back, and holds while the program runs. Code without types works as it does now. See *Types* in §6. |
 
 ## 3. What parity means
 
@@ -143,7 +146,7 @@ into the right one.
 | L37 | A suggestion may be one slip further off than the rule says, and for short names that is any name: an undefined `a`, `foo` or `i` is answered with "did you mean `os`?". | Keep to the rule: one slip in three letters, and no more than three. | | run |
 | L38 | A method whose `return` fails is missing from the report's calls, though one that fails anywhere else is there. | Every call in flight is named. | | run |
 | L39 | A method read from an instance forgets it: `list.map(scale.apply)` fails at its first `this`. | It keeps the instance. Reading it twice gives equal functions. | | run |
-| L40 | `super` by itself is a value that prints as `super` and does nothing. | Syntax error unless a method or property follows. | yes | run |
+| L40 | `super` by itself is a value that prints as `super` and does nothing. | Syntax error unless a method, a property or, in a constructor, a call follows. | yes | run |
 | L41 | `new` sets the fields before it counts the constructor's arguments, so a refused call has already run them. | Count first. | yes | run |
 | L42 | A function held in a field cannot be called through it: `button.click()` says there is no such method (SPEC §13.23). | It is called. A method of the same name wins. | | run |
 
@@ -402,9 +405,8 @@ without any has one mistake and not hundreds. `ghost convert` cannot always know
 whether an assignment in a function meant a variable of the file declared further
 down or one of its own. It takes the first, and if that is wrong the program says
 so when it runs. One benchmark, `grid`, came out 12% slower while executing the
-same number of instructions: how the compiler lays out machine code. Aligning its
-blocks (`-align-all-nofallthru-blocks=5`) brings it back and makes calls 5% faster,
-so that is for the tuning before release, with profile-guided builds.
+same number of instructions: how the compiler lays out machine code. Phase 4c found
+the cause and removed it (see *Performance*).
 
 ### The rest of the language
 
@@ -428,8 +430,8 @@ so that is for the tuning before release, with profile-guided builds.
   `math.randomInt` with its relatives, since `random` is a module of its own.
 - **Kept:** `if` and `switch` give back values, `5 == "5"` is a fault, `length()`
   has its parentheses, and `list[-1]` is `null`.
-- **Types** such as `hit(target: Enemy, damage: number)` come after 1.0. Until
-  then a `:` in those places is reported as reserved for them.
+- **Types** such as `hit(target: Enemy, damage: number)` are a step of their own,
+  below. Until then a `:` in those places is reported as reserved for them.
 - **Tools:** `ghost fmt` writes one style, `ghost check` finds what can be found
   without running, also as JSON for editors and agents, and `ghost test` runs
   tests.
@@ -438,7 +440,7 @@ so that is for the tuning before release, with profile-guided builds.
 
 Reports should be a pleasure to read, and so should everything else `ghost` prints:
 the prompt, `check`, `test`. Charm's Bubble Tea and Lip Gloss are the model. The
-look was drawn and agreed before being built:
+look was drawn and agreed before being built. Reports have it now:
 
 ```
  TYPE ERROR   Can't add a number and a string
@@ -446,17 +448,17 @@ look was drawn and agreed before being built:
   shop.gs:4
   3 │   let subtotal = price * count;
   4 │   return subtotal + label;
-    │          ────┬───   ──┬──
-    │              │        ╰ string  "each"
-    │              ╰ number  24
+    │          ───┬────   ──┬──
+    │             │         ╰ string  "each"
+    │             ╰ number  24
 
-  Try  put both in a template
-     return `${subtotal} ${label}`;
+  Try  put it in a template
+       return `${subtotal}${label}`;
 
   called from  total()  shop.gs:9
 ```
 
-What it has to do:
+What a report does:
 
 - **Say what was in the values,** not only their types: `number 24` under one side
   of the `+`, `string "each"` under the other.
@@ -467,17 +469,27 @@ What it has to do:
 - **Say where a bad value came from.** For `player.name` when `player` is `null`, the
   line that gave `player` its value, and what makes that `null`.
 - **Put several mistakes in one list,** with how many there are.
-- **Fold up what repeats:** "the same call 9,997 more times".
-- **Show only what differs** when `test` compares two lists or maps.
-- **Fit a narrow window,** and stay readable without colour. What goes to a file or a
-  pipe has no boxes or colour, and `--json` is for programs that read it.
+- **Fold up what repeats:** "the same call 4,093 more times".
+- **Fit a narrow window,** and stay readable without colour.
 
-Two more come after those: a way to look around after a crash, with the calls on one
+There are three layouts of the same facts. The one above is for a program that is
+run in a terminal. The prompt has a shorter one with a bar down its side, for the
+code is on the line above. A file or a pipe gets plain text without boxes or colour,
+as in SPEC.md §8.11, which is also what the cases compare.
+
+None of this costs a program anything until it fails. The machine notes which value
+was at fault and nothing else. `explain.rs` then reads the source again to find the
+code each value came from, so what a report says of an origin is only said when it is
+certain: of a variable that is never changed, or a parameter whose call is known.
+
+**Still to come:** `ghost test` shows only what differs between two lists or maps,
+and `--json` is for programs that read reports. Both come with those tools in 4d.
+After them: a way to look around after a crash, with the calls on one
 side and their variables on the other, and a watch mode that runs a program again
 when a file is saved and says when a mistake is gone.
 
-There is one renderer, as now. It draws with the pieces that *Programs in the
-terminal* gives everybody.
+There is one renderer, `render.rs`. When *Programs in the terminal* is built, it draws
+with the pieces that gives everybody.
 
 ### Waiting
 
@@ -613,7 +625,7 @@ abstract class Shape implements Drawable {
 export class Rect extends Shape {
     static square(size) { return new Rect(0, 0, size, size); }
 
-    constructor(x, y, private w, private h) { super.constructor(x, y); }
+    constructor(x, y, private w, private h) { super(x, y); }
 
     get width() { return this.w; }
     set width(value) { this.w = math.max(0, value); }
@@ -662,14 +674,150 @@ Rect.square(10) is Drawable;                // true
   and the rest stay usable as names, as `export` did.
 
 **Cost.** What a member is, and who may use it, is settled when a place in the
-program first meets a layout, and remembered there with the rest, so a plain
+program first meets a class, and remembered there with the rest, so a plain
 field stays one comparison and one load. A getter is a call. With no fields
 appearing later, a class has one layout for its whole life, which machine code
 can rely on.
 
+**Built.** What building it settled:
+
+- An instance has all its fields from the start, `null` until something sets them,
+  so making one is a copy and the machine never asks whether a field is there.
+- "The code of the class" is what stands between its braces, whatever function it
+  is in, and text that such code gives to `ghost.execute()`.
+- A public member cannot become private in a subclass, and a field cannot become a
+  getter or the other way round. A getter alone can be replaced, and its setter
+  stays.
+- `this.name += 1` in a constructor does not declare a field, as nothing would have
+  been there to add to.
+- A method has to be content with as many arguments as an interface names. Taking
+  fewer is fine, as it is in a call.
+- Traits have no static members: it would not be clear whether two classes that use
+  one share them.
+- Two inherited members that clash are a type error now, since they are found when
+  the class is made. In one body it is still a syntax error.
+- `super(...)` calls the parent's constructor, as in TypeScript. It is short for
+  `super.constructor(...)`, which older programs use and which still works. A parent
+  without a constructor has nothing to do, so giving it one or taking it away does
+  not break its subclasses.
+- `instanceof`, `protected` and words that mean nothing before a member are
+  recognised, and the report says what to write. `!x is Y` is rejected, because it
+  would ask what `!x` is.
+- `docs/classes.md` is the page for the documentation site.
+
 **Not included.** Several superclasses, since traits cover that. Computed
 fields that are remembered and update themselves wait for desktop interfaces:
 they have to notice `this.items.push(x)` as well as `this.items = …`.
+
+### Types
+
+D24. The direction is decided. The details are a proposal until this is built.
+
+```ghost
+class Tower {
+    private target: Enemy? = null;
+
+    constructor(readonly range: number, private shots: list = []) { }
+
+    aim(enemy: Enemy): boolean {
+        if (enemy.distance > this.range) { return false; }
+        this.target = enemy;
+        return true;
+    }
+}
+
+function label(value: number | string, format: function? = null): string { … }
+```
+
+- **Types are optional,** one by one. What has none takes any value.
+- **They are written where values pass from one part of a program to another:**
+  parameters, what a function gives back, and fields. Not for `let` and `const`, whose
+  value is in plain sight.
+- **They are checked while the program runs,** when a function is called, when it
+  returns, and when a field is assigned. A wrong value is a type error that points at
+  the call and at the type it breaks.
+- **Nothing is converted.** `"5"` is not a `number`. PHP does convert unless told not
+  to, and that is the part of its types not to copy.
+- **The names are those there are already:** what `type()` answers, such as `number`,
+  `string`, `boolean`, `list`, `map` and `function`, and classes, traits, interfaces
+  and enums, as `is` takes them. There is one `number`, not two.
+- **`Enemy?` takes `null` as well,** and `number | string` takes either. Without the
+  `?` a value cannot be `null`, not even as the default.
+- **A type fits what it stands for in a parent or an interface:** a method may take
+  more than was promised and give back less, but not the other way round.
+- **No types with parts,** such as a list of enemies: checking one means looking at
+  every item at every call. `ghost check` may learn them later.
+- **`ghost check` uses them** to find mistakes without running the program. It reports
+  only what is certain, so it never stands in the way of code that works.
+
+**Cost.** Nothing where there is no type. Where there is, one comparison for a kind of
+value, and one for a class that was met there before. Fields and parameters whose type
+is known save the machine code of a later phase that check. It is measured before
+the syntax is settled: a benchmark with types everywhere may not be more than 5% slower.
+
+### Decorators
+
+D22. A decorator is a function that is given what is declared after it.
+
+```ghost
+function timed(method, about) {
+    return (...given) => {
+        let start = date.now();
+        let answer = method(...given);
+        console.log(about.name, date.differenceInSeconds(date.now(), start));
+        return answer;
+    };
+}
+
+class Users {
+    rows = {};
+
+    @timed
+    find(id) { return this.rows[id]; }
+
+    @route("/users/:id")                    // route() gives back the decorator
+    show(id) { return this.find(id); }
+}
+```
+
+- **They stand before a class, a function that is declared, or any member but
+  `use`,** and before `export`. After the `@` comes a name, which can be dotted and
+  can be called.
+- **They run once,** when the class or function is made: what is nearest to it
+  first, and members before their class.
+- **`about` says what it is:** its name, its kind, the class it belongs to, whether it
+  is static or private, and its parameters.
+- **What a decorator gives back takes the place of a function or method.** `null`
+  leaves it as it was, for one that only takes note of it. A class stays the class it
+  is, so that `is` and its name mean what they say.
+- **A method that is decorated is given its instance first,** and so is what replaces
+  it. That is why `timed` above works for a function and for a method alike.
+- **For a field,** what is given back is a function that each first value goes through.
+- **A report names the decorator** in the calls that were in flight, and points at the
+  method as it was written.
+
+**Cost.** Nothing where there are none. One that gives back `null` costs nothing
+afterwards, and one that replaces a method costs a call.
+
+**Types that can be read.** A module, `ghost:reflect`, answers what a class declares:
+its members, and the names, types and defaults of parameters. With
+`constructor(private mailer: Mailer)` that is what a container needs to make a `Users`
+with a `Mailer` by itself, and one is then a few lines in a program or a package.
+
+### Macros
+
+D23. Code that writes code while a program is compiled. Decorators come first and cover
+most of what macros are used for. Beyond them are code that disappears, new forms of
+statement, and work done ahead of time. The price is that a program is harder to
+read, that `fmt`, `check` and reports have to understand them, and that they run each
+time a program starts.
+
+If we have them:
+
+- They take and give parsed code, never text, and names in them cannot collide with
+  those around them.
+- They can be seen where they are used, as `name!(…)`.
+- `ghost expand` shows what they made, and a report points at what was written.
 
 ### Performance
 
@@ -696,9 +844,9 @@ What the design does to reach them:
 
 - **Values are 16 bytes and copied, never allocated,** for numbers, booleans and
   null. Packing into 8 bytes would mean giving up exact 64-bit integers.
-- **Instances share layouts.** Two entities built the same way store fields in
-  the same order, so `this.x` becomes an indexed read, cached where it is used.
-  Method lookups are cached the same way.
+- **A class knows its fields.** Every instance of it has the same ones in the same
+  order, so `this.x` becomes an indexed read, cached where it is used. Method
+  lookups are cached the same way.
 - **Arithmetic specialises itself.** An addition that has seen two decimals
   runs the decimal form first and falls back if that stops being true.
 - **Library calls do not allocate.** Arguments are a slice of registers, and
@@ -709,6 +857,13 @@ What the design does to reach them:
   after drawing.
 - **`unsafe` is confined** to the machine, value and collector modules, and
   those are tested under Miri. Everything else forbids it.
+
+- **Loops start where the processor likes them.** The machine comes back to one
+  short piece of code for every instruction, and benchmarks went up or down by 12%
+  with whatever address it happened to have, while executing the same
+  instructions. `.cargo/config.toml` aligns loops to 64 bytes, which ended that. It
+  holds for what is built in this repository, so for what we release; a program
+  that embeds Ghost has to ask for it itself.
 
 Left for after 1.0: a built-in 2D vector, since `[x, y]` arithmetic allocates a
 list each time.
@@ -1066,9 +1221,11 @@ Each phase ends on a check that either passes or does not.
 | **2b. Language core** *(done)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
 | **3. Standard library** *(done)* | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
 | **4. Command line** *(done on Linux; not yet run on macOS and Windows)* | Flags, exit codes, REPL with its own line editor, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
-| **4b. Variables and statements** *(done, but `grid` is 12% slower)* | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
-| **4c. Classes** | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
+| **4b. Variables and statements** *(done)* | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
+| **4b½. Error reports** *(done)* | *What the terminal shows* in §6, but for what needs `ghost test` and `ghost check`. | What fails in the suite, and where, is as before, and each change of wording was compared. Every failure in the suite can be drawn at any width. |
+| **4c. Classes** *(done)* | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
 | **4d. The rest of the language** | *The rest of the language* in §6: errors first, then short functions and `null`, then the others. `fmt`, `check` and `test`. | The same. |
+| **4d½. Types and decorators** | *Types* in §6, then *Decorators*, with `ghost:reflect`. | The same. Code without types or decorators is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
 | **4f. The library** | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
 | **5. Embedding** | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |

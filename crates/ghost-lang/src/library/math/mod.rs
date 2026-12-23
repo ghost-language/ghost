@@ -13,7 +13,7 @@ use super::number::{against_nought, is_even, is_finite, is_infinite, is_nan, is_
 use super::random::Random;
 use super::{Args, Functions, Properties, too_long};
 use crate::broadcast::{MAX_RANK, broadcast};
-use crate::fault::{Fault, Kind};
+use crate::fault::{Fault, Kind, Part};
 use crate::machine::Machine;
 use crate::ops::{self, MAX_ITEMS, decimal, fault};
 use crate::tree::BinaryOp;
@@ -271,7 +271,7 @@ fn exact(operator: BinaryOp, left: Value, right: Value, args: Args) -> Outcome {
 
 fn divide(operator: BinaryOp, left: Value, right: Value, args: Args) -> Outcome {
     let answer = ops::arithmetic(operator, left, right).unwrap_or(Ok(Value::Null));
-    answer.map_err(|_| fault(Kind::Value, format!("`{}` cannot divide by zero", args.name)))
+    answer.map_err(|_| fault(Kind::Value, format!("`{}` can't divide by zero", args.name)))
 }
 
 fn sign(x: Value) -> Value {
@@ -292,7 +292,9 @@ fn goes_past(way: BinaryOp, number: Value, best: Value) -> bool {
 fn numbers(machine: &Machine, args: Args, which: Range<usize>) -> Outcome<Vec<Value>> {
     let mut found = Vec::new();
     for index in which {
-        gather(args, machine.argument(args, index), 0, &mut found)?;
+        let given = machine.argument(args, index);
+        gather(args, given, 0, &mut found)
+            .map_err(|fault| Box::new(fault.about(Part::Argument(index), given)))?;
     }
     Ok(found)
 }
@@ -308,7 +310,7 @@ fn gather(args: Args, value: Value, depth: usize, found: &mut Vec<Value>) -> Out
             }
         }
         _ => {
-            let got = value.type_name();
+            let got = value.described();
             let message = format!("`{}` expects numbers or lists of numbers, got {got}", args.name);
             return Err(fault(Kind::Argument, message));
         }
@@ -319,7 +321,7 @@ fn gather(args: Args, value: Value, depth: usize, found: &mut Vec<Value>) -> Out
 /// Also what a list that contains itself comes to.
 #[cold]
 fn too_deep(args: Args) -> Box<Fault> {
-    let message = format!("`{}` cannot read lists nested more than {MAX_RANK} deep", args.name);
+    let message = format!("`{}` can't read lists nested more than {MAX_RANK} deep", args.name);
     fault(Kind::Value, message)
 }
 

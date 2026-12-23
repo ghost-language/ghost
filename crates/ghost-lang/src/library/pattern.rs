@@ -26,7 +26,7 @@ impl Machine {
         }
         let pattern = Rc::new(Regex::new(&translate(&text)).map_err(|error| {
             let (name, reason) = (args.name, reason(&error));
-            let message = format!("`{name}` cannot use `{}` as a pattern: {reason}", &**text);
+            let message = format!("`{name}` can't use `{}` as a pattern: {reason}", &**text);
             let help = "the argument to a pattern method is the pattern; call it on the string you \
                         want to search";
             Box::new(Fault::new(Kind::Value, message).with_help(help))

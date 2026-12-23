@@ -271,7 +271,7 @@ fn handled(
         // It is the whole program that has ended.
         Err(fault) if machine.exit.is_some() || machine.is_stopped() => Err(fault),
         Err(fault) => {
-            machine.report(&fault);
+            machine.report(*fault);
             Ok(Answer::new(500, ""))
         }
     }
@@ -297,11 +297,12 @@ impl Write for Page {
 
 impl Machine {
     /// Tells whoever runs the program of a fault that does not stop it.
-    fn report(&mut self, fault: &Fault) {
-        let (out, profile) = &mut self.reports;
-        let text = fault.render(&self.sources, *profile);
+    fn report(&mut self, mut fault: Fault) {
+        crate::explain::explain(&mut fault, &self.sources);
+        let (out, look) = &mut self.reports;
+        let (text, room) = (fault.render(&self.sources, *look), look.room());
         // There is nobody left to tell if this fails.
-        let _ = writeln!(out, "{text}").and_then(|()| out.flush());
+        let _ = writeln!(out, "{room}{text}{room}").and_then(|()| out.flush());
     }
 }
 

@@ -17,6 +17,7 @@
 //! export function name() {}
 //! export class Name {}
 //! export trait Name {}
+//! export interface Name {}
 //! export { a, b as c };
 //! ```
 
@@ -188,7 +189,7 @@ impl Parser<'_> {
                 return Stmt::Expression(self.add(ExprKind::Null, export));
             }
             TokenKind::Import => {
-                self.report(export, "an import cannot be exported as it is written").help =
+                self.report(export, "an import can't be exported as it is written").help =
                     Some("import first, and pass on what is needed: `export { name }`".into());
             }
             _ => {}
@@ -212,6 +213,7 @@ impl Parser<'_> {
             Stmt::Expression(id) => match self.kind(*id) {
                 ExprKind::Class(class) => Some(class.name),
                 ExprKind::Trait(declared) => Some(declared.name),
+                ExprKind::Interface(declared) => Some(declared.name),
                 ExprKind::Function(function) => function.name,
                 _ => None,
             },

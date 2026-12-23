@@ -3,7 +3,7 @@
 use super::Compiler;
 use super::survey::Given;
 use crate::bytecode::{Location, Op, Reg, Scope};
-use crate::fault::Kind;
+use crate::fault::{Clue, Fault, Kind};
 use crate::names::Symbol;
 use crate::source::Span;
 use crate::suggest::nearest;
@@ -291,6 +291,7 @@ impl Compiler<'_> {
         let text = self.around.names.text(name);
         let message = format!("`{text}` is used before it is declared");
         self.report(Kind::Name, span, message, Some("move its declaration further up"));
+        self.clue(Clue::Declared);
     }
 
     /// Copies a variable to a register, the marker included.
@@ -388,9 +389,10 @@ impl Compiler<'_> {
             Meaning::Variable { access, is_set, constant: false } => return Some((access, is_set)),
             Meaning::Variable { .. } => {
                 let text = self.around.names.text(name);
-                let message = format!("`{text}` is a `const`, so it cannot be assigned to again");
+                let message = format!("`{text}` is a `const`, so it can't be assigned to again");
                 let help = "make it with `let` if it has to change";
                 self.report(Kind::Name, span, message, Some(help));
+                self.clue(Clue::Declared);
             }
             Meaning::Later => self.too_early(name, span),
             Meaning::Nothing => {
@@ -400,12 +402,12 @@ impl Compiler<'_> {
                 let locals = scopes.flat_map(|scope| &scope.variables).map(|known| known.name);
                 let globals = (0..self.globals.len() as u32).map(|place| self.globals.name(place));
                 let known = locals.chain(globals).filter(|known| *known != Symbol::THIS);
-                let help = match nearest(text, known.map(|known| names.text(known))) {
-                    Some(meant) => format!("did you mean `{meant}`?"),
-                    None => format!("write `let {text} = …` to make it"),
+                let fault = Fault::unknown(text);
+                let fault = match nearest(text, known.map(|known| names.text(known))) {
+                    Some(meant) => fault.meaning(meant),
+                    None => fault.with_help(format!("write `let {text} = …` to make it")),
                 };
-                let message = format!("`{text}` is assigned to, but nothing declares it");
-                self.report(Kind::Name, span, message, Some(&help));
+                self.report_fault(fault, span);
             }
         }
         None

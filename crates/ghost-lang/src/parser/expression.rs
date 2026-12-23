@@ -1,6 +1,7 @@
 //! Expressions, by operator precedence.
 
 use super::Parser;
+use crate::names::Symbol;
 use crate::source::Span;
 use crate::token::TokenKind;
 use crate::tree::{BinaryOp, ExprId, ExprKind, LogicalOp, MapKey, Name, UnaryOp};
@@ -73,11 +74,22 @@ impl Parser<'_> {
 
     fn operators(&mut self, level: Level) -> ExprId {
         let Some(mut left) = self.prefix() else { return self.missing() };
-        while infix_level(self.next.kind) > level && !self.next_begins_something_new() {
+        while self.next_level() > level && !self.next_begins_something_new() {
             self.advance();
             left = self.infix(left);
         }
         left
+    }
+
+    /// How tightly the next token binds as an operator. `is` is one only between a
+    /// value and a type, and a name anywhere else.
+    fn next_level(&self) -> Level {
+        let is_word = self.next_is(TokenKind::Name)
+            && matches!(self.next.text, Symbol::IS | Symbol::INSTANCEOF);
+        if is_word && !self.older && !self.next_starts_a_line() {
+            return Level::Comparison;
+        }
+        infix_level(self.next.kind)
     }
 
     /// Whether the next token is a bracket that would open a call or an index if
@@ -88,14 +100,27 @@ impl Parser<'_> {
             && self.next_starts_a_line()
     }
 
-    /// Reports a `super` in a class that nothing is read from.
-    fn check_super(&mut self) {
-        if self.bodies == 0 || self.next_is(TokenKind::Dot) {
-            return;
+    /// Reads `super`, which in a class has to be followed by something, and
+    /// `super(…)`, which is short for `super.constructor(…)`.
+    #[inline(never)]
+    fn super_or_call(&mut self) -> ExprId {
+        let span = self.current.span;
+        let object = self.add(ExprKind::Super, span);
+        if self.next_is(TokenKind::LeftParen) {
+            if self.bodies > 0 && self.assigned.is_none() {
+                self.report(span, "`super()` can only be called by a constructor itself").help =
+                    Some("write `super.name()` for the method that this one replaces".into());
+            }
+            self.advance();
+            let Some(arguments) = self.items(TokenKind::RightParen) else { return self.missing() };
+            let name = Name { symbol: Symbol::CONSTRUCTOR, span };
+            return self.add(ExprKind::Method { object, name, arguments }, span);
         }
-        let instead = if self.next_is(TokenKind::LeftParen) { "constructor" } else { "name" };
-        let message = "`super` has to be followed by a method or property";
-        self.report(self.current.span, message).help = Some(format!("write `super.{instead}()`"));
+        if self.bodies > 0 && !self.next_is(TokenKind::Dot) {
+            self.report(span, "`super` has to be followed by a method or property").help =
+                Some("write `super.name()`".into());
+        }
+        object
     }
 
     /// Reads what an expression can start with, or reports that it cannot start
@@ -103,6 +128,9 @@ impl Parser<'_> {
     pub(super) fn prefix(&mut self) -> Option<ExprId> {
         use TokenKind::*;
         let token = self.current;
+        if let Some(sort) = self.sort_here() {
+            return Some(self.declared_type(sort));
+        }
         let simple = match token.kind {
             Name => ExprKind::Name(token.text),
             String => ExprKind::String(token.text),
@@ -110,10 +138,7 @@ impl Parser<'_> {
             True => ExprKind::Bool(true),
             False => ExprKind::Bool(false),
             This => ExprKind::This,
-            Super => {
-                self.check_super();
-                ExprKind::Super
-            }
+            Super => return Some(self.super_or_call()),
             Number => return Some(self.number()),
             TemplateText | TemplateEnd => return Some(self.template()),
             Bang | Minus => return Some(self.unary()),
@@ -131,8 +156,6 @@ impl Parser<'_> {
             Switch => return Some(self.switch()),
             Break | Continue => return Some(self.jump()),
             Function => return Some(self.function_expression()),
-            Class => return Some(self.class()),
-            Trait => return Some(self.trait_declaration()),
             Use => return Some(self.misplaced_use()),
             Import => return Some(self.import()),
             _ => {
@@ -154,7 +177,7 @@ impl Parser<'_> {
             .map(|position| position.span)
             .find(|span| blank(span.end).is_some_and(|between| between.trim().is_empty()));
         if let Some(span) = before {
-            self.report(span, "something here cannot be read");
+            self.report(span, "something here can't be read");
             return;
         }
         let closing = token.kind.spelling();
@@ -167,7 +190,7 @@ impl Parser<'_> {
             _ => None,
         };
         let found = self.describe(token);
-        self.report(token.span, format!("{found} cannot start an expression")).help =
+        self.report(token.span, format!("{found} can't start an expression")).help =
             opening.map(|opening| {
                 format!("check for a missing opening `{opening}` or an extra `{closing}`")
             });
@@ -187,6 +210,7 @@ impl Parser<'_> {
             }
             TokenKind::LeftBracket => self.index(left),
             TokenKind::Dot => self.member(left, true),
+            TokenKind::Name => self.type_check(left),
             TokenKind::PlusPlus | TokenKind::MinusMinus => {
                 let Some(target) = self.place(left) else {
                     if !self.is_missing(left) {
@@ -210,6 +234,27 @@ impl Parser<'_> {
                 self.add(expression, token.span)
             }
         }
+    }
+
+    /// `is Type`, starting on the `is`.
+    fn type_check(&mut self, value: ExprId) -> ExprId {
+        let span = self.current.span;
+        let whole = self.expressions[value.0 as usize].whole;
+        if self.current.text == Symbol::INSTANCEOF {
+            self.report(span, "there is no `instanceof`").help =
+                Some("write `is`, as in `value is Type`".into());
+        } else if let ExprKind::Unary(UnaryOp::Not, inner) = *self.kind(value)
+            // Between brackets it was meant that way.
+            && self.expressions[value.0 as usize].span.start == whole.start
+        {
+            let inner = self.expressions[inner.0 as usize].whole.of(self.scanner.text());
+            let help = format!("put brackets around what it should turn round: `!({inner} is …)`");
+            self.report(whole, "`!` turns round the value here, not the answer of `is`").help =
+                Some(help);
+        }
+        self.advance();
+        let wanted = self.expression(Level::Comparison);
+        self.add(ExprKind::Binary(BinaryOp::Is, value, wanted), span)
     }
 
     /// `? a : b`, where `b` may be another ternary.
@@ -286,9 +331,15 @@ impl Parser<'_> {
     }
 
     fn group(&mut self) -> ExprId {
+        let open = self.current.span;
         self.advance();
         let inside = self.expression(Level::Lowest);
-        if self.expect(TokenKind::RightParen) { inside } else { self.missing() }
+        if !self.expect(TokenKind::RightParen) {
+            return self.missing();
+        }
+        let whole = Span { start: open.start, end: self.current.span.end };
+        self.expressions[inside.0 as usize].whole = whole;
+        inside
     }
 
     /// Expressions separated by commas, up to and including the closing bracket.

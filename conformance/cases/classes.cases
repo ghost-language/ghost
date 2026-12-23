@@ -35,8 +35,8 @@ console.log(a.x, a.y, a.z);
 --- out
 null 3 3
 
-=== instances-take-any-number-of-fields
-class Bag { }
+=== instances-have-many-fields
+class Bag { a; b; c; d; e; f; g; h; i; j; k; }
 let bags = [new Bag(), new Bag()];
 for (let bag in bags) {
 	bag.a = 1; bag.b = 2; bag.c = 3; bag.d = 4; bag.e = 5;

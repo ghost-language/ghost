@@ -30,7 +30,10 @@ impl Machine {
             .map_err(|faults| Box::new(faults.into_iter().next().expect("there was a fault")))?;
         let names: Vec<_> = variables.iter().map(|variable| (variable.0, variable.2)).collect();
         let whole = if inside { Whole::Inside(&names) } else { Whole::Text };
-        let chunk = self.compile(&tree, whole, function.globals)?;
+        // What the code around it can use, the text can.
+        let around = function.chunk.outside.iter().copied();
+        let outside = self.position().into_iter().chain(around).collect();
+        let chunk = self.compile(&tree, whole, function.globals, outside)?;
 
         let mut lent = Vec::new();
         let mut cells = Vec::with_capacity(chunk.shared.len());
@@ -55,7 +58,7 @@ impl Machine {
             cells: cells.into(),
             globals: function.globals,
             home: function.home.clone(),
-            receiver: None,
+            receiver: Value::Null,
         });
         let answer = self.call(caller, Value::Function(text), &[])?;
         for (place, cell) in lent {

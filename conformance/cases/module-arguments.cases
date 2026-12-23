@@ -4,7 +4,7 @@ with too much.
 === console-read
 console.read({});
 --- err
-argument error: `console.read()` expects argument 1 to be a string, got map
+argument error: `console.read()` expects argument 1 to be a string, got a map
  --> main.gs:1:9
   |
 1 | console.read({});
@@ -52,7 +52,7 @@ argument error: `date.addDays()` expects 2 arguments, got 1
 import "ghost:date";
 date.addDays("text", "text");
 --- err
-argument error: `date.addDays()` expects argument 1 to be a date, got string
+argument error: `date.addDays()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.addDays("text", "text");
@@ -92,7 +92,7 @@ argument error: `date.addDuration()` expects 2 arguments, got 1
 import "ghost:date";
 date.addDuration("text", "text");
 --- err
-argument error: `date.addDuration()` expects argument 1 to be a date, got string
+argument error: `date.addDuration()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.addDuration("text", "text");
@@ -132,7 +132,7 @@ argument error: `date.addHours()` expects 2 arguments, got 1
 import "ghost:date";
 date.addHours("text", "text");
 --- err
-argument error: `date.addHours()` expects argument 1 to be a date, got string
+argument error: `date.addHours()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.addHours("text", "text");
@@ -172,7 +172,7 @@ argument error: `date.addMinutes()` expects 2 arguments, got 1
 import "ghost:date";
 date.addMinutes("text", "text");
 --- err
-argument error: `date.addMinutes()` expects argument 1 to be a date, got string
+argument error: `date.addMinutes()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.addMinutes("text", "text");
@@ -212,7 +212,7 @@ argument error: `date.addMonths()` expects 2 arguments, got 1
 import "ghost:date";
 date.addMonths("text", "text");
 --- err
-argument error: `date.addMonths()` expects argument 1 to be a date, got string
+argument error: `date.addMonths()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.addMonths("text", "text");
@@ -252,7 +252,7 @@ argument error: `date.addSeconds()` expects 2 arguments, got 1
 import "ghost:date";
 date.addSeconds("text", "text");
 --- err
-argument error: `date.addSeconds()` expects argument 1 to be a date, got string
+argument error: `date.addSeconds()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.addSeconds("text", "text");
@@ -292,7 +292,7 @@ argument error: `date.addWeeks()` expects 2 arguments, got 1
 import "ghost:date";
 date.addWeeks("text", "text");
 --- err
-argument error: `date.addWeeks()` expects argument 1 to be a date, got string
+argument error: `date.addWeeks()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.addWeeks("text", "text");
@@ -332,7 +332,7 @@ argument error: `date.addYears()` expects 2 arguments, got 1
 import "ghost:date";
 date.addYears("text", "text");
 --- err
-argument error: `date.addYears()` expects argument 1 to be a date, got string
+argument error: `date.addYears()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.addYears("text", "text");
@@ -362,7 +362,7 @@ argument error: `date.day()` expects 1 argument, got 0
 import "ghost:date";
 date.day({});
 --- err
-argument error: `date.day()` expects argument 1 to be a date, got map
+argument error: `date.day()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.day({});
@@ -412,7 +412,7 @@ argument error: `date.differenceInDays()` expects 2 arguments, got 1
 import "ghost:date";
 date.differenceInDays("text", "text");
 --- err
-argument error: `date.differenceInDays()` expects argument 1 to be a date, got string
+argument error: `date.differenceInDays()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.differenceInDays("text", "text");
@@ -452,7 +452,7 @@ argument error: `date.differenceInHours()` expects 2 arguments, got 1
 import "ghost:date";
 date.differenceInHours("text", "text");
 --- err
-argument error: `date.differenceInHours()` expects argument 1 to be a date, got string
+argument error: `date.differenceInHours()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.differenceInHours("text", "text");
@@ -492,7 +492,7 @@ argument error: `date.differenceInMinutes()` expects 2 arguments, got 1
 import "ghost:date";
 date.differenceInMinutes("text", "text");
 --- err
-argument error: `date.differenceInMinutes()` expects argument 1 to be a date, got string
+argument error: `date.differenceInMinutes()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.differenceInMinutes("text", "text");
@@ -532,7 +532,7 @@ argument error: `date.differenceInSeconds()` expects 2 arguments, got 1
 import "ghost:date";
 date.differenceInSeconds("text", "text");
 --- err
-argument error: `date.differenceInSeconds()` expects argument 1 to be a date, got string
+argument error: `date.differenceInSeconds()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.differenceInSeconds("text", "text");
@@ -612,7 +612,7 @@ argument error: `date.durationBetween()` expects 2 arguments, got 1
 import "ghost:date";
 date.durationBetween("text", "text");
 --- err
-argument error: `date.durationBetween()` expects argument 1 to be a date, got string
+argument error: `date.durationBetween()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.durationBetween("text", "text");
@@ -642,7 +642,7 @@ argument error: `date.endOfDay()` expects 1 argument, got 0
 import "ghost:date";
 date.endOfDay({});
 --- err
-argument error: `date.endOfDay()` expects argument 1 to be a date, got map
+argument error: `date.endOfDay()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.endOfDay({});
@@ -682,7 +682,7 @@ argument error: `date.endOfMonth()` expects 1 argument, got 0
 import "ghost:date";
 date.endOfMonth({});
 --- err
-argument error: `date.endOfMonth()` expects argument 1 to be a date, got map
+argument error: `date.endOfMonth()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.endOfMonth({});
@@ -722,7 +722,7 @@ argument error: `date.endOfWeek()` expects 1 argument, got 0
 import "ghost:date";
 date.endOfWeek({});
 --- err
-argument error: `date.endOfWeek()` expects argument 1 to be a date, got map
+argument error: `date.endOfWeek()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.endOfWeek({});
@@ -762,7 +762,7 @@ argument error: `date.endOfYear()` expects 1 argument, got 0
 import "ghost:date";
 date.endOfYear({});
 --- err
-argument error: `date.endOfYear()` expects argument 1 to be a date, got map
+argument error: `date.endOfYear()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.endOfYear({});
@@ -812,7 +812,7 @@ argument error: `date.format()` expects 2 arguments, got 1
 import "ghost:date";
 date.format("text", "text");
 --- err
-argument error: `date.format()` expects argument 1 to be a date, got string
+argument error: `date.format()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.format("text", "text");
@@ -842,7 +842,7 @@ argument error: `date.fromUnix()` expects 1 argument, got 0
 import "ghost:date";
 date.fromUnix({});
 --- err
-argument error: `date.fromUnix()` expects argument 1 to be a number, got map
+argument error: `date.fromUnix()` expects argument 1 to be a number, got a map
  --> main.gs:2:6
   |
 2 | date.fromUnix({});
@@ -882,7 +882,7 @@ argument error: `date.hour()` expects 1 argument, got 0
 import "ghost:date";
 date.hour({});
 --- err
-argument error: `date.hour()` expects argument 1 to be a date, got map
+argument error: `date.hour()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.hour({});
@@ -932,7 +932,7 @@ argument error: `date.inTimeZone()` expects 2 arguments, got 1
 import "ghost:date";
 date.inTimeZone("text", "text");
 --- err
-argument error: `date.inTimeZone()` expects argument 1 to be a date, got string
+argument error: `date.inTimeZone()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.inTimeZone("text", "text");
@@ -962,7 +962,7 @@ argument error: `date.isLeapYear()` expects 1 argument, got 0
 import "ghost:date";
 date.isLeapYear({});
 --- err
-argument error: `date.isLeapYear()` expects argument 1 to be a date, got map
+argument error: `date.isLeapYear()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.isLeapYear({});
@@ -1012,7 +1012,7 @@ argument error: `date.isSameDay()` expects 2 arguments, got 1
 import "ghost:date";
 date.isSameDay("text", "text");
 --- err
-argument error: `date.isSameDay()` expects argument 1 to be a date, got string
+argument error: `date.isSameDay()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.isSameDay("text", "text");
@@ -1042,7 +1042,7 @@ argument error: `date.isWeekend()` expects 1 argument, got 0
 import "ghost:date";
 date.isWeekend({});
 --- err
-argument error: `date.isWeekend()` expects argument 1 to be a date, got map
+argument error: `date.isWeekend()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.isWeekend({});
@@ -1082,7 +1082,7 @@ argument error: `date.minute()` expects 1 argument, got 0
 import "ghost:date";
 date.minute({});
 --- err
-argument error: `date.minute()` expects argument 1 to be a date, got map
+argument error: `date.minute()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.minute({});
@@ -1122,7 +1122,7 @@ argument error: `date.month()` expects 1 argument, got 0
 import "ghost:date";
 date.month({});
 --- err
-argument error: `date.month()` expects argument 1 to be a date, got map
+argument error: `date.month()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.month({});
@@ -1272,7 +1272,7 @@ argument error: `date.parseISO()` expects 1 argument, got 0
 import "ghost:date";
 date.parseISO({});
 --- err
-argument error: `date.parseISO()` expects argument 1 to be a string, got map
+argument error: `date.parseISO()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | date.parseISO({});
@@ -1312,7 +1312,7 @@ argument error: `date.second()` expects 1 argument, got 0
 import "ghost:date";
 date.second({});
 --- err
-argument error: `date.second()` expects argument 1 to be a date, got map
+argument error: `date.second()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.second({});
@@ -1352,7 +1352,7 @@ argument error: `date.startOfDay()` expects 1 argument, got 0
 import "ghost:date";
 date.startOfDay({});
 --- err
-argument error: `date.startOfDay()` expects argument 1 to be a date, got map
+argument error: `date.startOfDay()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.startOfDay({});
@@ -1392,7 +1392,7 @@ argument error: `date.startOfMonth()` expects 1 argument, got 0
 import "ghost:date";
 date.startOfMonth({});
 --- err
-argument error: `date.startOfMonth()` expects argument 1 to be a date, got map
+argument error: `date.startOfMonth()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.startOfMonth({});
@@ -1432,7 +1432,7 @@ argument error: `date.startOfWeek()` expects 1 argument, got 0
 import "ghost:date";
 date.startOfWeek({});
 --- err
-argument error: `date.startOfWeek()` expects argument 1 to be a date, got map
+argument error: `date.startOfWeek()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.startOfWeek({});
@@ -1472,7 +1472,7 @@ argument error: `date.startOfYear()` expects 1 argument, got 0
 import "ghost:date";
 date.startOfYear({});
 --- err
-argument error: `date.startOfYear()` expects argument 1 to be a date, got map
+argument error: `date.startOfYear()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.startOfYear({});
@@ -1522,7 +1522,7 @@ argument error: `date.subDays()` expects 2 arguments, got 1
 import "ghost:date";
 date.subDays("text", "text");
 --- err
-argument error: `date.subDays()` expects argument 1 to be a date, got string
+argument error: `date.subDays()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.subDays("text", "text");
@@ -1562,7 +1562,7 @@ argument error: `date.subDuration()` expects 2 arguments, got 1
 import "ghost:date";
 date.subDuration("text", "text");
 --- err
-argument error: `date.subDuration()` expects argument 1 to be a date, got string
+argument error: `date.subDuration()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.subDuration("text", "text");
@@ -1602,7 +1602,7 @@ argument error: `date.subHours()` expects 2 arguments, got 1
 import "ghost:date";
 date.subHours("text", "text");
 --- err
-argument error: `date.subHours()` expects argument 1 to be a date, got string
+argument error: `date.subHours()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.subHours("text", "text");
@@ -1642,7 +1642,7 @@ argument error: `date.subMinutes()` expects 2 arguments, got 1
 import "ghost:date";
 date.subMinutes("text", "text");
 --- err
-argument error: `date.subMinutes()` expects argument 1 to be a date, got string
+argument error: `date.subMinutes()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.subMinutes("text", "text");
@@ -1682,7 +1682,7 @@ argument error: `date.subMonths()` expects 2 arguments, got 1
 import "ghost:date";
 date.subMonths("text", "text");
 --- err
-argument error: `date.subMonths()` expects argument 1 to be a date, got string
+argument error: `date.subMonths()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.subMonths("text", "text");
@@ -1722,7 +1722,7 @@ argument error: `date.subSeconds()` expects 2 arguments, got 1
 import "ghost:date";
 date.subSeconds("text", "text");
 --- err
-argument error: `date.subSeconds()` expects argument 1 to be a date, got string
+argument error: `date.subSeconds()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.subSeconds("text", "text");
@@ -1762,7 +1762,7 @@ argument error: `date.subWeeks()` expects 2 arguments, got 1
 import "ghost:date";
 date.subWeeks("text", "text");
 --- err
-argument error: `date.subWeeks()` expects argument 1 to be a date, got string
+argument error: `date.subWeeks()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.subWeeks("text", "text");
@@ -1802,7 +1802,7 @@ argument error: `date.subYears()` expects 2 arguments, got 1
 import "ghost:date";
 date.subYears("text", "text");
 --- err
-argument error: `date.subYears()` expects argument 1 to be a date, got string
+argument error: `date.subYears()` expects argument 1 to be a date, got a string
  --> main.gs:2:6
   |
 2 | date.subYears("text", "text");
@@ -1832,7 +1832,7 @@ argument error: `date.timeZone()` expects 1 argument, got 0
 import "ghost:date";
 date.timeZone({});
 --- err
-argument error: `date.timeZone()` expects argument 1 to be a date, got map
+argument error: `date.timeZone()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.timeZone({});
@@ -1872,7 +1872,7 @@ argument error: `date.toUnix()` expects 1 argument, got 0
 import "ghost:date";
 date.toUnix({});
 --- err
-argument error: `date.toUnix()` expects argument 1 to be a date, got map
+argument error: `date.toUnix()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.toUnix({});
@@ -1912,7 +1912,7 @@ argument error: `date.toUnixNano()` expects 1 argument, got 0
 import "ghost:date";
 date.toUnixNano({});
 --- err
-argument error: `date.toUnixNano()` expects argument 1 to be a date, got map
+argument error: `date.toUnixNano()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.toUnixNano({});
@@ -1982,7 +1982,7 @@ argument error: `date.weekday()` expects 1 argument, got 0
 import "ghost:date";
 date.weekday({});
 --- err
-argument error: `date.weekday()` expects argument 1 to be a date, got map
+argument error: `date.weekday()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.weekday({});
@@ -2022,7 +2022,7 @@ argument error: `date.year()` expects 1 argument, got 0
 import "ghost:date";
 date.year({});
 --- err
-argument error: `date.year()` expects argument 1 to be a date, got map
+argument error: `date.year()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.year({});
@@ -2062,7 +2062,7 @@ argument error: `date.zoneOffset()` expects 1 argument, got 0
 import "ghost:date";
 date.zoneOffset({});
 --- err
-argument error: `date.zoneOffset()` expects argument 1 to be a date, got map
+argument error: `date.zoneOffset()` expects argument 1 to be a date, got a map
  --> main.gs:2:6
   |
 2 | date.zoneOffset({});
@@ -2172,7 +2172,7 @@ argument error: `file.delete()` expects 1 argument, got 0
 import "ghost:file";
 file.delete({});
 --- err
-argument error: `file.delete()` expects argument 1 to be a string, got map
+argument error: `file.delete()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | file.delete({});
@@ -2212,7 +2212,7 @@ argument error: `file.exists()` expects 1 argument, got 0
 import "ghost:file";
 file.exists({});
 --- err
-argument error: `file.exists()` expects argument 1 to be a string, got map
+argument error: `file.exists()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | file.exists({});
@@ -2252,7 +2252,7 @@ argument error: `file.isDirectory()` expects 1 argument, got 0
 import "ghost:file";
 file.isDirectory({});
 --- err
-argument error: `file.isDirectory()` expects argument 1 to be a string, got map
+argument error: `file.isDirectory()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | file.isDirectory({});
@@ -2292,7 +2292,7 @@ argument error: `file.list()` expects 1 argument, got 0
 import "ghost:file";
 file.list({});
 --- err
-argument error: `file.list()` expects argument 1 to be a string, got map
+argument error: `file.list()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | file.list({});
@@ -2332,7 +2332,7 @@ argument error: `file.mkdir()` expects 1 argument, got 0
 import "ghost:file";
 file.mkdir({});
 --- err
-argument error: `file.mkdir()` expects argument 1 to be a string, got map
+argument error: `file.mkdir()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | file.mkdir({});
@@ -2412,7 +2412,7 @@ argument error: `file.read()` expects 1 argument, got 0
 import "ghost:file";
 file.read({});
 --- err
-argument error: `file.read()` expects argument 1 to be a string, got map
+argument error: `file.read()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | file.read({});
@@ -2452,7 +2452,7 @@ argument error: `file.size()` expects 1 argument, got 0
 import "ghost:file";
 file.size({});
 --- err
-argument error: `file.size()` expects argument 1 to be a string, got map
+argument error: `file.size()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | file.size({});
@@ -2534,7 +2534,7 @@ argument error: `ghost.abort()` expects 1 argument, got 0
 import "ghost:ghost";
 ghost.abort({});
 --- err
-argument error: `ghost.abort()` expects argument 1 to be a string or null, got map
+argument error: `ghost.abort()` expects argument 1 to be a string or null, got a map
  --> main.gs:2:7
   |
 2 | ghost.abort({});
@@ -2574,7 +2574,7 @@ argument error: `ghost.execute()` expects 1 argument, got 0
 import "ghost:ghost";
 ghost.execute({});
 --- err
-argument error: `ghost.execute()` expects argument 1 to be a string, got map
+argument error: `ghost.execute()` expects argument 1 to be a string, got a map
  --> main.gs:2:7
   |
 2 | ghost.execute({});
@@ -2664,7 +2664,7 @@ argument error: `http.handle()` expects 2 arguments, got 1
 import "ghost:http";
 http.handle("text", "text");
 --- err
-argument error: `http.handle()` expects argument 2 to be a function, got string
+argument error: `http.handle()` expects argument 2 to be a function, got a string
  --> main.gs:2:6
   |
 2 | http.handle("text", "text");
@@ -2694,7 +2694,7 @@ argument error: `http.listen()` expects between 1 and 2 arguments, got 0
 import "ghost:http";
 http.listen({});
 --- err
-argument error: `http.listen()` expects argument 1 to be a number, got map
+argument error: `http.listen()` expects argument 1 to be a number, got a map
  --> main.gs:2:6
   |
 2 | http.listen({});
@@ -2704,7 +2704,7 @@ argument error: `http.listen()` expects argument 1 to be a number, got map
 import "ghost:http";
 http.listen("text", "text");
 --- err
-argument error: `http.listen()` expects argument 1 to be a number, got string
+argument error: `http.listen()` expects argument 1 to be a number, got a string
  --> main.gs:2:6
   |
 2 | http.listen("text", "text");
@@ -2734,7 +2734,7 @@ argument error: `json.decode()` expects 1 argument, got 0
 import "ghost:json";
 json.decode({});
 --- err
-argument error: `json.decode()` expects argument 1 to be a string, got map
+argument error: `json.decode()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | json.decode({});
@@ -2804,7 +2804,7 @@ argument error: `math.abs()` expects 1 argument, got 0
 import "ghost:math";
 math.abs({});
 --- err
-value error: `math.abs()` expected a number or a list of numbers, found map
+value error: `math.abs()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.abs({});
@@ -2844,7 +2844,7 @@ argument error: `math.acos()` expects 1 argument, got 0
 import "ghost:math";
 math.acos({});
 --- err
-value error: `math.acos()` expected a number or a list of numbers, found map
+value error: `math.acos()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.acos({});
@@ -2884,7 +2884,7 @@ argument error: `math.acosh()` expects 1 argument, got 0
 import "ghost:math";
 math.acosh({});
 --- err
-value error: `math.acosh()` expected a number or a list of numbers, found map
+value error: `math.acosh()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.acosh({});
@@ -2934,7 +2934,7 @@ argument error: `math.add()` expects 2 arguments, got 1
 import "ghost:math";
 math.add("text", "text");
 --- err
-value error: `math.add()` expected a number or a list of numbers, found string
+value error: `math.add()` expected a number or a list of numbers, found a string
  --> main.gs:2:6
   |
 2 | math.add("text", "text");
@@ -2974,7 +2974,7 @@ argument error: `math.angle()` expects at least 2 arguments, got 1
 import "ghost:math";
 math.angle("text", "text");
 --- err
-argument error: `math.angle()` expects numbers or lists of numbers, got string
+argument error: `math.angle()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.angle("text", "text");
@@ -3004,7 +3004,7 @@ argument error: `math.arange()` expects between 1 and 3 arguments, got 0
 import "ghost:math";
 math.arange({});
 --- err
-argument error: `math.arange()` expects argument 1 to be a number, got map
+argument error: `math.arange()` expects argument 1 to be a number, got a map
  --> main.gs:2:6
   |
 2 | math.arange({});
@@ -3014,7 +3014,7 @@ argument error: `math.arange()` expects argument 1 to be a number, got map
 import "ghost:math";
 math.arange("text", "text");
 --- err
-argument error: `math.arange()` expects argument 1 to be a number, got string
+argument error: `math.arange()` expects argument 1 to be a number, got a string
  --> main.gs:2:6
   |
 2 | math.arange("text", "text");
@@ -3044,7 +3044,7 @@ argument error: `math.argmax()` expects at least 1 argument, got 0
 import "ghost:math";
 math.argmax({});
 --- err
-argument error: `math.argmax()` expects numbers or lists of numbers, got map
+argument error: `math.argmax()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.argmax({});
@@ -3054,7 +3054,7 @@ argument error: `math.argmax()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.argmax("text", "text");
 --- err
-argument error: `math.argmax()` expects numbers or lists of numbers, got string
+argument error: `math.argmax()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.argmax("text", "text");
@@ -3074,7 +3074,7 @@ argument error: `math.argmin()` expects at least 1 argument, got 0
 import "ghost:math";
 math.argmin({});
 --- err
-argument error: `math.argmin()` expects numbers or lists of numbers, got map
+argument error: `math.argmin()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.argmin({});
@@ -3084,7 +3084,7 @@ argument error: `math.argmin()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.argmin("text", "text");
 --- err
-argument error: `math.argmin()` expects numbers or lists of numbers, got string
+argument error: `math.argmin()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.argmin("text", "text");
@@ -3104,7 +3104,7 @@ argument error: `math.asin()` expects 1 argument, got 0
 import "ghost:math";
 math.asin({});
 --- err
-value error: `math.asin()` expected a number or a list of numbers, found map
+value error: `math.asin()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.asin({});
@@ -3144,7 +3144,7 @@ argument error: `math.asinh()` expects 1 argument, got 0
 import "ghost:math";
 math.asinh({});
 --- err
-value error: `math.asinh()` expected a number or a list of numbers, found map
+value error: `math.asinh()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.asinh({});
@@ -3184,7 +3184,7 @@ argument error: `math.atan()` expects 1 argument, got 0
 import "ghost:math";
 math.atan({});
 --- err
-value error: `math.atan()` expected a number or a list of numbers, found map
+value error: `math.atan()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.atan({});
@@ -3234,7 +3234,7 @@ argument error: `math.atan2()` expects 2 arguments, got 1
 import "ghost:math";
 math.atan2("text", "text");
 --- err
-value error: `math.atan2()` expected a number or a list of numbers, found string
+value error: `math.atan2()` expected a number or a list of numbers, found a string
  --> main.gs:2:6
   |
 2 | math.atan2("text", "text");
@@ -3264,7 +3264,7 @@ argument error: `math.atanh()` expects 1 argument, got 0
 import "ghost:math";
 math.atanh({});
 --- err
-value error: `math.atanh()` expected a number or a list of numbers, found map
+value error: `math.atanh()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.atanh({});
@@ -3304,7 +3304,7 @@ argument error: `math.cbrt()` expects 1 argument, got 0
 import "ghost:math";
 math.cbrt({});
 --- err
-value error: `math.cbrt()` expected a number or a list of numbers, found map
+value error: `math.cbrt()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.cbrt({});
@@ -3344,7 +3344,7 @@ argument error: `math.ceil()` expects 1 argument, got 0
 import "ghost:math";
 math.ceil({});
 --- err
-value error: `math.ceil()` expected a number or a list of numbers, found map
+value error: `math.ceil()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.ceil({});
@@ -3434,7 +3434,7 @@ argument error: `math.combinations()` expects 2 arguments, got 1
 import "ghost:math";
 math.combinations("text", "text");
 --- err
-argument error: `math.combinations()` expects argument 1 to be a number, got string
+argument error: `math.combinations()` expects argument 1 to be a number, got a string
  --> main.gs:2:6
   |
 2 | math.combinations("text", "text");
@@ -3474,7 +3474,7 @@ argument error: `math.copySign()` expects 2 arguments, got 1
 import "ghost:math";
 math.copySign("text", "text");
 --- err
-value error: `math.copySign()` expected a number or a list of numbers, found string
+value error: `math.copySign()` expected a number or a list of numbers, found a string
  --> main.gs:2:6
   |
 2 | math.copySign("text", "text");
@@ -3504,7 +3504,7 @@ argument error: `math.cos()` expects 1 argument, got 0
 import "ghost:math";
 math.cos({});
 --- err
-value error: `math.cos()` expected a number or a list of numbers, found map
+value error: `math.cos()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.cos({});
@@ -3544,7 +3544,7 @@ argument error: `math.cosh()` expects 1 argument, got 0
 import "ghost:math";
 math.cosh({});
 --- err
-value error: `math.cosh()` expected a number or a list of numbers, found map
+value error: `math.cosh()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.cosh({});
@@ -3594,7 +3594,7 @@ argument error: `math.cross()` expects 2 arguments, got 1
 import "ghost:math";
 math.cross("text", "text");
 --- err
-argument error: `math.cross()` expects argument 1 to be a list, got string
+argument error: `math.cross()` expects argument 1 to be a list, got a string
  --> main.gs:2:6
   |
 2 | math.cross("text", "text");
@@ -3624,7 +3624,7 @@ argument error: `math.cumulativeProduct()` expects at least 1 argument, got 0
 import "ghost:math";
 math.cumulativeProduct({});
 --- err
-argument error: `math.cumulativeProduct()` expects numbers or lists of numbers, got map
+argument error: `math.cumulativeProduct()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.cumulativeProduct({});
@@ -3634,7 +3634,7 @@ argument error: `math.cumulativeProduct()` expects numbers or lists of numbers, 
 import "ghost:math";
 math.cumulativeProduct("text", "text");
 --- err
-argument error: `math.cumulativeProduct()` expects numbers or lists of numbers, got string
+argument error: `math.cumulativeProduct()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.cumulativeProduct("text", "text");
@@ -3654,7 +3654,7 @@ argument error: `math.cumulativeSum()` expects at least 1 argument, got 0
 import "ghost:math";
 math.cumulativeSum({});
 --- err
-argument error: `math.cumulativeSum()` expects numbers or lists of numbers, got map
+argument error: `math.cumulativeSum()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.cumulativeSum({});
@@ -3664,7 +3664,7 @@ argument error: `math.cumulativeSum()` expects numbers or lists of numbers, got 
 import "ghost:math";
 math.cumulativeSum("text", "text");
 --- err
-argument error: `math.cumulativeSum()` expects numbers or lists of numbers, got string
+argument error: `math.cumulativeSum()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.cumulativeSum("text", "text");
@@ -3684,7 +3684,7 @@ argument error: `math.degrees()` expects 1 argument, got 0
 import "ghost:math";
 math.degrees({});
 --- err
-value error: `math.degrees()` expected a number or a list of numbers, found map
+value error: `math.degrees()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.degrees({});
@@ -3724,7 +3724,7 @@ argument error: `math.determinant()` expects 1 argument, got 0
 import "ghost:math";
 math.determinant({});
 --- err
-argument error: `math.determinant()` expects argument 1 to be a list, got map
+argument error: `math.determinant()` expects argument 1 to be a list, got a map
  --> main.gs:2:6
   |
 2 | math.determinant({});
@@ -3774,7 +3774,7 @@ argument error: `math.distance()` expects at least 2 arguments, got 1
 import "ghost:math";
 math.distance("text", "text");
 --- err
-argument error: `math.distance()` expects numbers or lists of numbers, got string
+argument error: `math.distance()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.distance("text", "text");
@@ -3814,7 +3814,7 @@ argument error: `math.divide()` expects 2 arguments, got 1
 import "ghost:math";
 math.divide("text", "text");
 --- err
-value error: `math.divide()` expected a number or a list of numbers, found string
+value error: `math.divide()` expected a number or a list of numbers, found a string
  --> main.gs:2:6
   |
 2 | math.divide("text", "text");
@@ -3854,7 +3854,7 @@ argument error: `math.dot()` expects 2 arguments, got 1
 import "ghost:math";
 math.dot("text", "text");
 --- err
-argument error: `math.dot()` expects argument 1 to be a list, got string
+argument error: `math.dot()` expects argument 1 to be a list, got a string
  --> main.gs:2:6
   |
 2 | math.dot("text", "text");
@@ -3884,7 +3884,7 @@ argument error: `math.erf()` expects 1 argument, got 0
 import "ghost:math";
 math.erf({});
 --- err
-value error: `math.erf()` expected a number or a list of numbers, found map
+value error: `math.erf()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.erf({});
@@ -3924,7 +3924,7 @@ argument error: `math.erfc()` expects 1 argument, got 0
 import "ghost:math";
 math.erfc({});
 --- err
-value error: `math.erfc()` expected a number or a list of numbers, found map
+value error: `math.erfc()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.erfc({});
@@ -3964,7 +3964,7 @@ argument error: `math.exp()` expects 1 argument, got 0
 import "ghost:math";
 math.exp({});
 --- err
-value error: `math.exp()` expected a number or a list of numbers, found map
+value error: `math.exp()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.exp({});
@@ -4004,7 +4004,7 @@ argument error: `math.exp2()` expects 1 argument, got 0
 import "ghost:math";
 math.exp2({});
 --- err
-value error: `math.exp2()` expected a number or a list of numbers, found map
+value error: `math.exp2()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.exp2({});
@@ -4044,7 +4044,7 @@ argument error: `math.expm1()` expects 1 argument, got 0
 import "ghost:math";
 math.expm1({});
 --- err
-value error: `math.expm1()` expected a number or a list of numbers, found map
+value error: `math.expm1()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.expm1({});
@@ -4084,7 +4084,7 @@ argument error: `math.factorial()` expects 1 argument, got 0
 import "ghost:math";
 math.factorial({});
 --- err
-argument error: `math.factorial()` expects argument 1 to be a number, got map
+argument error: `math.factorial()` expects argument 1 to be a number, got a map
  --> main.gs:2:6
   |
 2 | math.factorial({});
@@ -4124,7 +4124,7 @@ argument error: `math.flatten()` expects at least 1 argument, got 0
 import "ghost:math";
 math.flatten({});
 --- err
-argument error: `math.flatten()` expects numbers or lists of numbers, got map
+argument error: `math.flatten()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.flatten({});
@@ -4134,7 +4134,7 @@ argument error: `math.flatten()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.flatten("text", "text");
 --- err
-argument error: `math.flatten()` expects numbers or lists of numbers, got string
+argument error: `math.flatten()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.flatten("text", "text");
@@ -4154,7 +4154,7 @@ argument error: `math.floor()` expects 1 argument, got 0
 import "ghost:math";
 math.floor({});
 --- err
-value error: `math.floor()` expected a number or a list of numbers, found map
+value error: `math.floor()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.floor({});
@@ -4204,7 +4204,7 @@ argument error: `math.full()` expects between 2 and 3 arguments, got 1
 import "ghost:math";
 math.full("text", "text");
 --- err
-argument error: `math.full()` expects argument 2 to be a number, got string
+argument error: `math.full()` expects argument 2 to be a number, got a string
  --> main.gs:2:6
   |
 2 | math.full("text", "text");
@@ -4234,7 +4234,7 @@ argument error: `math.gamma()` expects 1 argument, got 0
 import "ghost:math";
 math.gamma({});
 --- err
-value error: `math.gamma()` expected a number or a list of numbers, found map
+value error: `math.gamma()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.gamma({});
@@ -4274,7 +4274,7 @@ argument error: `math.gcd()` expects at least 1 argument, got 0
 import "ghost:math";
 math.gcd({});
 --- err
-argument error: `math.gcd()` expects numbers or lists of numbers, got map
+argument error: `math.gcd()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.gcd({});
@@ -4284,7 +4284,7 @@ argument error: `math.gcd()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.gcd("text", "text");
 --- err
-argument error: `math.gcd()` expects numbers or lists of numbers, got string
+argument error: `math.gcd()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.gcd("text", "text");
@@ -4314,7 +4314,7 @@ argument error: `math.hypot()` expects 2 arguments, got 1
 import "ghost:math";
 math.hypot("text", "text");
 --- err
-value error: `math.hypot()` expected a number or a list of numbers, found string
+value error: `math.hypot()` expected a number or a list of numbers, found a string
  --> main.gs:2:6
   |
 2 | math.hypot("text", "text");
@@ -4344,7 +4344,7 @@ argument error: `math.identity()` expects 1 argument, got 0
 import "ghost:math";
 math.identity({});
 --- err
-argument error: `math.identity()` expects argument 1 to be a number, got map
+argument error: `math.identity()` expects argument 1 to be a number, got a map
  --> main.gs:2:6
   |
 2 | math.identity({});
@@ -4384,7 +4384,7 @@ argument error: `math.inverse()` expects 1 argument, got 0
 import "ghost:math";
 math.inverse({});
 --- err
-argument error: `math.inverse()` expects argument 1 to be a list, got map
+argument error: `math.inverse()` expects argument 1 to be a list, got a map
  --> main.gs:2:6
   |
 2 | math.inverse({});
@@ -4434,7 +4434,7 @@ argument error: `math.isClose()` expects between 2 and 3 arguments, got 1
 import "ghost:math";
 math.isClose("text", "text");
 --- err
-value error: `math.isClose()` expected a number or a list of numbers, found string
+value error: `math.isClose()` expected a number or a list of numbers, found a string
  --> main.gs:2:6
   |
 2 | math.isClose("text", "text");
@@ -4464,7 +4464,7 @@ argument error: `math.isEven()` expects 1 argument, got 0
 import "ghost:math";
 math.isEven({});
 --- err
-value error: `math.isEven()` expected a number or a list of numbers, found map
+value error: `math.isEven()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.isEven({});
@@ -4504,7 +4504,7 @@ argument error: `math.isFinite()` expects 1 argument, got 0
 import "ghost:math";
 math.isFinite({});
 --- err
-value error: `math.isFinite()` expected a number or a list of numbers, found map
+value error: `math.isFinite()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.isFinite({});
@@ -4544,7 +4544,7 @@ argument error: `math.isInfinite()` expects 1 argument, got 0
 import "ghost:math";
 math.isInfinite({});
 --- err
-value error: `math.isInfinite()` expected a number or a list of numbers, found map
+value error: `math.isInfinite()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.isInfinite({});
@@ -4584,7 +4584,7 @@ argument error: `math.isInteger()` expects 1 argument, got 0
 import "ghost:math";
 math.isInteger({});
 --- err
-value error: `math.isInteger()` expected a number or a list of numbers, found map
+value error: `math.isInteger()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.isInteger({});
@@ -4624,7 +4624,7 @@ argument error: `math.isNaN()` expects 1 argument, got 0
 import "ghost:math";
 math.isNaN({});
 --- err
-value error: `math.isNaN()` expected a number or a list of numbers, found map
+value error: `math.isNaN()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.isNaN({});
@@ -4664,7 +4664,7 @@ argument error: `math.isNegative()` expects 1 argument, got 0
 import "ghost:math";
 math.isNegative({});
 --- err
-value error: `math.isNegative()` expected a number or a list of numbers, found map
+value error: `math.isNegative()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.isNegative({});
@@ -4704,7 +4704,7 @@ argument error: `math.isOdd()` expects 1 argument, got 0
 import "ghost:math";
 math.isOdd({});
 --- err
-value error: `math.isOdd()` expected a number or a list of numbers, found map
+value error: `math.isOdd()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.isOdd({});
@@ -4744,7 +4744,7 @@ argument error: `math.isPositive()` expects 1 argument, got 0
 import "ghost:math";
 math.isPositive({});
 --- err
-value error: `math.isPositive()` expected a number or a list of numbers, found map
+value error: `math.isPositive()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.isPositive({});
@@ -4784,7 +4784,7 @@ argument error: `math.isPrime()` expects 1 argument, got 0
 import "ghost:math";
 math.isPrime({});
 --- err
-argument error: `math.isPrime()` expects argument 1 to be a number, got map
+argument error: `math.isPrime()` expects argument 1 to be a number, got a map
  --> main.gs:2:6
   |
 2 | math.isPrime({});
@@ -4824,7 +4824,7 @@ argument error: `math.isZero()` expects 1 argument, got 0
 import "ghost:math";
 math.isZero({});
 --- err
-value error: `math.isZero()` expected a number or a list of numbers, found map
+value error: `math.isZero()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.isZero({});
@@ -4864,7 +4864,7 @@ argument error: `math.lcm()` expects at least 1 argument, got 0
 import "ghost:math";
 math.lcm({});
 --- err
-argument error: `math.lcm()` expects numbers or lists of numbers, got map
+argument error: `math.lcm()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.lcm({});
@@ -4874,7 +4874,7 @@ argument error: `math.lcm()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.lcm("text", "text");
 --- err
-argument error: `math.lcm()` expects numbers or lists of numbers, got string
+argument error: `math.lcm()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.lcm("text", "text");
@@ -4974,7 +4974,7 @@ argument error: `math.log()` expects between 1 and 2 arguments, got 0
 import "ghost:math";
 math.log({});
 --- err
-value error: `math.log()` expected a number or a list of numbers, found map
+value error: `math.log()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.log({});
@@ -4984,7 +4984,7 @@ value error: `math.log()` expected a number or a list of numbers, found map
 import "ghost:math";
 math.log("text", "text");
 --- err
-argument error: `math.log()` expects argument 2 to be a number, got string
+argument error: `math.log()` expects argument 2 to be a number, got a string
  --> main.gs:2:6
   |
 2 | math.log("text", "text");
@@ -5014,7 +5014,7 @@ argument error: `math.log10()` expects 1 argument, got 0
 import "ghost:math";
 math.log10({});
 --- err
-value error: `math.log10()` expected a number or a list of numbers, found map
+value error: `math.log10()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.log10({});
@@ -5054,7 +5054,7 @@ argument error: `math.log1p()` expects 1 argument, got 0
 import "ghost:math";
 math.log1p({});
 --- err
-value error: `math.log1p()` expected a number or a list of numbers, found map
+value error: `math.log1p()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.log1p({});
@@ -5094,7 +5094,7 @@ argument error: `math.log2()` expects 1 argument, got 0
 import "ghost:math";
 math.log2({});
 --- err
-value error: `math.log2()` expected a number or a list of numbers, found map
+value error: `math.log2()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.log2({});
@@ -5134,7 +5134,7 @@ argument error: `math.logGamma()` expects 1 argument, got 0
 import "ghost:math";
 math.logGamma({});
 --- err
-value error: `math.logGamma()` expected a number or a list of numbers, found map
+value error: `math.logGamma()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.logGamma({});
@@ -5184,7 +5184,7 @@ argument error: `math.matmul()` expects 2 arguments, got 1
 import "ghost:math";
 math.matmul("text", "text");
 --- err
-argument error: `math.matmul()` expects argument 1 to be a list, got string
+argument error: `math.matmul()` expects argument 1 to be a list, got a string
  --> main.gs:2:6
   |
 2 | math.matmul("text", "text");
@@ -5214,7 +5214,7 @@ argument error: `math.max()` expects at least 1 argument, got 0
 import "ghost:math";
 math.max({});
 --- err
-argument error: `math.max()` expects numbers or lists of numbers, got map
+argument error: `math.max()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.max({});
@@ -5224,7 +5224,7 @@ argument error: `math.max()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.max("text", "text");
 --- err
-argument error: `math.max()` expects numbers or lists of numbers, got string
+argument error: `math.max()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.max("text", "text");
@@ -5254,7 +5254,7 @@ argument error: `math.maximum()` expects 2 arguments, got 1
 import "ghost:math";
 math.maximum("text", "text");
 --- err
-value error: `math.maximum()` expected a number or a list of numbers, found string
+value error: `math.maximum()` expected a number or a list of numbers, found a string
  --> main.gs:2:6
   |
 2 | math.maximum("text", "text");
@@ -5284,7 +5284,7 @@ argument error: `math.mean()` expects at least 1 argument, got 0
 import "ghost:math";
 math.mean({});
 --- err
-argument error: `math.mean()` expects numbers or lists of numbers, got map
+argument error: `math.mean()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.mean({});
@@ -5294,7 +5294,7 @@ argument error: `math.mean()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.mean("text", "text");
 --- err
-argument error: `math.mean()` expects numbers or lists of numbers, got string
+argument error: `math.mean()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.mean("text", "text");
@@ -5314,7 +5314,7 @@ argument error: `math.median()` expects at least 1 argument, got 0
 import "ghost:math";
 math.median({});
 --- err
-argument error: `math.median()` expects numbers or lists of numbers, got map
+argument error: `math.median()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.median({});
@@ -5324,7 +5324,7 @@ argument error: `math.median()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.median("text", "text");
 --- err
-argument error: `math.median()` expects numbers or lists of numbers, got string
+argument error: `math.median()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.median("text", "text");
@@ -5344,7 +5344,7 @@ argument error: `math.min()` expects at least 1 argument, got 0
 import "ghost:math";
 math.min({});
 --- err
-argument error: `math.min()` expects numbers or lists of numbers, got map
+argument error: `math.min()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.min({});
@@ -5354,7 +5354,7 @@ argument error: `math.min()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.min("text", "text");
 --- err
-argument error: `math.min()` expects numbers or lists of numbers, got string
+argument error: `math.min()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.min("text", "text");
@@ -5384,7 +5384,7 @@ argument error: `math.minimum()` expects 2 arguments, got 1
 import "ghost:math";
 math.minimum("text", "text");
 --- err
-value error: `math.minimum()` expected a number or a list of numbers, found string
+value error: `math.minimum()` expected a number or a list of numbers, found a string
  --> main.gs:2:6
   |
 2 | math.minimum("text", "text");
@@ -5424,7 +5424,7 @@ argument error: `math.mod()` expects 2 arguments, got 1
 import "ghost:math";
 math.mod("text", "text");
 --- err
-value error: `math.mod()` expected a number or a list of numbers, found string
+value error: `math.mod()` expected a number or a list of numbers, found a string
  --> main.gs:2:6
   |
 2 | math.mod("text", "text");
@@ -5454,7 +5454,7 @@ argument error: `math.mode()` expects at least 1 argument, got 0
 import "ghost:math";
 math.mode({});
 --- err
-argument error: `math.mode()` expects numbers or lists of numbers, got map
+argument error: `math.mode()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.mode({});
@@ -5464,7 +5464,7 @@ argument error: `math.mode()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.mode("text", "text");
 --- err
-argument error: `math.mode()` expects numbers or lists of numbers, got string
+argument error: `math.mode()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.mode("text", "text");
@@ -5494,7 +5494,7 @@ argument error: `math.multiply()` expects 2 arguments, got 1
 import "ghost:math";
 math.multiply("text", "text");
 --- err
-value error: `math.multiply()` expected a number or a list of numbers, found string
+value error: `math.multiply()` expected a number or a list of numbers, found a string
  --> main.gs:2:6
   |
 2 | math.multiply("text", "text");
@@ -5524,7 +5524,7 @@ argument error: `math.noise()` expects between 1 and 2 arguments, got 0
 import "ghost:math";
 math.noise({});
 --- err
-argument error: `math.noise()` expects argument 1 to be a number, got map
+argument error: `math.noise()` expects argument 1 to be a number, got a map
  --> main.gs:2:6
   |
 2 | math.noise({});
@@ -5534,7 +5534,7 @@ argument error: `math.noise()` expects argument 1 to be a number, got map
 import "ghost:math";
 math.noise("text", "text");
 --- err
-argument error: `math.noise()` expects argument 1 to be a number, got string
+argument error: `math.noise()` expects argument 1 to be a number, got a string
  --> main.gs:2:6
   |
 2 | math.noise("text", "text");
@@ -5564,7 +5564,7 @@ argument error: `math.norm()` expects between 1 and 2 arguments, got 0
 import "ghost:math";
 math.norm({});
 --- err
-argument error: `math.norm()` expects numbers or lists of numbers, got map
+argument error: `math.norm()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.norm({});
@@ -5574,7 +5574,7 @@ argument error: `math.norm()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.norm("text", "text");
 --- err
-argument error: `math.norm()` expects numbers or lists of numbers, got string
+argument error: `math.norm()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.norm("text", "text");
@@ -5604,7 +5604,7 @@ argument error: `math.normalize()` expects 1 argument, got 0
 import "ghost:math";
 math.normalize({});
 --- err
-argument error: `math.normalize()` expects argument 1 to be a list, got map
+argument error: `math.normalize()` expects argument 1 to be a list, got a map
  --> main.gs:2:6
   |
 2 | math.normalize({});
@@ -5644,7 +5644,7 @@ argument error: `math.ones()` expects between 1 and 2 arguments, got 0
 import "ghost:math";
 math.ones({});
 --- err
-argument error: `math.ones()` expects argument 1 to be a number, got map
+argument error: `math.ones()` expects argument 1 to be a number, got a map
  --> main.gs:2:6
   |
 2 | math.ones({});
@@ -5654,7 +5654,7 @@ argument error: `math.ones()` expects argument 1 to be a number, got map
 import "ghost:math";
 math.ones("text", "text");
 --- err
-argument error: `math.ones()` expects argument 1 to be a number, got string
+argument error: `math.ones()` expects argument 1 to be a number, got a string
  --> main.gs:2:6
   |
 2 | math.ones("text", "text");
@@ -5694,7 +5694,7 @@ argument error: `math.outer()` expects 2 arguments, got 1
 import "ghost:math";
 math.outer("text", "text");
 --- err
-argument error: `math.outer()` expects argument 1 to be a list, got string
+argument error: `math.outer()` expects argument 1 to be a list, got a string
  --> main.gs:2:6
   |
 2 | math.outer("text", "text");
@@ -5734,7 +5734,7 @@ argument error: `math.percentile()` expects 2 arguments, got 1
 import "ghost:math";
 math.percentile("text", "text");
 --- err
-argument error: `math.percentile()` expects numbers or lists of numbers, got string
+argument error: `math.percentile()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.percentile("text", "text");
@@ -5774,7 +5774,7 @@ argument error: `math.permutations()` expects 2 arguments, got 1
 import "ghost:math";
 math.permutations("text", "text");
 --- err
-argument error: `math.permutations()` expects argument 1 to be a number, got string
+argument error: `math.permutations()` expects argument 1 to be a number, got a string
  --> main.gs:2:6
   |
 2 | math.permutations("text", "text");
@@ -5814,7 +5814,7 @@ argument error: `math.pow()` expects 2 arguments, got 1
 import "ghost:math";
 math.pow("text", "text");
 --- err
-value error: `math.pow()` expected a number or a list of numbers, found string
+value error: `math.pow()` expected a number or a list of numbers, found a string
  --> main.gs:2:6
   |
 2 | math.pow("text", "text");
@@ -5844,7 +5844,7 @@ argument error: `math.product()` expects at least 1 argument, got 0
 import "ghost:math";
 math.product({});
 --- err
-argument error: `math.product()` expects numbers or lists of numbers, got map
+argument error: `math.product()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.product({});
@@ -5854,7 +5854,7 @@ argument error: `math.product()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.product("text", "text");
 --- err
-argument error: `math.product()` expects numbers or lists of numbers, got string
+argument error: `math.product()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.product("text", "text");
@@ -5884,7 +5884,7 @@ argument error: `math.quantile()` expects 2 arguments, got 1
 import "ghost:math";
 math.quantile("text", "text");
 --- err
-argument error: `math.quantile()` expects numbers or lists of numbers, got string
+argument error: `math.quantile()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.quantile("text", "text");
@@ -5914,7 +5914,7 @@ argument error: `math.radians()` expects 1 argument, got 0
 import "ghost:math";
 math.radians({});
 --- err
-value error: `math.radians()` expected a number or a list of numbers, found map
+value error: `math.radians()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.radians({});
@@ -5954,7 +5954,7 @@ argument error: `math.randomInt()` expects between 1 and 2 arguments, got 0
 import "ghost:math";
 math.randomInt({});
 --- err
-argument error: `math.randomInt()` expects argument 1 to be a number, got map
+argument error: `math.randomInt()` expects argument 1 to be a number, got a map
  --> main.gs:2:6
   |
 2 | math.randomInt({});
@@ -5964,7 +5964,7 @@ argument error: `math.randomInt()` expects argument 1 to be a number, got map
 import "ghost:math";
 math.randomInt("text", "text");
 --- err
-argument error: `math.randomInt()` expects argument 1 to be a number, got string
+argument error: `math.randomInt()` expects argument 1 to be a number, got a string
  --> main.gs:2:6
   |
 2 | math.randomInt("text", "text");
@@ -5994,7 +5994,7 @@ argument error: `math.randomSeed()` expects 1 argument, got 0
 import "ghost:math";
 math.randomSeed({});
 --- err
-argument error: `math.randomSeed()` expects argument 1 to be a number, got map
+argument error: `math.randomSeed()` expects argument 1 to be a number, got a map
  --> main.gs:2:6
   |
 2 | math.randomSeed({});
@@ -6034,7 +6034,7 @@ argument error: `math.reciprocal()` expects 1 argument, got 0
 import "ghost:math";
 math.reciprocal({});
 --- err
-value error: `math.reciprocal()` expected a number or a list of numbers, found map
+value error: `math.reciprocal()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.reciprocal({});
@@ -6084,7 +6084,7 @@ argument error: `math.remainder()` expects 2 arguments, got 1
 import "ghost:math";
 math.remainder("text", "text");
 --- err
-value error: `math.remainder()` expected a number or a list of numbers, found string
+value error: `math.remainder()` expected a number or a list of numbers, found a string
  --> main.gs:2:6
   |
 2 | math.remainder("text", "text");
@@ -6124,7 +6124,7 @@ argument error: `math.reshape()` expects between 2 and 3 arguments, got 1
 import "ghost:math";
 math.reshape("text", "text");
 --- err
-argument error: `math.reshape()` expects numbers or lists of numbers, got string
+argument error: `math.reshape()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.reshape("text", "text");
@@ -6154,7 +6154,7 @@ argument error: `math.round()` expects between 1 and 2 arguments, got 0
 import "ghost:math";
 math.round({});
 --- err
-value error: `math.round()` expected a number or a list of numbers, found map
+value error: `math.round()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.round({});
@@ -6164,7 +6164,7 @@ value error: `math.round()` expected a number or a list of numbers, found map
 import "ghost:math";
 math.round("text", "text");
 --- err
-argument error: `math.round()` expects argument 2 to be a number, got string
+argument error: `math.round()` expects argument 2 to be a number, got a string
  --> main.gs:2:6
   |
 2 | math.round("text", "text");
@@ -6194,7 +6194,7 @@ argument error: `math.sampleStandardDeviation()` expects at least 1 argument, go
 import "ghost:math";
 math.sampleStandardDeviation({});
 --- err
-argument error: `math.sampleStandardDeviation()` expects numbers or lists of numbers, got map
+argument error: `math.sampleStandardDeviation()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.sampleStandardDeviation({});
@@ -6204,7 +6204,7 @@ argument error: `math.sampleStandardDeviation()` expects numbers or lists of num
 import "ghost:math";
 math.sampleStandardDeviation("text", "text");
 --- err
-argument error: `math.sampleStandardDeviation()` expects numbers or lists of numbers, got string
+argument error: `math.sampleStandardDeviation()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.sampleStandardDeviation("text", "text");
@@ -6224,7 +6224,7 @@ argument error: `math.sampleVariance()` expects at least 1 argument, got 0
 import "ghost:math";
 math.sampleVariance({});
 --- err
-argument error: `math.sampleVariance()` expects numbers or lists of numbers, got map
+argument error: `math.sampleVariance()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.sampleVariance({});
@@ -6234,7 +6234,7 @@ argument error: `math.sampleVariance()` expects numbers or lists of numbers, got
 import "ghost:math";
 math.sampleVariance("text", "text");
 --- err
-argument error: `math.sampleVariance()` expects numbers or lists of numbers, got string
+argument error: `math.sampleVariance()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.sampleVariance("text", "text");
@@ -6254,7 +6254,7 @@ argument error: `math.shape()` expects 1 argument, got 0
 import "ghost:math";
 math.shape({});
 --- err
-argument error: `math.shape()` expects argument 1 to be a list, got map
+argument error: `math.shape()` expects argument 1 to be a list, got a map
  --> main.gs:2:6
   |
 2 | math.shape({});
@@ -6294,7 +6294,7 @@ argument error: `math.sign()` expects 1 argument, got 0
 import "ghost:math";
 math.sign({});
 --- err
-value error: `math.sign()` expected a number or a list of numbers, found map
+value error: `math.sign()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.sign({});
@@ -6334,7 +6334,7 @@ argument error: `math.sin()` expects 1 argument, got 0
 import "ghost:math";
 math.sin({});
 --- err
-value error: `math.sin()` expected a number or a list of numbers, found map
+value error: `math.sin()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.sin({});
@@ -6374,7 +6374,7 @@ argument error: `math.sinh()` expects 1 argument, got 0
 import "ghost:math";
 math.sinh({});
 --- err
-value error: `math.sinh()` expected a number or a list of numbers, found map
+value error: `math.sinh()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.sinh({});
@@ -6464,7 +6464,7 @@ argument error: `math.solve()` expects 2 arguments, got 1
 import "ghost:math";
 math.solve("text", "text");
 --- err
-argument error: `math.solve()` expects argument 1 to be a list, got string
+argument error: `math.solve()` expects argument 1 to be a list, got a string
  --> main.gs:2:6
   |
 2 | math.solve("text", "text");
@@ -6494,7 +6494,7 @@ argument error: `math.sort()` expects between 1 and 2 arguments, got 0
 import "ghost:math";
 math.sort({});
 --- err
-argument error: `math.sort()` expects numbers or lists of numbers, got map
+argument error: `math.sort()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.sort({});
@@ -6504,7 +6504,7 @@ argument error: `math.sort()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.sort("text", "text");
 --- err
-argument error: `math.sort()` expects numbers or lists of numbers, got string
+argument error: `math.sort()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.sort("text", "text");
@@ -6534,7 +6534,7 @@ argument error: `math.sqrt()` expects 1 argument, got 0
 import "ghost:math";
 math.sqrt({});
 --- err
-value error: `math.sqrt()` expected a number or a list of numbers, found map
+value error: `math.sqrt()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.sqrt({});
@@ -6574,7 +6574,7 @@ argument error: `math.square()` expects 1 argument, got 0
 import "ghost:math";
 math.square({});
 --- err
-value error: `math.square()` expected a number or a list of numbers, found map
+value error: `math.square()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.square({});
@@ -6614,7 +6614,7 @@ argument error: `math.standardDeviation()` expects at least 1 argument, got 0
 import "ghost:math";
 math.standardDeviation({});
 --- err
-argument error: `math.standardDeviation()` expects numbers or lists of numbers, got map
+argument error: `math.standardDeviation()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.standardDeviation({});
@@ -6624,7 +6624,7 @@ argument error: `math.standardDeviation()` expects numbers or lists of numbers, 
 import "ghost:math";
 math.standardDeviation("text", "text");
 --- err
-argument error: `math.standardDeviation()` expects numbers or lists of numbers, got string
+argument error: `math.standardDeviation()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.standardDeviation("text", "text");
@@ -6654,7 +6654,7 @@ argument error: `math.subtract()` expects 2 arguments, got 1
 import "ghost:math";
 math.subtract("text", "text");
 --- err
-value error: `math.subtract()` expected a number or a list of numbers, found string
+value error: `math.subtract()` expected a number or a list of numbers, found a string
  --> main.gs:2:6
   |
 2 | math.subtract("text", "text");
@@ -6684,7 +6684,7 @@ argument error: `math.sum()` expects at least 1 argument, got 0
 import "ghost:math";
 math.sum({});
 --- err
-argument error: `math.sum()` expects numbers or lists of numbers, got map
+argument error: `math.sum()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.sum({});
@@ -6694,7 +6694,7 @@ argument error: `math.sum()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.sum("text", "text");
 --- err
-argument error: `math.sum()` expects numbers or lists of numbers, got string
+argument error: `math.sum()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.sum("text", "text");
@@ -6714,7 +6714,7 @@ argument error: `math.tan()` expects 1 argument, got 0
 import "ghost:math";
 math.tan({});
 --- err
-value error: `math.tan()` expected a number or a list of numbers, found map
+value error: `math.tan()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.tan({});
@@ -6754,7 +6754,7 @@ argument error: `math.tanh()` expects 1 argument, got 0
 import "ghost:math";
 math.tanh({});
 --- err
-value error: `math.tanh()` expected a number or a list of numbers, found map
+value error: `math.tanh()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.tanh({});
@@ -6794,7 +6794,7 @@ argument error: `math.trace()` expects 1 argument, got 0
 import "ghost:math";
 math.trace({});
 --- err
-argument error: `math.trace()` expects argument 1 to be a list, got map
+argument error: `math.trace()` expects argument 1 to be a list, got a map
  --> main.gs:2:6
   |
 2 | math.trace({});
@@ -6834,7 +6834,7 @@ argument error: `math.transpose()` expects 1 argument, got 0
 import "ghost:math";
 math.transpose({});
 --- err
-argument error: `math.transpose()` expects argument 1 to be a list, got map
+argument error: `math.transpose()` expects argument 1 to be a list, got a map
  --> main.gs:2:6
   |
 2 | math.transpose({});
@@ -6874,7 +6874,7 @@ argument error: `math.truncate()` expects 1 argument, got 0
 import "ghost:math";
 math.truncate({});
 --- err
-value error: `math.truncate()` expected a number or a list of numbers, found map
+value error: `math.truncate()` expected a number or a list of numbers, found a map
  --> main.gs:2:6
   |
 2 | math.truncate({});
@@ -6914,7 +6914,7 @@ argument error: `math.unique()` expects at least 1 argument, got 0
 import "ghost:math";
 math.unique({});
 --- err
-argument error: `math.unique()` expects numbers or lists of numbers, got map
+argument error: `math.unique()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.unique({});
@@ -6924,7 +6924,7 @@ argument error: `math.unique()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.unique("text", "text");
 --- err
-argument error: `math.unique()` expects numbers or lists of numbers, got string
+argument error: `math.unique()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.unique("text", "text");
@@ -6944,7 +6944,7 @@ argument error: `math.variance()` expects at least 1 argument, got 0
 import "ghost:math";
 math.variance({});
 --- err
-argument error: `math.variance()` expects numbers or lists of numbers, got map
+argument error: `math.variance()` expects numbers or lists of numbers, got a map
  --> main.gs:2:6
   |
 2 | math.variance({});
@@ -6954,7 +6954,7 @@ argument error: `math.variance()` expects numbers or lists of numbers, got map
 import "ghost:math";
 math.variance("text", "text");
 --- err
-argument error: `math.variance()` expects numbers or lists of numbers, got string
+argument error: `math.variance()` expects numbers or lists of numbers, got a string
  --> main.gs:2:6
   |
 2 | math.variance("text", "text");
@@ -6974,7 +6974,7 @@ argument error: `math.zeros()` expects between 1 and 2 arguments, got 0
 import "ghost:math";
 math.zeros({});
 --- err
-argument error: `math.zeros()` expects argument 1 to be a number, got map
+argument error: `math.zeros()` expects argument 1 to be a number, got a map
  --> main.gs:2:6
   |
 2 | math.zeros({});
@@ -6984,7 +6984,7 @@ argument error: `math.zeros()` expects argument 1 to be a number, got map
 import "ghost:math";
 math.zeros("text", "text");
 --- err
-argument error: `math.zeros()` expects argument 1 to be a number, got string
+argument error: `math.zeros()` expects argument 1 to be a number, got a string
  --> main.gs:2:6
   |
 2 | math.zeros("text", "text");
@@ -7044,7 +7044,7 @@ argument error: `os.exit()` expects between 1 and 2 arguments, got 0
 import "ghost:os";
 os.exit({});
 --- err
-argument error: `os.exit()` expects argument 1 to be a number, got map
+argument error: `os.exit()` expects argument 1 to be a number, got a map
  --> main.gs:2:4
   |
 2 | os.exit({});
@@ -7054,7 +7054,7 @@ argument error: `os.exit()` expects argument 1 to be a number, got map
 import "ghost:os";
 os.exit("text", "text");
 --- err
-argument error: `os.exit()` expects argument 1 to be a number, got string
+argument error: `os.exit()` expects argument 1 to be a number, got a string
  --> main.gs:2:4
   |
 2 | os.exit("text", "text");
@@ -7094,7 +7094,7 @@ argument error: `os.sleep()` expects 1 argument, got 0
 import "ghost:os";
 os.sleep({});
 --- err
-argument error: `os.sleep()` expects argument 1 to be a number, got map
+argument error: `os.sleep()` expects argument 1 to be a number, got a map
  --> main.gs:2:4
   |
 2 | os.sleep({});
@@ -7134,7 +7134,7 @@ argument error: `path.basename()` expects 1 argument, got 0
 import "ghost:path";
 path.basename({});
 --- err
-argument error: `path.basename()` expects argument 1 to be a string, got map
+argument error: `path.basename()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | path.basename({});
@@ -7174,7 +7174,7 @@ argument error: `path.dirname()` expects 1 argument, got 0
 import "ghost:path";
 path.dirname({});
 --- err
-argument error: `path.dirname()` expects argument 1 to be a string, got map
+argument error: `path.dirname()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | path.dirname({});
@@ -7214,7 +7214,7 @@ argument error: `path.extname()` expects 1 argument, got 0
 import "ghost:path";
 path.extname({});
 --- err
-argument error: `path.extname()` expects argument 1 to be a string, got map
+argument error: `path.extname()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | path.extname({});
@@ -7254,7 +7254,7 @@ argument error: `path.isAbsolute()` expects 1 argument, got 0
 import "ghost:path";
 path.isAbsolute({});
 --- err
-argument error: `path.isAbsolute()` expects argument 1 to be a string, got map
+argument error: `path.isAbsolute()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | path.isAbsolute({});
@@ -7294,7 +7294,7 @@ argument error: `path.join()` expects at least 1 argument, got 0
 import "ghost:path";
 path.join({});
 --- err
-argument error: `path.join()` expects argument 1 to be a string, got map
+argument error: `path.join()` expects argument 1 to be a string, got a map
  --> main.gs:2:6
   |
 2 | path.join({});
@@ -7304,7 +7304,7 @@ argument error: `path.join()` expects argument 1 to be a string, got map
 import "ghost:path";
 path.join(1, 2, 3, 4, 5, 6, 7, 8, 9);
 --- err
-argument error: `path.join()` expects argument 1 to be a string, got number
+argument error: `path.join()` expects argument 1 to be a string, got a number
  --> main.gs:2:6
   |
 2 | path.join(1, 2, 3, 4, 5, 6, 7, 8, 9);
@@ -7324,7 +7324,7 @@ property error: module `random` has no method `currentSeed`
 import "ghost:random";
 random.random({});
 --- err
-argument error: `random.random()` expects argument 1 to be a number, got map
+argument error: `random.random()` expects argument 1 to be a number, got a map
  --> main.gs:2:8
   |
 2 | random.random({});
@@ -7334,7 +7334,7 @@ argument error: `random.random()` expects argument 1 to be a number, got map
 import "ghost:random";
 random.random("text", "text");
 --- err
-argument error: `random.random()` expects argument 1 to be a number, got string
+argument error: `random.random()` expects argument 1 to be a number, got a string
  --> main.gs:2:8
   |
 2 | random.random("text", "text");
@@ -7354,7 +7354,7 @@ argument error: `random.random()` expects between 0 and 2 arguments, got 9
 import "ghost:random";
 random.seed({});
 --- err
-argument error: `random.seed()` expects argument 1 to be a number, got map
+argument error: `random.seed()` expects argument 1 to be a number, got a map
  --> main.gs:2:8
   |
 2 | random.seed({});

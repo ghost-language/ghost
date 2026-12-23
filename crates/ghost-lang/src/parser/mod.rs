@@ -92,6 +92,8 @@ struct Parser<'a> {
     loops: usize,
     /// How many class and trait bodies are open.
     bodies: usize,
+    /// The names that the constructor being read assigns to as `this.name = …`.
+    assigned: Option<Vec<Name>>,
     /// Set once nesting went too deep, to how many faults there were by then.
     /// Everything after that is a consequence.
     gave_up_after: Option<usize>,
@@ -124,6 +126,7 @@ impl<'a> Parser<'a> {
             blocks: 0,
             loops: 0,
             bodies: 0,
+            assigned: None,
             gave_up_after: None,
             older: false,
             unsaid: Unsaid::default(),
@@ -220,8 +223,25 @@ impl<'a> Parser<'a> {
 
     // Building the tree
 
+    /// Files an expression that ends with the current token.
     fn add(&mut self, kind: ExprKind, span: Span) -> ExprId {
-        self.expressions.push(Expr { kind, span });
+        let first = match kind {
+            ExprKind::Binary(_, first, _)
+            | ExprKind::Logical(_, first, _)
+            | ExprKind::Ternary { condition: first, .. }
+            | ExprKind::Call { callee: first, .. }
+            | ExprKind::Method { object: first, .. }
+            | ExprKind::Property { object: first, .. }
+            | ExprKind::Index { object: first, .. }
+            | ExprKind::Step {
+                target: Place::Property { object: first, .. } | Place::Index { object: first, .. },
+                ..
+            } => self.expressions[first.0 as usize].whole,
+            ExprKind::Step { target: Place::Name(name), .. } => name.span,
+            _ => span,
+        };
+        let whole = Span { start: first.start, end: self.current.span.end.max(span.end) };
+        self.expressions.push(Expr { kind, span, whole });
         ExprId(self.expressions.len() as u32 - 1)
     }
 
@@ -262,6 +282,7 @@ impl<'a> Parser<'a> {
             self.unsaid.starts.push(self.current.span.start);
             self.next_statement(&mut block, false);
         }
+        block.span.end = self.current.span.end;
         block
     }
 
@@ -338,7 +359,7 @@ impl<'a> Parser<'a> {
     /// the `}`.
     fn block(&mut self) -> Block {
         let open = self.current.span;
-        let mut block = Block::default();
+        let mut block = Block { span: open, ..Block::default() };
         self.blocks += 1;
         if self.enter() {
             self.advance();
@@ -349,6 +370,7 @@ impl<'a> Parser<'a> {
                 self.report_unclosed(open);
             }
         }
+        block.span.end = self.current.span.end;
         self.leave();
         self.blocks -= 1;
         block
@@ -365,6 +387,7 @@ impl<'a> Parser<'a> {
 
     /// Reads a statement, stopping before its `;`.
     fn statement(&mut self) -> Stmt {
+        self.check_misplaced_word();
         match self.current.kind {
             TokenKind::Return => self.return_statement(),
             TokenKind::Let | TokenKind::Const => self.declaration(),
@@ -380,11 +403,11 @@ impl<'a> Parser<'a> {
     /// Whether a statement begins here that ends with its block, so that nothing
     /// after it can belong to it.
     fn at_block_statement(&self) -> bool {
-        use TokenKind::{Class, For, Function, If, Name, Switch, Trait, While};
+        use TokenKind::{For, Function, If, Name, Switch, While};
         match self.current.kind {
-            If | While | For | Switch | Class | Trait => !self.older,
+            If | While | For | Switch => !self.older,
             Function => !self.older && self.next_is(Name),
-            _ => false,
+            _ => !self.older && self.sort_here().is_some(),
         }
     }
 
@@ -419,7 +442,8 @@ impl<'a> Parser<'a> {
             | ExprKind::ForIn(_)
             | ExprKind::Switch { .. }
             | ExprKind::Class(_)
-            | ExprKind::Trait(_) => true,
+            | ExprKind::Trait(_)
+            | ExprKind::Interface(_) => true,
             ExprKind::Function(function) => function.name.is_some(),
             _ => false,
         }
@@ -434,7 +458,7 @@ impl<'a> Parser<'a> {
         let is_assignment = self.next_is(TokenKind::Equal) || self.compound().is_some();
         if is_assignment {
             let help = "an assignment has no value: give it a statement of its own";
-            self.report(self.next.span, "an assignment cannot be part of an expression").help =
+            self.report(self.next.span, "an assignment can't be part of an expression").help =
                 Some(help.into());
             return;
         }
@@ -505,6 +529,7 @@ impl<'a> Parser<'a> {
 
         if self.next_is(TokenKind::Equal) {
             let Some(target) = self.target(left, literal) else { return Stmt::Expression(left) };
+            self.note_assigned(&target);
             self.advance();
             let span = self.current.span;
             self.advance();
@@ -525,6 +550,17 @@ impl<'a> Parser<'a> {
         Stmt::Compound { target, operator, value: self.expression(Level::Lowest), span }
     }
 
+    /// Notes a field that a constructor assigns to.
+    fn note_assigned(&mut self, target: &Target) {
+        let Target::Place(Place::Property { object, name, .. }) = target else { return };
+        let is_this = matches!(self.kind(*object), ExprKind::This);
+        if let Some(assigned) = self.assigned.as_mut().filter(|_| is_this)
+            && !assigned.iter().any(|known| known.symbol == name.symbol)
+        {
+            assigned.push(*name);
+        }
+    }
+
     /// The operator of the next token, if that is one like `+=`.
     fn compound(&self) -> Option<BinaryOp> {
         Some(match self.next.kind {
@@ -540,13 +576,13 @@ impl<'a> Parser<'a> {
     /// Reports the current operator for changing something that cannot change.
     fn report_not_a_place(&mut self) {
         let Token { kind, span, .. } = self.current;
-        self.report(span, format!("cannot assign to this expression with {}", kind.describe()))
+        self.report(span, format!("can't assign to this expression with {}", kind.describe()))
             .help =
             Some("only a variable, a list or map entry, or a property can be assigned to".into());
     }
 
     fn place(&self, id: ExprId) -> Option<Place> {
-        let Expr { kind, span } = &self.expressions[id.0 as usize];
+        let Expr { kind, span, .. } = &self.expressions[id.0 as usize];
         Some(match *kind {
             ExprKind::Name(symbol) => Place::Name(Name { symbol, span: *span }),
             ExprKind::Property { object, name } => Place::Property { object, name, span: *span },
@@ -564,7 +600,7 @@ impl<'a> Parser<'a> {
         if !literal {
             return None;
         }
-        let Expr { kind, span } = self.expressions[id.0 as usize].clone();
+        let Expr { kind, span, .. } = self.expressions[id.0 as usize].clone();
         let plain = |parser: &Self, id| match parser.place(id) {
             Some(Place::Name(name)) => Some(name),
             _ => None,

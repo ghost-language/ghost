@@ -1,189 +1,237 @@
-//! Classes, traits, and the layouts that instances share.
+//! Classes, traits and interfaces, and what their members are.
 //!
-//! Instances of a class that were given the same fields in the same order share
-//! a [`Layout`], which says where each field is. Code that uses a property
-//! remembers the last layout it met and what it found there, in a [`Site`], so
-//! that the next instance like it needs no looking up.
+//! Every instance of a class has the same fields in the same places for as long as
+//! it lives. Code that uses a member remembers the last class it met and what it
+//! found there, in a [`Site`], so that the next instance needs no looking up. Who
+//! may use a member is settled when it is looked up, and depends only on where the
+//! code is, so what is remembered can be used without asking again.
 
 use crate::heap::{Marker, Trace};
 use crate::names::{Symbol, Symbols};
-use crate::value::{Function, Gc, Heap, Module, Native, Str, Value};
-use std::cell::{Cell, RefCell};
+use crate::source::{Position, Span};
+use crate::tree::Sort;
+use crate::value::{Function, Gc, Module, Native, Str, Value};
+use std::cell::Cell;
 use std::rc::Rc;
 
-/// What the body of a class or trait declares.
+/// What is written between the braces of a class, a trait or an interface.
 pub(crate) struct Body {
+    pub sort: Sort,
     pub name: Rc<str>,
-    pub methods: Vec<(Symbol, Gc<Function>)>,
-    pub fields: Vec<Symbol>,
-    /// The fields' first values, when all of them are known beforehand.
-    pub constants: Option<Box<[Value]>>,
+    /// All of the declaration. The code in there can use what is private.
+    pub at: Option<Position>,
+    pub members: Vec<Declared>,
+    /// The interfaces it implements, or that an interface extends.
+    pub interfaces: Vec<Gc<Body>>,
     /// Sets the fields of a new instance.
     pub initializer: Option<Gc<Function>>,
+    /// Sets the static fields.
+    pub statics: Option<Gc<Function>>,
+}
+
+/// A member as a body declares it.
+pub(crate) struct Declared {
+    pub name: Symbol,
+    pub span: Span,
+    pub what: What,
+    pub private: bool,
+    pub is_static: bool,
+    pub readonly: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum What {
+    /// A field and its first value, if that is known beforehand.
+    Field(Option<Value>),
+    /// A field that the constructor assigns to, unless there is one already.
+    Assigned,
+    Method(Gc<Function>),
+    Get(Gc<Function>),
+    Set(Gc<Function>),
+    /// A method that has to be there, and how many arguments it is sure to get.
+    Required(usize),
+}
+
+impl What {
+    pub fn function(&self) -> Option<Gc<Function>> {
+        match *self {
+            What::Method(function) | What::Get(function) | What::Set(function) => Some(function),
+            _ => None,
+        }
+    }
+
+    /// What messages call it.
+    pub fn sort(&self) -> &'static str {
+        match self {
+            What::Field(_) | What::Assigned => "field",
+            What::Method(_) | What::Required(_) => "method",
+            What::Get(_) => "getter",
+            What::Set(_) => "setter",
+        }
+    }
 }
 
 impl Body {
-    pub fn has_method(&self, name: Symbol) -> bool {
-        self.methods.iter().any(|method| method.0 == name)
-    }
-
-    pub fn has_field(&self, name: Symbol) -> bool {
-        self.fields.contains(&name)
+    /// Where it declares a member.
+    pub fn declares(&self, name: Symbol) -> Option<Position> {
+        let found = self.members.iter().find(|member| member.name == name)?;
+        self.at.map(|at| Position { span: found.span, ..at })
     }
 }
 
 impl Trace for Body {
     fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
-        marker.mark_all(self.methods.iter().map(|method| &method.1));
+        for member in &self.members {
+            marker.mark_all(&member.what.function());
+            if let What::Field(Some(value)) = member.what {
+                marker.value(value);
+            }
+        }
+        marker.mark_all(&self.interfaces);
         marker.mark_all(&self.initializer);
-        self.constants.iter().for_each(|constants| marker.values(constants));
+        marker.mark_all(&self.statics);
         None
     }
+}
+
+/// Who declared a member, and whether only the code there can use it.
+#[derive(Clone, Copy)]
+pub(crate) struct By {
+    pub body: Gc<Body>,
+    pub private: bool,
+}
+
+/// A member as an instance has it, or a class if it is static.
+#[derive(Clone, Copy)]
+pub(crate) enum Member {
+    /// Where each instance has it.
+    Field {
+        place: u32,
+        readonly: bool,
+        by: By,
+    },
+    /// A static field. A class that inherits it has the same one.
+    Static {
+        cell: Gc<Cell<Value>>,
+        readonly: bool,
+        by: By,
+    },
+    Method {
+        function: Gc<Function>,
+        by: By,
+    },
+    Accessor {
+        get: Option<(Gc<Function>, By)>,
+        set: Option<(Gc<Function>, By)>,
+    },
+}
+
+impl Member {
+    /// Who declared it. Each half of a getter and setter has its own.
+    pub fn by(&self) -> By {
+        match *self {
+            Member::Field { by, .. } | Member::Static { by, .. } | Member::Method { by, .. } => by,
+            Member::Accessor { get, set } => get.or(set).expect("one of them is there").1,
+        }
+    }
+
+    pub fn sort(&self) -> &'static str {
+        match self {
+            Member::Field { .. } | Member::Static { .. } => "field",
+            Member::Method { .. } => "method",
+            Member::Accessor { get: Some(_), .. } => "getter",
+            Member::Accessor { .. } => "setter",
+        }
+    }
+
+    fn trace(&self, marker: &mut Marker) {
+        match self {
+            Member::Field { by, .. } => marker.mark(by.body),
+            Member::Static { cell, by, .. } => {
+                marker.mark(*cell);
+                marker.mark(by.body);
+            }
+            Member::Method { function, by } => {
+                marker.mark(*function);
+                marker.mark(by.body);
+            }
+            Member::Accessor { get, set } => {
+                for (function, by) in get.iter().chain(set) {
+                    marker.mark(*function);
+                    marker.mark(by.body);
+                }
+            }
+        }
+    }
+}
+
+/// A method that a class has to have because something it is built on says so.
+#[derive(Clone, Copy)]
+pub(crate) struct Promise {
+    pub name: Symbol,
+    /// How many arguments it is sure to get.
+    pub arguments: usize,
+    pub by: Gc<Body>,
 }
 
 /// A class.
 pub(crate) struct Class {
-    pub body: Body,
+    pub body: Gc<Body>,
     pub parent: Option<Gc<Class>>,
-    pub traits: Vec<Gc<Body>>,
-    /// Every method its instances have, inherited ones included.
-    pub methods: Symbols<Gc<Function>>,
+    /// What its instances have, inherited or not.
+    pub members: Symbols<Member>,
+    /// What it has itself.
+    pub statics: Symbols<Member>,
     pub constructor: Option<Gc<Function>>,
-    /// How a new instance is laid out. No other class has the same one, so it
-    /// also stands for the class.
-    pub layout: Gc<Layout>,
+    /// Whether not everyone can make an instance of it: it is abstract, or its
+    /// constructor is private.
+    pub is_guarded: bool,
     /// The fields of a new instance. One that is worked out for each instance
-    /// starts as the marker for nothing.
+    /// starts as null.
     pub template: Vec<Value>,
     /// What works those out, in the order they run.
     pub initializers: Vec<Gc<Function>>,
-    /// The most fields an instance has had so far.
-    pub size: Cell<usize>,
-}
-
-impl Class {
-    /// Where a method that this class did not declare itself comes from.
-    pub fn owner_of_method(&self, name: Symbol) -> Option<&Rc<str>> {
-        let found = self.traits.iter().find(|used| used.has_method(name));
-        if let Some(found) = found {
-            return Some(&found.name);
-        }
-        let mut next = &self.parent;
-        while let Some(class) = next {
-            if class.body.has_method(name) || class.traits.iter().any(|used| used.has_method(name))
-            {
-                return Some(&class.body.name);
-            }
-            next = &class.parent;
-        }
-        None
-    }
-
-    /// The same for a field.
-    pub fn owner_of_field(&self, name: Symbol) -> Option<&Rc<str>> {
-        let in_trait = |class: &Class| class.traits.iter().position(|used| used.has_field(name));
-        if let Some(index) = in_trait(self) {
-            return Some(&self.traits[index].name);
-        }
-        let mut next = &self.parent;
-        while let Some(class) = next {
-            if let Some(index) = in_trait(class) {
-                return Some(&class.traits[index].name);
-            }
-            if class.body.has_field(name) {
-                return Some(&class.body.name);
-            }
-            next = &class.parent;
-        }
-        None
-    }
-
-    /// Every name an instance answers to, for suggestions.
-    pub fn members(&self) -> Vec<Symbol> {
-        self.methods.keys().chain(self.layout.names()).copied().collect()
-    }
+    pub promises: Vec<Promise>,
+    /// Everything that its instances are, for `is`.
+    pub kinds: Vec<Gc<Body>>,
 }
 
 impl Trace for Class {
-    fn trace(&self, from: usize, marker: &mut Marker) -> Option<usize> {
-        self.body.trace(from, marker);
+    fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
+        marker.mark(self.body);
         marker.mark_all(&self.parent);
-        marker.mark_all(&self.traits);
-        marker.mark_all(self.methods.values());
+        self.members.values().chain(self.statics.values()).for_each(|member| member.trace(marker));
         marker.mark_all(&self.constructor);
-        marker.mark(self.layout);
         marker.values(&self.template);
         marker.mark_all(&self.initializers);
+        marker.mark_all(self.promises.iter().map(|promise| &promise.by));
+        marker.mark_all(&self.kinds);
         None
     }
 }
 
-/// How many names a layout looks through one by one.
-const FEW: usize = 8;
-
-/// Which fields an instance has, and where.
-pub(crate) struct Layout {
-    names: Vec<Symbol>,
-    /// Where each is, once there are more than a few.
-    places: Symbols<u32>,
-    /// The layouts with one more field.
-    next: RefCell<Vec<(Symbol, Gc<Layout>)>>,
-}
-
-impl Layout {
-    pub fn new(names: Vec<Symbol>) -> Layout {
-        let places = if names.len() > FEW {
-            names.iter().enumerate().map(|(place, name)| (*name, place as u32)).collect()
-        } else {
-            Symbols::default()
-        };
-        Layout { names, places, next: RefCell::default() }
-    }
-
-    pub fn names(&self) -> &[Symbol] {
-        &self.names
-    }
-
-    pub fn place(&self, name: Symbol) -> Option<u32> {
-        if self.names.len() > FEW {
-            return self.places.get(&name).copied();
-        }
-        self.names.iter().position(|known| *known == name).map(|place| place as u32)
-    }
-
-    /// The layout with one more field, the same one every time.
-    pub fn with(&self, name: Symbol, heap: &mut Heap) -> Gc<Layout> {
-        let mut next = self.next.borrow_mut();
-        if let Some(found) = next.iter().find(|next| next.0 == name) {
-            return found.1;
-        }
-        let names = self.names.iter().copied().chain([name]).collect();
-        let made = heap.add(Layout::new(names));
-        next.push((name, made));
-        made
-    }
-}
-
-impl Trace for Layout {
-    fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
-        marker.mark_all(self.next.borrow().iter().map(|next| &next.1));
-        None
-    }
+/// A member of a class itself that a place in a program found.
+#[derive(Clone, Copy)]
+pub(crate) enum Static {
+    Field(Gc<Cell<Value>>),
+    Method(Gc<Function>),
 }
 
 /// A place in a program that uses a property or method by name, and what it
 /// found the last time.
 ///
-/// What is remembered depends on the instruction. Reading keeps where the field
-/// is, or the key of a map. Assigning keeps that and, if it added the field, the layout the instance
-/// went on to. Calling keeps the method.
+/// What is remembered depends on the instruction, and is only ever what the code
+/// there may use in that way.
 #[derive(Default)]
 pub(crate) struct Site {
     pub name: Symbol,
-    layout: Cell<Option<Gc<Layout>>>,
+    /// Where a field is.
     place: Cell<u32>,
-    next: Cell<Option<Gc<Layout>>>,
+    /// The class of the last instance that had such a field or method.
+    class: Cell<Option<Gc<Class>>>,
     method: Cell<Option<Gc<Function>>>,
+    accessor: Cell<Option<(Gc<Class>, Gc<Function>)>>,
+    on_class: Cell<Option<(Gc<Class>, Static)>>,
     native: Cell<Option<(Gc<Module>, Gc<Native>)>>,
     entry: Cell<Option<(Gc<Str>, usize)>>,
 }
@@ -197,27 +245,43 @@ impl Site {
     /// if it were freed, and it would be taken for the one that is remembered.
     /// The strings, modules and functions in Rust are permanent.
     pub fn trace(&self, marker: &mut Marker) {
-        marker.mark_all(&self.layout.get());
-        marker.mark_all(&self.next.get());
+        marker.mark_all(&self.class.get());
         marker.mark_all(&self.method.get());
+        if let Some((class, function)) = self.accessor.get() {
+            marker.mark(class);
+            marker.mark(function);
+        }
+        if let Some((class, found)) = self.on_class.get() {
+            marker.mark(class);
+            match found {
+                Static::Field(cell) => marker.mark(cell),
+                Static::Method(function) => marker.mark(function),
+            }
+        }
     }
 
-    /// Where the field is in an instance with a layout, if that is known.
+    /// Where the field is in an instance of a class, if that is known.
     #[inline(always)]
-    pub fn place(&self, layout: Gc<Layout>) -> Option<u32> {
-        (self.layout.get() == Some(layout)).then(|| self.place.get())
+    pub fn place(&self, class: Gc<Class>) -> Option<u32> {
+        (self.class.get() == Some(class)).then(|| self.place.get())
     }
 
-    /// The layout that an instance goes on to when the field is added.
+    /// The method that an instance of a class has, if that is known.
     #[inline(always)]
-    pub fn next(&self) -> Option<Gc<Layout>> {
-        self.next.get()
+    pub fn method(&self, class: Gc<Class>) -> Option<Gc<Function>> {
+        if self.class.get() == Some(class) { self.method.get() } else { None }
     }
 
-    /// The method that an instance with a layout has, if that is known.
+    /// The getter or setter that an instance of a class has, if that is known.
     #[inline(always)]
-    pub fn method(&self, layout: Gc<Layout>) -> Option<Gc<Function>> {
-        if self.layout.get() == Some(layout) { self.method.get() } else { None }
+    pub fn accessor(&self, class: Gc<Class>) -> Option<Gc<Function>> {
+        self.accessor.get().filter(|known| known.0 == class).map(|known| known.1)
+    }
+
+    /// What a class itself has, if that is known.
+    #[inline(always)]
+    pub fn on_class(&self, class: Gc<Class>) -> Option<Static> {
+        self.on_class.get().filter(|known| known.0 == class).map(|known| known.1)
     }
 
     /// The function that a module written in Rust has, if that is known.
@@ -241,39 +305,21 @@ impl Site {
         self.entry.set(Some((name, place)));
     }
 
-    pub fn found_field(&self, layout: Gc<Layout>, place: u32, next: Option<Gc<Layout>>) {
-        self.layout.set(Some(layout));
+    pub fn found_field(&self, class: Gc<Class>, place: u32) {
+        self.class.set(Some(class));
         self.place.set(place);
-        self.next.set(next);
     }
 
-    pub fn found_method(&self, layout: Gc<Layout>, method: Gc<Function>) {
-        self.layout.set(Some(layout));
+    pub fn found_method(&self, class: Gc<Class>, method: Gc<Function>) {
+        self.class.set(Some(class));
         self.method.set(Some(method));
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::names::Names;
+    pub fn found_accessor(&self, class: Gc<Class>, function: Gc<Function>) {
+        self.accessor.set(Some((class, function)));
+    }
 
-    #[test]
-    fn layouts_are_shared_and_know_their_places() {
-        let (mut heap, mut names) = (Heap::default(), Names::default());
-        let fields: Vec<_> = (0..20).map(|index| names.intern(&format!("field{index}"))).collect();
-        let empty = heap.add(Layout::new(Vec::new()));
-        let build = |heap: &mut Heap| {
-            fields.iter().fold(empty, |layout, name| {
-                assert_eq!(layout.place(*name), None);
-                layout.with(*name, heap)
-            })
-        };
-        let full = build(&mut heap);
-        assert!(full == build(&mut heap));
-        for (index, name) in fields.iter().enumerate() {
-            assert_eq!(full.place(*name), Some(index as u32));
-        }
-        assert!(empty.with(fields[1], &mut heap) != empty.with(fields[0], &mut heap));
+    pub fn found_on_class(&self, class: Gc<Class>, found: Static) {
+        self.on_class.set(Some((class, found)));
     }
 }

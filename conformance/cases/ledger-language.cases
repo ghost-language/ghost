@@ -57,7 +57,7 @@ two
 
 === an-assignment-target-is-evaluated-once [L4]
 let calls = 0;
-class Box { }
+class Box { x; }
 let box = new Box();
 function find() {
 	calls++;
@@ -437,7 +437,7 @@ null null
 /* one */
 console.log(missing);
 --- err
-name error: `missing` is not defined
+name error: there is no variable called `missing`
  --> main.gs:2:13
   |
 2 | console.log(missing);
@@ -452,7 +452,7 @@ console.log(missing);
 one \
 two
 --- err
-name error: `missing` is not defined
+name error: there is no variable called `missing`
  --> main.gs:4:13
   |
 4 | console.log(missing);
@@ -463,7 +463,7 @@ let a = {b: 1};
 let x = a.b = 5;
 console.log(x, a);
 --- err
-syntax error: an assignment cannot be part of an expression
+syntax error: an assignment can't be part of an expression
  --> main.gs:2:13
   |
 2 | let x = a.b = 5;
@@ -476,7 +476,7 @@ let x = 1;
 let y = x += 1;
 console.log(y);
 --- err
-syntax error: an assignment cannot be part of an expression
+syntax error: an assignment can't be part of an expression
  --> main.gs:2:11
   |
 2 | let y = x += 1;
@@ -488,7 +488,7 @@ syntax error: an assignment cannot be part of an expression
 console.log("ran");
 5++;
 --- err
-syntax error: cannot assign to this expression with `++`
+syntax error: can't assign to this expression with `++`
  --> main.gs:2:2
   |
 2 | 5++;
@@ -567,12 +567,12 @@ syntax error: expected `]`, found `;`
 === one-report-for-an-unfinished-file [L32]
 console.log(f(1, [
 --- err
-syntax error: the end of the file cannot start an expression
+syntax error: the end of the file can't start an expression
  --> main.gs:2:1
 
 === reserved-words-after-a-dot [L33]
 class A {
-	constructor() { this.default = 1; }
+	constructor() { this.default = 1; this.class = 0; }
 }
 let a = new A();
 a.class = 2;
@@ -613,7 +613,7 @@ function f() {
 }
 f();
 --- err
-name error: `countr` is not defined
+name error: there is no variable called `countr`
  --> main.gs:3:21
   |
 3 |     if (true) { return countr; }
@@ -635,7 +635,7 @@ console.log(i);
 class A { v() { return 1 + "a"; } }
 new A().v();
 --- err
-type error: cannot use `+` between number and string
+type error: can't add a number and a string
  --> main.gs:1:26
   |
 1 | class A { v() { return 1 + "a"; } }
@@ -684,18 +684,10 @@ console.log(new Button().click(1));
 --- out
 2
 
-=== super-cannot-be-called [L40]
+=== super-can-be-called [L40]
 class P { constructor(a) { } }
 class C extends P { constructor(a) { super(a); } }
 new C(1);
---- err
-syntax error: `super` has to be followed by a method or property
- --> main.gs:2:38
-  |
-2 | class C extends P { constructor(a) { super(a); } }
-  |                                      ^^^^^
-  |
-  = help: write `super.constructor()`
 
 === an-import-has-no-value [L25]
 function load() {

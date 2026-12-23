@@ -13,7 +13,7 @@ argument error: `string.charAt()` expects 1 argument, got 0
 === string-charAt-2
 "text".charAt({});
 --- err
-argument error: `string.charAt()` expects argument 1 to be a number, got map
+argument error: `string.charAt()` expects argument 1 to be a number, got a map
  --> main.gs:1:8
   |
 1 | "text".charAt({});
@@ -40,7 +40,7 @@ argument error: `string.contains()` expects 1 argument, got 0
 === string-contains-2
 "text".contains({});
 --- err
-argument error: `string.contains()` expects argument 1 to be a string, got map
+argument error: `string.contains()` expects argument 1 to be a string, got a map
  --> main.gs:1:8
   |
 1 | "text".contains({});
@@ -49,7 +49,7 @@ argument error: `string.contains()` expects argument 1 to be a string, got map
 === string-contains-3
 "text".contains(1.5);
 --- err
-argument error: `string.contains()` expects argument 1 to be a string, got number
+argument error: `string.contains()` expects argument 1 to be a string, got a number
  --> main.gs:1:8
   |
 1 | "text".contains(1.5);
@@ -76,7 +76,7 @@ argument error: `string.endsWith()` expects 1 argument, got 0
 === string-endsWith-2
 "text".endsWith({});
 --- err
-argument error: `string.endsWith()` expects argument 1 to be a string, got map
+argument error: `string.endsWith()` expects argument 1 to be a string, got a map
  --> main.gs:1:8
   |
 1 | "text".endsWith({});
@@ -85,7 +85,7 @@ argument error: `string.endsWith()` expects argument 1 to be a string, got map
 === string-endsWith-3
 "text".endsWith(1.5);
 --- err
-argument error: `string.endsWith()` expects argument 1 to be a string, got number
+argument error: `string.endsWith()` expects argument 1 to be a string, got a number
  --> main.gs:1:8
   |
 1 | "text".endsWith(1.5);
@@ -112,7 +112,7 @@ argument error: `string.find()` expects 1 argument, got 0
 === string-find-2
 "text".find({});
 --- err
-argument error: `string.find()` expects argument 1 to be a string, got map
+argument error: `string.find()` expects argument 1 to be a string, got a map
  --> main.gs:1:8
   |
 1 | "text".find({});
@@ -121,7 +121,7 @@ argument error: `string.find()` expects argument 1 to be a string, got map
 === string-find-3
 "text".find(1.5);
 --- err
-argument error: `string.find()` expects argument 1 to be a string, got number
+argument error: `string.find()` expects argument 1 to be a string, got a number
  --> main.gs:1:8
   |
 1 | "text".find(1.5);
@@ -148,7 +148,7 @@ argument error: `string.findAll()` expects 1 argument, got 0
 === string-findAll-2
 "text".findAll({});
 --- err
-argument error: `string.findAll()` expects argument 1 to be a string, got map
+argument error: `string.findAll()` expects argument 1 to be a string, got a map
  --> main.gs:1:8
   |
 1 | "text".findAll({});
@@ -157,7 +157,7 @@ argument error: `string.findAll()` expects argument 1 to be a string, got map
 === string-findAll-3
 "text".findAll(1.5);
 --- err
-argument error: `string.findAll()` expects argument 1 to be a string, got number
+argument error: `string.findAll()` expects argument 1 to be a string, got a number
  --> main.gs:1:8
   |
 1 | "text".findAll(1.5);
@@ -184,7 +184,7 @@ argument error: `string.indexOf()` expects 1 argument, got 0
 === string-indexOf-2
 "text".indexOf({});
 --- err
-argument error: `string.indexOf()` expects argument 1 to be a string, got map
+argument error: `string.indexOf()` expects argument 1 to be a string, got a map
  --> main.gs:1:8
   |
 1 | "text".indexOf({});
@@ -193,7 +193,7 @@ argument error: `string.indexOf()` expects argument 1 to be a string, got map
 === string-indexOf-3
 "text".indexOf(1.5);
 --- err
-argument error: `string.indexOf()` expects argument 1 to be a string, got number
+argument error: `string.indexOf()` expects argument 1 to be a string, got a number
  --> main.gs:1:8
   |
 1 | "text".indexOf(1.5);
@@ -238,7 +238,7 @@ argument error: `string.lastIndexOf()` expects 1 argument, got 0
 === string-lastIndexOf-2
 "text".lastIndexOf({});
 --- err
-argument error: `string.lastIndexOf()` expects argument 1 to be a string, got map
+argument error: `string.lastIndexOf()` expects argument 1 to be a string, got a map
  --> main.gs:1:8
   |
 1 | "text".lastIndexOf({});
@@ -247,7 +247,7 @@ argument error: `string.lastIndexOf()` expects argument 1 to be a string, got ma
 === string-lastIndexOf-3
 "text".lastIndexOf(1.5);
 --- err
-argument error: `string.lastIndexOf()` expects argument 1 to be a string, got number
+argument error: `string.lastIndexOf()` expects argument 1 to be a string, got a number
  --> main.gs:1:8
   |
 1 | "text".lastIndexOf(1.5);
@@ -292,7 +292,7 @@ argument error: `string.matches()` expects 1 argument, got 0
 === string-matches-2
 "text".matches({});
 --- err
-argument error: `string.matches()` expects argument 1 to be a string, got map
+argument error: `string.matches()` expects argument 1 to be a string, got a map
  --> main.gs:1:8
   |
 1 | "text".matches({});
@@ -301,7 +301,7 @@ argument error: `string.matches()` expects argument 1 to be a string, got map
 === string-matches-3
 "text".matches(1.5);
 --- err
-argument error: `string.matches()` expects argument 1 to be a string, got number
+argument error: `string.matches()` expects argument 1 to be a string, got a number
  --> main.gs:1:8
   |
 1 | "text".matches(1.5);
@@ -328,7 +328,7 @@ argument error: `string.padEnd()` expects between 1 and 2 arguments, got 0
 === string-padEnd-2
 "text".padEnd({});
 --- err
-argument error: `string.padEnd()` expects argument 1 to be a number, got map
+argument error: `string.padEnd()` expects argument 1 to be a number, got a map
  --> main.gs:1:8
   |
 1 | "text".padEnd({});
@@ -355,7 +355,7 @@ argument error: `string.padStart()` expects between 1 and 2 arguments, got 0
 === string-padStart-2
 "text".padStart({});
 --- err
-argument error: `string.padStart()` expects argument 1 to be a number, got map
+argument error: `string.padStart()` expects argument 1 to be a number, got a map
  --> main.gs:1:8
   |
 1 | "text".padStart({});
@@ -382,7 +382,7 @@ argument error: `string.repeat()` expects 1 argument, got 0
 === string-repeat-2
 "text".repeat({});
 --- err
-argument error: `string.repeat()` expects argument 1 to be a number, got map
+argument error: `string.repeat()` expects argument 1 to be a number, got a map
  --> main.gs:1:8
   |
 1 | "text".repeat({});
@@ -454,7 +454,7 @@ argument error: `string.slice()` expects between 1 and 2 arguments, got 0
 === string-slice-2
 "text".slice({});
 --- err
-argument error: `string.slice()` expects argument 1 to be a number, got map
+argument error: `string.slice()` expects argument 1 to be a number, got a map
  --> main.gs:1:8
   |
 1 | "text".slice({});
@@ -481,7 +481,7 @@ argument error: `string.split()` expects 1 argument, got 0
 === string-split-2
 "text".split({});
 --- err
-argument error: `string.split()` expects argument 1 to be a string, got map
+argument error: `string.split()` expects argument 1 to be a string, got a map
  --> main.gs:1:8
   |
 1 | "text".split({});
@@ -490,7 +490,7 @@ argument error: `string.split()` expects argument 1 to be a string, got map
 === string-split-3
 "text".split(1.5);
 --- err
-argument error: `string.split()` expects argument 1 to be a string, got number
+argument error: `string.split()` expects argument 1 to be a string, got a number
  --> main.gs:1:8
   |
 1 | "text".split(1.5);
@@ -517,7 +517,7 @@ argument error: `string.startsWith()` expects 1 argument, got 0
 === string-startsWith-2
 "text".startsWith({});
 --- err
-argument error: `string.startsWith()` expects argument 1 to be a string, got map
+argument error: `string.startsWith()` expects argument 1 to be a string, got a map
  --> main.gs:1:8
   |
 1 | "text".startsWith({});
@@ -526,7 +526,7 @@ argument error: `string.startsWith()` expects argument 1 to be a string, got map
 === string-startsWith-3
 "text".startsWith(1.5);
 --- err
-argument error: `string.startsWith()` expects argument 1 to be a string, got number
+argument error: `string.startsWith()` expects argument 1 to be a string, got a number
  --> main.gs:1:8
   |
 1 | "text".startsWith(1.5);
@@ -598,7 +598,7 @@ argument error: `string.toString()` expects 0 arguments, got 4
 === string-toNumber
 "text".toNumber();
 --- err
-value error: `string.toNumber()` cannot read `text` as a number
+value error: `string.toNumber()` can't read `text` as a number
  --> main.gs:1:8
   |
 1 | "text".toNumber();
@@ -681,7 +681,7 @@ argument error: `string.trimStart()` expects 0 arguments, got 4
 === string-missing
 "text".missing();
 --- err
-property error: string has no method `missing`
+property error: a string has no method `missing`
  --> main.gs:1:8
   |
 1 | "text".missing();
@@ -690,7 +690,7 @@ property error: string has no method `missing`
 === number-round
 (5).round({});
 --- err
-argument error: `number.round()` expects argument 1 to be a number, got map
+argument error: `number.round()` expects argument 1 to be a number, got a map
  --> main.gs:1:5
   |
 1 | (5).round({});
@@ -771,7 +771,7 @@ argument error: `number.pow()` expects 1 argument, got 0
 === number-pow-2
 (5).pow({});
 --- err
-argument error: `number.pow()` expects argument 1 to be a number, got map
+argument error: `number.pow()` expects argument 1 to be a number, got a map
  --> main.gs:1:5
   |
 1 | (5).pow({});
@@ -996,7 +996,7 @@ argument error: `number.toString()` expects 0 arguments, got 4
 === number-missing
 (5).missing();
 --- err
-property error: number has no method `missing`
+property error: a number has no method `missing`
  --> main.gs:1:5
   |
 1 | (5).missing();
@@ -1014,7 +1014,7 @@ argument error: `list.chunk()` expects 1 argument, got 0
 === list-chunk-2
 [1, 2].chunk({});
 --- err
-argument error: `list.chunk()` expects argument 1 to be a number, got map
+argument error: `list.chunk()` expects argument 1 to be a number, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].chunk({});
@@ -1041,7 +1041,7 @@ argument error: `list.concat()` expects 1 argument, got 0
 === list-concat-2
 [1, 2].concat({});
 --- err
-argument error: `list.concat()` expects argument 1 to be a list, got map
+argument error: `list.concat()` expects argument 1 to be a list, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].concat({});
@@ -1052,7 +1052,7 @@ argument error: `list.concat()` expects argument 1 to be a list, got map
 === list-concat-3
 [1, 2].concat(1.5);
 --- err
-argument error: `list.concat()` expects argument 1 to be a list, got number
+argument error: `list.concat()` expects argument 1 to be a list, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].concat(1.5);
@@ -1099,7 +1099,7 @@ argument error: `list.each()` expects 1 argument, got 0
 === list-each-2
 [1, 2].each({});
 --- err
-argument error: `list.each()` expects argument 1 to be a function, got map
+argument error: `list.each()` expects argument 1 to be a function, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].each({});
@@ -1108,7 +1108,7 @@ argument error: `list.each()` expects argument 1 to be a function, got map
 === list-each-3
 [1, 2].each(1.5);
 --- err
-argument error: `list.each()` expects argument 1 to be a function, got number
+argument error: `list.each()` expects argument 1 to be a function, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].each(1.5);
@@ -1135,7 +1135,7 @@ argument error: `list.every()` expects 1 argument, got 0
 === list-every-2
 [1, 2].every({});
 --- err
-argument error: `list.every()` expects argument 1 to be a function, got map
+argument error: `list.every()` expects argument 1 to be a function, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].every({});
@@ -1144,7 +1144,7 @@ argument error: `list.every()` expects argument 1 to be a function, got map
 === list-every-3
 [1, 2].every(1.5);
 --- err
-argument error: `list.every()` expects argument 1 to be a function, got number
+argument error: `list.every()` expects argument 1 to be a function, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].every(1.5);
@@ -1189,7 +1189,7 @@ argument error: `list.filter()` expects 1 argument, got 0
 === list-filter-2
 [1, 2].filter({});
 --- err
-argument error: `list.filter()` expects argument 1 to be a function, got map
+argument error: `list.filter()` expects argument 1 to be a function, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].filter({});
@@ -1198,7 +1198,7 @@ argument error: `list.filter()` expects argument 1 to be a function, got map
 === list-filter-3
 [1, 2].filter(1.5);
 --- err
-argument error: `list.filter()` expects argument 1 to be a function, got number
+argument error: `list.filter()` expects argument 1 to be a function, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].filter(1.5);
@@ -1225,7 +1225,7 @@ argument error: `list.find()` expects 1 argument, got 0
 === list-find-2
 [1, 2].find({});
 --- err
-argument error: `list.find()` expects argument 1 to be a function, got map
+argument error: `list.find()` expects argument 1 to be a function, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].find({});
@@ -1234,7 +1234,7 @@ argument error: `list.find()` expects argument 1 to be a function, got map
 === list-find-3
 [1, 2].find(1.5);
 --- err
-argument error: `list.find()` expects argument 1 to be a function, got number
+argument error: `list.find()` expects argument 1 to be a function, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].find(1.5);
@@ -1261,7 +1261,7 @@ argument error: `list.findIndex()` expects 1 argument, got 0
 === list-findIndex-2
 [1, 2].findIndex({});
 --- err
-argument error: `list.findIndex()` expects argument 1 to be a function, got map
+argument error: `list.findIndex()` expects argument 1 to be a function, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].findIndex({});
@@ -1270,7 +1270,7 @@ argument error: `list.findIndex()` expects argument 1 to be a function, got map
 === list-findIndex-3
 [1, 2].findIndex(1.5);
 --- err
-argument error: `list.findIndex()` expects argument 1 to be a function, got number
+argument error: `list.findIndex()` expects argument 1 to be a function, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].findIndex(1.5);
@@ -1315,7 +1315,7 @@ argument error: `list.flatMap()` expects 1 argument, got 0
 === list-flatMap-2
 [1, 2].flatMap({});
 --- err
-argument error: `list.flatMap()` expects argument 1 to be a function, got map
+argument error: `list.flatMap()` expects argument 1 to be a function, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].flatMap({});
@@ -1324,7 +1324,7 @@ argument error: `list.flatMap()` expects argument 1 to be a function, got map
 === list-flatMap-3
 [1, 2].flatMap(1.5);
 --- err
-argument error: `list.flatMap()` expects argument 1 to be a function, got number
+argument error: `list.flatMap()` expects argument 1 to be a function, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].flatMap(1.5);
@@ -1432,7 +1432,7 @@ argument error: `list.join()` expects 1 argument, got 0
 === list-join-2
 [1, 2].join({});
 --- err
-argument error: `list.join()` expects argument 1 to be a string, got map
+argument error: `list.join()` expects argument 1 to be a string, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].join({});
@@ -1441,7 +1441,7 @@ argument error: `list.join()` expects argument 1 to be a string, got map
 === list-join-3
 [1, 2].join(1.5);
 --- err
-argument error: `list.join()` expects argument 1 to be a string, got number
+argument error: `list.join()` expects argument 1 to be a string, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].join(1.5);
@@ -1504,7 +1504,7 @@ argument error: `list.map()` expects 1 argument, got 0
 === list-map-2
 [1, 2].map({});
 --- err
-argument error: `list.map()` expects argument 1 to be a function, got map
+argument error: `list.map()` expects argument 1 to be a function, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].map({});
@@ -1513,7 +1513,7 @@ argument error: `list.map()` expects argument 1 to be a function, got map
 === list-map-3
 [1, 2].map(1.5);
 --- err
-argument error: `list.map()` expects argument 1 to be a function, got number
+argument error: `list.map()` expects argument 1 to be a function, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].map(1.5);
@@ -1576,7 +1576,7 @@ argument error: `list.reduce()` expects between 1 and 2 arguments, got 0
 === list-reduce-2
 [1, 2].reduce({});
 --- err
-argument error: `list.reduce()` expects argument 1 to be a function, got map
+argument error: `list.reduce()` expects argument 1 to be a function, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].reduce({});
@@ -1585,7 +1585,7 @@ argument error: `list.reduce()` expects argument 1 to be a function, got map
 === list-reduce-3
 [1, 2].reduce(1.5);
 --- err
-argument error: `list.reduce()` expects argument 1 to be a function, got number
+argument error: `list.reduce()` expects argument 1 to be a function, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].reduce(1.5);
@@ -1612,7 +1612,7 @@ argument error: `list.removeAt()` expects 1 argument, got 0
 === list-removeAt-2
 [1, 2].removeAt({});
 --- err
-argument error: `list.removeAt()` expects argument 1 to be a number, got map
+argument error: `list.removeAt()` expects argument 1 to be a number, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].removeAt({});
@@ -1675,7 +1675,7 @@ argument error: `list.slice()` expects between 1 and 2 arguments, got 0
 === list-slice-2
 [1, 2].slice({});
 --- err
-argument error: `list.slice()` expects argument 1 to be a number, got map
+argument error: `list.slice()` expects argument 1 to be a number, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].slice({});
@@ -1702,7 +1702,7 @@ argument error: `list.some()` expects 1 argument, got 0
 === list-some-2
 [1, 2].some({});
 --- err
-argument error: `list.some()` expects argument 1 to be a function, got map
+argument error: `list.some()` expects argument 1 to be a function, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].some({});
@@ -1711,7 +1711,7 @@ argument error: `list.some()` expects argument 1 to be a function, got map
 === list-some-3
 [1, 2].some(1.5);
 --- err
-argument error: `list.some()` expects argument 1 to be a function, got number
+argument error: `list.some()` expects argument 1 to be a function, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].some(1.5);
@@ -1729,7 +1729,7 @@ argument error: `list.some()` expects 1 argument, got 4
 === list-sort
 [1, 2].sort({});
 --- err
-argument error: `list.sort()` expects argument 1 to be a function, got map
+argument error: `list.sort()` expects argument 1 to be a function, got a map
  --> main.gs:1:8
   |
 1 | [1, 2].sort({});
@@ -1738,7 +1738,7 @@ argument error: `list.sort()` expects argument 1 to be a function, got map
 === list-sort-2
 [1, 2].sort(1.5);
 --- err
-argument error: `list.sort()` expects argument 1 to be a function, got number
+argument error: `list.sort()` expects argument 1 to be a function, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].sort(1.5);
@@ -1828,7 +1828,7 @@ argument error: `list.unshift()` expects 1 argument, got 4
 === list-missing
 [1, 2].missing();
 --- err
-property error: list has no method `missing`
+property error: a list has no method `missing`
  --> main.gs:1:8
   |
 1 | [1, 2].missing();
@@ -1864,7 +1864,7 @@ argument error: `map.get()` expects between 1 and 2 arguments, got 0
 === map-get-2
 {a: 1}.get({});
 --- err
-type error: `map.get()` cannot use map as a map key
+type error: `map.get()` can't use a map as a map key
  --> main.gs:1:8
   |
 1 | {a: 1}.get({});
@@ -1893,7 +1893,7 @@ argument error: `map.has()` expects 1 argument, got 0
 === map-has-2
 {a: 1}.has({});
 --- err
-type error: `map.has()` cannot use map as a map key
+type error: `map.has()` can't use a map as a map key
  --> main.gs:1:8
   |
 1 | {a: 1}.has({});
@@ -1958,7 +1958,7 @@ argument error: `map.merge()` expects 1 argument, got 0
 === map-merge-2
 {a: 1}.merge(1.5);
 --- err
-argument error: `map.merge()` expects argument 1 to be a map, got number
+argument error: `map.merge()` expects argument 1 to be a map, got a number
  --> main.gs:1:8
   |
 1 | {a: 1}.merge(1.5);
@@ -1985,7 +1985,7 @@ argument error: `map.remove()` expects 1 argument, got 0
 === map-remove-2
 {a: 1}.remove({});
 --- err
-type error: `map.remove()` cannot use map as a map key
+type error: `map.remove()` can't use a map as a map key
  --> main.gs:1:8
   |
 1 | {a: 1}.remove({});
@@ -2077,7 +2077,7 @@ argument error: `boolean.toString()` expects 0 arguments, got 4
 === boolean-missing
 true.missing();
 --- err
-property error: boolean has no method `missing`
+property error: a boolean has no method `missing`
  --> main.gs:1:6
   |
 1 | true.missing();
@@ -2104,11 +2104,13 @@ argument error: `null.toString()` expects 0 arguments, got 4
 === null-missing
 null.missing();
 --- err
-property error: null has no method `missing`
+property error: `null` is null, so it has no `missing()`
  --> main.gs:1:6
   |
 1 | null.missing();
   |      ^^^^^^^
+  |
+  = help: check it first, as in `if (null != null) { … }`
 
 === date-toString
 import "ghost:date";
@@ -2134,11 +2136,13 @@ argument error: `date.toString()` expects 0 arguments, got 4
 import "ghost:date";
 date.of(2024, 1, 2).missing();
 --- err
-property error: date has no method `missing`
+property error: a date has no method `missing`
  --> main.gs:2:21
   |
 2 | date.of(2024, 1, 2).missing();
   |                     ^^^^^^^
+  |
+  = `date.of(2024, 1, 2)` is the date 2024-01-02T00:00:00Z
 
 === duration-years
 import "ghost:date";
@@ -2284,8 +2288,10 @@ argument error: `duration.toString()` expects 0 arguments, got 4
 import "ghost:date";
 date.duration(1, 2, 3).missing();
 --- err
-property error: duration has no method `missing`
+property error: a duration has no method `missing`
  --> main.gs:2:24
   |
 2 | date.duration(1, 2, 3).missing();
   |                        ^^^^^^^
+  |
+  = `date.duration(1, 2, 3)` is the duration P1Y2M3D

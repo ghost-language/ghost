@@ -64,7 +64,7 @@ string matched by contents
 === switch-propagates-errors-1
 switch (undefinedVar) { case 1 { "one" } default { "default" } }
 --- err
-name error: `undefinedVar` is not defined
+name error: there is no variable called `undefinedVar`
  --> main.gs:1:9
   |
 1 | switch (undefinedVar) { case 1 { "one" } default { "default" } }
@@ -73,7 +73,7 @@ name error: `undefinedVar` is not defined
 === switch-propagates-errors-2
 switch (1) { case undefinedVar { "one" } default { "default" } }
 --- err
-name error: `undefinedVar` is not defined
+name error: there is no variable called `undefinedVar`
  --> main.gs:1:19
   |
 1 | switch (1) { case undefinedVar { "one" } default { "default" } }
@@ -82,7 +82,7 @@ name error: `undefinedVar` is not defined
 === switch-propagates-errors-3
 switch (99) { case 1 { "one" } case undefinedVar { "two" } default { "default" } }
 --- err
-name error: `undefinedVar` is not defined
+name error: there is no variable called `undefinedVar`
  --> main.gs:1:37
   |
 1 | switch (99) { case 1 { "one" } case undefinedVar { "two" } default { "default" } }

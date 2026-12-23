@@ -8,8 +8,9 @@ mod options;
 mod terminal;
 
 use ghost_lang::Interpreter;
-use ghost_lang::color::Profile;
+use ghost_lang::color::{Profile, Role};
 use ghost_lang::fault::Fault;
+use ghost_lang::render::{Layout, Look};
 use history::History;
 use options::Options;
 use std::io::IsTerminal;
@@ -27,7 +28,8 @@ fn main() -> ExitCode {
         Err(option) => {
             let profile = Profile::detect(&io::stderr());
             complain(&format!("unknown flag {option}"));
-            eprintln!("  = {} `ghost -h` lists the flags", profile.help("help:"));
+            let help = profile.paint(Role::Success, "help:");
+            eprintln!("  = {help} `ghost -h` lists the flags");
             return ExitCode::from(2);
         }
     };
@@ -54,7 +56,7 @@ fn main() -> ExitCode {
     }
     let mut ghost = Interpreter::new(io::stdout());
     ghost.set_profile(Profile::detect(&io::stdout()));
-    ghost.set_reports(io::stderr(), Profile::detect(&io::stderr()));
+    ghost.set_reports(io::stderr(), look(Layout::Drawn));
     ghost.stop_serving_when(interrupt::is_asked);
     ghost.set_arguments(options.rest.iter().cloned());
     ghost.set_terminal(io::stdout().is_terminal());
@@ -87,11 +89,11 @@ fn main() -> ExitCode {
     let outcome = ghost.run(&name, &text);
     end_if_asked(&ghost);
     if let Err(faults) = &outcome {
-        report(&ghost, faults);
+        report(&ghost, faults, Layout::Drawn);
     }
     if options.time {
         let time = format!("(executed in: {:?})", start.elapsed());
-        println!("{}", Profile::detect(&io::stdout()).success(&time));
+        println!("{}", Profile::detect(&io::stdout()).paint(Role::Success, &time));
     }
     if options.interactive {
         return prompt(&mut ghost, &name);
@@ -122,7 +124,7 @@ fn prompt(ghost: &mut Interpreter, name: &str) -> ExitCode {
         match outcome {
             Ok(Some(answer)) => println!("{answer}"),
             Ok(None) => {}
-            Err(faults) => report(ghost, &faults),
+            Err(faults) => report(ghost, &faults, Layout::Quiet),
         }
     }
 }
@@ -134,14 +136,23 @@ fn end_if_asked(ghost: &Interpreter) {
     }
 }
 
-fn report(ghost: &Interpreter, faults: &[Fault]) {
+/// How reports look on standard error, with a drawing if it can show one.
+fn look(drawing: Layout) -> Look {
     let profile = Profile::detect(&io::stderr());
-    for fault in faults {
-        eprintln!("{}", ghost.render(fault, profile));
-    }
+    let is_dumb = env::var_os("TERM").is_some_and(|term| term == "dumb");
+    let can_draw = profile == Profile::Colored || io::stderr().is_terminal() && !is_dumb;
+    let layout = if can_draw { drawing } else { Layout::Plain };
+    Look { layout, profile, width: terminal::width(terminal::Stream::Errors) }
+}
+
+fn report(ghost: &Interpreter, faults: &[Fault], drawing: Layout) {
+    let look = look(drawing);
+    let text = ghost.render_all(faults, look);
+    let room = look.room();
+    eprintln!("{room}{text}{room}");
 }
 
 /// Reports something that is wrong, but not with a program.
 fn complain(what: &str) {
-    eprintln!("{} {what}", Profile::detect(&io::stderr()).error("error:"));
+    eprintln!("{} {what}", Profile::detect(&io::stderr()).paint(Role::Error, "error:"));
 }

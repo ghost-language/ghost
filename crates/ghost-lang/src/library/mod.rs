@@ -26,7 +26,6 @@ pub(crate) use arguments::Args;
 pub(crate) use pattern::Patterns;
 
 use crate::date::Duration;
-use crate::display;
 use crate::fault::{Fault, Kind};
 use crate::machine::Machine;
 use crate::names::{Names, Symbol};
@@ -88,6 +87,12 @@ impl<T> Table<T> {
     pub fn get(&self, name: Symbol) -> Option<Method<T>> {
         self.0.get(name.index()).copied().flatten()
     }
+
+    /// What the methods are called, without their type and brackets.
+    fn names(&self) -> impl Iterator<Item = &'static str> {
+        let methods = self.0.iter().flatten();
+        methods.filter_map(|method| Some(method.name.split_once('.')?.1.trim_end_matches("()")))
+    }
 }
 
 /// The methods of the built-in types.
@@ -97,14 +102,11 @@ pub(crate) struct Methods {
     pub string: Table<Gc<Str>>,
     pub number: Table<Value>,
     pub duration: Table<Gc<Duration>>,
-    /// Every value has this one.
-    pub to_string: Symbol,
 }
 
 impl Methods {
     pub fn new(names: &mut Names) -> Methods {
         Methods {
-            to_string: names.intern("toString"),
             list: Table::new(list::METHODS, names),
             map: Table::new(map::METHODS, names),
             string: Table::new(string::METHODS, names),
@@ -114,13 +116,31 @@ impl Methods {
     }
 }
 
-/// `value.toString()`, for a value with no method of its own by that name.
-pub(crate) fn to_string(machine: &mut Machine, value: Value, count: usize) -> Outcome {
-    if count > 0 {
-        let name = format!("{}.toString()", value.type_name());
-        arguments::check_count(&name, Arity(0, 0), count)?;
+impl Methods {
+    /// The names of the methods a value has. For reports, so not fast.
+    pub fn names_for(&self, value: Value) -> Vec<&'static str> {
+        let mut names: Vec<_> = match value {
+            Value::List(_) => self.list.names().collect(),
+            Value::Map(_) => self.map.names().collect(),
+            Value::String(_) => self.string.names().collect(),
+            Value::Integer(_) | Value::Decimal(_) => self.number.names().collect(),
+            Value::Duration(_) => self.duration.names().collect(),
+            _ => Vec::new(),
+        };
+        names.push("toString");
+        names
     }
-    machine.text(display::text(value))
+}
+
+/// `value.toString()`, for a value with no method of its own by that name.
+pub(crate) fn to_string(machine: &mut Machine, value: Value, args: Args) -> Outcome {
+    if args.count > 0 {
+        let name = format!("{}.toString()", value.type_name());
+        arguments::check_count(&name, Arity(0, 0), args.count)?;
+    }
+    let mut text = String::new();
+    machine.write(args, &mut text, value)?;
+    machine.text(text)
 }
 
 /// The scheme of the library itself, as in `ghost:math`.
@@ -191,7 +211,7 @@ fn module(
 
 #[cold]
 pub(crate) fn too_long() -> Box<Fault> {
-    fault(Kind::Value, format!("a list cannot have more than {} elements", ops::MAX_ITEMS))
+    fault(Kind::Value, format!("a list can't have more than {} elements", ops::MAX_ITEMS))
 }
 
 /// Checks both ends of a run of elements or characters. `what` is what there are

@@ -8,15 +8,40 @@ use std::rc::Rc;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Symbol(u32);
 
+/// Names that every table has from the start, so that they can be told by number.
+macro_rules! known {
+    ($($name:ident $text:literal $number:literal)*) => {
+        impl Symbol {
+            $(pub(crate) const $name: Symbol = Symbol($number);)*
+        }
+
+        const KNOWN: &[(Symbol, &str)] = &[$((Symbol::$name, $text)),*];
+    };
+}
+
+known! {
+    THIS "this" 0
+    // What a program calls to run text, and to ask which names it can use.
+    EXECUTE "execute" 1
+    IDENTIFIERS "identifiers" 2
+    CONSTRUCTOR "constructor" 3
+    TO_STRING "toString" 4
+    // Words that only mean something where they can, and are names elsewhere.
+    ABSTRACT "abstract" 5
+    GET "get" 6
+    IMPLEMENTS "implements" 7
+    INSTANCEOF "instanceof" 8
+    INTERFACE "interface" 9
+    IS "is" 10
+    PRIVATE "private" 11
+    PROTECTED "protected" 12
+    PUBLIC "public" 13
+    READONLY "readonly" 14
+    SET "set" 15
+    STATIC "static" 16
+}
+
 impl Symbol {
-    /// The name every table has from the start.
-    pub(crate) const THIS: Symbol = Symbol(0);
-
-    /// The next two: what a program calls to run text, and to ask which names it
-    /// can use.
-    pub(crate) const EXECUTE: Symbol = Symbol(1);
-    pub(crate) const IDENTIFIERS: Symbol = Symbol(2);
-
     /// Its number, counting from nought, for a table kept beside the names.
     pub(crate) fn index(self) -> usize {
         self.0 as usize
@@ -56,13 +81,10 @@ pub struct Names {
 impl Default for Names {
     fn default() -> Names {
         let mut names = Names { all: Vec::new(), known: HashMap::new() };
-        let this = names.intern("this");
-        let execute = names.intern("execute");
-        let identifiers = names.intern("identifiers");
-        debug_assert_eq!(
-            [this, execute, identifiers],
-            [Symbol::THIS, Symbol::EXECUTE, Symbol::IDENTIFIERS]
-        );
+        for (symbol, text) in KNOWN {
+            let made = names.intern(text);
+            debug_assert_eq!(made, *symbol, "{text} is out of order");
+        }
         names
     }
 }

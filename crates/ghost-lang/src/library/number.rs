@@ -93,7 +93,7 @@ pub(super) fn parse(text: &str) -> Outcome {
     match trimmed.parse::<f64>() {
         Ok(number) if is_plain && number.is_finite() => Ok(Value::Decimal(number)),
         _ => {
-            let message = format!("`string.toNumber()` cannot read `{text}` as a number");
+            let message = format!("`string.toNumber()` can't read `{text}` as a number");
             let help =
                 "a number is digits, optionally with a sign, a decimal point, or an exponent";
             let mut fault = fault(Kind::Value, message);

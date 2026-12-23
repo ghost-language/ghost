@@ -10,7 +10,7 @@ function function
 === spread-expression-1 [L37]
 f(...a);
 --- err
-name error: `f` is not defined
+name error: there is no variable called `f`
  --> main.gs:1:1
   |
 1 | f(...a);
@@ -19,7 +19,7 @@ name error: `f` is not defined
 === spread-expression-2 [L37]
 f(1, ...a, 2);
 --- err
-name error: `f` is not defined
+name error: there is no variable called `f`
  --> main.gs:1:1
   |
 1 | f(1, ...a, 2);
@@ -28,7 +28,7 @@ name error: `f` is not defined
 === spread-expression-3 [L37]
 [...a, 1];
 --- err
-name error: `a` is not defined
+name error: there is no variable called `a`
  --> main.gs:1:5
   |
 1 | [...a, 1];
@@ -37,7 +37,7 @@ name error: `a` is not defined
 === list-pattern-assignment
 let [a, b] = list;
 --- err
-name error: `list` is not defined
+name error: there is no variable called `list`
  --> main.gs:1:14
   |
 1 | let [a, b] = list;
@@ -46,7 +46,7 @@ name error: `list` is not defined
 === map-pattern-assignment
 let {x, y: a} = source;
 --- err
-name error: `source` is not defined
+name error: there is no variable called `source`
  --> main.gs:1:17
   |
 1 | let {x, y: a} = source;
@@ -85,7 +85,7 @@ null null
 === for-in-list-expression
 for (let x in bar) { true }
 --- err
-name error: `bar` is not defined
+name error: there is no variable called `bar`
  --> main.gs:1:15
   |
 1 | for (let x in bar) { true }
@@ -94,7 +94,7 @@ name error: `bar` is not defined
 === if-expressions [L37]
 if (x < y) { x }
 --- err
-name error: `x` is not defined
+name error: there is no variable called `x`
  --> main.gs:1:5
   |
 1 | if (x < y) { x }
@@ -103,7 +103,7 @@ name error: `x` is not defined
 === if-else-expressions [L37]
 if (x < y) { x } else { y }
 --- err
-name error: `x` is not defined
+name error: there is no variable called `x`
  --> main.gs:1:5
   |
 1 | if (x < y) { x } else { y }
@@ -190,7 +190,7 @@ number -15
 === postfix-expressions-1
 index++;
 --- err
-name error: `index` is assigned to, but nothing declares it
+name error: there is no variable called `index`
  --> main.gs:1:1
   |
 1 | index++;
@@ -201,7 +201,7 @@ name error: `index` is assigned to, but nothing declares it
 === postfix-expressions-2
 index--;
 --- err
-name error: `index` is assigned to, but nothing declares it
+name error: there is no variable called `index`
  --> main.gs:1:1
   |
 1 | index--;
@@ -221,7 +221,7 @@ name error: `this` can only be used inside a class
 === postfix-expressions-4
 list[0]--;
 --- err
-name error: `list` is not defined
+name error: there is no variable called `list`
  --> main.gs:1:1
   |
 1 | list[0]--;
@@ -248,7 +248,7 @@ list [1, 4, 6]
 === index-expressions
 example[1 + 1];
 --- err
-name error: `example` is not defined
+name error: there is no variable called `example`
  --> main.gs:1:1
   |
 1 | example[1 + 1];
@@ -281,7 +281,7 @@ map {foo: 1, bar: 2, baz: 3}
 === map-literals-with-shorthand-keys [L37]
 {foo, bar, baz: 3};
 --- err
-name error: `foo` is not defined
+name error: there is no variable called `foo`
  --> main.gs:1:2
   |
 1 | {foo, bar, baz: 3};
@@ -308,7 +308,7 @@ switch (value) {
 		}
 	}
 --- err
-name error: `value` is not defined
+name error: there is no variable called `value`
  --> main.gs:1:9
   |
 1 | switch (value) {
@@ -327,7 +327,7 @@ switch (value) {
 		}
 	}
 --- err
-name error: `value` is not defined
+name error: there is no variable called `value`
  --> main.gs:1:9
   |
 1 | switch (value) {
@@ -366,7 +366,7 @@ trait trait
 === new-expression-1 [L37]
 new Person();
 --- err
-name error: `Person` is not defined
+name error: there is no variable called `Person`
  --> main.gs:1:5
   |
 1 | new Person();
@@ -375,7 +375,7 @@ name error: `Person` is not defined
 === new-expression-2 [L37]
 new Person;
 --- err
-name error: `Person` is not defined
+name error: there is no variable called `Person`
  --> main.gs:1:5
   |
 1 | new Person;
@@ -384,7 +384,7 @@ name error: `Person` is not defined
 === new-expression-3 [L37]
 new Person("kai", 5);
 --- err
-name error: `Person` is not defined
+name error: there is no variable called `Person`
  --> main.gs:1:5
   |
 1 | new Person("kai", 5);
@@ -393,7 +393,7 @@ name error: `Person` is not defined
 === new-binds-tighter-than-calls [L37]
 new Person().greet();
 --- err
-name error: `Person` is not defined
+name error: there is no variable called `Person`
  --> main.gs:1:5
   |
 1 | new Person().greet();
@@ -438,7 +438,7 @@ syntax error: `new` is not a method
 === syntax-errors-2
 let x = ,;
 --- err
-syntax error: `,` cannot start an expression
+syntax error: `,` can't start an expression
  --> main.gs:1:9
   |
 1 | let x = ,;
@@ -479,7 +479,7 @@ syntax error: expected `{`, found `)`
 === syntax-errors-6
 function f(...rest = 1) { return rest; }
 --- err
-syntax error: a rest parameter cannot have a default value
+syntax error: a rest parameter can't have a default value
  --> main.gs:1:20
   |
 1 | function f(...rest = 1) { return rest; }
@@ -499,14 +499,14 @@ function ok() { return 3; }
 
 let w = ,;
 --- err
-syntax error: `)` cannot start an expression
+syntax error: `)` can't start an expression
  --> main.gs:2:9
   |
 2 | let y = );
   |         ^
   |
   = help: check for a missing opening `(` or an extra `)`
-syntax error: `,` cannot start an expression
+syntax error: `,` can't start an expression
  --> main.gs:7:9
   |
 7 | let w = ,;
@@ -521,7 +521,7 @@ syntax error: unexpected character `@`
   |
 1 | let a = @;
   |         ^
-syntax error: `)` cannot start an expression
+syntax error: `)` can't start an expression
  --> main.gs:2:9
   |
 2 | let b = );
@@ -674,7 +674,7 @@ import error: no module found at `math.gs`
 === parser-suggests-a-missing-opener
 let x = );
 --- err
-syntax error: `)` cannot start an expression
+syntax error: `)` can't start an expression
  --> main.gs:1:9
   |
 1 | let x = );
@@ -685,7 +685,7 @@ syntax error: `)` cannot start an expression
 === parsing-always-terminates-1
 from "lib" import double;
 --- err
-syntax error: `from` cannot start an expression
+syntax error: `from` can't start an expression
  --> main.gs:1:1
   |
 1 | from "lib" import double;

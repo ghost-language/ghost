@@ -1,7 +1,7 @@
 === error-handling-1
 5 + true;
 --- err
-type error: cannot use `+` between number and boolean
+type error: can't add a number and a boolean
  --> main.gs:1:3
   |
 1 | 5 + true;
@@ -10,7 +10,7 @@ type error: cannot use `+` between number and boolean
 === error-handling-2
 5 + true; 5;
 --- err
-type error: cannot use `+` between number and boolean
+type error: can't add a number and a boolean
  --> main.gs:1:3
   |
 1 | 5 + true; 5;
@@ -19,7 +19,7 @@ type error: cannot use `+` between number and boolean
 === error-handling-3
 -true;
 --- err
-type error: cannot negate boolean
+type error: can't negate a boolean
  --> main.gs:1:1
   |
 1 | -true;
@@ -28,7 +28,7 @@ type error: cannot negate boolean
 === error-handling-4
 true + false;
 --- err
-type error: cannot use `+` between two booleans
+type error: can't add two booleans
  --> main.gs:1:6
   |
 1 | true + false;
@@ -37,7 +37,7 @@ type error: cannot use `+` between two booleans
 === error-handling-5
 5; true + false; 5;
 --- err
-type error: cannot use `+` between two booleans
+type error: can't add two booleans
  --> main.gs:1:9
   |
 1 | 5; true + false; 5;
@@ -46,7 +46,7 @@ type error: cannot use `+` between two booleans
 === error-handling-6
 if (10 > 1) { if (10 > 1) { return true + false; } return 1; }
 --- err
-type error: cannot use `+` between two booleans
+type error: can't add two booleans
  --> main.gs:1:41
   |
 1 | if (10 > 1) { if (10 > 1) { return true + false; } return 1; }
@@ -55,7 +55,7 @@ type error: cannot use `+` between two booleans
 === error-handling-7
 foobar;
 --- err
-name error: `foobar` is not defined
+name error: there is no variable called `foobar`
  --> main.gs:1:1
   |
 1 | foobar;
@@ -64,7 +64,7 @@ name error: `foobar` is not defined
 === error-handling-8
 "Hello" - "World";
 --- err
-type error: cannot use `-` between two strings
+type error: can't subtract one string from another
  --> main.gs:1:9
   |
 1 | "Hello" - "World";
@@ -73,7 +73,7 @@ type error: cannot use `-` between two strings
 === error-handling-9
 {"name": "Ghost"}[function() { 123 }];
 --- err
-type error: function cannot be used as a map key
+type error: a function can't be used as a map key
  --> main.gs:1:18
   |
 1 | {"name": "Ghost"}[function() { 123 }];
@@ -84,7 +84,7 @@ type error: function cannot be used as a map key
 === error-handling-10 [L37]
 function foo() { a } foo();
 --- err
-name error: `a` is not defined
+name error: there is no variable called `a`
  --> main.gs:1:18
   |
 1 | function foo() { a } foo();
@@ -95,7 +95,7 @@ name error: `a` is not defined
 === error-handling-11 [L37]
 class Test { function foo() { a } } let test = new Test(); test.foo();
 --- err
-name error: `a` is not defined
+name error: there is no variable called `a`
  --> main.gs:1:31
   |
 1 | class Test { function foo() { a } } let test = new Test(); test.foo();
@@ -249,7 +249,7 @@ number 5
 let f = function(a) { return a; };
 f(...5);
 --- err
-type error: cannot spread number, only a list
+type error: can't spread a number, only a list
  --> main.gs:2:3
   |
 2 | f(...5);
@@ -367,7 +367,7 @@ boolean true
 === destructuring-assignment-errors-1
 let [a, b] = 5;
 --- err
-type error: cannot destructure number as a list
+type error: can't take a number apart as a list
  --> main.gs:1:5
   |
 1 | let [a, b] = 5;
@@ -378,7 +378,7 @@ type error: cannot destructure number as a list
 === destructuring-assignment-errors-2
 let {x, y} = 5;
 --- err
-type error: cannot destructure number as a map
+type error: can't take a number apart as a map
  --> main.gs:1:5
   |
 1 | let {x, y} = 5;
@@ -628,7 +628,7 @@ class class
 === for-expressions-1
 let x = 10; for (let x = y; x > 0; x = x - 1) { x }
 --- err
-name error: `y` is not defined
+name error: there is no variable called `y`
  --> main.gs:1:26
   |
 1 | let x = 10; for (let x = y; x > 0; x = x - 1) { x }
@@ -639,7 +639,7 @@ name error: `y` is not defined
 === for-expressions-2
 for (let x = 0; x < 10; x = x + 1) { y }
 --- err
-name error: `y` is not defined
+name error: there is no variable called `y`
  --> main.gs:1:38
   |
 1 | for (let x = 0; x < 10; x = x + 1) { y }
@@ -650,7 +650,7 @@ name error: `y` is not defined
 === for-expressions-3
 let bar = true; for (let x = 0; x < 10; x = x + 1) { y; print(bar); }
 --- err
-name error: `y` is not defined
+name error: there is no variable called `y`
  --> main.gs:1:54
   |
 1 | let bar = true; for (let x = 0; x < 10; x = x + 1) { y; print(bar); }
@@ -661,7 +661,7 @@ name error: `y` is not defined
 === for-in-expressions
 let list = [1, 2, 3]; for(let x in lists) { x }
 --- err
-name error: `lists` is not defined
+name error: there is no variable called `lists`
  --> main.gs:1:36
   |
 1 | let list = [1, 2, 3]; for(let x in lists) { x }
@@ -723,12 +723,12 @@ while (true) { break }
 import "ghost:math";
 
 class Circle {
-	constructor(area) {
-		this.area = area;
+	constructor(radius) {
+		this.radius = radius;
 	}
 
 	area() {
-		return math.pi * this.area * this.area;
+		return math.pi * this.radius * this.radius;
 	}
 }
 
@@ -1245,7 +1245,7 @@ string x is 5
 === optimizer-preserves-semantics-32
 1 % 0;
 --- err
-value error: cannot take the remainder of a division by zero
+value error: can't take the remainder of a division by zero
  --> main.gs:1:3
   |
 1 | 1 % 0;
@@ -1254,7 +1254,7 @@ value error: cannot take the remainder of a division by zero
 === optimizer-preserves-semantics-33
 1.0 / 0.0;
 --- err
-value error: cannot divide by zero
+value error: can't divide by zero
  --> main.gs:1:5
   |
 1 | 1.0 / 0.0;
@@ -1263,7 +1263,7 @@ value error: cannot divide by zero
 === optimizer-preserves-semantics-34
 1 + true;
 --- err
-type error: cannot use `+` between number and boolean
+type error: can't add a number and a boolean
  --> main.gs:1:3
   |
 1 | 1 + true;
@@ -1272,7 +1272,7 @@ type error: cannot use `+` between number and boolean
 === optimizer-preserves-semantics-35
 "a" - "b";
 --- err
-type error: cannot use `-` between two strings
+type error: can't subtract one string from another
  --> main.gs:1:5
   |
 1 | "a" - "b";
@@ -1380,11 +1380,13 @@ boolean true
 === optimizer-preserves-semantics-51
 let type = 5; type("a");
 --- err
-type error: cannot call number, which is not a function
+type error: can't call a number, which is not a function
  --> main.gs:1:15
   |
 1 | let type = 5; type("a");
   |               ^^^^
+  |
+  = `type` is the number 5
 
 === new-expression-1
 class Counter {
@@ -1709,6 +1711,8 @@ number 2
 let name = 99;
 
 class Thing {
+	name;
+
 	value() {
 		if (this.name) {
 			return 0;
@@ -1744,30 +1748,32 @@ number 6
 class A { value() { return 1; } }
 A.value;
 --- err
-property error: class `A` has no property `value` to read on the class itself
- --> main.gs:2:2
+property error: class `A` has no static property `value`
+ --> main.gs:2:3
   |
 2 | A.value;
-  |  ^
+  |   ^^^^^
   |
-  = help: properties are read on instances: `new A().value`
+  = `value` is declared at main.gs:1:11
+  = help: it belongs to each instance, as in `new A().value`
 
 === class-runtime-errors-2
 class A { value() { return 1; } }
 A.value();
 --- err
-property error: class `A` has no method `value` to call on the class itself
+property error: class `A` has no static method `value`
  --> main.gs:2:3
   |
 2 | A.value();
   |   ^^^^^
   |
-  = help: methods are called on instances: `new A().value()`
+  = `value` is declared at main.gs:1:11
+  = help: it belongs to each instance, as in `new A().value()`
 
 === class-runtime-errors-3
 class A extends Nope {}
 --- err
-name error: `Nope` is not defined
+name error: there is no class called `Nope`
  --> main.gs:1:17
   |
 1 | class A extends Nope {}
@@ -1779,7 +1785,7 @@ name error: `Nope` is not defined
 let x = 5;
 class A extends x {}
 --- err
-type error: cannot extend `x`, which is a number, not a class
+type error: can't extend `x`, which is a number, not a class
  --> main.gs:2:17
   |
 2 | class A extends x {}
@@ -1789,7 +1795,7 @@ type error: cannot extend `x`, which is a number, not a class
 let x = 5;
 class A { use x; }
 --- err
-type error: cannot use `x`, which is a number, not a trait
+type error: can't use `x`, which is a number, not a trait
  --> main.gs:2:15
   |
 2 | class A { use x; }
@@ -1810,12 +1816,13 @@ syntax error: `constructor` has to be declared as a method, not a field
 let x = 5;
 new x();
 --- err
-type error: cannot instantiate number, which is not a class
+type error: can't make an instance of a number, which is not a class
  --> main.gs:2:1
   |
 2 | new x();
   | ^^^
   |
+  = `x` is the number 5
   = help: `new` needs a class, as in `new Point(1, 2)`
 
 === class-runtime-errors-8
@@ -1854,11 +1861,14 @@ property error: class `A` has no method `nope`
 class A { value = 5; }
 new A().value();
 --- err
-property error: class `A` has no method `value`
+type error: `value` is a field with a number, not a method
  --> main.gs:2:9
   |
 2 | new A().value();
   |         ^^^^^
+  |
+  = `value` is declared at main.gs:1:11
+  = help: read it without the brackets: `value`
 
 === equality-comparisons-1
 let result = (null == null);
@@ -1936,7 +1946,7 @@ console.log(type(result), result);
 boolean false
 
 === equality-comparisons-12
-class A {}
+class A { missing; }
 let result = (new A().missing == null);
 console.log(type(result), result);
 --- out
@@ -2013,7 +2023,7 @@ boolean true
 === equality-type-mismatch-1
 1 == "a";
 --- err
-type error: cannot use `==` between number and string
+type error: can't compare a number with a string
  --> main.gs:1:3
   |
 1 | 1 == "a";
@@ -2022,7 +2032,7 @@ type error: cannot use `==` between number and string
 === equality-type-mismatch-2
 [1, 2] == {x: 1};
 --- err
-type error: cannot use `==` between list and map
+type error: can't compare a list with a map
  --> main.gs:1:8
   |
 1 | [1, 2] == {x: 1};
@@ -2031,8 +2041,11 @@ type error: cannot use `==` between list and map
 === equality-type-mismatch-3
 function() {} == class A {};
 --- err
-type error: cannot use `==` between function and class
+type error: can't compare a function with a class
  --> main.gs:1:15
   |
 1 | function() {} == class A {};
   |               ^^
+  |
+  = `function() {}` is a function
+  = `class A {}` is the class `A`

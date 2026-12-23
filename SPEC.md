@@ -292,8 +292,8 @@ and the other a float, so they are not the same name.
 set through a method call needs two different words — one to read it, one to
 change it (`random.currentSeed` the property, `random.seed()` the method) —
 so that which one a piece of code means is never a guess from context alone.
-Classes with `get` and `set` replace this rule in the Rust implementation
-(`RUST.md` D13).
+Classes written in Ghost do not follow this: they have `get` and `set`, and one
+name for both (§8.8).
 
 **A read-only accessor is a property when it costs nothing to answer, and a
 method when it doesn't.** A property answers a stored or trivially-derived
@@ -350,7 +350,7 @@ the version's release notes.
 
 ## 8. Core Language Reference
 
-> `let`, `const`, `;` and `export` are as the Rust implementation has them. The Go
+> `let`, `const`, `;`, `export` and classes are as the Rust implementation has them. The Go
 > one stays at 1.0 beta, without them. `ghost convert` rewrites older programs.
 
 ### 8.1 Lexical Structure
@@ -378,7 +378,7 @@ the version's release notes.
   `print` is **not** a keyword — see §13.9.
 - **Statement separation:** a statement ends with `;` (`RUST.md` D17). One that
   ends with its own block needs none: `if`, `while`, `for`, `switch`, and a
-  function, class or trait that is declared rather than assigned. The last
+  function, class, trait or interface that is declared rather than assigned. The last
   statement before a `}` or the end of the text may leave it out. A `(` or `[`
   that starts a line never continues the line before; other operators and `.` do,
   so a chain of methods can be written one to a line. A missing `;` is reported
@@ -400,6 +400,7 @@ the version's release notes.
 | `class` | `object.Class` | `class Name {...}` |
 | `instance` | `object.Instance` | `new Name(...)` |
 | `trait` | `object.Trait` | `trait Name {...}` |
+| `interface` | only in Rust | `interface Name {...}` |
 | `date` | `object.Date` | only ever produced by the `date` module |
 | `duration` | `object.Duration` | only ever produced by `date.duration()`/`date.durationBetween()` |
 | `error` | `object.Error` | any failed operation; also the value a Ghost script cannot construct directly (see §9.12) |
@@ -472,6 +473,7 @@ respectively, or it is a type error. There is no chained assignment (`a = b
 | Category | Operators | Notes |
 |---|---|---|
 | Arithmetic | `+ - * / %` | On numbers: standard, with the int/float promotion rules above. On lists: elementwise with **NumPy-style broadcasting** — see below. On strings: only `+` (concatenation); `-`/`*`/`/`/`%` on strings are a type error. |
+| Type | `is` | `value is Type`, for classes, traits and interfaces. See §8.8. Only in Rust. |
 | Comparison | `< <= > >=` | Numbers and strings only (strings compare lexicographically). **Not supported between two lists** — deliberately: neither an elementwise nor a lexicographic reading was judged obviously correct (`CLAUDE.md`). Dates support `< <= > >=` as instant ordering, independent of which time zone either `Date` is attached to (§9.5). |
 | Equality | `== !=` | See §8.5 — this is one of the language's most distinctive behaviors. |
 | Logical | `and`, `or`, `!` | Word operators, not `&& \|\|` — there is no `&&`/`\|\|` token at all. `!` is the only prefix logical operator. **`and` and `or` short-circuit**: the right operand is evaluated only when the left one leaves the answer open, so `false and x` is `false` and `true or x` is `true` without ever reaching `x` (§13.21, §14 decision 11). Both operands are still booleans — an operand that *is* reached and is not one raises a `Type` fault naming the side at fault — but an operand that is never reached is never type-checked. |
@@ -628,91 +630,122 @@ sum(...[1, 2, 3]);                      // spread at a call site
   concurrent goroutines (e.g., separate HTTP requests) do not charge one
   request's recursion against another's budget.
 
-### 8.8 Classes, Traits, and Inheritance
+### 8.8 Classes, Traits, and Interfaces
+
+> As the Rust implementation has them. The Go one has only fields, methods,
+> `extends` and traits, all of them public. `docs/classes.md` introduces the same
+> things one at a time.
 
 ```ghost
+interface Drawable { draw(canvas); }
+
 trait Loud {
+    speak();                        // whoever uses it has to have this
+
     shout() { return this.speak().toUpperCase(); }
 }
 
-class Animal {
-    legs = 4;                       // field: re-evaluated per instance
+abstract class Animal implements Drawable {
+    static count = 0;               // belongs to the class
+    legs = 4;                       // worked out for each instance
 
-    constructor(name) {
-        this.name = name;
+    constructor(readonly name, private secret = null) {
+        Animal.count += 1;
     }
 
-    speak() { return "..."; }
+    speak();                        // no body: a subclass provides it
+
+    get title() { return `${this.name} on ${this.legs} legs`; }
 }
 
 class Dog extends Animal {
     use Loud;
 
-    constructor(name) {
-        super.constructor(name);
-    }
-
-    speak() { return super.speak() + " woof"; }
+    speak() { return "woof"; }
+    draw(canvas) { canvas.text(this.title); }
 }
 
-new Dog("Fido").shout();
+new Dog("Fido").shout();            // WOOF
+new Dog("Rex") is Drawable;         // true
 ```
 
-- **`class Name [extends Super] { ... }`** — single inheritance only (no
-  multiple `extends`, no interfaces).
-- **`trait Name { ... }`** declares a mixin; **`use Trait1, Trait2`** inside a
-  class body pulls its members in. A class may `use` more than one trait.
-  Member resolution order is: the instance's own fields, then the class's
-  own members, then its traits' members, then the superclass chain — see
-  `object.LookupMember`.
-- **Field declarations** (`legs = 4`) are initializers, not shared class
-  state — each is *re-evaluated for every new instance*, ancestors first
-  (superclass before subclass, a class's own fields after the traits it
-  uses), so two instances never accidentally share one mutable list or map
-  through a field default the way a naive "class attribute" implementation
-  would let them.
-- **`constructor(...)`** is the one specially-named method Ghost recognizes;
-  declaring a *field* named `constructor` (`constructor = 5`) is a dedicated
-  parse-time error rather than a silently-broken class.
-- **A name is a field or a method, not both.** Declaring both in one class or
-  trait body is a `Syntax` fault at the second declaration, in either order
-  (§13.18) — without it the two coexist silently, `x.thing` answering with the
-  field and `x.thing()` with the method. Overriding an *inherited* field or
-  method is untouched by this: the rule is about one body, where a repeated
-  name is a mistake rather than an override.
-- **A member name never shadows anything.** Because members live outside the
-  lexical chain, a method may share a name with an import, an outer function,
-  a variable, or a global module without hiding it from its own class: with
-  `import "ghost:math" as math` in scope, a class may declare `math(role)` and
-  its other methods still read `math` as the module, reaching the method as
-  `this.math()` (§13.22).
-- **`this`** refers to the instance (or, inside a class body outside a
-  method, the class itself) currently executing. **`super`** resolves
-  members starting at the superclass of the class that *declared* the
-  currently-running method — not the receiver's own class — which is what
-  keeps a `super` call inside an inherited method from resolving back to
-  itself. `super`/`this` outside a class context are name errors.
-- **A method is a member, not a name in scope.** A method body resolves
-  through the scope the class was *declared* in, so **a sibling method is
-  reached as `this.method()`** — a bare `method()` is a `Name` fault, with a
-  help line naming the receiver it is missing (§13.17, §14 decision 12). Field
-  initializers resolve the same way. This is the JavaScript rule, matching the
-  rest of Ghost's class syntax; earlier drafts of this section promised bare
-  sibling calls, which never worked for a callee that touched `this`.
-- **No static members, no access modifiers (`public`/`private`/`protected`),
-  no `interface`, no `abstract`, no getters/setters syntax.** Every member is
-  a plain, public, instance-level field or method. This describes the Go
-  implementation; the Rust one gains all of them (`RUST.md` D13).
-- Instantiation is **`new ClassName(args)`**; `ClassName.new()` is explicitly
-  rejected at parse time with a message pointing at the correct syntax
-  (leftover PHP/old-JS muscle memory is anticipated and corrected, not just
-  rejected).
-- `ClassName` can be dotted (`new someMap.ClassName(args)`, `new
-  audio.Audio(path)`, §8.9/§10.3) and calls or property reads can chain
-  directly onto the result (`new m.Point(1).add(2).toString()`), the same as
-  a bare class name already allows — the constructor call is always the
-  first call in the chain, however many dots or further calls come after it
-  (`splitConstructor` in `parser/new.go`).
+- **`class Name [extends Parent] [implements A, B] { ... }`** extends one class
+  and implements any number of interfaces.
+- **`trait Name { ... }`** declares members to share, and **`use A, B;`** in a
+  class body takes them in. What the class declares itself goes first, then the
+  first trait that has the name, then the parent. A trait has no static members.
+- **`interface Name [extends A, B] { ... }`** lists methods without bodies. A
+  class or trait that implements it has to have each of them, public and content
+  with as many arguments as the interface names. They can be inherited or come
+  from a trait.
+- **`abstract class Name { ... }`** can leave methods without a body, as
+  `area();`, and has no instances of its own. A trait can leave some out too. A
+  class that is not abstract and lacks one is a fault where it is declared, which
+  names all that are missing and what asks for them.
+- **`value is Type`** is true for the class of an instance, its superclasses, its
+  traits, and every interface those implement. It is false for any other value. It
+  binds as `<` does, so its opposite is `!(value is Type)`.
+
+**Fields.** An instance has the fields its class declares, always all of them:
+
+- in the body: `legs = 4;`, or `legs;` for one that starts as `null`. The value is
+  worked out for each instance, the parent's fields first and a trait's before
+  those of the class that uses it, all before the constructor runs;
+- by a constructor's parameter marked `public`, `private` or `readonly`, which
+  sets the field before the body runs;
+- by `this.name = ...` in the constructor itself, though not in a function in it,
+  and not by `+=`.
+
+Reading or assigning any other name is a `Property` fault. For names that are only
+known at run time there are maps.
+
+**Members.**
+
+- Everything is public. `public` can be written, and says what is already so.
+- **`private`** members can be used by the code between the braces of the class or
+  trait that declares them, on any instance, and by text that such code gives to
+  `ghost.execute()`. Subclasses cannot use them, and cannot have a member of the
+  same name either, so that one name in an object means one thing. A private
+  constructor leaves it to the class to make its instances.
+- **`static`** members belong to the class: `Dog.count`, or `this.count` in a
+  static method. Subclasses inherit them, and an inherited static field is the
+  same field. They are worked out once, in order, when the class is declared.
+- **`readonly`** fields can be assigned by their own value and by the constructor of
+  the class that declares them. A list in one can still change.
+- **`get name() { ... }` and `set name(value) { ... }`** run when the property is
+  read or assigned. With only one of them, the other use is a fault. A subclass can
+  replace one and keep the other.
+- **A name is a field, a method or a getter and setter, not two of them,** in one
+  body or together with what is inherited. Static members are apart from the rest.
+- `public`, `private`, `static`, `readonly`, `get`, `set`, `abstract`, `interface`,
+  `implements` and `is` are ordinary names wherever they could not mean this.
+- **`constructor(...)`** is a method with a name of its own. A class without one
+  inherits it. It always gives the instance, whatever it returns, and does not call
+  the parent's by itself: that is **`super(...)`**, short for
+  `super.constructor(...)`. It can only be called by a constructor itself, not by a
+  function in one, and does nothing if the parent has no constructor.
+
+**`toString()`** is used wherever an instance is shown: by `console`, templates,
+`join()`, `format()`, and lists and maps that hold it. It has to answer a string.
+JSON does not use it.
+
+**`this` and `super`.**
+
+- **`this`** is the instance, or the class in a static method. A function written in
+  a method shares it, and a method read as a value keeps it. **`super`** looks for
+  members from the parent of the class that *declared* the running method, not of
+  the class of the instance, which is what keeps an inherited method from finding
+  itself. Outside a class both are name errors.
+- **A method is a member, not a name in scope.** A method is reached as
+  `this.method()`; a bare `method()` is a `Name` fault with a help line that says so
+  (§13.17, §14 decision 12). Nor does a member hide anything: with `math` imported,
+  a class can have a method `math()` and its other methods still read the module
+  (§13.22).
+- Instances are made by **`new Name(args)`**; `Name.new()` is rejected with a message
+  that points at the right spelling. In a static method, `new this(args)` makes one
+  of whichever class it was called on.
+- `Name` can be dotted (`new shapes.Circle(1)`, §8.9), and calls and property reads
+  can follow directly (`new Point(1, 2).add(other)`).
 
 ### 8.9 Modules and Imports
 
@@ -897,15 +930,25 @@ A single renderer (`fault/render.go`) turns any fault into the boxed report
 every failure prints, e.g.:
 
 ```
-type error: cannot use `+` between number and string
- --> example.gs:4:15
+type error: can't add a number and a string
+ --> example.gs:4:21
   |
-4 | total = count + label
-  |               ^
+4 |     return subtotal + label;
+  |                     ^
   |
-  = in sum(), called at example.gs:9:1
-  = help: both sides of `+` have to be the same type
+  = `subtotal` is the number 24
+  = `label` is the string "each"
+  = in total(), called at example.gs:9:1
+  = help: put it in a template
+  = write: return `${subtotal}${label}`;
 ```
+
+That is what a file or a pipe gets. In a terminal the Rust implementation draws the
+same facts with the values under the code they came from, as `RUST.md` shows under
+*What the terminal shows*. Beyond what Go reports, it says what the values were, where
+a `null` came from when that is certain, and the corrected line when it knows it. It
+folds up calls that repeat, and calls that never end are a kind of their own,
+`stack overflow`.
 
 **Nothing below `ghost.Execute` is allowed to reach the caller as a Go
 panic.** Runaway recursion is counted and reported as an ordinary value
@@ -2902,7 +2945,7 @@ targets.
    decided before, kept for the record:
 
    No static members, access modifiers, interfaces, or abstract classes for
-   1.0 (§4, §8.8). Ghost's class model stays deliberately small — every member public, one level of inheritance,
+   1.0 (§4). Ghost's class model stays deliberately small — every member public, one level of inheritance,
    traits for the rest — as a permanent design stance for the 1.x line, not
    a placeholder.
 
