@@ -1,0 +1,889 @@
+=== assign-statement
+a = 5
+
+=== function-rest-parameter
+result = (function sum(a, ...rest) { return a })
+console.log(type(result), result)
+--- out
+function function
+
+=== spread-expression-1
+f(...a)
+--- err
+name error: `f` is not defined
+ --> main.gs:1:1
+  |
+1 | f(...a)
+  | ^
+  |
+  = help: did you mean `os`? import it: `import "ghost:os"`
+
+=== spread-expression-2
+f(1, ...a, 2)
+--- err
+name error: `f` is not defined
+ --> main.gs:1:1
+  |
+1 | f(1, ...a, 2)
+  | ^
+  |
+  = help: did you mean `os`? import it: `import "ghost:os"`
+
+=== spread-expression-3
+[...a, 1]
+--- err
+name error: `a` is not defined
+ --> main.gs:1:5
+  |
+1 | [...a, 1]
+  |     ^
+  |
+  = help: did you mean `os`? import it: `import "ghost:os"`
+
+=== list-pattern-assignment
+[a, b] = list
+--- err
+name error: `list` is not defined
+ --> main.gs:1:10
+  |
+1 | [a, b] = list
+  |          ^^^^
+
+=== map-pattern-assignment
+{x, y: a} = source
+--- err
+name error: `source` is not defined
+ --> main.gs:1:13
+  |
+1 | {x, y: a} = source
+  |             ^^^^^^
+
+=== list-and-map-literals-are-not-mistaken-for-patterns-1
+result = ([1, 2, 3])
+console.log(type(result), result)
+--- out
+list [1, 2, 3]
+
+=== list-and-map-literals-are-not-mistaken-for-patterns-2
+result = ({foo: 1, bar: 2})
+console.log(type(result), result)
+--- out
+map {foo: 1, bar: 2}
+
+=== boolean-literal-1
+result = (true)
+console.log(type(result), result)
+--- out
+boolean true
+
+=== boolean-literal-2
+result = (false)
+console.log(type(result), result)
+--- out
+boolean false
+
+=== for-expression
+result = (for (x = 0; x < 10; x = x + 1) { true })
+console.log(type(result), result)
+--- out
+null null
+
+=== for-in-list-expression
+for (x in bar) { true }
+--- err
+name error: `bar` is not defined
+ --> main.gs:1:11
+  |
+1 | for (x in bar) { true }
+  |           ^^^
+
+=== if-expressions
+if (x < y) { x }
+--- err
+name error: `x` is not defined
+ --> main.gs:1:5
+  |
+1 | if (x < y) { x }
+  |     ^
+  |
+  = help: did you mean `os`? import it: `import "ghost:os"`
+
+=== if-else-expressions
+if (x < y) { x } else { y }
+--- err
+name error: `x` is not defined
+ --> main.gs:1:5
+  |
+1 | if (x < y) { x } else { y }
+  |     ^
+  |
+  = help: did you mean `os`? import it: `import "ghost:os"`
+
+=== infix-expressions-1
+result = (5 + 5)
+console.log(type(result), result)
+--- out
+number 10
+
+=== infix-expressions-2
+result = (5 - 5)
+console.log(type(result), result)
+--- out
+number 0
+
+=== infix-expressions-3
+result = (5 * 5)
+console.log(type(result), result)
+--- out
+number 25
+
+=== infix-expressions-4
+result = (5 / 5)
+console.log(type(result), result)
+--- out
+number 1
+
+=== infix-expressions-5
+result = (5 % 5)
+console.log(type(result), result)
+--- out
+number 0
+
+=== infix-expressions-6
+result = (5 > 5)
+console.log(type(result), result)
+--- out
+boolean false
+
+=== infix-expressions-7
+result = (5 < 5)
+console.log(type(result), result)
+--- out
+boolean false
+
+=== infix-expressions-8
+result = (5 == 5)
+console.log(type(result), result)
+--- out
+boolean true
+
+=== infix-expressions-9
+result = (5 != 5)
+console.log(type(result), result)
+--- out
+boolean false
+
+=== infix-expressions-10
+result = (1 .. 10)
+console.log(type(result), result)
+--- out
+list [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+=== number-literal-1
+result = (3.14)
+console.log(type(result), result)
+--- out
+number 3.14
+
+=== number-literal-2
+result = (5e10)
+console.log(type(result), result)
+--- out
+number 50000000000
+
+=== prefix-expressions
+result = (-15)
+console.log(type(result), result)
+--- out
+number -15
+
+=== postfix-expressions-1
+index++
+--- err
+name error: `index` is not defined
+ --> main.gs:1:1
+  |
+1 | index++
+  | ^^^^^
+
+=== postfix-expressions-2
+index--
+--- err
+name error: `index` is not defined
+ --> main.gs:1:1
+  |
+1 | index--
+  | ^^^^^
+
+=== postfix-expressions-3
+this.score++
+--- err
+name error: `this` can only be used inside a class
+ --> main.gs:1:1
+  |
+1 | this.score++
+  | ^^^^
+
+=== postfix-expressions-4
+list[0]--
+--- err
+name error: `list` is not defined
+ --> main.gs:1:1
+  |
+1 | list[0]--
+  | ^^^^
+
+=== string-literal
+result = ("hello world")
+console.log(type(result), result)
+--- out
+string hello world
+
+=== template-string-literal
+result = (`count: ${1 + 2} done`)
+console.log(type(result), result)
+--- out
+string count: 3 done
+
+=== list-literal
+result = ([1, 4, 6])
+console.log(type(result), result)
+--- out
+list [1, 4, 6]
+
+=== index-expressions
+example[1 + 1]
+--- err
+name error: `example` is not defined
+ --> main.gs:1:1
+  |
+1 | example[1 + 1]
+  | ^^^^^^^
+
+=== map-literals-with-string-keys
+result = ({"one": 1, "two": 2, "three": 3})
+console.log(type(result), result)
+--- out
+map {one: 1, two: 2, three: 3}
+
+=== map-literals-with-boolean-keys
+result = ({true: 1, false: 2})
+console.log(type(result), result)
+--- out
+map {true: 1, false: 2}
+
+=== map-literals-with-integer-keys
+result = ({1: 1, 2: 2, 3: 3})
+console.log(type(result), result)
+--- out
+map {1: 1, 2: 2, 3: 3}
+
+=== map-literals-with-variable-keys
+result = ({foo: 1, bar: 2, baz: 3})
+console.log(type(result), result)
+--- out
+map {foo: 1, bar: 2, baz: 3}
+
+=== map-literals-with-shorthand-keys
+{foo, bar, baz: 3}
+--- err
+name error: `foo` is not defined
+ --> main.gs:1:2
+  |
+1 | {foo, bar, baz: 3}
+  |  ^^^
+  |
+  = help: did you mean `os`? import it: `import "ghost:os"`
+
+=== empty-map-literals
+result = ({})
+console.log(type(result), result)
+--- out
+map {}
+
+=== return-statements
+return 5
+return 10
+return 3.14
+
+=== switch-statements
+switch (value) {
+		case 1 {
+			print('one')
+		}
+		case 2 {
+			print('two')
+		}
+	}
+--- err
+name error: `value` is not defined
+ --> main.gs:1:9
+  |
+1 | switch (value) {
+  |         ^^^^^
+
+=== switch-statements-with-default
+switch (value) {
+		case 1 {
+			print('one')
+		}
+		case 2 {
+			print('two')
+		}
+		default {
+			print('default')
+		}
+	}
+--- err
+name error: `value` is not defined
+ --> main.gs:1:9
+  |
+1 | switch (value) {
+  |         ^^^^^
+
+=== switch-statements-with-multiple-defaults
+switch (value) {
+		case 1 {
+			print('one')
+		}
+		case 2 {
+			print('two')
+		}
+		case default {
+			print('default one')
+		}
+		default {
+			print('default two')
+		}
+	}
+--- err
+syntax error: a switch can only have one `default` case
+ --> main.gs:1:1
+  |
+1 | switch (value) {
+  | ^^^^^^
+
+=== trait-expressions
+result = (trait Foo {
+		//
+	})
+console.log(type(result), result)
+--- out
+trait trait
+
+=== new-expression-1
+new Person()
+--- err
+name error: `Person` is not defined
+ --> main.gs:1:5
+  |
+1 | new Person()
+  |     ^^^^^^
+  |
+  = help: did you mean `json`? import it: `import "ghost:json"`
+
+=== new-expression-2
+new Person
+--- err
+name error: `Person` is not defined
+ --> main.gs:1:5
+  |
+1 | new Person
+  |     ^^^^^^
+  |
+  = help: did you mean `json`? import it: `import "ghost:json"`
+
+=== new-expression-3
+new Person("kai", 5)
+--- err
+name error: `Person` is not defined
+ --> main.gs:1:5
+  |
+1 | new Person("kai", 5)
+  |     ^^^^^^
+  |
+  = help: did you mean `json`? import it: `import "ghost:json"`
+
+=== new-binds-tighter-than-calls
+new Person().greet()
+--- err
+name error: `Person` is not defined
+ --> main.gs:1:5
+  |
+1 | new Person().greet()
+  |     ^^^^^^
+  |
+  = help: did you mean `json`? import it: `import "ghost:json"`
+
+=== class-method-shorthand
+result = (class Person {
+	name = "kai"
+
+	constructor(name) {
+		this.name = name
+	}
+
+	greet(greeting = "hello") {
+		return greeting
+	}
+})
+console.log(type(result), result)
+--- out
+class class
+
+=== super-expression
+super.greet()
+--- err
+name error: `super` can only be used inside a class
+ --> main.gs:1:1
+  |
+1 | super.greet()
+  | ^^^^^
+
+=== syntax-errors-1
+Person.new()
+--- err
+syntax error: `new` is not a method
+ --> main.gs:1:8
+  |
+1 | Person.new()
+  |        ^^^
+  |
+  = help: construct instances with `new Person()`
+
+=== syntax-errors-2
+x = ,
+--- err
+syntax error: `,` cannot start an expression
+ --> main.gs:1:5
+  |
+1 | x = ,
+  |     ^
+
+=== syntax-errors-3
+[a, b+1] = list
+--- err
+syntax error: a list pattern can only bind plain names, not a full expression
+ --> main.gs:1:1
+  |
+1 | [a, b+1] = list
+  | ^
+
+=== syntax-errors-4
+{x: 1+1} = source
+--- err
+syntax error: a map pattern can only bind to a plain name, not a full expression
+ --> main.gs:1:1
+  |
+1 | {x: 1+1} = source
+  | ^
+
+=== syntax-errors-5
+function f(...rest, a) { return a }
+--- err
+syntax error: a rest parameter has to be the last one
+ --> main.gs:1:21
+  |
+1 | function f(...rest, a) { return a }
+  |                     ^
+syntax error: expected `{`, found `)`
+ --> main.gs:1:22
+  |
+1 | function f(...rest, a) { return a }
+  |                      ^
+syntax error: `}` cannot start an expression
+ --> main.gs:1:35
+  |
+1 | function f(...rest, a) { return a }
+  |                                   ^
+  |
+  = help: check for a missing opening `{` or an extra `}`
+
+=== syntax-errors-6
+function f(...rest = 1) { return rest }
+--- err
+syntax error: a rest parameter cannot have a default value
+ --> main.gs:1:20
+  |
+1 | function f(...rest = 1) { return rest }
+  |                    ^
+syntax error: expected `{`, found `1`
+ --> main.gs:1:22
+  |
+1 | function f(...rest = 1) { return rest }
+  |                      ^
+syntax error: `}` cannot start an expression
+ --> main.gs:1:39
+  |
+1 | function f(...rest = 1) { return rest }
+  |                                       ^
+  |
+  = help: check for a missing opening `{` or an extra `}`
+
+=== parser-recovers-and-reports-every-error
+x = 1
+y = )
+z = 2
+
+function ok() { return 3 }
+
+w = ,
+--- err
+syntax error: `)` cannot start an expression
+ --> main.gs:2:5
+  |
+2 | y = )
+  |     ^
+  |
+  = help: check for a missing opening `(` or an extra `)`
+syntax error: `,` cannot start an expression
+ --> main.gs:7:5
+  |
+7 | w = ,
+  |     ^
+
+=== parser-folds-in-scanner-faults
+a = @
+b = )
+--- err
+syntax error: unexpected character `@`
+ --> main.gs:1:5
+  |
+1 | a = @
+  |     ^
+syntax error: `=` cannot start an expression
+ --> main.gs:2:3
+  |
+2 | b = )
+  |   ^
+
+=== parser-reports-unreadable-numbers-1
+x = 99999999999999999999999999
+--- err
+syntax error: `99999999999999999999999999` is not a valid number
+ --> main.gs:1:5
+  |
+1 | x = 99999999999999999999999999
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = help: this is outside the range Ghost can hold; the largest whole number is 9223372036854775807
+
+=== parser-reports-unreadable-numbers-2
+x = 1e
+--- err
+syntax error: `1e` is not a valid number
+ --> main.gs:1:5
+  |
+1 | x = 1e
+  |     ^^
+
+=== import-statements-1
+import "math"
+--- err
+import error: no module found at `math.gs`
+ --> main.gs:1:1
+  |
+1 | import "math"
+  | ^^^^^^
+  |
+  = help: modules are looked for next to the file importing them
+
+=== import-statements-2
+import "math" as m
+--- err
+import error: no module found at `math.gs`
+ --> main.gs:1:1
+  |
+1 | import "math" as m
+  | ^^^^^^
+  |
+  = help: modules are looked for next to the file importing them
+
+=== import-statements-3
+import pi, e from "math"
+--- err
+import error: no module found at `math.gs`
+ --> main.gs:1:1
+  |
+1 | import pi, e from "math"
+  | ^^^^^^
+  |
+  = help: modules are looked for next to the file importing them
+
+=== import-statements-4
+import { pi, e } from "math"
+--- err
+import error: no module found at `math.gs`
+ --> main.gs:1:1
+  |
+1 | import { pi, e } from "math"
+  | ^^^^^^
+  |
+  = help: modules are looked for next to the file importing them
+
+=== import-statements-5
+import { pi as p } from "math"
+--- err
+import error: no module found at `math.gs`
+ --> main.gs:1:1
+  |
+1 | import { pi as p } from "math"
+  | ^^^^^^
+  |
+  = help: modules are looked for next to the file importing them
+
+=== import-statements-6
+import { * } from "math"
+--- err
+import error: no module found at `math.gs`
+ --> main.gs:1:1
+  |
+1 | import { * } from "math"
+  | ^^^^^^
+  |
+  = help: modules are looked for next to the file importing them
+
+=== import-statements-7
+import { pi, e from "math"
+--- err
+syntax error: expected a name to import, found `from`
+ --> main.gs:1:16
+  |
+1 | import { pi, e from "math"
+  |                ^^^^
+
+=== import-statements-8
+import image, { Spritesheet } from "lumen:image"
+--- err
+import error: no scheme named `lumen:` is registered
+ --> main.gs:1:1
+  |
+1 | import image, { Spritesheet } from "lumen:image"
+  | ^^^^^^
+
+=== import-statements-9
+import image, { Spritesheet as Sheet } from "lumen:image"
+--- err
+import error: no scheme named `lumen:` is registered
+ --> main.gs:1:1
+  |
+1 | import image, { Spritesheet as Sheet } from "lumen:image"
+  | ^^^^^^
+
+=== import-statements-10
+import image, { * } from "lumen:image"
+--- err
+import error: no scheme named `lumen:` is registered
+ --> main.gs:1:1
+  |
+1 | import image, { * } from "lumen:image"
+  | ^^^^^^
+
+=== import-statements-11
+import image, Spritesheet from "lumen:image"
+--- err
+import error: no scheme named `lumen:` is registered
+ --> main.gs:1:1
+  |
+1 | import image, Spritesheet from "lumen:image"
+  | ^^^^^^
+
+=== import-statements-12
+import pi, e, tau from "math"
+--- err
+import error: no module found at `math.gs`
+ --> main.gs:1:1
+  |
+1 | import pi, e, tau from "math"
+  | ^^^^^^
+  |
+  = help: modules are looked for next to the file importing them
+
+=== parser-suggests-a-missing-opener
+x = )
+--- err
+syntax error: `)` cannot start an expression
+ --> main.gs:1:5
+  |
+1 | x = )
+  |     ^
+  |
+  = help: check for a missing opening `(` or an extra `)`
+
+=== parsing-always-terminates-1
+from "lib" import double
+--- err
+syntax error: `from` cannot start an expression
+ --> main.gs:1:1
+  |
+1 | from "lib" import double
+  | ^^^^
+syntax error: expected `from` after the names being imported
+ --> main.gs:1:12
+  |
+1 | from "lib" import double
+  |            ^^^^^^
+  |
+  = help: an import reads `import name from "module"`
+
+=== parsing-always-terminates-2
+function greet(name, greeting
+--- err
+syntax error: expected `)` to close the parameter list, found the end of the file
+ --> main.gs:2:1
+syntax error: expected `{`, found the end of the file
+ --> main.gs:2:2
+
+=== parsing-always-terminates-3
+function greet(1) { }
+--- err
+syntax error: expected a parameter name, found `1`
+ --> main.gs:1:16
+  |
+1 | function greet(1) { }
+  |                ^
+syntax error: expected `{`, found `)`
+ --> main.gs:1:17
+  |
+1 | function greet(1) { }
+  |                 ^
+
+=== parsing-always-terminates-4
+import 5 from "lib"
+--- err
+syntax error: expected a name to import, found `5`
+ --> main.gs:1:8
+  |
+1 | import 5 from "lib"
+  |        ^
+
+=== parsing-always-terminates-5
+x = {"a": 1
+--- err
+syntax error: expected `,`, found the end of the file
+ --> main.gs:2:1
+
+=== parsing-always-terminates-6
+switch (x) { case 1: {
+--- err
+syntax error: expected `{`, found `:`
+ --> main.gs:1:20
+  |
+1 | switch (x) { case 1: {
+  |                    ^
+
+=== parsing-always-terminates-7 [L15]
+function greet() {
+--- fault syntax error at 1:18
+--- go silent
+
+=== parsing-always-terminates-8 [L15]
+class Point {
+--- fault syntax error at 1:13
+--- go silent
+
+=== semicolon-terminates-every-statement-kind-1
+console.log(1);
+console.log(2);
+--- out
+1
+2
+
+=== semicolon-terminates-every-statement-kind-2
+[1, 2, 3];
+console.log(1);
+--- out
+1
+
+=== semicolon-terminates-every-statement-kind-3
+{"a": 1};
+console.log(1);
+--- out
+1
+
+=== semicolon-terminates-every-statement-kind-4
+if (true) {
+    console.log(1);
+};
+console.log(2);
+--- out
+1
+2
+
+=== semicolon-terminates-every-statement-kind-5
+while (false) {
+    console.log(1);
+};
+console.log(2);
+--- out
+2
+
+=== semicolon-terminates-every-statement-kind-6
+for (i = 0; i < 1; i++) {
+    console.log(i);
+};
+console.log(2);
+--- out
+0
+2
+
+=== semicolon-terminates-every-statement-kind-7
+function greet() {
+    console.log(1);
+};
+console.log(2);
+--- out
+2
+
+=== semicolon-terminates-every-statement-kind-8
+class Point {
+};
+console.log(2);
+--- out
+2
+
+=== semicolon-terminates-every-statement-kind-9
+trait Loud {
+};
+console.log(2);
+--- out
+2
+
+=== semicolon-terminates-every-statement-kind-10
+switch (1) {
+    case 1 {
+        console.log(1);
+    }
+};
+console.log(2);
+--- out
+1
+2
+
+=== semicolon-terminates-every-statement-kind-11
+while (true) {
+    break;
+};
+console.log(2);
+--- out
+2
+
+=== semicolon-terminates-every-statement-kind-12
+for (i = 0; i < 1; i++) {
+    continue;
+};
+console.log(2);
+--- out
+2
+
+=== semicolon-terminates-every-statement-kind-13
+[a, b] = [1, 2];
+console.log(a);
+--- out
+1
+
+=== semicolon-terminates-every-statement-kind-14
+{a, b} = {"a": 1, "b": 2};
+console.log(a);
+--- out
+1

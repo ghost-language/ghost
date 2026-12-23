@@ -1,0 +1,126 @@
+Bugs C1 to C8 of RUST.md section 4.2.
+
+=== recursion-through-map [C1]
+function f(n) { return [n].map(function(x) { return f(x + 1) }) }
+f(0)
+--- heavy
+--- fault value error
+--- go crashes
+
+=== printing-a-list-that-contains-itself [C2]
+l = [1]
+l.push(l)
+console.log(l)
+--- heavy
+--- out
+[1, [...]]
+--- go crashes
+
+=== printing-a-map-that-contains-itself [C2]
+m = {a: 1}
+m.self = m
+console.log(m)
+--- heavy
+--- out
+{a: 1, self: {...}}
+--- go crashes
+
+=== comparing-maps-that-contain-themselves [C2]
+a = {}
+a.self = a
+b = {}
+b.self = b
+console.log(a == b)
+--- heavy
+--- out
+true
+--- go crashes
+
+=== encoding-a-list-that-contains-itself [C2]
+import "ghost:json"
+l = []
+l.push(l)
+json.encode(l)
+--- heavy
+--- fault value error at 4:6
+--- go crashes
+
+=== deeply-nested-parentheses [C3]
+x = {{repeat 3000000 (}}1{{repeat 3000000 )}}
+--- heavy
+--- fault syntax error
+--- go crashes
+
+=== a-long-run-of-comments [C4]
+{{repeat 8000000 // c\n}}console.log("done")
+--- heavy
+--- out
+done
+--- go crashes
+
+=== a-list-index-far-past-the-end [C5]
+l = []
+l[99999999999] = 1
+--- heavy
+--- fault value error
+--- go crashes
+
+=== an-enormous-range [C5]
+x = 1..100000000000
+--- heavy
+--- fault value error
+--- go crashes
+
+=== an-enormous-repeat [C5]
+x = "ab".repeat(99999999999999)
+--- heavy
+--- fault value error
+--- go crashes
+
+=== an-enormous-array [C5]
+import "ghost:math"
+x = math.zeros(99999999999)
+--- heavy
+--- fault value error
+--- go crashes
+
+=== an-enormous-matrix [C6]
+import "ghost:math"
+x = math.identity(200000)
+--- heavy
+--- fault value error
+--- go crashes
+
+=== chunks-larger-than-the-list [C7]
+console.log([1, 2].chunk(9223372036854775807))
+--- out
+[[1, 2]]
+--- go err
+internal error: Ghost stopped unexpectedly: runtime error: makeslice: cap out of range
+  = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include
+
+=== a-random-integer-over-the-full-range [C7]
+import "ghost:math"
+console.log(type(math.randomInt(math.smallestInteger, math.largestInteger)))
+--- out
+number
+--- go err
+internal error: Ghost stopped unexpectedly: invalid argument to Int63n
+  = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include
+
+=== one-path-registered-twice [C7]
+import "ghost:http"
+http.handle("/", function(request) { })
+http.handle("/", function(request) { })
+--- fault value error at 3:6
+--- go err
+internal error: Ghost stopped unexpectedly: http: multiple registrations for /
+  = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include
+
+=== the-largest-prime-that-fits [C8]
+import "ghost:math"
+console.log(math.isPrime(9223372036854775783))
+--- heavy
+--- out
+true
+--- go hangs

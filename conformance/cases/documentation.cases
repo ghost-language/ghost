@@ -1,0 +1,1908 @@
+Examples from the documentation site, SPEC.md, README.md and CLAUDE.md that run
+on their own.
+
+=== spec-1
+trait Loud {
+    shout() { return this.speak().toUpperCase() }
+}
+
+class Animal {
+    legs = 4                       // field: re-evaluated per instance
+
+    constructor(name) {
+        this.name = name
+    }
+
+    speak() { return "..." }
+}
+
+class Dog extends Animal {
+    use Loud
+
+    constructor(name) {
+        super.constructor(name)
+    }
+
+    speak() { return super.speak() + " woof" }
+}
+
+new Dog("Fido").shout()
+
+=== spec-2
+count = 3
+`there are ${count} item${count == 1 ? "" : "s"}`
+
+=== spec-3
+target = null
+
+if (target == null or target.hint == '') {   // was: property error, cannot read
+    return null                              // property `hint` of null.
+}                                            // now: returns null, as written
+
+=== spec-4
+import "ghost:math" as math
+
+class Theme {
+    load() { return math.floor(3.7) }   // was: property error at this line,
+                                        // function has no method `floor`
+    math(role) { return role }          // now: syntax error here, method
+}                                       // `math` shadows an imported module
+
+=== spec-5
+import "ghost:math" as math
+
+class Theme {
+    load() { return math.floor(3.7) }   // 3 - the module
+    math(role) { return role }          // reached as this.math()
+}
+
+=== spec-6
+class Command {
+    constructor() { this.guard = function () { return true } }
+    run() { return this.guard() }   // property error: class `Command` has
+}                                   // no method `guard`
+
+=== spec-7
+function render(type) { return type }
+
+render("warning")   // was: library function {type}; now: "warning"
+
+=== spec-8
+class Cmd { constructor(type) { this.type = type } }
+
+new Cmd("edit").type   // was: library function {type}
+
+=== docs-1
+console.log("Hello, world!")
+--- out
+Hello, world!
+
+=== docs-2
+import "ghost:math"
+
+console.log(math.sqrt(16)) // >> 4
+--- out
+4
+
+=== docs-3
+import { sqrt } from "ghost:math"
+
+console.log(sqrt(16)) // >> 4
+--- out
+4
+
+=== audio-1
+function load() {
+  game.music = new Source('resources/theme.ogg', 'stream')
+  game.music.setLooping(true)
+  game.music.fadeIn(2)
+}
+
+=== canvas-1
+function draw() {
+  canvas.push()                 // save the current transform
+  canvas.scale(3)               // 16px tiles drawn at 48px
+  canvas.translate(-camera.x, -camera.y)
+
+  map.draw()                    // world coordinates
+  player.draw()
+
+  canvas.pop()                  // back to screen coordinates
+
+  canvas.print('Score', 20, 20) // unaffected by the camera
+}
+
+=== classes-1
+class Player {
+  //
+}
+
+=== classes-2
+class Player {
+  spawn() {
+    console.log("Ready.")
+  }
+}
+
+=== classes-3
+class Player {
+  move(x, y) {
+    console.log(`Moving to ${x}, ${y}.`)
+  }
+}
+
+=== classes-4
+class Player {
+  spawn() {
+    move(0, 0)
+  }
+
+  move(x, y) {
+    console.log(`Moving to ${x}, ${y}.`)
+  }
+}
+
+=== classes-5
+class Player {
+  constructor(name, health) {
+    console.log(`${name} enters with ${health} health.`)
+  }
+}
+
+=== classes-6
+class Player {
+  constructor(name, health) {
+    this.name = name
+    this.health = health
+
+    this.describe()
+  }
+
+  describe() {
+    console.log(`${this.name}: ${this.health} health`)
+  }
+}
+
+new Player("Artemis", 100) // >> Artemis: 100 health
+--- out
+Artemis: 100 health
+
+=== classes-7
+class Character {
+  health = 100
+  name = "unnamed"
+}
+
+console.log(new Character().health) // >> 100
+--- out
+100
+
+=== classes-8
+class Player {
+  setHealth(health) {
+    this.health = health
+  }
+
+  restore() {
+    this.setHealth(100)
+
+    console.log(this.health)
+  }
+}
+
+=== classes-9
+class Player {
+  setHealth(health) {
+    this.health = health
+  }
+
+  countdown() {
+    this.setHealth(3)
+
+    for (i in 1 .. 3) {
+      console.log(this.health)
+    }
+  }
+}
+
+=== classes-10
+class Character {
+  constructor(name) {
+    this.name = name
+  }
+
+  describe() {
+    return this.name
+  }
+}
+
+class Enemy extends Character {
+  constructor(name) {
+    super.constructor(name)
+  }
+
+  describe() {
+    return super.describe() + " (hostile)"
+  }
+}
+
+console.log(new Enemy("Grendel").describe()) // >> Grendel (hostile)
+--- out
+Grendel (hostile)
+
+=== classes-11
+trait Damageable {
+  hurt(amount) {
+    this.health = this.health - amount
+  }
+}
+
+=== classes-12
+class Player {
+  health = 100
+
+  hurt(amount) {
+    this.health = this.health - amount
+  }
+}
+
+=== classes-13
+trait Shouts {
+  taunt() {
+    return this.speak().toUpperCase()
+  }
+}
+
+class Ogre {
+  use Shouts
+
+  speak() {
+    return "grrr"
+  }
+}
+
+console.log(new Ogre().taunt()) // >> GRRR
+--- out
+GRRR
+
+=== classes-14
+class Player {
+  constructor(name) {
+    this.name = name
+  }
+}
+
+a = new Player("Artemis")
+b = new Player("Artemis")
+
+console.log(a == b) // >> false
+console.log(a == a) // >> true
+--- out
+false
+true
+
+=== console-1
+console.clear()
+
+=== console-2
+console.error("This is an error message")
+
+// >> error: This is an error message
+--- out
+error: This is an error message
+
+=== console-3
+console.info("This is an info message")
+
+// >> info: This is an info message
+--- out
+info: This is an info message
+
+=== console-4
+console.log("This is a log message")
+
+// >> This is a log message
+--- out
+This is a log message
+
+=== console-5
+console.newLine()
+--- out
+
+
+=== console-6
+console.write("Loading")
+console.write("...")
+console.newLine()
+
+// >> Loading...
+--- out
+Loading...
+
+=== console-7
+console.warn("This is a warning message")
+
+// >> warning: This is a warning message
+--- out
+warning: This is a warning message
+
+=== control-flow-1
+console.log(true and false) // >> false
+console.log(true or false)  // >> true
+--- out
+false
+true
+
+=== control-flow-2
+n = 0
+x = 0
+
+while (n < 3) {
+  n = n + 1
+  x += n
+}
+
+=== control-flow-3
+for (i = 0; i < 5; i++) {
+  console.log(i)
+}
+--- out
+0
+1
+2
+3
+4
+
+=== control-flow-4
+for (name in ["Artemis", "Rabbit", "Orion"]) {
+  console.log(name)
+}
+--- out
+Artemis
+Rabbit
+Orion
+
+=== control-flow-5
+for (index, name in ["Artemis", "Rabbit", "Orion"]) {
+  console.log(index.toString() + ": " + name)
+}
+
+for (key, value in { name: "Ghost", type: "language" }) {
+  console.log(key + " = " + value)
+}
+--- out
+0: Artemis
+1: Rabbit
+2: Orion
+name = Ghost
+type = language
+
+=== control-flow-6
+for (i in 1 .. 5) {
+  console.log(i)
+}
+--- out
+1
+2
+3
+4
+5
+
+=== control-flow-7
+function testBreak(x) {
+  i = 0
+
+  while (i < 6) {
+    if (i == 3) {
+      break
+    }
+
+    i = i + 1
+  }
+
+  return i * x
+}
+
+=== control-flow-8
+i = 0
+n = 0
+
+while (i < 5) {
+  i = i + 1
+
+  if (i == 3) {
+    continue
+  }
+
+  n = n + 1
+}
+
+=== date-1
+import "ghost:date"
+import { now, format } from "ghost:date"
+
+=== date-2
+import "ghost:date"
+
+launch = date.of(2024, 1, 31)
+
+console.log(date.format(launch, "EEEE, MMMM d, yyyy"))
+// >> Wednesday, January 31, 2024
+
+console.log(date.format(date.addMonths(launch, 1), "yyyy-MM-dd"))
+// >> 2024-02-29
+--- out
+Wednesday, January 31, 2024
+2024-02-29
+
+=== date-3
+import "ghost:date"
+
+meeting = date.of(2024, 7, 15, 9, 0, 0)
+
+console.log(meeting)          // >> 2024-07-15T09:00:00Z
+console.log(date.hour(meeting)) // >> 9
+
+local = date.inTimeZone(meeting, "America/New_York")
+
+console.log(local)              // >> 2024-07-15T05:00:00-04:00
+console.log(date.hour(local))   // >> 5
+console.log(date.timeZone(local)) // >> America/New_York
+--- out
+2024-07-15T09:00:00Z
+9
+2024-07-15T05:00:00-04:00
+5
+America/New_York
+
+=== date-4
+import "ghost:date"
+
+span = date.durationBetween(date.of(2024, 3, 15), date.of(2023, 1, 10))
+
+console.log(span)          // >> P1Y2M5D
+console.log(span.years())  // >> 1
+console.log(span.months()) // >> 2
+console.log(span.days())   // >> 5
+--- out
+P1Y2M5D
+1
+2
+5
+
+=== error-handling-1
+count = 1
+
+console.log(`Ghost ${count}`)
+--- out
+Ghost 1
+
+=== error-handling-2
+list = [1, 2, 3]
+
+if (list[10] == null) {
+  console.log("nothing there")
+}
+--- out
+nothing there
+
+=== file-1
+import "ghost:file"
+import { read, write } from "ghost:file"
+
+=== filesystem-1
+function load() {
+  filesystem.setIdentity('my-game')
+}
+
+=== font-1
+function draw() {
+  canvas.setFont(game.bodyFont)
+  canvas.print('Score: ' + game.score.toString(), 20, 20)
+}
+
+=== functions-1
+function sum(a, b) {
+  console.log(a + b)
+}
+
+=== functions-2
+function sum(a, b) {
+  return a + b
+}
+
+=== functions-3
+function greet(name, greeting = "Hello") {
+  return `${greeting}, ${name}`
+}
+
+console.log(greet("Ghost"))       // >> Hello, Ghost
+console.log(greet("Ghost", "Hi")) // >> Hi, Ghost
+--- out
+Hello, Ghost
+Hi, Ghost
+
+=== functions-4
+console.log([1, 2, 3].map(function (item) {
+  return item * 2
+}))
+
+// >> [2, 4, 6]
+--- out
+[2, 4, 6]
+
+=== functions-5
+function sum(...numbers) {
+  total = 0
+
+  for (n in numbers) {
+    total = total + n
+  }
+
+  return total
+}
+
+console.log(sum(1, 2, 3)) // >> 6
+console.log(sum())        // >> 0
+--- out
+6
+0
+
+=== functions-6
+function tag(label, ...values) {
+  return `${label}: ${values.join(", ")}`
+}
+
+console.log(tag("scores", 1, 2, 3)) // >> scores: 1, 2, 3
+--- out
+scores: 1, 2, 3
+
+=== functions-7
+console.log([0, ...[1, 2], 3]) // >> [0, 1, 2, 3]
+--- out
+[0, 1, 2, 3]
+
+=== functions-8
+function addPair(a, b) {
+  return a + b
+}
+
+function identity(a) {
+  return a
+}
+
+console.log(identity(addPair)(1, 2)) // >> 3
+--- out
+3
+
+=== functions-9
+square = function (x) {
+  return x * x
+}
+
+console.log(square(4)) // >> 16
+--- out
+16
+
+=== functions-10
+function outerFunction() {
+  function localFunction() {
+    console.log("I'm local!")
+  }
+
+  localFunction() // >> I'm local!
+}
+
+=== functions-11
+function returnFunction() {
+  outside = "outside"
+
+  function inner() {
+    console.log(outside)
+  }
+
+  return inner
+}
+
+newFunction = returnFunction()
+newFunction() // >> outside
+--- out
+outside
+
+=== game-loop-1
+function update(dt) {
+  if (keyboard.isDown('right', 'd')) {
+    game.player.x = game.player.x + game.player.speed * dt
+  }
+}
+
+=== game-loop-2
+function draw() {
+  game.player.sprite.draw(game.player.x, game.player.y)
+}
+
+=== game-loop-3
+function keypressed(key, isRepeat) {
+  if (key == 'escape') {
+    lumen.quit()
+  }
+}
+
+function quit() {
+  if (game.unsaved) {
+    game.showSavePrompt = true
+
+    return true // cancel the quit
+  }
+}
+
+=== game-math-1
+import "ghost:math"
+
+=== game-math-2
+function update(dt) {
+  camera.x = math.lerp(camera.x, player.x - window.width / 2, 8 * dt)
+  camera.x = math.clamp(camera.x, 0, map.pixelWidth - window.width)
+}
+
+=== globals-1
+console.log(type(3.14)) // >> number — both available with no import
+
+import "ghost:math"
+
+console.log(math.sqrt(16)) // >> 4
+--- out
+number
+4
+
+=== globals-2
+console.log("Hello, world!")     // >> Hello, world!
+console.log("count:", 3, true)   // >> count: 3 true
+console.log()                    // >> (a blank line)
+--- out
+Hello, world!
+count: 3 true
+
+
+=== globals-3
+console.log(type(1))          // >> number
+console.log(type(3.14))       // >> number
+console.log(type("Ghost"))    // >> string
+console.log(type(true))       // >> boolean
+console.log(type(null))       // >> null
+console.log(type([1, 2]))     // >> list
+console.log(type({ a: 1 }))   // >> map
+console.log(type(console))    // >> library_module
+--- out
+number
+number
+string
+boolean
+null
+list
+map
+library_module
+
+=== globals-4
+class Dog {}
+
+console.log(type(Dog))         // >> class
+console.log(type(new Dog()))   // >> instance
+--- out
+class
+instance
+
+=== http-1
+import "ghost:http"
+
+=== joystick-1
+function update(dt) {
+  if (joystick.count == 0) {
+    return
+  }
+
+  x = joystick.getAxis(1, 'leftx')
+
+  game.player.x = game.player.x + x * 180 * dt
+
+  if (joystick.wasPressed(1, 'a')) {
+    jump()
+  }
+}
+
+=== joystick-2
+function joystickremoved(count) {
+  if (count == 0) {
+    game.paused = true
+  }
+}
+
+=== json-1
+import "ghost:json"
+import { encode, decode } from "ghost:json"
+
+=== keyboard-1
+function update(dt) {
+  if (keyboard.isDown('w')) {
+    // Move the player up
+  }
+
+  if (keyboard.isDown('a')) {
+    // Move the player left
+  }
+
+  if (keyboard.isDown('s')) {
+    // Move the player down
+  }
+
+  if (keyboard.isDown('d')) {
+    // Move the player right
+  }
+}
+
+=== keyboard-2
+function update(dt) {
+  if (keyboard.isDown('right')) { game.x = game.x + 180 * dt } // continuous
+  if (keyboard.wasPressed('space')) { jump() }                 // once
+}
+
+=== keyboard-3
+function load() {
+  game.name = ''
+}
+
+function keypressed(key, isRepeat) {
+  if (key == 'return') {
+    keyboard.stopTextInput()
+  }
+}
+
+function textinput(text) {
+  game.name = game.name + text
+}
+
+=== lists-1
+[
+  "Ghost",
+  57.3,
+  function (x) {
+    return x * x
+  }
+]
+
+=== lists-2
+vocabulary = ["activation", "propogate", "execute", "initialize"]
+
+console.log(vocabulary[0]) // >> activation
+console.log(vocabulary[1]) // >> propogate
+console.log(vocabulary[2]) // >> execute
+console.log(vocabulary[3]) // >> initialize
+--- out
+activation
+propogate
+execute
+initialize
+
+=== lists-3
+console.log([1, 2, 3] * 2)             // >> [2, 4, 6]
+console.log([1, 2, 3] + 10)            // >> [11, 12, 13]
+console.log([1, 2, 3] + [10, 20, 30])  // >> [11, 22, 33]
+--- out
+[2, 4, 6]
+[11, 12, 13]
+[11, 22, 33]
+
+=== lists-4
+console.log([[1, 2], [3, 4]] + [10, 20])  // >> [[11, 22], [13, 24]]
+console.log([[1, 2], [3, 4]] * 2)         // >> [[2, 4], [6, 8]]
+--- out
+[[11, 22], [13, 24]]
+[[2, 4], [6, 8]]
+
+=== lists-5
+console.log([1, 2] == [1, 2])          // >> true
+console.log([1, 2] + [1, 2] == [2, 4]) // >> true
+console.log([[1], [2]] == [[1], [2]])  // >> true
+--- out
+true
+true
+true
+
+=== lists-6
+[1, 2, 3, 4, 5].chunk(2)
+
+// [[1, 2], [3, 4], [5]]
+
+=== lists-7
+[1, 2, 3].every(function (value, index) {
+  return value > 0
+})
+
+// true
+
+=== lists-8
+[1, 2, 3, 4].fill(9);
+
+// [9, 9, 9, 9]
+
+[1, 2, 3, 4].fill(0, 1, 3)
+
+// [1, 0, 0, 4]
+
+=== lists-9
+[1, 2, 3].find(function (value, index) {
+  return value > 1
+})
+
+// 2
+
+=== lists-10
+[1, 2, 3].findIndex(function (value, index) {
+  return value > 1
+})
+
+// 1
+
+=== lists-11
+[1, 2].flatMap(function (value, index) {
+  return [value, value * 10]
+})
+
+// [1, 10, 2, 20]
+
+=== lists-12
+[[1, [2]], [3]].flatten()
+
+// [1, 2, 3]
+
+=== lists-13
+[1, 2, 3].indexOf(2);  // 1
+[1, 2, 3].indexOf(9);  // -1
+
+=== lists-14
+values = [1, 2, 3]
+
+values.insertAt(1, 99)
+
+// values is now [1, 99, 2, 3]
+
+=== lists-15
+[].isEmpty()  // true
+
+=== lists-16
+values = [1, 2, 3]
+
+values.removeAt(1)
+
+// 2, and values is now [1, 3]
+
+=== lists-17
+[1, 2, 3].some(function (value, index) {
+  return value > 2
+})
+
+// true
+
+=== lists-18
+values = [1, 2, 3]
+
+values.unshift(0)
+
+// 4, and values is now [0, 1, 2, 3]
+
+=== lists-19
+[1, 2].concat([3, 4])
+
+// [1, 2, 3, 4]
+
+=== lists-20
+[1, 2, 3].contains(2);
+
+// true
+
+[[1], [2]].contains([2])
+
+// true
+
+=== lists-21
+["a", "b"].each(function (value, index) {
+  console.log(index, value)
+})
+
+// 0 a
+// 1 b
+--- out
+0 a
+1 b
+
+=== lists-22
+[1, 2, 3, 4].filter(function (value, index) {
+  return value > 2
+})
+
+// [3, 4]
+
+=== lists-23
+[1, 2, 3, 4].first()
+
+// 1
+
+=== lists-24
+[1, 2, 3, 4].join('-')
+
+// 1-2-3-4
+
+=== lists-25
+[1, 2, 3, 4].last()
+
+// 4
+
+=== lists-26
+[1, 2, 3, 4].length()
+
+// 4
+
+=== lists-27
+[1, 2, 3].map(function (value, index) {
+  return value * 2
+})
+
+// [2, 4, 6]
+
+=== lists-28
+list = [1, 2, 3, 4]
+
+console.log(list.pop()) // >> 4
+console.log(list)       // >> [1, 2, 3]
+--- out
+4
+[1, 2, 3]
+
+=== lists-29
+list = [1, 2, 3, 4]
+
+console.log(list.push(5)) // >> 5
+console.log(list)         // >> [1, 2, 3, 4, 5]
+--- out
+5
+[1, 2, 3, 4, 5]
+
+=== lists-30
+[1, 2, 3].reduce(function (total, value, index) {
+  return total + value
+})
+
+// 6
+
+=== lists-31
+[1, 2, 3].reduce(function (total, value, index) {
+  return total + value
+}, 10)
+
+// 16
+
+=== lists-32
+[1, 2, 3].reverse()
+
+// [3, 2, 1]
+
+=== lists-33
+list = [1, 2, 3]
+
+console.log(list.shift()) // >> 1
+console.log(list)         // >> [2, 3]
+--- out
+1
+[2, 3]
+
+=== lists-34
+[1, 2, 3, 4].slice(1);
+
+// [2, 3, 4]
+
+[1, 2, 3, 4].slice(1, 3)
+
+// [2, 3]
+
+=== lists-35
+[3, 1, 2].sort()
+
+// [1, 2, 3]
+
+=== lists-36
+[3, 1, 2].sort(function (a, b) {
+  return b - a
+})
+
+// [3, 2, 1]
+
+=== lists-37
+[1, 2, 3, 4].tail()
+
+// [2, 3, 4]
+
+=== lists-38
+[1, 2, 3, 4].toString()
+
+// [1, 2, 3, 4]
+
+=== lists-39
+[3, 1, 2, 1].unique()
+
+// [3, 1, 2]
+
+=== lumen-1
+game = { score: 0 }
+
+function update(dt) {
+  game.score = game.score + 1 // works
+}
+
+=== maps-1
+{
+    "name": "Ghost",
+    "value": 57.3,
+    "handler": function(x) { return x * x }
+}
+
+=== maps-2
+{ "name": "Ghost" }
+{ name: "Ghost" }
+
+=== maps-3 [V11]
+scores = { zebra: 1, apple: 2 }
+scores.set("mango", 3)
+
+console.log(scores.keys()) // >> [zebra, apple, mango]
+--- out
+["zebra", "apple", "mango"]
+--- go out
+[zebra, apple, mango]
+
+=== maps-4
+people = { Artemis: 35, Rabbit: 37, Orion: 43 }
+
+console.log(people["Artemis"]) // >> 35
+console.log(people["Rabbit"])  // >> 37
+console.log(people["Orion"])   // >> 43
+--- out
+35
+37
+43
+
+=== maps-5
+config = {
+  window: { width: 1280, height: 720 },
+  title: "Ghost"
+}
+
+console.log(config.window.width) // >> 1280
+--- out
+1280
+
+=== maps-6
+{ a: 1, b: 2 }.entries()
+
+// [[a, 1], [b, 2]]
+
+=== maps-7
+scores = { a: 1 }
+
+console.log(scores.get("a"))    // >> 1
+console.log(scores.get("z"))    // >> null
+console.log(scores.get("z", 0)) // >> 0
+--- out
+1
+null
+0
+
+=== maps-8
+scores = { a: 1, b: null }
+
+console.log(scores.has("a")) // >> true
+console.log(scores.has("b")) // >> true
+console.log(scores.has("z")) // >> false
+--- out
+true
+true
+false
+
+=== maps-9
+{ a: 1, b: 2 }.keys()
+
+// [a, b]
+
+=== maps-10
+{ a: 1, b: 2 }.length()
+
+// 2
+
+=== maps-11
+defaults = { width: 800, height: 600 }
+
+defaults.merge({ width: 1280 })
+
+// { width: 1280, height: 600 }
+
+=== maps-12 [V11]
+scores = { a: 1, b: 2 }
+
+console.log(scores.remove("a")) // >> 1
+console.log(scores.remove("z")) // >> null
+console.log(scores.keys())      // >> [b]
+--- out
+1
+null
+["b"]
+--- go out
+1
+null
+[b]
+
+=== maps-13
+config = {}
+
+config.set("width", 1280).set("height", 720)
+
+console.log(config.width) // >> 1280
+--- out
+1280
+
+=== maps-14
+{ a: 1, b: 2 }.values()
+
+// [1, 2]
+
+=== math-1
+import "ghost:math"
+import { sqrt, pi } from "ghost:math"
+
+=== math-2
+[1, 2, 3] + 10;                // [11, 12, 13]
+[1, 2, 3] * 2;                 // [2, 4, 6]
+[1, 2, 3] + [10, 20, 30];      // [11, 22, 33]
+[[1, 2], [3, 4]] + [10, 20];   // [[11, 22], [13, 24]]
+
+=== method-calls-1
+"ghost".toUpperCase();  // >> GHOST
+[3, 1, 2].length();     // >> 3
+3.14159.round(2)        // >> 3.14
+
+=== method-calls-2
+"  Ghost  ".trim().toUpperCase() // >> GHOST
+
+=== modules-1
+import "ghost:math"                    // the whole module, bound to `math`
+import "ghost:math" as m               // aliased
+import { pi, sqrt } from "ghost:math"  // named imports
+import pi, sqrt from "ghost:math"      // the same thing without the braces
+import * from "ghost:math"             // every method, property, and class
+
+=== modules-2
+import { sqrt, pi } from "ghost:math"
+
+console.log(sqrt(16)) // >> 4
+console.log(pi)       // >> 3.141592653589793
+--- out
+4
+3.141592653589793
+
+=== modules-3
+function add(a, b) {
+  console.log(a + b)
+}
+
+function greet(message) {
+  console.log(message)
+}
+
+=== modules-4
+one = 1
+two = 2
+hello = "Hello, world!"
+
+=== mouse-1
+function draw() {
+  position = mouse.getPosition()
+
+  canvas.setColor(color.white)
+  canvas.filledCircle(position[0], position[1], 8)
+}
+
+=== mouse-2
+function draw() {
+  canvas.push()
+  canvas.translate(-camera.x, -camera.y)
+
+  world = mouse.getWorldPosition()
+  hovered = tileAt(world[0], world[1])
+
+  canvas.pop()
+}
+
+=== mouse-3
+function update(dt) {
+  if (mouse.wasButtonPressed('left')) {
+    select(mouse.getWorldPosition())
+  }
+}
+
+=== mouse-4
+function update(dt) {
+  if (mouse.wheel != 0) {
+    camera.zoom = math.clamp(camera.zoom + mouse.wheel * 0.1, 0.5, 4)
+  }
+}
+
+=== numbers-1
+0
+1234
+-5678
+0.001
+3.14159
+12.34
+-1.76
+
+=== numbers-2
+console.log(2 + 2)     // >> 4
+console.log(2 + 2.5)   // >> 4.5
+console.log(10 / 4)    // >> 2.5
+--- out
+4
+4.5
+2.5
+
+=== numbers-3
+value = 0
+
+for (i = 0; i < 1000; i++) {
+  value = value + 0.01
+}
+
+console.log(value)
+
+// >> 9.999999999999831
+--- out
+9.999999999999831
+
+=== numbers-4
+1.1    // expected value: 1.1
+1.1e0  // expected value: 1.1
+1.1e1  // expected value: 11
+1.1e2  // expected value: 110
+1.1e3  // expected value: 1100
+8e-2   // expected value: 0.08
+
+=== numbers-5
+value = (-5).abs()
+
+// expected value: 5
+
+=== numbers-6
+value = 3.2.ceil()
+
+// expected value: 4
+
+=== numbers-7
+console.log(7.clamp(1, 5))  // >> 5
+console.log(3.clamp(1, 5))  // >> 3
+--- out
+5
+3
+
+=== numbers-8
+value = 3.7.floor()
+
+// expected value: 3
+
+=== numbers-9
+console.log(4.isEven())   // >> true
+--- out
+true
+
+=== numbers-10
+import "ghost:math"
+
+console.log(math.infinity.isInfinite()) // >> true
+--- out
+true
+
+=== numbers-11
+console.log(4.isInteger())   // >> true
+console.log(4.5.isInteger()) // >> false
+--- out
+true
+false
+
+=== numbers-12
+import "ghost:math"
+
+console.log(math.nan.isNaN()) // >> true
+--- out
+true
+
+=== numbers-13
+console.log(0.isZero()) // >> true
+--- out
+true
+
+=== numbers-14
+console.log(2.pow(10))  // >> 1024
+console.log(2.5.pow(2)) // >> 6.25
+--- out
+1024
+6.25
+
+=== numbers-15
+value = 123.4.round()
+
+// expected value: 123
+
+=== numbers-16
+value = 123.456.round(1)
+
+// expected value: 123.5
+
+=== numbers-17
+value = 3.141592.toString()
+
+// expected value: "3.141592"
+
+console.log("pi is " + 3.14.toString())
+
+// >> pi is 3.14
+--- out
+pi is 3.14
+
+=== numbers-18
+console.log(`pi is ${3.14}`)
+
+// >> pi is 3.14
+--- out
+pi is 3.14
+
+=== operators-1
+console.log(5 % 3) // >> 2
+console.log(5 % -3) // >> 2
+console.log(-5 % 3) // >> -2
+console.log(-5 % -3) // >> -2
+--- out
+2
+2
+-2
+-2
+
+=== operators-2
+console.log("Hello, " + "world!") // >> Hello, world!
+--- out
+Hello, world!
+
+=== operators-3
+console.log([1, 2, 3] * 2)               // >> [2, 4, 6]
+console.log([1, 2, 3] + [10, 20, 30])    // >> [11, 22, 33]
+console.log([[1, 2], [3, 4]] + [10, 20]) // >> [[11, 22], [13, 24]]
+--- out
+[2, 4, 6]
+[11, 22, 33]
+[[11, 22], [13, 24]]
+
+=== operators-4
+message = "Hello, world!"
+
+console.log(message) // >> Hello, world!
+--- out
+Hello, world!
+
+=== operators-5
+total = 10
+total += 5
+
+console.log(total) // >> 15
+--- out
+15
+
+=== operators-6
+counts = { hits: 0 }
+list = [1, 2]
+
+counts.hits++
+list[0]++
+
+=== operators-7
+count = 0
+
+count++
+count++
+count--
+
+console.log(count) // >> 1
+--- out
+1
+
+=== operators-8
+console.log([1, 2] + [1, 2] == [2, 4])       // >> true
+console.log([[1], [2]] == [[1], [2]])        // >> true
+console.log({name: "Ghost"} == {name: "Ghost"}) // >> true
+--- out
+true
+true
+true
+
+=== operators-9
+class Point {
+  constructor(x) { this.x = x }
+}
+
+console.log(new Point(1) == new Point(1)) // >> false
+
+p = new Point(1)
+console.log(p == p)                       // >> true
+--- out
+false
+true
+
+=== operators-10
+console.log(1 .. 5) // >> [1, 2, 3, 4, 5]
+--- out
+[1, 2, 3, 4, 5]
+
+=== operators-11
+for (i in 1 .. 3) {
+  console.log(i)
+}
+--- out
+1
+2
+3
+
+=== operators-12
+list = [1, 2, 3]
+map = { name: "Ghost" }
+
+console.log(list[0])     // >> 1
+console.log("Ghost"[0])  // >> G
+console.log(map["name"]) // >> Ghost
+console.log(map.name)    // >> Ghost
+--- out
+1
+G
+Ghost
+Ghost
+
+=== os-1
+import "ghost:os"
+import { args, exit, sleep } from "ghost:os"
+
+=== path-1
+import "ghost:path"
+import { join, basename } from "ghost:path"
+
+=== path-2
+import "ghost:file"
+import "ghost:path"
+
+directory = 'saves'
+
+if (!file.exists(directory)) {
+  file.mkdir(directory)
+}
+
+for (name in file.list(directory)) {
+  if (path.extname(name) == '.json') {
+    console.log(path.join(directory, name))
+  }
+}
+
+=== strings-1
+string1 = "A string value"
+string2 = 'This is also a string value'
+string3 = "こんにちは、世界"
+
+=== strings-2
+console.log("Ghost"[0]) // >> G
+console.log("Ghost"[9]) // >> null
+--- out
+G
+null
+
+=== strings-3
+name = "Ghost"
+count = 3
+
+console.log(`Hello, ${name}!`)
+// >> Hello, Ghost!
+
+console.log(`there are ${count} item${count == 1 ? "" : "s"}`)
+// >> there are 3 items
+--- out
+Hello, Ghost!
+there are 3 items
+
+=== strings-4
+console.log(`the list is ${[1, 2, 3]}`)
+// >> the list is [1, 2, 3]
+--- out
+the list is [1, 2, 3]
+
+=== strings-5
+console.log(`outer ${`inner ${1 + 1}`}`)
+// >> outer inner 2
+--- out
+outer inner 2
+
+=== strings-6
+string1 = "a"
+string2 = "b"
+
+// false
+result = string1 == string2
+
+=== strings-7
+longString = "This is a very long string which needs " +
+              "to wrap across multiple lines because " +
+              "otherwise the code will be unreadable."
+
+=== strings-8
+longString = "This string
+spans two lines."
+
+=== strings-9
+console.log("Ghost".charAt(0))  // >> G
+console.log("Ghost".charAt(99)) // >> (empty string)
+console.log("こんにちは".charAt(1)) // >> ん
+--- out
+G
+
+ん
+
+=== strings-10
+result = "Ghost".contains("host")
+
+// expected value: true
+
+=== strings-11
+console.log("banana".indexOf("an")) // >> 1
+console.log("banana".indexOf("zz")) // >> -1
+--- out
+1
+-1
+
+=== strings-12
+console.log("".isEmpty())      // >> true
+console.log("Ghost".isEmpty()) // >> false
+--- out
+true
+false
+
+=== strings-13
+console.log("banana".lastIndexOf("an")) // >> 3
+--- out
+3
+
+=== strings-14
+console.log("7".padEnd(3))      // >> "7  "
+console.log("ab".padEnd(5, ".")) // >> ab...
+--- out
+7  
+ab...
+
+=== strings-15
+console.log("7".padStart(3, "0")) // >> 007
+console.log("abc".padStart(2))    // >> abc
+--- out
+007
+abc
+
+=== strings-16
+console.log("ab".repeat(3)) // >> ababab
+--- out
+ababab
+
+=== strings-17
+console.log("Ghost".reverse())     // >> tsohG
+console.log("こんにちは".reverse()) // >> はちにんこ
+--- out
+tsohG
+はちにんこ
+
+=== strings-18
+console.log("Ghost".slice(1))    // >> host
+console.log("Ghost".slice(1, 3)) // >> ho
+--- out
+host
+ho
+
+=== strings-19
+found = "I need coffee".find("need (.*)")
+
+// expected value: "need coffee"
+
+=== strings-20
+found = "a1 b2 c3".findAll("[a-z][0-9]")
+
+// expected value: ["a1", "b2", "c3"]
+
+=== strings-21
+name = "Soma"
+age = 3
+
+message = "%s is %s years old.".format(name, age)
+
+// expected value: "Soma is 3 years old."
+
+=== strings-22
+result = "This is my name".endsWith("name")
+
+// expected value: true
+
+=== strings-23
+length = "Ghost".length()
+
+// expected value: 5
+
+length = "こんにちは".length()
+
+// expected value: 5
+
+=== strings-24
+result = "Ghost".matches("^Gh")
+
+// expected value: true
+
+=== strings-25
+replaced = "Ghost 0.x".replace("0.x", "1.x")
+
+// expected value: "Ghost 1.x"
+
+=== strings-26
+segments = "one, two, three".split(", ")
+
+// expected value: ["one", "two", "three"]
+
+=== strings-27
+result = "This is my name".startsWith("This")
+
+// expected value: true
+
+=== strings-28
+value = "GHOST".toLowerCase()
+
+// expected value: "ghost"
+
+=== strings-29
+value = "ghost".toUpperCase()
+
+// expected value: "GHOST"
+
+=== strings-30
+value = "Ghost".toString()
+
+// expected value: "Ghost"
+
+=== strings-31
+value = "  Ghost  ".trim()
+
+// expected value: "Ghost"
+
+=== strings-32
+value = "  Ghost  ".trimEnd()
+
+// expected value: "  Ghost"
+
+=== strings-33
+value = "  Ghost  ".trimStart()
+
+// expected value: "Ghost  "
+
+=== syntax-1
+// This is a single line comment
+
+=== syntax-2
+/*
+This is a block comment.
+*/
+
+=== syntax-3
+name = "Ghost"
+console.log(name)
+
+name = "Ghost";      // also fine
+--- out
+Ghost
+
+=== syntax-4
+x = 1;
+[10, 20, 30]
+
+=== syntax-5
+name = "Ghost"
+other = 'Ghost'
+
+=== syntax-6
+count = 3
+
+console.log(`there are ${count} item${count == 1 ? "" : "s"}`)
+// >> there are 3 items
+--- out
+there are 3 items
+
+=== syntax-7
+pressure = 3.6
+
+if (pressure > 3.4) {
+  console.log("Pressure is above critical levels.")
+}
+--- out
+Pressure is above critical levels.
+
+=== system-1
+function keypressed(key, isRepeat) {
+  if (key == 'escape') {
+    lumen.quit()
+  }
+}
+
+=== timer-1
+function update(dt) {
+  // dt and timer.delta are the same number
+  game.x = game.x + 180 * dt
+}
+
+=== timer-2
+function draw() {
+  canvas.setColor(color.white)
+  canvas.print('FPS: ' + timer.fps.toString(), 10, 10)
+}
+
+=== timer-3
+game = { cooldown: 0 }
+
+function update(dt) {
+  if (game.cooldown > 0) {
+    game.cooldown = game.cooldown - dt
+  }
+
+  if (keyboard.wasPressed('space')) {
+    if (game.cooldown <= 0) {
+      fire()
+
+      game.cooldown = 0.4 // seconds until the next shot
+    }
+  }
+}
+
+=== values-1
+console.log(type("Ghost")) // >> string
+console.log(type(3.14))    // >> number
+console.log(type([1, 2]))  // >> list
+--- out
+string
+number
+list
+
+=== values-2
+if (0) { console.log("runs") }     // >> runs
+if ([]) { console.log("runs") }    // >> runs
+if ("") { console.log("skipped") } // (nothing)
+--- out
+runs
+runs
+
+=== values-3
+0
+1234
+-5678
+3.14159
+12.34
+
+=== values-4
+string1 = "Hello, world!"
+string2 = "こんにちは、世界"
+
+=== values-5
+name = "Ghost"
+
+console.log(`Hello, ${name}!`) // >> Hello, Ghost!
+--- out
+Hello, Ghost!
+
+=== values-6
+import "ghost:date"
+
+span = date.duration(1, 2, 3)
+
+console.log(type(span)) // >> duration
+console.log(span)       // >> P1Y2M3D
+--- out
+duration
+P1Y2M3D
+
+=== variables-1
+a = 1 + 2
+
+=== variables-2
+technology = "Micromachines"
+
+console.log(technology) // >> Micromachines
+--- out
+Micromachines
+
+=== variables-3
+[first, second] = [10, 20]
+
+console.log(first)  // >> 10
+console.log(second) // >> 20
+--- out
+10
+20
+
+=== variables-4
+{name: title} = {name: "Ghost"}
+
+console.log(title) // >> Ghost
+--- out
+Ghost
+
+=== variables-5
+count = 0
+
+function bump() {
+  count = count + 1 // reads the outer `count`, writes a new local one
+}
+
+bump()
+
+console.log(count) // >> 0
+--- out
+1
+
+=== variables-6
+state = { count: 0 }
+
+function bump() {
+  state.count = state.count + 1
+}
+
+bump()
+bump()
+
+console.log(state.count) // >> 2
+--- out
+2
+
+=== variables-7
+a = "outer"
+
+function foobar() {
+  a = "inner"
+
+  console.log(a) // >> inner
+}
+
+foobar()
+
+console.log(a) // >> outer
+--- out
+inner
+inner
+
+=== window-1
+function load() {
+  window.setTitle('My Game')
+  window.setMode(1280, 720)
+}
+
+=== window-2
+function load() {
+  window.setLogicalSize(320, 180)  // the game now draws in a 320x180 space
+  window.setPixelPerfect(true)     // ...scaled by whole numbers only
+}
+
+=== window-3
+function load() {
+  window.setResizable(true)
+}
+
+function resize(width, height) {
+  game.layout = buildLayout(width, height)
+}

@@ -28,7 +28,7 @@ Go implementation.
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 69 entries. The ones that matter most:
+  §4 lists 74 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -120,6 +120,8 @@ into the right one.
 | L23 | `1e+5` and `1E5` are syntax errors, as is `-9223372036854775808`, which `math.smallestInteger` can hold. | Accept all three. | | run |
 | L24 | `console.log([1, 2,])` is an error, though maps allow a trailing comma. | Allow in lists, calls and parameters. | | run |
 | L25 | A block that runs nothing has no value rather than `null`: `z = while (false) { 1 }` then `console.log(z)` is an internal error. | `null`. | | run |
+| L26 | A library function that answers nothing has no value rather than `null`: `x = console.log("a")` then `console.log(x)` is an internal error, as is `console.log(file.write(…))`. | `null`, as from a Ghost function that returns nothing. | yes | run |
+| L27 | "The end of the file cannot start an expression" is the one message that starts with a capital. | Lower case. | | run |
 
 Already open in `SPEC.md`, and simplest to build in from the start: §13.16 and
 §13.19 (D7), §13.23 (call a function held in a field), §13.24 (reserved words
@@ -180,6 +182,8 @@ a stack overflow or an exhausted heap, so C1–C6 end the process, host included
 | S15 | `addHours` and `addMonths` with large counts wrap to unrelated dates. | `Value` error. | | run |
 | S16 | `date.format(d, "yyyy-MM-dd at HH:mm")` → `2024-01-02 AMt 00:00`. Literal text cannot be written. | Quote literals with `'…'`, as date-fns does. | | run |
 | S17 | `date.parseISO("2024-01-15T09:30")` is refused. | Accept missing seconds, read as UTC. | | run |
+| S18 | `console.read()` throws away everything after the first line when input is piped, so a second read answers `null`. | Keep what was read ahead. | | run |
+| S19 | Printing an `http` request shows its fields in random order. | Declaration order. | | run |
 
 ### 4.5 Modules, tooling and embedding
 
@@ -191,6 +195,7 @@ a stack overflow or an exhausted heap, so C1–C6 end the process, host included
 | T4 | An imported module prints its names in random order. | Declaration order. | | run |
 | T5 | `os.args()` includes Ghost's own flags: `ghost -t x.gs a` → `[-t, x.gs, a]`. The docs say element 0 is the script. | Start at the script. | yes | run |
 | T6 | After `ghost.execute(…)`, a report for the calling file quotes no source, because the string replaced it. | Give evaluated text its own source. | | run |
+| T7 | An unknown flag is reported in the format of Go's `flag` package, and the exit code is 0. | A Ghost message, exit code 2. | yes | run |
 
 ### 4.6 Intentional behaviour to keep
 
@@ -413,27 +418,23 @@ is small enough to write directly, which gives key order and exact integers.
 
 ## 7. Conformance suite
 
+Built, in `conformance/`: 2,256 cases that run in seconds, and CI runs all of
+them against Go. `conformance/README.md` describes the format.
+
 The Go tests assert on Go objects, so they do not carry over. Their *programs*
-do. Building this first is what makes "100%" measurable.
+do: they were logged from the scanner while the Go tests ran, not copied by
+hand. The rest are the bundled examples, the documentation snippets that run on
+their own, every library function and method called wrongly, and at least one
+case for each entry in §4.
 
-```
-conformance/
-  lang/ stdlib/ errors/ cli/
-    compound-assign.gs
-    compound-assign.out      # stdout
-    compound-assign.err      # the full report, without colour
-  divergences.toml           # case → ledger ID → what Go prints instead
-```
-
-- **Sources:** the inputs in the evaluator, parser, fault and module tests
-  (extracted by logging from the shared `evaluate()` helper, not by hand); the
-  programs in `examples/`; every snippet in `SPEC.md` and on the site; and one
-  case for each entry in §4.
-- **Two modes.** Against Go, a case must match unless `divergences.toml` names
-  it, and then it must print exactly the recorded old output. Against Rust,
-  every case must match. A difference nobody has explained fails the build.
-- **Unstable values** (time, randomness, directory names) are masked by the
+- **Two modes.** Against Go, a case must print what Go prints, including the
+  recorded misbehaviour where the ledger says Go is wrong. Against Rust, every
+  case must show the intended behaviour. A difference nobody has explained
+  fails the build.
+- **Unstable values** (time, versions, directory names, ports) are masked by the
   runner.
+- **Not covered yet:** the embedding API, colour, REPL history, documentation
+  snippets that need context to run, and random sequences, which wait for D5.
 - **Fuzzing.** Generate programs from the grammar and run both binaries. New
   differences become either a fix or a ledger entry. Separately, fuzz the Rust
   scanner and parser for panics.
@@ -449,7 +450,7 @@ Each phase ends on a check that either passes or does not.
 
 | Phase | Work | Done when |
 |---|---|---|
-| **0. Groundwork** | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down register machine: calls, closures, lists, instances and one native object. Report pauses and the five programs in *Performance*. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
+| **0. Groundwork** | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down register machine: calls, closures, lists, instances and one native object. Report pauses and the programs in `benchmarks/`. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
 | **1. Front end** | Scanner, parser, faults, renderer, colour, source registry. | Every syntax-error case matches byte for byte. The parser survives fuzzing without a panic. |
 | **2a. Compiler and machine** | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Chunk verification holds under fuzzing. `fib` and the tile grid meet their target. |
 | **2b. Language core** | Lists, maps, classes and traits, modules, value methods, collection, the crash limits in §4.2, `console`, `type`. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |

@@ -1,0 +1,200 @@
+`file`, `path`, `os`, `console` and `json`, and a program over HTTP.
+
+=== reading-and-writing [V11]
+import "ghost:file"
+file.write("notes.txt", "one\n")
+file.append("notes.txt", "two\n")
+console.log(file.read("notes.txt"), file.size("notes.txt"), file.exists("notes.txt"))
+file.copy("notes.txt", "copy.txt")
+file.move("copy.txt", "moved.txt")
+console.log(file.exists("copy.txt"), file.read("moved.txt").length())
+file.delete("moved.txt")
+console.log(file.exists("moved.txt"))
+file.mkdir("d")
+console.log(file.isDirectory("d"), file.isDirectory("notes.txt"), file.list("."))
++++ notes.txt
+old
+--- out
+one
+two
+
+ 9 true
+false 9
+false
+true false ["d", "main.gs", "notes.txt"]
+--- go out
+one
+two
+
+ 9 true
+false 9
+false
+true false [d, main.gs, notes.txt]
+
+=== reading-a-missing-file
+import "ghost:file"
+file.read("nope.txt")
+--- fault system error at 2:6
+
+=== writing-does-not-create
+import "ghost:file"
+file.write("nope.txt", "x")
+--- fault system error at 2:6
+
+=== deleting-a-missing-file
+import "ghost:file"
+file.delete("nope.txt")
+--- fault system error at 2:6
+
+=== listing-a-missing-directory
+import "ghost:file"
+file.list("nope")
+--- fault system error at 2:6
+
+=== files-are-relative-to-the-script
+import "sub/reader"
+console.log(reader.text)
++++ sub/reader.gs
+import "ghost:file"
+text = file.read("here.txt")
++++ here.txt
+top
++++ sub/here.txt
+sub
+--- out
+top
+
+
+=== paths
+import "ghost:path"
+console.log(path.join("a", "b", "c.txt"), path.join("a", "../b"), path.join("a/", "/b"))
+console.log(path.basename("a/b.txt"), path.dirname("a/b.txt"), path.extname("a/b.txt"), path.extname("a"), path.extname("a.tar.gz"))
+console.log(path.isAbsolute("/a"), path.isAbsolute("a"), path.basename(""), path.dirname("a"))
+--- out
+a/b/c.txt b a/b
+b.txt a .txt  .gz
+true false . .
+
+=== exit
+import "ghost:os"
+console.log(type(os.name), os.name == "linux" or os.name == "darwin" or os.name == "windows")
+os.exit(3)
+console.log("after")
+--- out
+string true
+--- exit 3
+
+=== exit-without-a-code
+import "ghost:os"
+os.exit()
+--- err
+argument error: `os.exit()` expects between 1 and 2 arguments, got 0
+ --> main.gs:2:4
+  |
+2 | os.exit()
+  |    ^^^^
+
+=== console
+console.log("log", 1, null, true, [1, 2.5])
+console.info("info", 1)
+console.write("no newline")
+console.write(" ", 2)
+console.newLine()
+console.log()
+console.warn("warn", 1)
+console.error("error", 1)
+--- out
+log 1 null true [1, 2.5]
+info: info 1
+no newline  2
+
+warning: warn 1
+error: error 1
+
+=== console-read
+name = console.read()
+console.log("[" + name + "]")
+console.log(console.read("prompt> "))
+--- stdin
+ada
+--- out
+[ada]
+prompt> null
+
+=== json-encoding
+import "ghost:json"
+console.log(json.encode({a: 1}))
+console.log(json.encode([1, 2.5, "x", true, null, {}]))
+console.log(json.encode(["quote \" and \\ and \n", "é"]))
+console.log(json.encode({a: {b: [1]}}))
+--- out
+{"a":1}
+[1,2.5,"x",true,null,{}]
+["quote \" and \\ and \n","é"]
+{"a":{"b":[1]}}
+
+=== json-decoding
+import "ghost:json"
+console.log(json.decode("[1, 2.5, true, null, [3], 1e3]"))
+console.log(json.decode("{\"a\": {\"b\": [1]}}").a.b)
+console.log(json.decode("[\"\\u00e9\\n\"]")[0].length())
+--- out
+[1, 2.5, true, null, [3], 1000]
+[1]
+2
+
+=== json-that-is-broken
+import "ghost:json"
+json.decode("{\"a\": }")
+--- fault value error at 2:6
+
+=== json-with-more-after-it
+import "ghost:json"
+json.decode("[1] 2")
+--- fault value error at 2:6
+
+=== json-that-is-empty
+import "ghost:json"
+json.decode("")
+--- fault value error at 2:6
+
+=== ghost-module
+import "ghost:ghost"
+x = 1
+ghost.execute("x = x + 1")
+console.log(x, ghost.execute("2 + 2"), type(ghost.version))
+console.log(ghost.identifiers().contains("x"))
+--- out
+2 4 string
+true
+
+=== ghost-abort
+import "ghost:ghost"
+console.log("before")
+ghost.abort("enough")
+console.log("after")
+--- out
+before
+--- err
+value error: enough
+ --> main.gs:3:7
+  |
+3 | ghost.abort("enough")
+  |       ^^^^^
+
+=== serving-requests
+import "ghost:http"
+http.handle("/hello", function(request) {
+	console.log(request.method, request.host, request.protocol, request.protocolMajor, request.protocolMinor)
+	console.log(request.contentLength, request.body)
+})
+http.listen({{port}}, function() { console.log("ready") })
+--- request POST /hello some text
+--- request GET /missing
+--- out
+ready
+POST /hello -> 200
+POST ghost.test HTTP/1.1 1 1
+9 some text
+GET /missing -> 404
+404 page not found

@@ -1,0 +1,8 @@
+[workspace]
+resolver = "3"
+members = ["conformance"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/ghost-language/ghost"

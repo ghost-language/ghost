@@ -1,0 +1,2291 @@
+Every method called wrongly: with nothing, with the wrong type, and with too
+much.
+
+=== string-charAt
+"text".charAt()
+--- err
+argument error: `string.charAt()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | "text".charAt()
+  |        ^^^^^^
+
+=== string-charAt-2
+"text".charAt({})
+--- err
+argument error: `string.charAt()` expects argument 1 to be a number, got map
+ --> main.gs:1:8
+  |
+1 | "text".charAt({})
+  |        ^^^^^^
+
+=== string-charAt-3
+"text".charAt(1, 2, 3, 4)
+--- err
+argument error: `string.charAt()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | "text".charAt(1, 2, 3, 4)
+  |        ^^^^^^
+
+=== string-contains
+"text".contains()
+--- err
+argument error: `string.contains()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | "text".contains()
+  |        ^^^^^^^^
+
+=== string-contains-2
+"text".contains({})
+--- err
+argument error: `string.contains()` expects argument 1 to be a string, got map
+ --> main.gs:1:8
+  |
+1 | "text".contains({})
+  |        ^^^^^^^^
+
+=== string-contains-3
+"text".contains(1.5)
+--- err
+argument error: `string.contains()` expects argument 1 to be a string, got number
+ --> main.gs:1:8
+  |
+1 | "text".contains(1.5)
+  |        ^^^^^^^^
+
+=== string-contains-4
+"text".contains(1, 2, 3, 4)
+--- err
+argument error: `string.contains()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | "text".contains(1, 2, 3, 4)
+  |        ^^^^^^^^
+
+=== string-endsWith
+"text".endsWith()
+--- err
+argument error: `string.endsWith()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | "text".endsWith()
+  |        ^^^^^^^^
+
+=== string-endsWith-2
+"text".endsWith({})
+--- err
+argument error: `string.endsWith()` expects argument 1 to be a string, got map
+ --> main.gs:1:8
+  |
+1 | "text".endsWith({})
+  |        ^^^^^^^^
+
+=== string-endsWith-3
+"text".endsWith(1.5)
+--- err
+argument error: `string.endsWith()` expects argument 1 to be a string, got number
+ --> main.gs:1:8
+  |
+1 | "text".endsWith(1.5)
+  |        ^^^^^^^^
+
+=== string-endsWith-4
+"text".endsWith(1, 2, 3, 4)
+--- err
+argument error: `string.endsWith()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | "text".endsWith(1, 2, 3, 4)
+  |        ^^^^^^^^
+
+=== string-find
+"text".find()
+--- err
+argument error: `string.find()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | "text".find()
+  |        ^^^^
+
+=== string-find-2
+"text".find({})
+--- err
+argument error: `string.find()` expects argument 1 to be a string, got map
+ --> main.gs:1:8
+  |
+1 | "text".find({})
+  |        ^^^^
+
+=== string-find-3
+"text".find(1.5)
+--- err
+argument error: `string.find()` expects argument 1 to be a string, got number
+ --> main.gs:1:8
+  |
+1 | "text".find(1.5)
+  |        ^^^^
+
+=== string-find-4
+"text".find(1, 2, 3, 4)
+--- err
+argument error: `string.find()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | "text".find(1, 2, 3, 4)
+  |        ^^^^
+
+=== string-findAll
+"text".findAll()
+--- err
+argument error: `string.findAll()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | "text".findAll()
+  |        ^^^^^^^
+
+=== string-findAll-2
+"text".findAll({})
+--- err
+argument error: `string.findAll()` expects argument 1 to be a string, got map
+ --> main.gs:1:8
+  |
+1 | "text".findAll({})
+  |        ^^^^^^^
+
+=== string-findAll-3
+"text".findAll(1.5)
+--- err
+argument error: `string.findAll()` expects argument 1 to be a string, got number
+ --> main.gs:1:8
+  |
+1 | "text".findAll(1.5)
+  |        ^^^^^^^
+
+=== string-findAll-4
+"text".findAll(1, 2, 3, 4)
+--- err
+argument error: `string.findAll()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | "text".findAll(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== string-indexOf
+"text".indexOf()
+--- err
+argument error: `string.indexOf()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | "text".indexOf()
+  |        ^^^^^^^
+
+=== string-indexOf-2
+"text".indexOf({})
+--- err
+argument error: `string.indexOf()` expects argument 1 to be a string, got map
+ --> main.gs:1:8
+  |
+1 | "text".indexOf({})
+  |        ^^^^^^^
+
+=== string-indexOf-3
+"text".indexOf(1.5)
+--- err
+argument error: `string.indexOf()` expects argument 1 to be a string, got number
+ --> main.gs:1:8
+  |
+1 | "text".indexOf(1.5)
+  |        ^^^^^^^
+
+=== string-indexOf-4
+"text".indexOf(1, 2, 3, 4)
+--- err
+argument error: `string.indexOf()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | "text".indexOf(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== string-isEmpty
+"text".isEmpty({})
+--- err
+argument error: `string.isEmpty()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | "text".isEmpty({})
+  |        ^^^^^^^
+
+=== string-isEmpty-2
+"text".isEmpty(1, 2, 3, 4)
+--- err
+argument error: `string.isEmpty()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".isEmpty(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== string-lastIndexOf
+"text".lastIndexOf()
+--- err
+argument error: `string.lastIndexOf()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | "text".lastIndexOf()
+  |        ^^^^^^^^^^^
+
+=== string-lastIndexOf-2
+"text".lastIndexOf({})
+--- err
+argument error: `string.lastIndexOf()` expects argument 1 to be a string, got map
+ --> main.gs:1:8
+  |
+1 | "text".lastIndexOf({})
+  |        ^^^^^^^^^^^
+
+=== string-lastIndexOf-3
+"text".lastIndexOf(1.5)
+--- err
+argument error: `string.lastIndexOf()` expects argument 1 to be a string, got number
+ --> main.gs:1:8
+  |
+1 | "text".lastIndexOf(1.5)
+  |        ^^^^^^^^^^^
+
+=== string-lastIndexOf-4
+"text".lastIndexOf(1, 2, 3, 4)
+--- err
+argument error: `string.lastIndexOf()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | "text".lastIndexOf(1, 2, 3, 4)
+  |        ^^^^^^^^^^^
+
+=== string-length
+"text".length({})
+--- err
+argument error: `string.length()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | "text".length({})
+  |        ^^^^^^
+
+=== string-length-2
+"text".length(1, 2, 3, 4)
+--- err
+argument error: `string.length()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".length(1, 2, 3, 4)
+  |        ^^^^^^
+
+=== string-matches
+"text".matches()
+--- err
+argument error: `string.matches()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | "text".matches()
+  |        ^^^^^^^
+
+=== string-matches-2
+"text".matches({})
+--- err
+argument error: `string.matches()` expects argument 1 to be a string, got map
+ --> main.gs:1:8
+  |
+1 | "text".matches({})
+  |        ^^^^^^^
+
+=== string-matches-3
+"text".matches(1.5)
+--- err
+argument error: `string.matches()` expects argument 1 to be a string, got number
+ --> main.gs:1:8
+  |
+1 | "text".matches(1.5)
+  |        ^^^^^^^
+
+=== string-matches-4
+"text".matches(1, 2, 3, 4)
+--- err
+argument error: `string.matches()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | "text".matches(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== string-padEnd
+"text".padEnd()
+--- err
+argument error: `string.padEnd()` expects between 1 and 2 arguments, got 0
+ --> main.gs:1:8
+  |
+1 | "text".padEnd()
+  |        ^^^^^^
+
+=== string-padEnd-2
+"text".padEnd({})
+--- err
+argument error: `string.padEnd()` expects argument 1 to be a number, got map
+ --> main.gs:1:8
+  |
+1 | "text".padEnd({})
+  |        ^^^^^^
+
+=== string-padEnd-3
+"text".padEnd(1, 2, 3, 4)
+--- err
+argument error: `string.padEnd()` expects between 1 and 2 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".padEnd(1, 2, 3, 4)
+  |        ^^^^^^
+
+=== string-padStart
+"text".padStart()
+--- err
+argument error: `string.padStart()` expects between 1 and 2 arguments, got 0
+ --> main.gs:1:8
+  |
+1 | "text".padStart()
+  |        ^^^^^^^^
+
+=== string-padStart-2
+"text".padStart({})
+--- err
+argument error: `string.padStart()` expects argument 1 to be a number, got map
+ --> main.gs:1:8
+  |
+1 | "text".padStart({})
+  |        ^^^^^^^^
+
+=== string-padStart-3
+"text".padStart(1, 2, 3, 4)
+--- err
+argument error: `string.padStart()` expects between 1 and 2 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".padStart(1, 2, 3, 4)
+  |        ^^^^^^^^
+
+=== string-repeat
+"text".repeat()
+--- err
+argument error: `string.repeat()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | "text".repeat()
+  |        ^^^^^^
+
+=== string-repeat-2
+"text".repeat({})
+--- err
+argument error: `string.repeat()` expects argument 1 to be a number, got map
+ --> main.gs:1:8
+  |
+1 | "text".repeat({})
+  |        ^^^^^^
+
+=== string-repeat-3
+"text".repeat(1, 2, 3, 4)
+--- err
+argument error: `string.repeat()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | "text".repeat(1, 2, 3, 4)
+  |        ^^^^^^
+
+=== string-replace
+"text".replace()
+--- err
+argument error: `string.replace()` expects 2 arguments, got 0
+ --> main.gs:1:8
+  |
+1 | "text".replace()
+  |        ^^^^^^^
+
+=== string-replace-2
+"text".replace({})
+--- err
+argument error: `string.replace()` expects 2 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | "text".replace({})
+  |        ^^^^^^^
+
+=== string-replace-3
+"text".replace(1, 2, 3, 4)
+--- err
+argument error: `string.replace()` expects 2 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".replace(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== string-reverse
+"text".reverse({})
+--- err
+argument error: `string.reverse()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | "text".reverse({})
+  |        ^^^^^^^
+
+=== string-reverse-2
+"text".reverse(1, 2, 3, 4)
+--- err
+argument error: `string.reverse()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".reverse(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== string-slice
+"text".slice()
+--- err
+argument error: `string.slice()` expects between 1 and 2 arguments, got 0
+ --> main.gs:1:8
+  |
+1 | "text".slice()
+  |        ^^^^^
+
+=== string-slice-2
+"text".slice({})
+--- err
+argument error: `string.slice()` expects argument 1 to be a number, got map
+ --> main.gs:1:8
+  |
+1 | "text".slice({})
+  |        ^^^^^
+
+=== string-slice-3
+"text".slice(1, 2, 3, 4)
+--- err
+argument error: `string.slice()` expects between 1 and 2 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".slice(1, 2, 3, 4)
+  |        ^^^^^
+
+=== string-split
+"text".split()
+--- err
+argument error: `string.split()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | "text".split()
+  |        ^^^^^
+
+=== string-split-2
+"text".split({})
+--- err
+argument error: `string.split()` expects argument 1 to be a string, got map
+ --> main.gs:1:8
+  |
+1 | "text".split({})
+  |        ^^^^^
+
+=== string-split-3
+"text".split(1.5)
+--- err
+argument error: `string.split()` expects argument 1 to be a string, got number
+ --> main.gs:1:8
+  |
+1 | "text".split(1.5)
+  |        ^^^^^
+
+=== string-split-4
+"text".split(1, 2, 3, 4)
+--- err
+argument error: `string.split()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | "text".split(1, 2, 3, 4)
+  |        ^^^^^
+
+=== string-startsWith
+"text".startsWith()
+--- err
+argument error: `string.startsWith()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | "text".startsWith()
+  |        ^^^^^^^^^^
+
+=== string-startsWith-2
+"text".startsWith({})
+--- err
+argument error: `string.startsWith()` expects argument 1 to be a string, got map
+ --> main.gs:1:8
+  |
+1 | "text".startsWith({})
+  |        ^^^^^^^^^^
+
+=== string-startsWith-3
+"text".startsWith(1.5)
+--- err
+argument error: `string.startsWith()` expects argument 1 to be a string, got number
+ --> main.gs:1:8
+  |
+1 | "text".startsWith(1.5)
+  |        ^^^^^^^^^^
+
+=== string-startsWith-4
+"text".startsWith(1, 2, 3, 4)
+--- err
+argument error: `string.startsWith()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | "text".startsWith(1, 2, 3, 4)
+  |        ^^^^^^^^^^
+
+=== string-toLowerCase
+"text".toLowerCase({})
+--- err
+argument error: `string.toLowerCase()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | "text".toLowerCase({})
+  |        ^^^^^^^^^^^
+
+=== string-toLowerCase-2
+"text".toLowerCase(1, 2, 3, 4)
+--- err
+argument error: `string.toLowerCase()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".toLowerCase(1, 2, 3, 4)
+  |        ^^^^^^^^^^^
+
+=== string-toUpperCase
+"text".toUpperCase({})
+--- err
+argument error: `string.toUpperCase()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | "text".toUpperCase({})
+  |        ^^^^^^^^^^^
+
+=== string-toUpperCase-2
+"text".toUpperCase(1, 2, 3, 4)
+--- err
+argument error: `string.toUpperCase()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".toUpperCase(1, 2, 3, 4)
+  |        ^^^^^^^^^^^
+
+=== string-toString
+"text".toString({})
+--- err
+argument error: `string.toString()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | "text".toString({})
+  |        ^^^^^^^^
+
+=== string-toString-2
+"text".toString(1, 2, 3, 4)
+--- err
+argument error: `string.toString()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".toString(1, 2, 3, 4)
+  |        ^^^^^^^^
+
+=== string-toNumber
+"text".toNumber()
+--- err
+value error: `string.toNumber()` cannot read `text` as a number
+ --> main.gs:1:8
+  |
+1 | "text".toNumber()
+  |        ^^^^^^^^
+  |
+  = help: a number is digits, optionally with a sign, a decimal point, or an exponent
+
+=== string-toNumber-2
+"text".toNumber({})
+--- err
+argument error: `string.toNumber()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | "text".toNumber({})
+  |        ^^^^^^^^
+
+=== string-toNumber-3
+"text".toNumber(1, 2, 3, 4)
+--- err
+argument error: `string.toNumber()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".toNumber(1, 2, 3, 4)
+  |        ^^^^^^^^
+
+=== string-trim
+"text".trim({})
+--- err
+argument error: `string.trim()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | "text".trim({})
+  |        ^^^^
+
+=== string-trim-2
+"text".trim(1, 2, 3, 4)
+--- err
+argument error: `string.trim()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".trim(1, 2, 3, 4)
+  |        ^^^^
+
+=== string-trimEnd
+"text".trimEnd({})
+--- err
+argument error: `string.trimEnd()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | "text".trimEnd({})
+  |        ^^^^^^^
+
+=== string-trimEnd-2
+"text".trimEnd(1, 2, 3, 4)
+--- err
+argument error: `string.trimEnd()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".trimEnd(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== string-trimStart
+"text".trimStart({})
+--- err
+argument error: `string.trimStart()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | "text".trimStart({})
+  |        ^^^^^^^^^
+
+=== string-trimStart-2
+"text".trimStart(1, 2, 3, 4)
+--- err
+argument error: `string.trimStart()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | "text".trimStart(1, 2, 3, 4)
+  |        ^^^^^^^^^
+
+=== string-missing
+"text".missing()
+--- err
+property error: string has no method `missing`
+ --> main.gs:1:8
+  |
+1 | "text".missing()
+  |        ^^^^^^^
+
+=== number-round
+(5).round({})
+--- err
+argument error: `number.round()` expects argument 1 to be a number, got map
+ --> main.gs:1:5
+  |
+1 | (5).round({})
+  |     ^^^^^
+
+=== number-round-2
+(5).round(1, 2, 3, 4)
+--- err
+argument error: `number.round()` expects between 0 and 1 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).round(1, 2, 3, 4)
+  |     ^^^^^
+
+=== number-floor
+(5).floor({})
+--- err
+argument error: `number.floor()` expects 0 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).floor({})
+  |     ^^^^^
+
+=== number-floor-2
+(5).floor(1, 2, 3, 4)
+--- err
+argument error: `number.floor()` expects 0 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).floor(1, 2, 3, 4)
+  |     ^^^^^
+
+=== number-ceil
+(5).ceil({})
+--- err
+argument error: `number.ceil()` expects 0 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).ceil({})
+  |     ^^^^
+
+=== number-ceil-2
+(5).ceil(1, 2, 3, 4)
+--- err
+argument error: `number.ceil()` expects 0 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).ceil(1, 2, 3, 4)
+  |     ^^^^
+
+=== number-abs
+(5).abs({})
+--- err
+argument error: `number.abs()` expects 0 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).abs({})
+  |     ^^^
+
+=== number-abs-2
+(5).abs(1, 2, 3, 4)
+--- err
+argument error: `number.abs()` expects 0 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).abs(1, 2, 3, 4)
+  |     ^^^
+
+=== number-pow
+(5).pow()
+--- err
+argument error: `number.pow()` expects 1 argument, got 0
+ --> main.gs:1:5
+  |
+1 | (5).pow()
+  |     ^^^
+
+=== number-pow-2
+(5).pow({})
+--- err
+argument error: `number.pow()` expects argument 1 to be a number, got map
+ --> main.gs:1:5
+  |
+1 | (5).pow({})
+  |     ^^^
+
+=== number-pow-3
+(5).pow(1, 2, 3, 4)
+--- err
+argument error: `number.pow()` expects 1 argument, got 4
+ --> main.gs:1:5
+  |
+1 | (5).pow(1, 2, 3, 4)
+  |     ^^^
+
+=== number-clamp
+(5).clamp()
+--- err
+argument error: `number.clamp()` expects 2 arguments, got 0
+ --> main.gs:1:5
+  |
+1 | (5).clamp()
+  |     ^^^^^
+
+=== number-clamp-2
+(5).clamp({})
+--- err
+argument error: `number.clamp()` expects 2 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).clamp({})
+  |     ^^^^^
+
+=== number-clamp-3
+(5).clamp(1, 2, 3, 4)
+--- err
+argument error: `number.clamp()` expects 2 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).clamp(1, 2, 3, 4)
+  |     ^^^^^
+
+=== number-isNaN
+(5).isNaN({})
+--- err
+argument error: `number.isNaN()` expects 0 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).isNaN({})
+  |     ^^^^^
+
+=== number-isNaN-2
+(5).isNaN(1, 2, 3, 4)
+--- err
+argument error: `number.isNaN()` expects 0 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).isNaN(1, 2, 3, 4)
+  |     ^^^^^
+
+=== number-isFinite
+(5).isFinite({})
+--- err
+argument error: `number.isFinite()` expects 0 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).isFinite({})
+  |     ^^^^^^^^
+
+=== number-isFinite-2
+(5).isFinite(1, 2, 3, 4)
+--- err
+argument error: `number.isFinite()` expects 0 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).isFinite(1, 2, 3, 4)
+  |     ^^^^^^^^
+
+=== number-isInfinite
+(5).isInfinite({})
+--- err
+argument error: `number.isInfinite()` expects 0 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).isInfinite({})
+  |     ^^^^^^^^^^
+
+=== number-isInfinite-2
+(5).isInfinite(1, 2, 3, 4)
+--- err
+argument error: `number.isInfinite()` expects 0 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).isInfinite(1, 2, 3, 4)
+  |     ^^^^^^^^^^
+
+=== number-isInteger
+(5).isInteger({})
+--- err
+argument error: `number.isInteger()` expects 0 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).isInteger({})
+  |     ^^^^^^^^^
+
+=== number-isInteger-2
+(5).isInteger(1, 2, 3, 4)
+--- err
+argument error: `number.isInteger()` expects 0 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).isInteger(1, 2, 3, 4)
+  |     ^^^^^^^^^
+
+=== number-isEven
+(5).isEven({})
+--- err
+argument error: `number.isEven()` expects 0 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).isEven({})
+  |     ^^^^^^
+
+=== number-isEven-2
+(5).isEven(1, 2, 3, 4)
+--- err
+argument error: `number.isEven()` expects 0 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).isEven(1, 2, 3, 4)
+  |     ^^^^^^
+
+=== number-isOdd
+(5).isOdd({})
+--- err
+argument error: `number.isOdd()` expects 0 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).isOdd({})
+  |     ^^^^^
+
+=== number-isOdd-2
+(5).isOdd(1, 2, 3, 4)
+--- err
+argument error: `number.isOdd()` expects 0 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).isOdd(1, 2, 3, 4)
+  |     ^^^^^
+
+=== number-isNegative
+(5).isNegative({})
+--- err
+argument error: `number.isNegative()` expects 0 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).isNegative({})
+  |     ^^^^^^^^^^
+
+=== number-isNegative-2
+(5).isNegative(1, 2, 3, 4)
+--- err
+argument error: `number.isNegative()` expects 0 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).isNegative(1, 2, 3, 4)
+  |     ^^^^^^^^^^
+
+=== number-isPositive
+(5).isPositive({})
+--- err
+argument error: `number.isPositive()` expects 0 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).isPositive({})
+  |     ^^^^^^^^^^
+
+=== number-isPositive-2
+(5).isPositive(1, 2, 3, 4)
+--- err
+argument error: `number.isPositive()` expects 0 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).isPositive(1, 2, 3, 4)
+  |     ^^^^^^^^^^
+
+=== number-isZero
+(5).isZero({})
+--- err
+argument error: `number.isZero()` expects 0 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).isZero({})
+  |     ^^^^^^
+
+=== number-isZero-2
+(5).isZero(1, 2, 3, 4)
+--- err
+argument error: `number.isZero()` expects 0 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).isZero(1, 2, 3, 4)
+  |     ^^^^^^
+
+=== number-toString
+(5).toString({})
+--- err
+argument error: `number.toString()` expects 0 arguments, got 1
+ --> main.gs:1:5
+  |
+1 | (5).toString({})
+  |     ^^^^^^^^
+
+=== number-toString-2
+(5).toString(1, 2, 3, 4)
+--- err
+argument error: `number.toString()` expects 0 arguments, got 4
+ --> main.gs:1:5
+  |
+1 | (5).toString(1, 2, 3, 4)
+  |     ^^^^^^^^
+
+=== number-missing
+(5).missing()
+--- err
+property error: number has no method `missing`
+ --> main.gs:1:5
+  |
+1 | (5).missing()
+  |     ^^^^^^^
+
+=== list-chunk
+[1, 2].chunk()
+--- err
+argument error: `list.chunk()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].chunk()
+  |        ^^^^^
+
+=== list-chunk-2
+[1, 2].chunk({})
+--- err
+argument error: `list.chunk()` expects argument 1 to be a number, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].chunk({})
+  |        ^^^^^
+
+=== list-chunk-3
+[1, 2].chunk(1, 2, 3, 4)
+--- err
+argument error: `list.chunk()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].chunk(1, 2, 3, 4)
+  |        ^^^^^
+
+=== list-concat
+[1, 2].concat()
+--- err
+argument error: `list.concat()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].concat()
+  |        ^^^^^^
+
+=== list-concat-2
+[1, 2].concat({})
+--- err
+argument error: `list.concat()` expects argument 1 to be a list, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].concat({})
+  |        ^^^^^^
+  |
+  = help: `concat` joins two lists; to repeat a list, multiply it
+
+=== list-concat-3
+[1, 2].concat(1.5)
+--- err
+argument error: `list.concat()` expects argument 1 to be a list, got number
+ --> main.gs:1:8
+  |
+1 | [1, 2].concat(1.5)
+  |        ^^^^^^
+  |
+  = help: `concat` joins two lists; to repeat a list, multiply it
+
+=== list-concat-4
+[1, 2].concat(1, 2, 3, 4)
+--- err
+argument error: `list.concat()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].concat(1, 2, 3, 4)
+  |        ^^^^^^
+
+=== list-contains
+[1, 2].contains()
+--- err
+argument error: `list.contains()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].contains()
+  |        ^^^^^^^^
+
+=== list-contains-2
+[1, 2].contains(1, 2, 3, 4)
+--- err
+argument error: `list.contains()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].contains(1, 2, 3, 4)
+  |        ^^^^^^^^
+
+=== list-each
+[1, 2].each()
+--- err
+argument error: `list.each()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].each()
+  |        ^^^^
+
+=== list-each-2
+[1, 2].each({})
+--- err
+argument error: `list.each()` expects argument 1 to be a function, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].each({})
+  |        ^^^^
+
+=== list-each-3
+[1, 2].each(1.5)
+--- err
+argument error: `list.each()` expects argument 1 to be a function, got number
+ --> main.gs:1:8
+  |
+1 | [1, 2].each(1.5)
+  |        ^^^^
+
+=== list-each-4
+[1, 2].each(1, 2, 3, 4)
+--- err
+argument error: `list.each()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].each(1, 2, 3, 4)
+  |        ^^^^
+
+=== list-every
+[1, 2].every()
+--- err
+argument error: `list.every()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].every()
+  |        ^^^^^
+
+=== list-every-2
+[1, 2].every({})
+--- err
+argument error: `list.every()` expects argument 1 to be a function, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].every({})
+  |        ^^^^^
+
+=== list-every-3
+[1, 2].every(1.5)
+--- err
+argument error: `list.every()` expects argument 1 to be a function, got number
+ --> main.gs:1:8
+  |
+1 | [1, 2].every(1.5)
+  |        ^^^^^
+
+=== list-every-4
+[1, 2].every(1, 2, 3, 4)
+--- err
+argument error: `list.every()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].every(1, 2, 3, 4)
+  |        ^^^^^
+
+=== list-fill
+[1, 2].fill()
+--- err
+argument error: `list.fill()` expects between 1 and 3 arguments, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].fill()
+  |        ^^^^
+
+=== list-fill-2
+[1, 2].fill(1, 2, 3, 4)
+--- err
+argument error: `list.fill()` expects between 1 and 3 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].fill(1, 2, 3, 4)
+  |        ^^^^
+
+=== list-filter
+[1, 2].filter()
+--- err
+argument error: `list.filter()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].filter()
+  |        ^^^^^^
+
+=== list-filter-2
+[1, 2].filter({})
+--- err
+argument error: `list.filter()` expects argument 1 to be a function, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].filter({})
+  |        ^^^^^^
+
+=== list-filter-3
+[1, 2].filter(1.5)
+--- err
+argument error: `list.filter()` expects argument 1 to be a function, got number
+ --> main.gs:1:8
+  |
+1 | [1, 2].filter(1.5)
+  |        ^^^^^^
+
+=== list-filter-4
+[1, 2].filter(1, 2, 3, 4)
+--- err
+argument error: `list.filter()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].filter(1, 2, 3, 4)
+  |        ^^^^^^
+
+=== list-find
+[1, 2].find()
+--- err
+argument error: `list.find()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].find()
+  |        ^^^^
+
+=== list-find-2
+[1, 2].find({})
+--- err
+argument error: `list.find()` expects argument 1 to be a function, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].find({})
+  |        ^^^^
+
+=== list-find-3
+[1, 2].find(1.5)
+--- err
+argument error: `list.find()` expects argument 1 to be a function, got number
+ --> main.gs:1:8
+  |
+1 | [1, 2].find(1.5)
+  |        ^^^^
+
+=== list-find-4
+[1, 2].find(1, 2, 3, 4)
+--- err
+argument error: `list.find()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].find(1, 2, 3, 4)
+  |        ^^^^
+
+=== list-findIndex
+[1, 2].findIndex()
+--- err
+argument error: `list.findIndex()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].findIndex()
+  |        ^^^^^^^^^
+
+=== list-findIndex-2
+[1, 2].findIndex({})
+--- err
+argument error: `list.findIndex()` expects argument 1 to be a function, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].findIndex({})
+  |        ^^^^^^^^^
+
+=== list-findIndex-3
+[1, 2].findIndex(1.5)
+--- err
+argument error: `list.findIndex()` expects argument 1 to be a function, got number
+ --> main.gs:1:8
+  |
+1 | [1, 2].findIndex(1.5)
+  |        ^^^^^^^^^
+
+=== list-findIndex-4
+[1, 2].findIndex(1, 2, 3, 4)
+--- err
+argument error: `list.findIndex()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].findIndex(1, 2, 3, 4)
+  |        ^^^^^^^^^
+
+=== list-first
+[1, 2].first({})
+--- err
+argument error: `list.first()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | [1, 2].first({})
+  |        ^^^^^
+
+=== list-first-2
+[1, 2].first(1, 2, 3, 4)
+--- err
+argument error: `list.first()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].first(1, 2, 3, 4)
+  |        ^^^^^
+
+=== list-flatMap
+[1, 2].flatMap()
+--- err
+argument error: `list.flatMap()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].flatMap()
+  |        ^^^^^^^
+
+=== list-flatMap-2
+[1, 2].flatMap({})
+--- err
+argument error: `list.flatMap()` expects argument 1 to be a function, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].flatMap({})
+  |        ^^^^^^^
+
+=== list-flatMap-3
+[1, 2].flatMap(1.5)
+--- err
+argument error: `list.flatMap()` expects argument 1 to be a function, got number
+ --> main.gs:1:8
+  |
+1 | [1, 2].flatMap(1.5)
+  |        ^^^^^^^
+
+=== list-flatMap-4
+[1, 2].flatMap(1, 2, 3, 4)
+--- err
+argument error: `list.flatMap()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].flatMap(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== list-flatten
+[1, 2].flatten({})
+--- err
+argument error: `list.flatten()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | [1, 2].flatten({})
+  |        ^^^^^^^
+
+=== list-flatten-2
+[1, 2].flatten(1, 2, 3, 4)
+--- err
+argument error: `list.flatten()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].flatten(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== list-indexOf
+[1, 2].indexOf()
+--- err
+argument error: `list.indexOf()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].indexOf()
+  |        ^^^^^^^
+
+=== list-indexOf-2
+[1, 2].indexOf(1, 2, 3, 4)
+--- err
+argument error: `list.indexOf()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].indexOf(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== list-insertAt
+[1, 2].insertAt()
+--- err
+argument error: `list.insertAt()` expects 2 arguments, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].insertAt()
+  |        ^^^^^^^^
+
+=== list-insertAt-2
+[1, 2].insertAt({})
+--- err
+argument error: `list.insertAt()` expects 2 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | [1, 2].insertAt({})
+  |        ^^^^^^^^
+
+=== list-insertAt-3
+[1, 2].insertAt(1, 2, 3, 4)
+--- err
+argument error: `list.insertAt()` expects 2 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].insertAt(1, 2, 3, 4)
+  |        ^^^^^^^^
+
+=== list-isEmpty
+[1, 2].isEmpty({})
+--- err
+argument error: `list.isEmpty()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | [1, 2].isEmpty({})
+  |        ^^^^^^^
+
+=== list-isEmpty-2
+[1, 2].isEmpty(1, 2, 3, 4)
+--- err
+argument error: `list.isEmpty()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].isEmpty(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== list-join
+[1, 2].join()
+--- err
+argument error: `list.join()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].join()
+  |        ^^^^
+
+=== list-join-2
+[1, 2].join({})
+--- err
+argument error: `list.join()` expects argument 1 to be a string, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].join({})
+  |        ^^^^
+
+=== list-join-3
+[1, 2].join(1.5)
+--- err
+argument error: `list.join()` expects argument 1 to be a string, got number
+ --> main.gs:1:8
+  |
+1 | [1, 2].join(1.5)
+  |        ^^^^
+
+=== list-join-4
+[1, 2].join(1, 2, 3, 4)
+--- err
+argument error: `list.join()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].join(1, 2, 3, 4)
+  |        ^^^^
+
+=== list-last
+[1, 2].last({})
+--- err
+argument error: `list.last()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | [1, 2].last({})
+  |        ^^^^
+
+=== list-last-2
+[1, 2].last(1, 2, 3, 4)
+--- err
+argument error: `list.last()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].last(1, 2, 3, 4)
+  |        ^^^^
+
+=== list-length
+[1, 2].length({})
+--- err
+argument error: `list.length()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | [1, 2].length({})
+  |        ^^^^^^
+
+=== list-length-2
+[1, 2].length(1, 2, 3, 4)
+--- err
+argument error: `list.length()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].length(1, 2, 3, 4)
+  |        ^^^^^^
+
+=== list-map
+[1, 2].map()
+--- err
+argument error: `list.map()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].map()
+  |        ^^^
+
+=== list-map-2
+[1, 2].map({})
+--- err
+argument error: `list.map()` expects argument 1 to be a function, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].map({})
+  |        ^^^
+
+=== list-map-3
+[1, 2].map(1.5)
+--- err
+argument error: `list.map()` expects argument 1 to be a function, got number
+ --> main.gs:1:8
+  |
+1 | [1, 2].map(1.5)
+  |        ^^^
+
+=== list-map-4
+[1, 2].map(1, 2, 3, 4)
+--- err
+argument error: `list.map()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].map(1, 2, 3, 4)
+  |        ^^^
+
+=== list-pop
+[1, 2].pop({})
+--- err
+argument error: `list.pop()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | [1, 2].pop({})
+  |        ^^^
+
+=== list-pop-2
+[1, 2].pop(1, 2, 3, 4)
+--- err
+argument error: `list.pop()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].pop(1, 2, 3, 4)
+  |        ^^^
+
+=== list-push
+[1, 2].push()
+--- err
+argument error: `list.push()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].push()
+  |        ^^^^
+
+=== list-push-2
+[1, 2].push(1, 2, 3, 4)
+--- err
+argument error: `list.push()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].push(1, 2, 3, 4)
+  |        ^^^^
+
+=== list-reduce
+[1, 2].reduce()
+--- err
+argument error: `list.reduce()` expects between 1 and 2 arguments, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].reduce()
+  |        ^^^^^^
+
+=== list-reduce-2
+[1, 2].reduce({})
+--- err
+argument error: `list.reduce()` expects argument 1 to be a function, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].reduce({})
+  |        ^^^^^^
+
+=== list-reduce-3
+[1, 2].reduce(1.5)
+--- err
+argument error: `list.reduce()` expects argument 1 to be a function, got number
+ --> main.gs:1:8
+  |
+1 | [1, 2].reduce(1.5)
+  |        ^^^^^^
+
+=== list-reduce-4
+[1, 2].reduce(1, 2, 3, 4)
+--- err
+argument error: `list.reduce()` expects between 1 and 2 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].reduce(1, 2, 3, 4)
+  |        ^^^^^^
+
+=== list-removeAt
+[1, 2].removeAt()
+--- err
+argument error: `list.removeAt()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].removeAt()
+  |        ^^^^^^^^
+
+=== list-removeAt-2
+[1, 2].removeAt({})
+--- err
+argument error: `list.removeAt()` expects argument 1 to be a number, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].removeAt({})
+  |        ^^^^^^^^
+
+=== list-removeAt-3
+[1, 2].removeAt(1, 2, 3, 4)
+--- err
+argument error: `list.removeAt()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].removeAt(1, 2, 3, 4)
+  |        ^^^^^^^^
+
+=== list-reverse
+[1, 2].reverse({})
+--- err
+argument error: `list.reverse()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | [1, 2].reverse({})
+  |        ^^^^^^^
+
+=== list-reverse-2
+[1, 2].reverse(1, 2, 3, 4)
+--- err
+argument error: `list.reverse()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].reverse(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== list-shift
+[1, 2].shift({})
+--- err
+argument error: `list.shift()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | [1, 2].shift({})
+  |        ^^^^^
+
+=== list-shift-2
+[1, 2].shift(1, 2, 3, 4)
+--- err
+argument error: `list.shift()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].shift(1, 2, 3, 4)
+  |        ^^^^^
+
+=== list-slice
+[1, 2].slice()
+--- err
+argument error: `list.slice()` expects between 1 and 2 arguments, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].slice()
+  |        ^^^^^
+
+=== list-slice-2
+[1, 2].slice({})
+--- err
+argument error: `list.slice()` expects argument 1 to be a number, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].slice({})
+  |        ^^^^^
+
+=== list-slice-3
+[1, 2].slice(1, 2, 3, 4)
+--- err
+argument error: `list.slice()` expects between 1 and 2 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].slice(1, 2, 3, 4)
+  |        ^^^^^
+
+=== list-some
+[1, 2].some()
+--- err
+argument error: `list.some()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].some()
+  |        ^^^^
+
+=== list-some-2
+[1, 2].some({})
+--- err
+argument error: `list.some()` expects argument 1 to be a function, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].some({})
+  |        ^^^^
+
+=== list-some-3
+[1, 2].some(1.5)
+--- err
+argument error: `list.some()` expects argument 1 to be a function, got number
+ --> main.gs:1:8
+  |
+1 | [1, 2].some(1.5)
+  |        ^^^^
+
+=== list-some-4
+[1, 2].some(1, 2, 3, 4)
+--- err
+argument error: `list.some()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].some(1, 2, 3, 4)
+  |        ^^^^
+
+=== list-sort
+[1, 2].sort({})
+--- err
+argument error: `list.sort()` expects argument 1 to be a function, got map
+ --> main.gs:1:8
+  |
+1 | [1, 2].sort({})
+  |        ^^^^
+
+=== list-sort-2
+[1, 2].sort(1.5)
+--- err
+argument error: `list.sort()` expects argument 1 to be a function, got number
+ --> main.gs:1:8
+  |
+1 | [1, 2].sort(1.5)
+  |        ^^^^
+
+=== list-sort-3
+[1, 2].sort(1, 2, 3, 4)
+--- err
+argument error: `list.sort()` expects between 0 and 1 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].sort(1, 2, 3, 4)
+  |        ^^^^
+
+=== list-tail
+[1, 2].tail({})
+--- err
+argument error: `list.tail()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | [1, 2].tail({})
+  |        ^^^^
+
+=== list-tail-2
+[1, 2].tail(1, 2, 3, 4)
+--- err
+argument error: `list.tail()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].tail(1, 2, 3, 4)
+  |        ^^^^
+
+=== list-toString
+[1, 2].toString({})
+--- err
+argument error: `list.toString()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | [1, 2].toString({})
+  |        ^^^^^^^^
+
+=== list-toString-2
+[1, 2].toString(1, 2, 3, 4)
+--- err
+argument error: `list.toString()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].toString(1, 2, 3, 4)
+  |        ^^^^^^^^
+
+=== list-unique
+[1, 2].unique({})
+--- err
+argument error: `list.unique()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | [1, 2].unique({})
+  |        ^^^^^^
+
+=== list-unique-2
+[1, 2].unique(1, 2, 3, 4)
+--- err
+argument error: `list.unique()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].unique(1, 2, 3, 4)
+  |        ^^^^^^
+
+=== list-unshift
+[1, 2].unshift()
+--- err
+argument error: `list.unshift()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | [1, 2].unshift()
+  |        ^^^^^^^
+
+=== list-unshift-2
+[1, 2].unshift(1, 2, 3, 4)
+--- err
+argument error: `list.unshift()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | [1, 2].unshift(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== list-missing
+[1, 2].missing()
+--- err
+property error: list has no method `missing`
+ --> main.gs:1:8
+  |
+1 | [1, 2].missing()
+  |        ^^^^^^^
+
+=== map-entries
+{a: 1}.entries({})
+--- err
+argument error: `map.entries()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | {a: 1}.entries({})
+  |        ^^^^^^^
+
+=== map-entries-2
+{a: 1}.entries(1, 2, 3, 4)
+--- err
+argument error: `map.entries()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | {a: 1}.entries(1, 2, 3, 4)
+  |        ^^^^^^^
+
+=== map-get
+{a: 1}.get()
+--- err
+argument error: `map.get()` expects between 1 and 2 arguments, got 0
+ --> main.gs:1:8
+  |
+1 | {a: 1}.get()
+  |        ^^^
+
+=== map-get-2
+{a: 1}.get({})
+--- err
+type error: `map.get()` cannot use map as a map key
+ --> main.gs:1:8
+  |
+1 | {a: 1}.get({})
+  |        ^^^
+  |
+  = help: a map key has to be a string, a number, or a boolean
+
+=== map-get-3
+{a: 1}.get(1, 2, 3, 4)
+--- err
+argument error: `map.get()` expects between 1 and 2 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | {a: 1}.get(1, 2, 3, 4)
+  |        ^^^
+
+=== map-has
+{a: 1}.has()
+--- err
+argument error: `map.has()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | {a: 1}.has()
+  |        ^^^
+
+=== map-has-2
+{a: 1}.has({})
+--- err
+type error: `map.has()` cannot use map as a map key
+ --> main.gs:1:8
+  |
+1 | {a: 1}.has({})
+  |        ^^^
+  |
+  = help: a map key has to be a string, a number, or a boolean
+
+=== map-has-3
+{a: 1}.has(1, 2, 3, 4)
+--- err
+argument error: `map.has()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | {a: 1}.has(1, 2, 3, 4)
+  |        ^^^
+
+=== map-keys
+{a: 1}.keys({})
+--- err
+argument error: `map.keys()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | {a: 1}.keys({})
+  |        ^^^^
+
+=== map-keys-2
+{a: 1}.keys(1, 2, 3, 4)
+--- err
+argument error: `map.keys()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | {a: 1}.keys(1, 2, 3, 4)
+  |        ^^^^
+
+=== map-length
+{a: 1}.length({})
+--- err
+argument error: `map.length()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | {a: 1}.length({})
+  |        ^^^^^^
+
+=== map-length-2
+{a: 1}.length(1, 2, 3, 4)
+--- err
+argument error: `map.length()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | {a: 1}.length(1, 2, 3, 4)
+  |        ^^^^^^
+
+=== map-merge
+{a: 1}.merge()
+--- err
+argument error: `map.merge()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | {a: 1}.merge()
+  |        ^^^^^
+
+=== map-merge-2
+{a: 1}.merge(1.5)
+--- err
+argument error: `map.merge()` expects argument 1 to be a map, got number
+ --> main.gs:1:8
+  |
+1 | {a: 1}.merge(1.5)
+  |        ^^^^^
+
+=== map-merge-3
+{a: 1}.merge(1, 2, 3, 4)
+--- err
+argument error: `map.merge()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | {a: 1}.merge(1, 2, 3, 4)
+  |        ^^^^^
+
+=== map-remove
+{a: 1}.remove()
+--- err
+argument error: `map.remove()` expects 1 argument, got 0
+ --> main.gs:1:8
+  |
+1 | {a: 1}.remove()
+  |        ^^^^^^
+
+=== map-remove-2
+{a: 1}.remove({})
+--- err
+type error: `map.remove()` cannot use map as a map key
+ --> main.gs:1:8
+  |
+1 | {a: 1}.remove({})
+  |        ^^^^^^
+  |
+  = help: a map key has to be a string, a number, or a boolean
+
+=== map-remove-3
+{a: 1}.remove(1, 2, 3, 4)
+--- err
+argument error: `map.remove()` expects 1 argument, got 4
+ --> main.gs:1:8
+  |
+1 | {a: 1}.remove(1, 2, 3, 4)
+  |        ^^^^^^
+
+=== map-set
+{a: 1}.set()
+--- err
+argument error: `map.set()` expects 2 arguments, got 0
+ --> main.gs:1:8
+  |
+1 | {a: 1}.set()
+  |        ^^^
+
+=== map-set-2
+{a: 1}.set({})
+--- err
+argument error: `map.set()` expects 2 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | {a: 1}.set({})
+  |        ^^^
+
+=== map-set-3
+{a: 1}.set(1, 2, 3, 4)
+--- err
+argument error: `map.set()` expects 2 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | {a: 1}.set(1, 2, 3, 4)
+  |        ^^^
+
+=== map-values
+{a: 1}.values({})
+--- err
+argument error: `map.values()` expects 0 arguments, got 1
+ --> main.gs:1:8
+  |
+1 | {a: 1}.values({})
+  |        ^^^^^^
+
+=== map-values-2
+{a: 1}.values(1, 2, 3, 4)
+--- err
+argument error: `map.values()` expects 0 arguments, got 4
+ --> main.gs:1:8
+  |
+1 | {a: 1}.values(1, 2, 3, 4)
+  |        ^^^^^^
+
+=== map-missing
+{a: 1}.missing()
+--- err
+property error: a map has no method `missing`
+ --> main.gs:1:8
+  |
+1 | {a: 1}.missing()
+  |        ^^^^^^^
+
+=== boolean-toString
+true.toString({})
+--- err
+argument error: `boolean.toString()` expects 0 arguments, got 1
+ --> main.gs:1:6
+  |
+1 | true.toString({})
+  |      ^^^^^^^^
+
+=== boolean-toString-2
+true.toString(1, 2, 3, 4)
+--- err
+argument error: `boolean.toString()` expects 0 arguments, got 4
+ --> main.gs:1:6
+  |
+1 | true.toString(1, 2, 3, 4)
+  |      ^^^^^^^^
+
+=== boolean-missing
+true.missing()
+--- err
+property error: boolean has no method `missing`
+ --> main.gs:1:6
+  |
+1 | true.missing()
+  |      ^^^^^^^
+
+=== null-toString
+null.toString({})
+--- err
+argument error: `null.toString()` expects 0 arguments, got 1
+ --> main.gs:1:6
+  |
+1 | null.toString({})
+  |      ^^^^^^^^
+
+=== null-toString-2
+null.toString(1, 2, 3, 4)
+--- err
+argument error: `null.toString()` expects 0 arguments, got 4
+ --> main.gs:1:6
+  |
+1 | null.toString(1, 2, 3, 4)
+  |      ^^^^^^^^
+
+=== null-missing
+null.missing()
+--- err
+property error: null has no method `missing`
+ --> main.gs:1:6
+  |
+1 | null.missing()
+  |      ^^^^^^^
+
+=== date-toString
+import "ghost:date"
+date.of(2024, 1, 2).toString({})
+--- err
+argument error: `date.toString()` expects 0 arguments, got 1
+ --> main.gs:2:21
+  |
+2 | date.of(2024, 1, 2).toString({})
+  |                     ^^^^^^^^
+
+=== date-toString-2
+import "ghost:date"
+date.of(2024, 1, 2).toString(1, 2, 3, 4)
+--- err
+argument error: `date.toString()` expects 0 arguments, got 4
+ --> main.gs:2:21
+  |
+2 | date.of(2024, 1, 2).toString(1, 2, 3, 4)
+  |                     ^^^^^^^^
+
+=== date-missing
+import "ghost:date"
+date.of(2024, 1, 2).missing()
+--- err
+property error: date has no method `missing`
+ --> main.gs:2:21
+  |
+2 | date.of(2024, 1, 2).missing()
+  |                     ^^^^^^^
+
+=== duration-years
+import "ghost:date"
+date.duration(1, 2, 3).years({})
+--- err
+argument error: `duration.years()` expects 0 arguments, got 1
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).years({})
+  |                        ^^^^^
+
+=== duration-years-2
+import "ghost:date"
+date.duration(1, 2, 3).years(1, 2, 3, 4)
+--- err
+argument error: `duration.years()` expects 0 arguments, got 4
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).years(1, 2, 3, 4)
+  |                        ^^^^^
+
+=== duration-months
+import "ghost:date"
+date.duration(1, 2, 3).months({})
+--- err
+argument error: `duration.months()` expects 0 arguments, got 1
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).months({})
+  |                        ^^^^^^
+
+=== duration-months-2
+import "ghost:date"
+date.duration(1, 2, 3).months(1, 2, 3, 4)
+--- err
+argument error: `duration.months()` expects 0 arguments, got 4
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).months(1, 2, 3, 4)
+  |                        ^^^^^^
+
+=== duration-days
+import "ghost:date"
+date.duration(1, 2, 3).days({})
+--- err
+argument error: `duration.days()` expects 0 arguments, got 1
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).days({})
+  |                        ^^^^
+
+=== duration-days-2
+import "ghost:date"
+date.duration(1, 2, 3).days(1, 2, 3, 4)
+--- err
+argument error: `duration.days()` expects 0 arguments, got 4
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).days(1, 2, 3, 4)
+  |                        ^^^^
+
+=== duration-hours
+import "ghost:date"
+date.duration(1, 2, 3).hours({})
+--- err
+argument error: `duration.hours()` expects 0 arguments, got 1
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).hours({})
+  |                        ^^^^^
+
+=== duration-hours-2
+import "ghost:date"
+date.duration(1, 2, 3).hours(1, 2, 3, 4)
+--- err
+argument error: `duration.hours()` expects 0 arguments, got 4
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).hours(1, 2, 3, 4)
+  |                        ^^^^^
+
+=== duration-minutes
+import "ghost:date"
+date.duration(1, 2, 3).minutes({})
+--- err
+argument error: `duration.minutes()` expects 0 arguments, got 1
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).minutes({})
+  |                        ^^^^^^^
+
+=== duration-minutes-2
+import "ghost:date"
+date.duration(1, 2, 3).minutes(1, 2, 3, 4)
+--- err
+argument error: `duration.minutes()` expects 0 arguments, got 4
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).minutes(1, 2, 3, 4)
+  |                        ^^^^^^^
+
+=== duration-seconds
+import "ghost:date"
+date.duration(1, 2, 3).seconds({})
+--- err
+argument error: `duration.seconds()` expects 0 arguments, got 1
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).seconds({})
+  |                        ^^^^^^^
+
+=== duration-seconds-2
+import "ghost:date"
+date.duration(1, 2, 3).seconds(1, 2, 3, 4)
+--- err
+argument error: `duration.seconds()` expects 0 arguments, got 4
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).seconds(1, 2, 3, 4)
+  |                        ^^^^^^^
+
+=== duration-toString
+import "ghost:date"
+date.duration(1, 2, 3).toString({})
+--- err
+argument error: `duration.toString()` expects 0 arguments, got 1
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).toString({})
+  |                        ^^^^^^^^
+
+=== duration-toString-2
+import "ghost:date"
+date.duration(1, 2, 3).toString(1, 2, 3, 4)
+--- err
+argument error: `duration.toString()` expects 0 arguments, got 4
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).toString(1, 2, 3, 4)
+  |                        ^^^^^^^^
+
+=== duration-missing
+import "ghost:date"
+date.duration(1, 2, 3).missing()
+--- err
+property error: duration has no method `missing`
+ --> main.gs:2:24
+  |
+2 | date.duration(1, 2, 3).missing()
+  |                        ^^^^^^^

@@ -1,0 +1,336 @@
+=== list-arithmetic-1
+result = (([1, 2, 3] + 10).toString())
+console.log(type(result), result)
+--- out
+string [11, 12, 13]
+
+=== list-arithmetic-2
+result = ((10 + [1, 2, 3]).toString())
+console.log(type(result), result)
+--- out
+string [11, 12, 13]
+
+=== list-arithmetic-3
+result = (([1, 2, 3] * 2).toString())
+console.log(type(result), result)
+--- out
+string [2, 4, 6]
+
+=== list-arithmetic-4
+result = ((2 * [1, 2, 3]).toString())
+console.log(type(result), result)
+--- out
+string [2, 4, 6]
+
+=== list-arithmetic-5
+result = (([1, 2, 3] - 1).toString())
+console.log(type(result), result)
+--- out
+string [0, 1, 2]
+
+=== list-arithmetic-6
+result = (([10, 20] / 4).toString())
+console.log(type(result), result)
+--- out
+string [2.5, 5]
+
+=== list-arithmetic-7
+result = (([10, 20] % 3).toString())
+console.log(type(result), result)
+--- out
+string [1, 2]
+
+=== list-arithmetic-8
+result = (([1, 2, 3] + [10, 20, 30]).toString())
+console.log(type(result), result)
+--- out
+string [11, 22, 33]
+
+=== list-arithmetic-9
+result = (([1, 2] * [3, 4]).toString())
+console.log(type(result), result)
+--- out
+string [3, 8]
+
+=== list-arithmetic-10
+result = (([[1, 2], [3, 4]] * 2).toString())
+console.log(type(result), result)
+--- out
+string [[2, 4], [6, 8]]
+
+=== list-arithmetic-11
+result = (([[1, 2], [3, 4]] + [[10, 20], [30, 40]]).toString())
+console.log(type(result), result)
+--- out
+string [[11, 22], [33, 44]]
+
+=== list-arithmetic-12
+result = (([[1, 2], [3, 4]] + [10, 20]).toString())
+console.log(type(result), result)
+--- out
+string [[11, 22], [13, 24]]
+
+=== list-arithmetic-13
+result = (([[1, 2], [3, 4]] + [[10], [20]]).toString())
+console.log(type(result), result)
+--- out
+string [[11, 12], [23, 24]]
+
+=== list-arithmetic-14
+result = (([1, 2] + [5]).toString())
+console.log(type(result), result)
+--- out
+string [6, 7]
+
+=== list-arithmetic-15
+result = (([1, 2] + 1).toString())
+console.log(type(result), result)
+--- out
+string [2, 3]
+
+=== list-arithmetic-16
+a = [1, 2, 3]; a += 10;
+result = (a.toString())
+console.log(type(result), result)
+--- out
+string [11, 12, 13]
+
+=== list-arithmetic-17
+a = [1, 2, 3]; a *= [2, 2, 2];
+result = (a.toString())
+console.log(type(result), result)
+--- out
+string [2, 4, 6]
+
+=== list-arithmetic-18
+a = [[1, 2]]; a -= 1;
+result = (a.toString())
+console.log(type(result), result)
+--- out
+string [[0, 1]]
+
+=== list-arithmetic-19
+result = (([] + []).toString())
+console.log(type(result), result)
+--- out
+string []
+
+=== list-equality-1
+result = ([1, 2] == [1, 2])
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-equality-2
+result = ([1, 2] == [1, 3])
+console.log(type(result), result)
+--- out
+boolean false
+
+=== list-equality-3
+result = ([1, 2] == [1, 2, 3])
+console.log(type(result), result)
+--- out
+boolean false
+
+=== list-equality-4
+result = ([1, 2] != [1, 3])
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-equality-5
+result = ([1, 2] != [1, 2])
+console.log(type(result), result)
+--- out
+boolean false
+
+=== list-equality-6
+result = ([[1], [2]] == [[1], [2]])
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-equality-7
+result = ([[1], [2]] == [[1], [3]])
+console.log(type(result), result)
+--- out
+boolean false
+
+=== list-equality-8
+result = (["a", "b"] == ["a", "b"])
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-equality-9
+result = (["a", "b"] == ["a", "c"])
+console.log(type(result), result)
+--- out
+boolean false
+
+=== list-equality-10
+result = ([1, "a", true] == [1, "a", true])
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-equality-11
+result = ([] == [])
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-equality-12
+result = ([null] == [null])
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-equality-13
+result = ([1] == [true])
+console.log(type(result), result)
+--- out
+boolean false
+
+=== list-equality-14
+a = [1, 2] + [1, 2];
+result = (a == [2, 4])
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-equality-15
+import "ghost:math";
+result = ([1, 2] + [3, 4] == math.add([1, 2], [3, 4]))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-equality-16
+import "ghost:math";
+result = ([[1, 2], [3, 4]] + [10, 20] == math.add([[1, 2], [3, 4]], [10, 20]))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-equality-17
+import "ghost:math";
+result = ([[1, 2], [3, 4]] * 2 == math.multiply([[1, 2], [3, 4]], 2))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-equality-18
+import "ghost:math";
+result = ([10, 20] / 4 == math.divide([10, 20], 4))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== list-concat-1
+result = ([1, 2].concat([3, 4]).toString())
+console.log(type(result), result)
+--- out
+string [1, 2, 3, 4]
+
+=== list-concat-2 [V11]
+result = (["a"].concat(["b"]).toString())
+console.log(type(result), result)
+--- out
+string ["a", "b"]
+--- go out
+string [a, b]
+
+=== list-concat-3
+result = ([].concat([1]).toString())
+console.log(type(result), result)
+--- out
+string [1]
+
+=== list-concat-4
+result = ([1].concat([]).toString())
+console.log(type(result), result)
+--- out
+string [1]
+
+=== list-concat-5
+a = [1, 2]; a.concat([3]);
+result = (a.toString())
+console.log(type(result), result)
+--- out
+string [1, 2]
+
+=== list-operator-errors-1
+[1, 2] + [1, 2, 3]
+--- err
+value error: cannot use `+` between these values: shapes 2 and 3 cannot be combined
+ --> main.gs:1:8
+  |
+1 | [1, 2] + [1, 2, 3]
+  |        ^
+
+=== list-operator-errors-2
+["a"] + [1]
+--- err
+value error: cannot use `+` between these values: expected a number or a list of numbers, found string
+ --> main.gs:1:7
+  |
+1 | ["a"] + [1]
+  |       ^
+
+=== list-operator-errors-3
+[[1, 2], [3]] + 1
+--- err
+value error: cannot use `+` between these values: lists have to be rectangular to combine elementwise
+ --> main.gs:1:15
+  |
+1 | [[1, 2], [3]] + 1
+  |               ^
+
+=== list-operator-errors-4
+[1, 2] / 0
+--- err
+value error: cannot divide by zero
+ --> main.gs:1:8
+  |
+1 | [1, 2] / 0
+  |        ^
+
+=== list-operator-errors-5
+[1, 2] % 0
+--- err
+value error: cannot take the remainder of a division by zero
+ --> main.gs:1:8
+  |
+1 | [1, 2] % 0
+  |        ^
+
+=== list-operator-errors-6
+[1, 2] + true
+--- err
+type error: cannot use `+` between list and boolean
+ --> main.gs:1:8
+  |
+1 | [1, 2] + true
+  |        ^
+
+=== list-operator-errors-7
+"a" + [1]
+--- err
+type error: cannot use `+` between string and list
+ --> main.gs:1:5
+  |
+1 | "a" + [1]
+  |     ^
+
+=== list-operator-errors-8
+[1, 2] < [3, 4]
+--- err
+type error: cannot use `<` between two lists
+ --> main.gs:1:8
+  |
+1 | [1, 2] < [3, 4]
+  |        ^
+  |
+  = help: list arithmetic covers `+`, `-`, `*`, `/`, and `%`; to join two lists use `concat`

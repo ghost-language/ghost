@@ -1,0 +1,17 @@
+=== to-string-is-universal-1
+result = (true.toString())
+console.log(type(result), result)
+--- out
+string true
+
+=== to-string-is-universal-2
+result = (false.toString())
+console.log(type(result), result)
+--- out
+string false
+
+=== to-string-is-universal-3
+result = (null.toString())
+console.log(type(result), result)
+--- out
+string null

@@ -1,0 +1,260 @@
+The programs in `examples/`, except those that animate, serve, load a plugin, or
+print a seeded random sequence (which changes once, by D5).
+
+=== abort
+--- copy examples
+--- args abort.gs
+--- out
+hello
+world
+123
+456
+--- err
+value error: abort example failed
+ --> abort.gs:4:11
+  |
+4 |     ghost.abort("abort example failed")
+  |           ^^^^^
+  |
+  = in abort(), called at abort.gs:15:1
+
+=== ada
+--- copy examples
+--- args ada.gs
+--- out
+=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+  Ada:   v0.3
+  Ghost: v1.0.0-beta.3
+
+  Ada is a rudimentary AI based on ELIZA.
+  Speak with Ada in plain English, and they will reply.
+=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+
+--- err
+type error: cannot call class, which is not a function
+  --> ada.gs:83:7
+   |
+83 | ada = Ada()
+   |       ^^^
+
+=== animal
+--- copy examples
+--- args animal.gs
+
+=== bug
+--- copy examples
+--- args bug.gs
+--- out
+loop
+
+=== class
+--- copy examples
+--- args class.gs
+--- out
+serving beverage...
+
+=== clear
+--- copy examples
+--- args clear.gs
+--- out
+Hello world!
+The screen will clear itself in 3 seconds.
+The screen has been cleared.
+
+=== elseIf
+--- copy examples
+--- args elseIf.gs
+--- out
+up.
+
+=== fib
+--- copy examples
+--- args fib.gs
+--- out
+34
+
+=== file
+--- copy examples
+--- args file.gs
+--- out
+Log file appended to.
+
+=== foo
+--- copy examples
+--- args foo.gs
+
+=== for
+--- copy examples
+--- args for.gs
+--- out
+0
+1
+2
+3
+4
+5
+6
+7
+8
+9
+0
+b
+1
+o
+2
+b
+name
+Ghost
+type
+Language
+
+=== function
+--- copy examples
+--- args function.gs
+--- out
+foobar function called
+true
+x == foo
+null
+
+=== greeter
+--- copy examples
+--- args greeter.gs
+--- out
+What is your name?Hello there!
+null
+
+=== hello
+--- copy examples
+--- args hello.gs
+--- out
+hello world!
+
+=== helpers
+--- copy examples
+--- args helpers.gs
+
+=== if
+--- copy examples
+--- args if.gs
+--- out
+starting...
+test 1/6: correct
+test 2/6: correct
+test 3/6: correct
+test 4/6: correct
+test 5/6: correct
+test 6/6: correct
+completed.
+
+=== list
+--- copy examples
+--- args list.gs
+--- out
+two
+
+=== map
+--- copy examples
+--- args map.gs
+--- out
+Soma
+3
+Shiba Inu
+
+=== module
+--- copy examples
+--- args module.gs
+--- out
+hello world!
+greeting module runs hello
+--- err
+type error: cannot call class, which is not a function
+ --> module.gs:5:7
+  |
+5 | dog = Animal()
+  |       ^^^^^^
+
+=== scratch
+--- copy examples
+--- args scratch.gs
+--- out
+hello
+Hello World!!!!
+done.
+
+=== switch
+--- copy examples
+--- args switch.gs
+--- out
+Unknown beverage.
+
+=== test
+--- copy examples
+--- args test.gs
+--- out
+example test A ...FAILED
+example test B ...PASSED
+
+=== variables
+--- copy examples
+--- args variables.gs
+--- out
+9
+bar
+
+=== while
+--- copy examples
+--- args while.gs
+--- out
+abductive reasoning
+algorithm
+approximation error
+artificial neural network
+autonomous robot
+
+=== shared-main
+--- copy examples
+--- args shared/main.gs
+--- out
+start a
+start b
+--- err
+name error: `foo` is not defined
+ --> c.gs:1:13
+  |
+1 | console.log(foo)
+  |             ^^^
+  |
+  = in import of `c`, called at b.gs:2:1
+  = in import of `b`, called at a.gs:2:1
+  = in import of `a`, called at main.gs:1:1
+  = help: did you mean `os`? import it: `import "ghost:os"`
+
+=== zoo-main
+--- copy examples
+--- args zoo/main.gs
+--- err
+type error: cannot call class, which is not a function
+ --> main.gs:4:7
+  |
+4 | zoo = Zoo()
+  |       ^^^
+
+=== ada-main
+--- copy examples
+--- args ada/main.gs
+--- out
+=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+  Ada:   v0.3
+  Ghost: v1.0.0-beta.3
+
+  Ada is a rudimentary AI based on ELIZA.
+  Speak with Ada in plain English, and they will reply.
+=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+
+--- err
+type error: cannot call class, which is not a function
+  --> main.gs:16:7
+   |
+16 | ada = Ada()
+   |       ^^^

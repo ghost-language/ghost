@@ -1,0 +1,13 @@
+Results that are easy to get wrong and that no Go test pinned down.
+
+=== a-trailing-comma-in-parameters
+function f(a, b,) { return b }
+console.log(f(1, 2))
+--- out
+2
+
+=== an-if-that-did-not-match
+z = if (false) { 1 }
+console.log(z)
+--- out
+null

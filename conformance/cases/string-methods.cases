@@ -1,0 +1,253 @@
+=== string-methods-1
+result = ("hello".charAt(0))
+console.log(type(result), result)
+--- out
+string h
+
+=== string-methods-2
+result = ("hello".charAt(4))
+console.log(type(result), result)
+--- out
+string o
+
+=== string-methods-3
+result = ("hello".charAt(10))
+console.log(type(result), result)
+--- out
+string 
+
+=== string-methods-4
+result = ("hello".charAt(-1))
+console.log(type(result), result)
+--- out
+string 
+
+=== string-methods-5
+result = ("3".padStart(5, "0"))
+console.log(type(result), result)
+--- out
+string 00003
+
+=== string-methods-6
+result = ("3".padStart(5))
+console.log(type(result), result)
+--- out
+string     3
+
+=== string-methods-7
+result = ("hello".padStart(3, "0"))
+console.log(type(result), result)
+--- out
+string hello
+
+=== string-methods-8
+result = ("3".padEnd(5, "0"))
+console.log(type(result), result)
+--- out
+string 30000
+
+=== string-methods-9
+result = ("3".padEnd(5))
+console.log(type(result), result)
+--- out
+string 3    
+
+=== string-methods-10
+result = ("ab".padStart(5, "xyz"))
+console.log(type(result), result)
+--- out
+string xyzab
+
+=== string-methods-11
+result = ("ab".repeat(3))
+console.log(type(result), result)
+--- out
+string ababab
+
+=== string-methods-12
+result = ("ab".repeat(0))
+console.log(type(result), result)
+--- out
+string 
+
+=== string-methods-13
+result = ("hello".reverse())
+console.log(type(result), result)
+--- out
+string olleh
+
+=== string-methods-14
+result = ("".reverse())
+console.log(type(result), result)
+--- out
+string 
+
+=== string-methods-15
+result = ("hello world".slice(6))
+console.log(type(result), result)
+--- out
+string world
+
+=== string-methods-16
+result = ("hello world".slice(0, 5))
+console.log(type(result), result)
+--- out
+string hello
+
+=== string-methods-17
+result = ("héllo".charAt(1))
+console.log(type(result), result)
+--- out
+string é
+
+=== string-methods-18
+result = ("héllo".slice(1, 3))
+console.log(type(result), result)
+--- out
+string él
+
+=== string-method-numbers-1
+result = ("hello world".indexOf("world"))
+console.log(type(result), result)
+--- out
+number 6
+
+=== string-method-numbers-2
+result = ("hello world".indexOf("missing"))
+console.log(type(result), result)
+--- out
+number -1
+
+=== string-method-numbers-3
+result = ("hello world".lastIndexOf("o"))
+console.log(type(result), result)
+--- out
+number 7
+
+=== string-method-numbers-4
+result = ("hello world".lastIndexOf("missing"))
+console.log(type(result), result)
+--- out
+number -1
+
+=== string-method-numbers-5
+result = ("héllo".indexOf("llo"))
+console.log(type(result), result)
+--- out
+number 2
+
+=== string-method-booleans-1
+result = ("hello world".contains("world"))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== string-method-booleans-2
+result = ("hello world".contains("xyz"))
+console.log(type(result), result)
+--- out
+boolean false
+
+=== string-method-booleans-3
+result = ("".isEmpty())
+console.log(type(result), result)
+--- out
+boolean true
+
+=== string-method-booleans-4
+result = ("a".isEmpty())
+console.log(type(result), result)
+--- out
+boolean false
+
+=== string-method-booleans-5
+result = ("hello world".matches("wor.d"))
+console.log(type(result), result)
+--- out
+boolean true
+
+=== string-method-booleans-6
+result = ("hello world".matches("xyz"))
+console.log(type(result), result)
+--- out
+boolean false
+
+=== string-pattern-methods-1
+result = ("hello world".find("wor.d"))
+console.log(type(result), result)
+--- out
+string world
+
+=== string-pattern-methods-2
+result = ("hello world".find("xyz"))
+console.log(type(result), result)
+--- out
+string 
+
+=== string-pattern-methods-3
+result = ("foo123bar456".find("[0-9]+"))
+console.log(type(result), result)
+--- out
+string 123
+
+=== string-pattern-methods-4 [V11]
+result = ("foo123bar456".findAll("[0-9]+").toString())
+console.log(type(result), result)
+--- out
+string ["123", "456"]
+--- go out
+string [123, 456]
+
+=== string-pattern-methods-5
+result = ("no digits here".findAll("[0-9]+").toString())
+console.log(type(result), result)
+--- out
+string []
+
+=== string-pattern-methods-6 [V11]
+result = ("aaa".findAll("a").toString())
+console.log(type(result), result)
+--- out
+string ["a", "a", "a"]
+--- go out
+string [a, a, a]
+
+=== string-method-errors-1
+"ab".repeat(-1)
+--- err
+value error: `string.repeat()` count cannot be negative, got -1
+ --> main.gs:1:6
+  |
+1 | "ab".repeat(-1)
+  |      ^^^^^^
+
+=== string-method-errors-2
+"hello".slice(10)
+--- err
+index error: `string.slice()` start index 10 is out of range for a string of length 5
+ --> main.gs:1:9
+  |
+1 | "hello".slice(10)
+  |         ^^^^^
+
+=== string-method-errors-3
+"hello".slice(0, 10)
+--- err
+index error: `string.slice()` end index 10 is out of range for a string of length 5
+ --> main.gs:1:9
+  |
+1 | "hello".slice(0, 10)
+  |         ^^^^^
+
+=== string-method-errors-4
+"a".contains()
+--- err
+argument error: `string.contains()` expects 1 argument, got 0
+ --> main.gs:1:5
+  |
+1 | "a".contains()
+  |     ^^^^^^^^
+
+=== string-method-errors-5
+"hello".find("(")
+--- fault value error at 1:9

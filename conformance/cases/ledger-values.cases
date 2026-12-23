@@ -1,0 +1,192 @@
+Bugs V1 to V13 of RUST.md section 4.3.
+
+=== overflow-in-addition [V1]
+x = 9223372036854775807 + 1
+--- fault value error at 1:25
+--- go silent
+
+=== overflow-in-subtraction [V1]
+x = -9223372036854775807 - 2
+--- fault value error at 1:26
+--- go silent
+
+=== overflow-in-multiplication [V1]
+x = 9223372036854775807 * 2
+--- fault value error at 1:25
+--- go silent
+
+=== overflow-in-an-increment [V1]
+x = 9223372036854775807
+x++
+--- fault value error at 2:2
+--- go silent
+
+=== overflow-in-a-decrement [V1]
+x = -9223372036854775807 - 1
+x--
+--- fault value error at 2:2
+--- go silent
+
+=== overflow-in-negation [V1]
+x = -9223372036854775807 - 1
+y = -x
+--- fault value error at 2:5
+--- go silent
+
+=== overflow-in-abs [V1]
+import "ghost:math"
+math.abs(-9223372036854775807 - 1)
+--- fault value error at 2:6
+--- go silent
+
+=== overflow-in-sum [V1]
+import "ghost:math"
+math.sum([9223372036854775807, 1])
+--- fault value error at 2:6
+--- go silent
+
+=== overflow-in-multiply [V1]
+import "ghost:math"
+math.multiply(9223372036854775807, 2)
+--- fault value error at 2:6
+--- go silent
+
+=== equal-numbers-are-one-key [V2]
+m = {}
+m[2] = "a"
+m[4 / 2] = "b"
+m[0.0] = "c"
+m[-0.0] = "d"
+console.log(m.length(), m[2], m[0])
+--- out
+2 b d
+--- go out
+4 a c
+
+=== nan-cannot-be-a-key [V2]
+import "ghost:math"
+m = {}
+m[math.nan] = 1
+--- fault value error
+--- go silent
+
+=== keys-that-hash-alike-stay-apart [V3]
+m = {}
+m["8yn0iYCKYHlIj4-BwPqk"] = 1
+m["GReLUrM4wMqfg9yzV3KQ"] = 2
+console.log(m.length(), m["8yn0iYCKYHlIj4-BwPqk"])
+--- note These two strings have the same 64-bit FNV-1a hash.
+--- out
+2 1
+--- go out
+1 2
+
+=== floor-outside-the-integer-range [V4]
+import "ghost:math"
+console.log(math.floor(math.nan), math.floor(1e300))
+--- out
+NaN 1e+300
+--- go out
+-9223372036854775808 -9223372036854775808
+
+=== odd-beyond-decimal-precision [V5]
+console.log(9007199254740993.isOdd(), 9007199254740993.isEven())
+--- out
+true false
+--- go out
+false true
+
+=== a-fractional-index [V6]
+l = [1, 2]
+l[1.9]
+--- fault index error at 2:2
+--- go silent
+
+=== a-fractional-divisor [V6]
+import "ghost:math"
+math.gcd(4.5, 1.5)
+--- fault argument error at 2:6
+--- go silent
+
+=== very-large-numbers [V7]
+import "ghost:math"
+console.log(1e300, 1e21, 1e20, math.infinity, -math.infinity)
+--- out
+1e+300 1e+21 100000000000000000000 Infinity -Infinity
+--- go out
+1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 1000000000000000000000 100000000000000000000 +Inf -Inf
+
+=== infinity-is-not-a-number-literal [V8]
+"inf".toNumber()
+--- fault value error at 1:7
+--- go silent
+
+=== hexadecimal-is-not-a-number-literal [V8]
+"0x1p4".toNumber()
+--- fault value error at 1:9
+--- go silent
+
+=== an-unknown-format-verb [V9]
+"%d".format(5)
+--- fault argument error at 1:6
+--- go silent
+
+=== a-missing-format-argument [V9]
+"%s %s".format(1)
+--- fault argument error at 1:9
+--- go silent
+
+=== every-value-has-to-string [V10]
+class Plain { }
+class Named { toString() { return "mine" } }
+function f() { }
+console.log({a: 1}.toString(), f.toString(), Plain.toString())
+console.log(new Plain().toString(), new Named().toString())
+--- out
+{a: 1} function class
+instance Plain mine
+--- go err
+property error: a map has no method `toString`
+ --> main.gs:4:20
+  |
+4 | console.log({a: 1}.toString(), f.toString(), Plain.toString())
+  |                    ^^^^^^^^
+
+=== strings-in-collections-are-quoted [V11]
+console.log(["1", 1], {a: "x", "b c": "say \"hi\""})
+--- out
+["1", 1] {a: "x", "b c": "say \"hi\""}
+--- go out
+[1, 1] {a: x, b c: say "hi"}
+
+=== reduce-counts-from-the-element-it-is-on [V12]
+[10, 20, 30].reduce(function(total, n, i) {
+	console.log(i)
+	return total
+})
+--- out
+1
+2
+--- go out
+0
+1
+
+=== removing-while-looping [V13]
+l = [1, 2, 3, 4]
+for (n in l) {
+	if (n == 1) { l.removeAt(1) }
+	console.log(n)
+}
+console.log(l)
+--- out
+1
+2
+3
+4
+[1, 3, 4]
+--- go out
+1
+3
+4
+4
+[1, 3, 4]

@@ -1,0 +1,83 @@
+=== indexing-is-lenient-on-position-1
+result = ([1, 2, 3][3])
+console.log(type(result), result)
+--- out
+null null
+
+=== indexing-is-lenient-on-position-2
+result = ([1, 2, 3][-1])
+console.log(type(result), result)
+--- out
+null null
+
+=== indexing-is-lenient-on-position-3
+result = ([][0])
+console.log(type(result), result)
+--- out
+null null
+
+=== indexing-is-lenient-on-position-4
+result = ({"a": 1}["b"])
+console.log(type(result), result)
+--- out
+null null
+
+=== indexing-is-lenient-on-position-5
+result = ({}["missing"])
+console.log(type(result), result)
+--- out
+null null
+
+=== indexing-is-lenient-on-position-6
+result = ("abc"[3])
+console.log(type(result), result)
+--- out
+null null
+
+=== indexing-is-lenient-on-position-7
+result = ("abc"[-1])
+console.log(type(result), result)
+--- out
+null null
+
+=== indexing-is-lenient-on-position-8
+result = (""[0])
+console.log(type(result), result)
+--- out
+null null
+
+=== indexing-is-lenient-on-position-9
+result = ("héllo"[5])
+console.log(type(result), result)
+--- out
+null null
+
+=== indexing-is-lenient-on-position-10
+result = ("héllo"[99])
+console.log(type(result), result)
+--- out
+null null
+
+=== string-index-uses-rune-positions-1
+result = ("héllo"[0])
+console.log(type(result), result)
+--- out
+string h
+
+=== string-index-uses-rune-positions-2
+result = ("héllo"[1])
+console.log(type(result), result)
+--- out
+string é
+
+=== string-index-uses-rune-positions-3
+result = ("héllo"[4])
+console.log(type(result), result)
+--- out
+string o
+
+=== string-index-uses-rune-positions-4
+result = ("日本語"[1])
+console.log(type(result), result)
+--- out
+string 本

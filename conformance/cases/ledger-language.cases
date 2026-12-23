@@ -1,0 +1,550 @@
+Bugs L1 to L27 of RUST.md section 4.1.
+
+=== compound-assignment-takes-the-whole-right-side [L1]
+x = 1
+x += 1 + 2
+console.log(x)
+--- out
+4
+--- go err
+type error: cannot use `+` when one side is null
+ --> main.gs:2:8
+  |
+2 | x += 1 + 2
+  |        ^
+
+=== compound-multiply-takes-the-whole-right-side [L1]
+x = 2
+x *= 3 + 4
+console.log(x)
+--- out
+14
+--- go err
+type error: cannot use `+` when one side is null
+ --> main.gs:2:8
+  |
+2 | x *= 3 + 4
+  |        ^
+
+=== compound-assignment-takes-a-comparison [L1]
+x = 1
+x += 2 == 2 ? 10 : 20
+console.log(x)
+--- out
+11
+--- go err
+type error: cannot use `==` when one side is null
+ --> main.gs:2:8
+  |
+2 | x += 2 == 2 ? 10 : 20
+  |        ^^
+
+=== a-callback-keeps-this [L2]
+class Counter {
+	constructor() { this.total = 0 }
+	add(numbers) {
+		numbers.each(function(n) { this.total = this.total + n })
+		return this.total
+	}
+}
+console.log(new Counter().add([1, 2, 3]))
+--- out
+6
+--- go err
+name error: `this` can only be used inside a class
+ --> main.gs:4:30
+  |
+4 |         numbers.each(function(n) { this.total = this.total + n })
+  |                                    ^^^^
+  |
+  = in Counter.add(), called at main.gs:8:27
+
+=== ternary-binds-below-and [L3]
+x = 9
+console.log(x > 0 and x < 5 ? "in" : "out")
+--- out
+out
+--- go err
+type error: cannot use `and` with string on the right
+ --> main.gs:2:19
+  |
+2 | console.log(x > 0 and x < 5 ? "in" : "out")
+  |                   ^^^
+
+=== ternary-binds-below-or [L3]
+console.log(true or false ? "A" : "B")
+--- out
+A
+--- go out
+true
+
+=== remainder-is-level-with-times [L3]
+console.log(2 * 7 % 4)
+--- out
+2
+--- go out
+6
+
+=== ternaries-nest-to-the-right [L3]
+n = 2
+console.log(n == 1 ? "one" : n == 2 ? "two" : "many")
+--- out
+two
+--- go err
+syntax error: expected `)`, found `two`
+ --> main.gs:2:39
+  |
+2 | console.log(n == 1 ? "one" : n == 2 ? "two" : "many")
+  |                                       ^^^^^
+
+=== an-assignment-target-is-evaluated-once [L4]
+calls = 0
+class Box { }
+box = new Box()
+function find() {
+	calls++
+	return box
+}
+find().x = 1
+console.log(calls, box.x)
+--- out
+1 1
+--- go out
+2 1
+
+=== an-index-target-is-evaluated-once [L4]
+l = [0, 0, 0]
+i = 0
+l[i++] = 9
+console.log(i, l)
+--- out
+1 [9, 0, 0]
+--- go out
+2 [0, 9, 0]
+
+=== a-compound-index-target-is-evaluated-once [L4]
+calls = 0
+x = [1, 2]
+function idx() {
+	calls++
+	return 0
+}
+x[idx()] += 10
+console.log(calls, x)
+--- out
+1 [11, 2]
+--- go out
+2 [11, 2]
+
+=== a-map-entry-wins-over-a-map-method [L5]
+m = {a: 1, remove: function(key) { return "mine" }}
+console.log(m.remove("a"))
+console.log(m.has("a"))
+--- out
+mine
+true
+--- go out
+mine
+false
+
+=== a-module-may-export-a-map-method-name [L5]
+import "store"
+console.log(store.get())
++++ store.gs
+function get() { return 42 }
+--- out
+42
+--- go err
+argument error: `map.get()` expects between 1 and 2 arguments, got 0
+ --> main.gs:2:19
+  |
+2 | console.log(store.get())
+  |                   ^^^
+
+=== a-default-sees-earlier-parameters [L6]
+function g(a, b = a) { return b }
+console.log(g(7))
+--- out
+7
+--- go err
+name error: `a` is not defined
+ --> main.gs:1:19
+  |
+1 | function g(a, b = a) { return b }
+  |                   ^
+  |
+  = in g(), called at main.gs:2:13
+  = help: did you mean `g`?
+
+=== a-default-sees-this [L6]
+class A {
+	n = 3
+	m(x = this.n) { return x }
+}
+console.log(new A().m())
+--- out
+3
+--- go err
+name error: `this` can only be used inside a class
+ --> main.gs:3:8
+  |
+3 |     m(x = this.n) { return x }
+  |           ^^^^
+
+=== a-default-is-skipped-when-the-argument-is-given [L7]
+function say() {
+	console.log("evaluated")
+	return 1
+}
+function g(a = say()) { return a }
+console.log(g(5))
+--- out
+5
+--- go out
+evaluated
+5
+
+=== an-error-in-a-default-is-raised-at-the-call [L8]
+function g(a = missing) { return 1 }
+g()
+--- fault name error at 1:16
+--- go silent
+
+=== defaults-run-in-order [L9]
+function say(n) {
+	console.log(n)
+	return n
+}
+function g(a = say(1), b = say(2), c = say(3), d = say(4)) { return a }
+g()
+--- out
+1
+2
+3
+4
+--- go varies
+
+=== a-required-parameter-after-a-default [L10]
+function g(a = 1, b) { return b }
+g(5)
+--- fault argument error at 2:1
+--- go err
+name error: `b` is not defined
+ --> main.gs:1:31
+  |
+1 | function g(a = 1, b) { return b }
+  |                               ^
+  |
+  = in g(), called at main.gs:2:1
+  = help: did you mean `a`?
+
+=== a-callback-takes-rest-parameters [L11]
+console.log([5, 6].map(function(...xs) { return xs }))
+--- out
+[[5, 0], [6, 1]]
+--- go out
+[5, 6]
+
+=== a-callback-checks-its-arguments [L11]
+[1].each(function(a, b, c) { console.log("ran") })
+--- fault argument error
+--- go out
+ran
+
+=== a-native-function-as-a-callback [L12]
+console.log([1, "a"].map(type))
+--- note A native function receives as many arguments as it takes, as a Ghost function does.
+--- out
+["number", "string"]
+--- go err
+argument error: `list.map()` expects argument 1 to be a function, got library_function
+ --> main.gs:1:22
+  |
+1 | console.log([1, "a"].map(type))
+  |                      ^^^
+
+=== a-module-function-is-a-value [L13]
+import "ghost:math"
+root = math.sqrt
+console.log(root(9), type(root))
+--- out
+3 function
+--- go err
+property error: module `math` has no property `sqrt`
+ --> main.gs:2:13
+  |
+2 | root = math.sqrt
+  |             ^^^^
+  |
+  = help: did you mean `math.sqrt2`?
+
+=== break-at-the-top-level [L14]
+break
+console.log("after")
+--- fault syntax error at 1:1
+--- go out
+after
+
+=== break-in-a-function [L14]
+function f() {
+	break
+	return 1
+}
+console.log(f())
+--- fault syntax error at 2:2
+--- go out
+null
+
+=== break-in-a-callback [L14]
+while (true) {
+	[1, 2].each(function(n) { break })
+	break
+}
+--- fault syntax error at 2:28
+--- go silent
+
+=== continue-outside-a-loop [L14]
+continue
+console.log("after")
+--- fault syntax error at 1:1
+--- go out
+after
+
+=== an-unclosed-block [L15]
+if (true) {
+	console.log(1)
+--- fault syntax error at 1:11
+--- go out
+1
+
+=== a-missing-comma-between-parameters [L16]
+function f(a b) { return a }
+--- fault syntax error at 1:14
+--- go silent
+
+=== a-repeated-parameter [L16]
+function f(a, a) { return a }
+--- fault syntax error at 1:15
+--- go silent
+
+=== a-class-named-by-a-number [L16]
+class 5 { }
+--- fault syntax error at 1:7
+--- go silent
+
+=== a-loose-expression-in-a-class [L17]
+class A { 5 }
+--- fault syntax error at 1:11
+--- go silent
+
+=== a-for-loop-without-an-increment [L18]
+for (i = 0; i < 3) { console.log(i) }
+--- err
+syntax error: a `for` loop needs a second `;` before its increment
+ --> main.gs:1:18
+  |
+1 | for (i = 0; i < 3) { console.log(i) }
+  |                  ^
+  |
+  = help: write `for (i = 0; i < 10; i++)`, or leave the increment empty: `for (i = 0; i < 10;)`
+--- go err
+syntax error: expected `:`, found `}`
+ --> main.gs:1:37
+  |
+1 | for (i = 0; i < 3) { console.log(i) }
+  |                                     ^
+
+=== empty-for-clauses [L18]
+i = 0
+for (;;) {
+	i++
+	if (i == 3) { break }
+}
+console.log(i)
+--- out
+3
+--- go err
+syntax error: `)` cannot start an expression
+ --> main.gs:2:8
+  |
+2 | for (;;) {
+  |        ^
+  |
+  = help: check for a missing opening `(` or an extra `)`
+syntax error: `}` cannot start an expression
+ --> main.gs:5:1
+  |
+5 | }
+  | ^
+  |
+  = help: check for a missing opening `{` or an extra `}`
+
+=== a-trait-using-a-trait [L19]
+trait A { }
+trait B { use A }
+--- err
+syntax error: `use` can only appear inside a class
+ --> main.gs:2:11
+  |
+2 | trait B { use A }
+  |           ^^^
+  |
+--- go err
+syntax error: `use` can only appear inside a class or a trait
+ --> main.gs:2:11
+  |
+2 | trait B { use A }
+  |           ^^^
+
+=== a-ternary-without-spaces [L20]
+x = true
+console.log(x?1:2)
+--- out
+1
+--- go err
+syntax error: expected `)`, found `:`
+ --> main.gs:2:16
+  |
+2 | console.log(x?1:2)
+  |                ^
+
+=== double-ampersand [L20]
+a = true
+b = false
+console.log(a&&b)
+--- fault syntax error at 3:14
+--- go err
+name error: `a&&b` is not defined
+ --> main.gs:3:13
+  |
+3 | console.log(a&&b)
+  |             ^^^^
+
+=== a-nul-byte [L21]
+console.log("a"){{repeat 1 \0}}console.log("b")
+--- fault syntax error at 1:17
+--- go out
+a
+
+=== a-byte-order-mark [L22]
+{{repeat 1 \ufeff}}console.log("a")
+--- out
+a
+--- go err
+syntax error: unexpected character `﻿`
+ --> main.gs:1:1
+  |
+1 | ﻿console.log("a")
+  | ^
+
+=== exponent-spellings [L23]
+console.log(1e+5, 1E5)
+--- out
+100000 100000
+--- go err
+syntax error: `1e` is not a valid number
+ --> main.gs:1:13
+  |
+1 | console.log(1e+5, 1E5)
+  |             ^^
+syntax error: expected `)`, found `E5`
+ --> main.gs:1:20
+  |
+1 | console.log(1e+5, 1E5)
+  |                    ^^
+
+=== the-smallest-integer [L23]
+console.log(-9223372036854775808)
+--- out
+-9223372036854775808
+--- go err
+syntax error: `9223372036854775808` is not a valid number
+ --> main.gs:1:14
+  |
+1 | console.log(-9223372036854775808)
+  |              ^^^^^^^^^^^^^^^^^^^
+  |
+  = help: this is outside the range Ghost can hold; the largest whole number is 9223372036854775807
+
+=== a-trailing-comma-in-a-list [L24]
+console.log([1, 2,])
+--- out
+[1, 2]
+--- go err
+syntax error: `]` cannot start an expression
+ --> main.gs:1:19
+  |
+1 | console.log([1, 2,])
+  |                   ^
+  |
+  = help: check for a missing opening `[` or an extra `]`
+syntax error: expected `]`, found `)`
+ --> main.gs:1:20
+  |
+1 | console.log([1, 2,])
+  |                    ^
+
+=== a-trailing-comma-in-a-call [L24]
+console.log(1, 2,)
+--- out
+1 2
+--- go err
+syntax error: `)` cannot start an expression
+ --> main.gs:1:18
+  |
+1 | console.log(1, 2,)
+  |                  ^
+  |
+  = help: check for a missing opening `(` or an extra `)`
+syntax error: expected `)`, found the end of the file
+ --> main.gs:2:1
+
+=== a-loop-that-never-ran [L25]
+z = while (false) { 1 }
+console.log(z)
+--- out
+null
+--- go err
+internal error: Ghost stopped unexpectedly: runtime error: invalid memory address or nil pointer dereference
+  = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include
+
+=== a-library-function-that-answers-nothing [L26]
+x = console.log("a")
+console.log(x, x == null, [x])
+if (x) { console.log("truthy") }
+--- out
+a
+null true [null]
+--- go out
+a
+--- go err
+type error: cannot use `==` when one side is null
+ --> main.gs:2:18
+  |
+2 | console.log(x, x == null, [x])
+  |                  ^^
+
+=== interpolating-nothing [L26]
+console.log(`<${console.log("a")}>`)
+--- out
+a
+<null>
+--- go out
+a
+--- go err
+type error: cannot interpolate a value that produced nothing into a template literal
+ --> main.gs:1:13
+  |
+1 | console.log(`<${console.log("a")}>`)
+  |             ^^^^^
+
+=== file-operations-answer-null [L26]
+import "ghost:file"
+console.log(file.write("a.txt", "x"), file.delete("a.txt"))
++++ a.txt
+old
+--- out
+null null
+--- go err
+internal error: Ghost stopped unexpectedly: runtime error: invalid memory address or nil pointer dereference
+  = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include

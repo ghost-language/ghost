@@ -1,0 +1,88 @@
+=== a-binding-shadows-a-library-global-1
+function render(type) { return type }
+result = (render("warning"))
+console.log(type(result), result)
+--- out
+string warning
+
+=== a-binding-shadows-a-library-global-2
+function show(console) { return console }
+result = (show("text"))
+console.log(type(result), result)
+--- out
+string text
+
+=== a-binding-shadows-a-library-global-3
+type = "warning"
+console.log(type)
+--- out
+warning
+
+=== a-binding-shadows-a-library-global-4
+class Cmd { constructor(type) { this.type = type } }
+result = (new Cmd("edit").type)
+console.log(type(result), result)
+--- out
+string edit
+
+=== a-binding-shadows-a-library-global-5
+last = ""
+for (type in ["a", "b"]) { last = type }
+result = (last)
+console.log(type(result), result)
+--- out
+string b
+
+=== a-binding-shadows-a-library-global-6
+seen = ""
+if (true) { type = "x" seen = type }
+result = (seen)
+console.log(type(result), result)
+--- out
+string x
+
+=== a-binding-shadows-a-library-global-7
+function f() { type = "local" return type }
+result = (f())
+console.log(type(result), result)
+--- out
+string local
+
+=== an-import-shadows-a-library-global
+import "ghost:math" as console
+two = console.floor(2.7)
+two.missing()
+--- err
+property error: number has no method `missing`
+ --> main.gs:3:5
+  |
+3 | two.missing()
+  |     ^^^^^^^
+
+=== library-globals-still-resolve-unshadowed-1
+result = (type("x"))
+console.log(type(result), result)
+--- out
+string string
+
+=== library-globals-still-resolve-unshadowed-2
+function f(v) { return type(v) }
+result = (f(1))
+console.log(type(result), result)
+--- out
+string number
+
+=== library-globals-still-resolve-unshadowed-3
+class A { probe(v) { return type(v) } }
+result = (new A().probe(true))
+console.log(type(result), result)
+--- out
+string boolean
+
+=== a-shadowed-global-is-restored-after-its-scope-ends
+function f(type) { return type }
+f("shadowed")
+result = (type("x"))
+console.log(type(result), result)
+--- out
+string string

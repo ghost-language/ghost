@@ -1,0 +1,229 @@
+Every `date` function answering.
+
+=== components
+import "ghost:date"
+d = date.of(2024, 3, 14, 15, 9, 26)
+console.log(date.year(d), date.month(d), date.day(d), date.hour(d), date.minute(d), date.second(d), date.weekday(d))
+console.log(type(d), d)
+--- out
+2024 3 14 15 9 26 4
+date 2024-03-14T15:09:26Z
+
+=== adding-and-subtracting
+import "ghost:date"
+d = date.of(2024, 1, 15, 10, 0, 0)
+console.log(date.addDays(d, 20), date.subDays(d, 20))
+console.log(date.addWeeks(d, 2), date.subWeeks(d, 2))
+console.log(date.addMonths(d, 1), date.subMonths(d, 1))
+console.log(date.addYears(d, 1), date.subYears(d, 1))
+console.log(date.addHours(d, 5), date.subHours(d, 5))
+console.log(date.addMinutes(d, 90), date.subMinutes(d, 90))
+console.log(date.addSeconds(d, 3661), date.subSeconds(d, 3661))
+console.log(date.addDays(d, -20))
+--- out
+2024-02-04T10:00:00Z 2023-12-26T10:00:00Z
+2024-01-29T10:00:00Z 2024-01-01T10:00:00Z
+2024-02-15T10:00:00Z 2023-12-15T10:00:00Z
+2025-01-15T10:00:00Z 2023-01-15T10:00:00Z
+2024-01-15T15:00:00Z 2024-01-15T05:00:00Z
+2024-01-15T11:30:00Z 2024-01-15T08:30:00Z
+2024-01-15T11:01:01Z 2024-01-15T08:58:59Z
+2023-12-26T10:00:00Z
+
+=== months-and-years-clamp
+import "ghost:date"
+console.log(date.addMonths(date.of(2024, 1, 31), 1), date.addMonths(date.of(2023, 1, 31), 1), date.subMonths(date.of(2024, 3, 31), 1))
+console.log(date.addYears(date.of(2024, 2, 29), 1), date.subYears(date.of(2024, 2, 29), 4), date.addMonths(date.of(2024, 1, 31), 13))
+--- out
+2024-02-29T00:00:00Z 2023-02-28T00:00:00Z 2024-02-29T00:00:00Z
+2025-02-28T00:00:00Z 2020-02-29T00:00:00Z 2025-02-28T00:00:00Z
+
+=== comparing
+import "ghost:date"
+a = date.of(2024, 1, 1, 6, 0, 0)
+b = date.of(2024, 1, 1, 23, 0, 0)
+console.log(date.isSameDay(a, b), date.isSameDay(a, date.addDays(a, 1)), a < b, a == b, a == date.of(2024, 1, 1, 6, 0, 0))
+console.log(date.isWeekend(date.of(2024, 1, 6)), date.isWeekend(date.of(2024, 1, 8)))
+console.log(date.isLeapYear(date.of(2024, 1, 1)), date.isLeapYear(date.of(2023, 1, 1)), date.isLeapYear(date.of(1900, 1, 1)), date.isLeapYear(date.of(2000, 1, 1)))
+--- out
+true false true false true
+true false
+true false false true
+
+=== differences
+import "ghost:date"
+a = date.of(2024, 1, 1)
+b = date.of(2024, 1, 3, 12, 30, 0)
+console.log(date.differenceInDays(b, a), date.differenceInDays(a, b))
+console.log(date.differenceInHours(b, a), date.differenceInHours(a, b))
+console.log(date.differenceInMinutes(b, a), date.differenceInMinutes(a, b))
+console.log(date.differenceInSeconds(b, a), date.differenceInSeconds(a, b))
+--- out
+2 -2
+60 -60
+3630 -3630
+217800 -217800
+
+=== boundaries
+import "ghost:date"
+d = date.of(2024, 2, 15, 13, 45, 30)
+console.log(date.startOfDay(d), date.endOfDay(d))
+console.log(date.startOfWeek(d), date.endOfWeek(d))
+console.log(date.startOfMonth(d), date.endOfMonth(d))
+console.log(date.startOfYear(d), date.endOfYear(d))
+console.log(date.startOfWeek(date.of(2024, 2, 11, 6, 0, 0)), date.endOfMonth(date.of(2023, 2, 10)))
+--- out
+2024-02-15T00:00:00Z 2024-02-15T23:59:59Z
+2024-02-11T00:00:00Z 2024-02-17T23:59:59Z
+2024-02-01T00:00:00Z 2024-02-29T23:59:59Z
+2024-01-01T00:00:00Z 2024-12-31T23:59:59Z
+2024-02-11T00:00:00Z 2023-02-28T23:59:59Z
+
+=== formatting
+import "ghost:date"
+d = date.of(2024, 3, 5, 9, 5, 3)
+console.log(date.format(d, "yyyy-MM-dd"))
+console.log(date.format(d, "yy-M-d"))
+console.log(date.format(d, "MMMM d, yyyy"))
+console.log(date.format(d, "MMM"))
+console.log(date.format(d, "EEEE"))
+console.log(date.format(d, "EEE"))
+console.log(date.format(d, "HH:mm:ss"))
+console.log(date.format(d, "H:m:s"))
+console.log(date.format(d, "h:mm a"))
+console.log(date.format(d, "yyyy-MM-ddTHH:mm:ss"))
+console.log(date.format(date.of(2024, 3, 5, 0, 0, 0), "hh a"), date.format(date.of(2024, 3, 5, 12, 0, 0), "hh a"), date.format(date.of(2024, 3, 5, 23, 0, 0), "h a"))
+--- out
+2024-03-05
+24-3-5
+March 5, 2024
+Mar
+Tuesday
+Tue
+09:05:03
+9:5:3
+9:05 AM
+2024-03-05T09:05:03
+12 AM 12 PM 11 PM
+
+=== parsing
+import "ghost:date"
+console.log(date.parseISO("2024-06-15"), date.parseISO("2024-06-15T13:45:30Z"), date.parseISO("2024-06-15T13:45:30+02:00"))
+console.log(date.fromUnix(0), date.fromUnix(1700000000), date.toUnix(date.of(2024, 1, 1)), date.toUnix(date.of(1969, 12, 31)))
+--- out
+2024-06-15T00:00:00Z 2024-06-15T13:45:30Z 2024-06-15T13:45:30+02:00
+1970-01-01T00:00:00Z 2023-11-14T22:13:20Z 1704067200 -86400
+
+=== zones
+import "ghost:date"
+d = date.inTimeZone(date.of(2024, 1, 15, 9, 30, 0), "America/New_York")
+s = date.inTimeZone(date.of(2024, 7, 15, 9, 30, 0), "America/New_York")
+console.log(d, s, date.hour(d), date.timeZone(d), date.zoneOffset(d), date.zoneOffset(s))
+console.log(date.timeZone(date.of(2024, 1, 1)), date.zoneOffset(date.of(2024, 1, 1)))
+console.log(date.ofInZone(2024, 1, 15, 9, 30, 0, "Asia/Tokyo"), date.toUnix(date.ofInZone(2024, 1, 15, 9, 30, 0, "Asia/Tokyo")))
+console.log(date.startOfDay(d), date.endOfDay(d), d == date.of(2024, 1, 15, 9, 30, 0))
+console.log(date.addMonths(d, 6), date.addDays(date.ofInZone(2024, 3, 9, 12, 0, 0, "America/New_York"), 1))
+console.log(date.addHours(date.ofInZone(2024, 3, 9, 12, 0, 0, "America/New_York"), 24))
+--- out
+2024-01-15T04:30:00-05:00 2024-07-15T05:30:00-04:00 4 America/New_York -18000 -14400
+UTC 0
+2024-01-15T09:30:00+09:00 1705278600
+2024-01-15T00:00:00-05:00 2024-01-15T23:59:59-05:00 true
+2024-07-15T04:30:00-04:00 2024-03-10T12:00:00-04:00
+2024-03-10T13:00:00-04:00
+
+=== a-time-the-clocks-skip
+import "ghost:date"
+console.log(date.ofInZone(2024, 3, 10, 2, 30, 0, "America/New_York"))
+console.log(date.ofInZone(2024, 11, 3, 1, 30, 0, "America/New_York"))
+--- out
+2024-03-10T01:30:00-05:00
+2024-11-03T01:30:00-04:00
+
+=== durations-between
+import "ghost:date"
+console.log(date.durationBetween(date.of(2024, 1, 1), date.of(2024, 3, 1, 5, 0, 0)))
+console.log(date.durationBetween(date.of(2024, 3, 1, 5, 0, 0), date.of(2024, 1, 1)))
+console.log(date.durationBetween(date.of(2024, 1, 1), date.of(2024, 1, 1)))
+--- out
+P-2MT-5H
+P2MT5H
+PT0S
+
+=== adding-a-duration
+import "ghost:date"
+console.log(date.addDuration(date.of(2024, 1, 31), date.duration(0, 1, 0)), date.subDuration(date.of(2024, 3, 31), date.duration(0, 1, 0)))
+console.log(date.addDuration(date.of(2024, 1, 1), date.duration(1, 2, 3, 4, 5, 6)))
+--- out
+2024-02-29T00:00:00Z 2024-02-29T00:00:00Z
+2025-03-04T04:05:06Z
+
+=== a-day-that-does-not-exist
+import "ghost:date"
+date.of(2024, 2, 30)
+--- err
+value error: `date.of()` has no day 30 in month 2
+ --> main.gs:2:6
+  |
+2 | date.of(2024, 2, 30)
+  |      ^^
+
+=== a-month-that-does-not-exist
+import "ghost:date"
+date.of(2024, 13, 1)
+--- err
+value error: `date.of()` expects a month between 1 and 12, got 13
+ --> main.gs:2:6
+  |
+2 | date.of(2024, 13, 1)
+  |      ^^
+
+=== an-hour-that-does-not-exist
+import "ghost:date"
+date.of(2024, 1, 1, 25, 0, 0)
+--- err
+value error: `date.of()` expects an hour between 0 and 23, got 25
+ --> main.gs:2:6
+  |
+2 | date.of(2024, 1, 1, 25, 0, 0)
+  |      ^^
+
+=== text-that-is-not-a-date
+import "ghost:date"
+date.parseISO("tomorrow")
+--- err
+value error: `date.parseISO()` cannot read `tomorrow` as an ISO 8601 date
+ --> main.gs:2:6
+  |
+2 | date.parseISO("tomorrow")
+  |      ^^^^^^^^
+  |
+  = help: an ISO date looks like 2024-01-15 or 2024-01-15T09:30:00Z
+
+=== a-zone-that-does-not-exist
+import "ghost:date"
+date.inTimeZone(date.of(2024, 1, 1), "Not/AZone")
+--- err
+value error: `date.inTimeZone()` does not recognize the time zone `Not/AZone`
+ --> main.gs:2:6
+  |
+2 | date.inTimeZone(date.of(2024, 1, 1), "Not/AZone")
+  |      ^^^^^^^^^^
+  |
+  = help: time zones are IANA names like `America/New_York` or `Europe/London`, or `UTC`
+
+=== a-duration-of-mixed-signs
+import "ghost:date"
+date.duration(1, -2, 0)
+--- err
+value error: `date.duration()` expects every component to point the same direction - all positive, all negative, or zero
+ --> main.gs:2:6
+  |
+2 | date.duration(1, -2, 0)
+  |      ^^^^^^^^
+
+=== now-is-later-than-2025
+import "ghost:date"
+console.log(date.now() > date.of(2025, 1, 1), date.today() == date.startOfDay(date.now()), date.hour(date.today()))
+--- out
+true true 0
