@@ -1636,3 +1636,188 @@ property error: `balance` is private to `Account`
   |
   = `balance` is declared at account.gs:2:10
   = help: only code inside `Account` can use it
+
+=== super-calls-the-constructor-of-the-parent
+class Shape { constructor(x) { this.x = x; } area() { return 1; } }
+class Dot extends Shape {
+    constructor(x, y) { super(x); this.y = y; }
+}
+let dot = new Dot(1, 2);
+console.log(dot.x, dot.y);
+--- out
+1 2
+
+=== super-is-short-for-super-constructor
+class Shape { constructor(x) { this.x = x; } area() { return 1; } }
+class One extends Shape { constructor() { super(3); } }
+class Two extends Shape { constructor() { super.constructor(3); } }
+console.log(new One().x == new Two().x);
+--- out
+true
+
+=== super-takes-a-spread
+class Bag { constructor(...items) { this.items = items; } }
+class Full extends Bag { constructor(items) { super(...items, 3); } }
+console.log(new Full([1, 2]).items);
+--- out
+[1, 2, 3]
+
+=== super-goes-up-one-class-at-a-time
+class A { constructor(x) { console.log("A", x); } }
+class B extends A { constructor(x) { super(x + 1); console.log("B", x); } }
+class C extends B { constructor() { super(1); console.log("C"); } }
+new C();
+--- out
+A 2
+B 1
+C
+
+=== super-in-the-constructor-of-a-trait
+trait Placed { constructor() { super(5); } }
+class Shape { constructor(x) { this.x = x; } area() { return 1; } }
+class Dot extends Shape { use Placed; }
+console.log(new Dot().x);
+--- out
+5
+
+=== super-does-nothing-without-a-constructor-to-call
+class Empty { }
+class One extends Empty { constructor() { super(); this.x = 1; } }
+class Two extends Empty { constructor() { super.constructor(1); this.x = 2; } }
+console.log(new One().x, new Two().x);
+--- out
+1 2
+
+=== super-needs-a-parent
+class Dot {
+    constructor() { super(); }
+}
+new Dot();
+--- err
+name error: class `Dot` has no superclass
+ --> main.gs:2:21
+  |
+2 |     constructor() { super(); }
+  |                     ^^^^^
+  |
+  = in Dot(), called at main.gs:4:1
+  = help: declare one with `class Dot extends Parent`
+
+=== super-says-whose-arguments-are-missing
+class Shape { constructor(x) { this.x = x; } area() { return 1; } }
+class Dot extends Shape {
+    constructor() { super(); }
+}
+new Dot();
+--- err
+argument error: `Shape()` expects at least 1 argument, got 0
+ --> main.gs:3:21
+  |
+3 |     constructor() { super(); }
+  |                     ^^^^^
+  |
+  = in Dot(), called at main.gs:5:1
+
+=== a-method-says-whose-arguments-are-missing
+class Shape { grow(by) { } }
+class Dot extends Shape { grow() { super.grow(); } }
+new Dot().grow();
+--- err
+argument error: `Shape.grow()` expects at least 1 argument, got 0
+ --> main.gs:2:42
+  |
+2 | class Dot extends Shape { grow() { super.grow(); } }
+  |                                          ^^^^
+  |
+  = in Dot.grow(), called at main.gs:3:11
+
+=== super-is-not-called-by-a-method
+class Shape { constructor(x) { this.x = x; } area() { return 1; } }
+class Dot extends Shape {
+    area() { return super() + 1; }
+}
+--- err
+syntax error: `super()` can only be called by a constructor itself
+ --> main.gs:3:21
+  |
+3 |     area() { return super() + 1; }
+  |                     ^^^^^
+  |
+  = help: write `super.name()` for the method that this one replaces
+
+=== super-is-not-called-by-a-static-method
+class Shape { constructor(x) { this.x = x; } area() { return 1; } }
+class Dot extends Shape {
+    static make() { super(1); }
+}
+--- err
+syntax error: `super()` can only be called by a constructor itself
+ --> main.gs:3:21
+  |
+3 |     static make() { super(1); }
+  |                     ^^^^^
+  |
+  = help: write `super.name()` for the method that this one replaces
+
+=== super-is-not-called-by-a-function-in-a-constructor
+class Shape { constructor(x) { this.x = x; } area() { return 1; } }
+class Dot extends Shape {
+    constructor() { [1].map(function(x) { super(x); }); }
+}
+--- err
+syntax error: `super()` can only be called by a constructor itself
+ --> main.gs:3:43
+  |
+3 |     constructor() { [1].map(function(x) { super(x); }); }
+  |                                           ^^^^^
+  |
+  = help: write `super.name()` for the method that this one replaces
+
+=== super-is-not-called-by-a-field
+class Shape { constructor(x) { this.x = x; } area() { return 1; } }
+class Dot extends Shape {
+    y = super(1);
+}
+--- err
+syntax error: `super()` can only be called by a constructor itself
+ --> main.gs:3:9
+  |
+3 |     y = super(1);
+  |         ^^^^^
+  |
+  = help: write `super.name()` for the method that this one replaces
+
+=== super-is-not-called-by-a-class-in-a-constructor
+class Shape { constructor(x) { this.x = x; } area() { return 1; } }
+class Dot extends Shape {
+    constructor() {
+        class Inner extends Shape { y = super(1); }
+    }
+}
+--- err
+syntax error: `super()` can only be called by a constructor itself
+ --> main.gs:4:41
+  |
+4 |         class Inner extends Shape { y = super(1); }
+  |                                         ^^^^^
+  |
+  = help: write `super.name()` for the method that this one replaces
+
+=== super-is-not-called-outside-a-class
+super(1);
+--- err
+name error: `super` can only be used inside a class
+ --> main.gs:1:1
+  |
+1 | super(1);
+  | ^^^^^
+
+=== the-older-spelling-of-a-constructor
+class Shape { constructor(x) { this.x = x; } area() { return 1; } }
+class Dot extends Shape {
+    function constructor(y) { super(1); this.y = y; }
+    function sum() { return this.x + this.y; }
+}
+console.log(new Dot(2).sum());
+--- out
+3

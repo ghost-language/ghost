@@ -144,7 +144,7 @@ In a static method `this` is the class.
 ## Extending a class
 
 A class that extends another has everything the other has, and can replace methods.
-`super` is the version it replaced.
+`super.name()` is the version it replaced, and `super()` is the parent's constructor.
 
 ```ghost
 class Animal {
@@ -155,7 +155,7 @@ class Animal {
 
 class Dog extends Animal {
     constructor(name, private tricks) {
-        super.constructor(name);
+        super(name);
     }
 
     speak() { return super.speak() + " woof"; }

@@ -160,7 +160,11 @@ impl Parser<'_> {
     pub(super) fn declared_type(&mut self, sort: Sort) -> ExprId {
         let span = self.current.span;
         match self.type_declaration(sort) {
-            Some(kind) => self.add(kind, span),
+            Some(kind) => {
+                // It was read to its `}`, whatever was wrong in it.
+                self.recovered = self.faults.len();
+                self.add(kind, span)
+            }
             None => self.missing(),
         }
     }
@@ -170,8 +174,10 @@ impl Parser<'_> {
     fn type_declaration(&mut self, sort: Sort) -> Option<ExprKind> {
         let (name, parent, interfaces) = self.type_heading(sort)?;
         // The braces are a level too, as those of a block are.
+        let around = self.assigned.take();
         let members = if self.enter() { self.members(sort, name) } else { None };
         self.leave();
+        self.assigned = around;
         let members = members?;
         Some(match sort {
             Sort::Class | Sort::Abstract => {
@@ -315,6 +321,10 @@ impl Parser<'_> {
         const MEMBER: &str = "a field, a method or `use`";
         let words = self.modifiers();
         self.check_words_before(sort, &words);
+        // The older spelling, `function name() {…}`, still works.
+        if self.at(Function) && (self.next_is(TokenKind::Name) || self.next.kind.is_keyword()) {
+            self.advance();
+        }
         let token = self.current;
         let reserved = token.kind.is_keyword();
         let named = reserved || token.kind == TokenKind::Name;
@@ -347,8 +357,6 @@ impl Parser<'_> {
                 self.end_member();
                 Some(words.member(MemberKind::Use(traits)))
             }
-            // The older spelling, `function name() {…}`, still works.
-            _ if token.kind == Function => Some(words.member(MemberKind::Method(self.function()?))),
             _ => {
                 self.expected(MEMBER, token);
                 None

@@ -100,14 +100,27 @@ impl Parser<'_> {
             && self.next_starts_a_line()
     }
 
-    /// Reports a `super` in a class that nothing is read from.
-    fn check_super(&mut self) {
-        if self.bodies == 0 || self.next_is(TokenKind::Dot) {
-            return;
+    /// Reads `super`, which in a class has to be followed by something, and
+    /// `super(…)`, which is short for `super.constructor(…)`.
+    #[inline(never)]
+    fn super_or_call(&mut self) -> ExprId {
+        let span = self.current.span;
+        let object = self.add(ExprKind::Super, span);
+        if self.next_is(TokenKind::LeftParen) {
+            if self.bodies > 0 && self.assigned.is_none() {
+                self.report(span, "`super()` can only be called by a constructor itself").help =
+                    Some("write `super.name()` for the method that this one replaces".into());
+            }
+            self.advance();
+            let Some(arguments) = self.items(TokenKind::RightParen) else { return self.missing() };
+            let name = Name { symbol: Symbol::CONSTRUCTOR, span };
+            return self.add(ExprKind::Method { object, name, arguments }, span);
         }
-        let instead = if self.next_is(TokenKind::LeftParen) { "constructor" } else { "name" };
-        let message = "`super` has to be followed by a method or property";
-        self.report(self.current.span, message).help = Some(format!("write `super.{instead}()`"));
+        if self.bodies > 0 && !self.next_is(TokenKind::Dot) {
+            self.report(span, "`super` has to be followed by a method or property").help =
+                Some("write `super.name()`".into());
+        }
+        object
     }
 
     /// Reads what an expression can start with, or reports that it cannot start
@@ -125,10 +138,7 @@ impl Parser<'_> {
             True => ExprKind::Bool(true),
             False => ExprKind::Bool(false),
             This => ExprKind::This,
-            Super => {
-                self.check_super();
-                ExprKind::Super
-            }
+            Super => return Some(self.super_or_call()),
             Number => return Some(self.number()),
             TemplateText | TemplateEnd => return Some(self.template()),
             Bang | Minus => return Some(self.unary()),

@@ -614,7 +614,7 @@ impl Machine {
     }
 
     /// The class that `super` means in the running function.
-    fn parent(&self) -> Option<Gc<Class>> {
+    pub(super) fn parent(&self) -> Option<Gc<Class>> {
         self.frames[self.frames.len() - 1].function.home.get()?.parent
     }
 
@@ -644,11 +644,10 @@ impl Machine {
                 }
                 Ok(Called::Method(function))
             }
+            // As for `new`, a class without one has nothing to do.
             None if site.name == Symbol::CONSTRUCTOR => {
-                let name = &parent.body.name;
-                let message = format!("class `{name}` has no constructor to call");
-                let help = "leave this out: there is nothing for it to set up";
-                Err(Box::new(Fault::new(Kind::Property, message).with_help(help)))
+                self.set(first, Value::Null);
+                Ok(Called::Done)
             }
             None if site.name != Symbol::TO_STRING => {
                 Err(self.no_member(&parent, object, site.name, Wish::Call))

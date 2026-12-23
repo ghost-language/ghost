@@ -143,7 +143,7 @@ into the right one.
 | L37 | A suggestion may be one slip further off than the rule says, and for short names that is any name: an undefined `a`, `foo` or `i` is answered with "did you mean `os`?". | Keep to the rule: one slip in three letters, and no more than three. | | run |
 | L38 | A method whose `return` fails is missing from the report's calls, though one that fails anywhere else is there. | Every call in flight is named. | | run |
 | L39 | A method read from an instance forgets it: `list.map(scale.apply)` fails at its first `this`. | It keeps the instance. Reading it twice gives equal functions. | | run |
-| L40 | `super` by itself is a value that prints as `super` and does nothing. | Syntax error unless a method or property follows. | yes | run |
+| L40 | `super` by itself is a value that prints as `super` and does nothing. | Syntax error unless a method, a property or, in a constructor, a call follows. | yes | run |
 | L41 | `new` sets the fields before it counts the constructor's arguments, so a refused call has already run them. | Count first. | yes | run |
 | L42 | A function held in a field cannot be called through it: `button.click()` says there is no such method (SPEC §13.23). | It is called. A method of the same name wins. | | run |
 
@@ -622,7 +622,7 @@ abstract class Shape implements Drawable {
 export class Rect extends Shape {
     static square(size) { return new Rect(0, 0, size, size); }
 
-    constructor(x, y, private w, private h) { super.constructor(x, y); }
+    constructor(x, y, private w, private h) { super(x, y); }
 
     get width() { return this.w; }
     set width(value) { this.w = math.max(0, value); }
@@ -693,6 +693,10 @@ can rely on.
   one share them.
 - Two inherited members that clash are a type error now, since they are found when
   the class is made. In one body it is still a syntax error.
+- `super(...)` calls the parent's constructor, as in TypeScript. It is short for
+  `super.constructor(...)`, which older programs use and which still works. A parent
+  without a constructor has nothing to do, so giving it one or taking it away does
+  not break its subclasses.
 - `instanceof`, `protected` and words that mean nothing before a member are
   recognised, and the report says what to write. `!x is Y` is rejected, because it
   would ask what `!x` is.

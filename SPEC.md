@@ -721,7 +721,9 @@ known at run time there are maps.
   `implements` and `is` are ordinary names wherever they could not mean this.
 - **`constructor(...)`** is a method with a name of its own. A class without one
   inherits it. It always gives the instance, whatever it returns, and does not call
-  the parent's by itself: that is `super.constructor(...)`.
+  the parent's by itself: that is **`super(...)`**, short for
+  `super.constructor(...)`. It can only be called by a constructor itself, not by a
+  function in one, and does nothing if the parent has no constructor.
 
 **`toString()`** is used wherever an instance is shown: by `console`, templates,
 `join()`, `format()`, and lists and maps that hold it. It has to answer a string.

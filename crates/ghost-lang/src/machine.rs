@@ -1496,21 +1496,21 @@ impl Machine {
         {
             return Some(format!("{}()", class(instance)?.body.name));
         }
-        let (first, brackets) = match *chunk.code.get(next.checked_sub(2)?)? {
-            Op::CallMethod(first, _)
-            | Op::CallMethodSpread(first)
-            | Op::CallSuper(first, _)
-            | Op::CallSuperSpread(first) => (first, "()"),
+        let (class, brackets) = match *chunk.code.get(next.checked_sub(2)?)? {
+            Op::CallMethod(first, _) | Op::CallMethodSpread(first) => (class(first)?, "()"),
             Op::GetProperty(_, object)
             | Op::SetProperty(object, _)
-            | Op::InitProperty(object, _)
-            | Op::GetSuper(_, object)
-            | Op::SetSuper(object, _) => (object, ""),
+            | Op::InitProperty(object, _) => (class(object)?, ""),
+            Op::CallSuper(..) | Op::CallSuperSpread(_) => (self.parent()?, "()"),
+            Op::GetSuper(..) | Op::SetSuper(..) => (self.parent()?, ""),
             _ => return None,
         };
         let Op::Site(site) = chunk.code[next - 1] else { return None };
-        let name = self.names.text(chunk.sites[site as usize].name);
-        Some(format!("{}.{name}{brackets}", class(first)?.body.name))
+        let (class, name) = (&class.body.name, chunk.sites[site as usize].name);
+        Some(match name {
+            Symbol::CONSTRUCTOR => format!("{class}()"),
+            _ => format!("{class}.{}{brackets}", self.names.text(name)),
+        })
     }
 
     #[cold]

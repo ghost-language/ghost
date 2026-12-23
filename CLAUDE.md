@@ -119,7 +119,8 @@ The scanner does the work: a template is scanned as alternating chunk and expres
 Classes follow JavaScript/TypeScript conventions. Methods are declared by name
 with no `function` keyword, instances are built with `new`, and `super`
 resolves members on the superclass of the class that declared the running
-method.
+method. `super(...)` in a constructor calls the parent's, and is short for
+`super.constructor(...)`; it is only in Rust.
 
 ```ghost
 trait Loud {
@@ -140,7 +141,7 @@ class Dog extends Animal {
     use Loud;
 
     constructor(name) {
-        super.constructor(name);
+        super(name);
     }
 
     speak() { return super.speak() + " woof"; }

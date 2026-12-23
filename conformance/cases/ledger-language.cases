@@ -684,18 +684,10 @@ console.log(new Button().click(1));
 --- out
 2
 
-=== super-cannot-be-called [L40]
+=== super-can-be-called [L40]
 class P { constructor(a) { } }
 class C extends P { constructor(a) { super(a); } }
 new C(1);
---- err
-syntax error: `super` has to be followed by a method or property
- --> main.gs:2:38
-  |
-2 | class C extends P { constructor(a) { super(a); } }
-  |                                      ^^^^^
-  |
-  = help: write `super.constructor()`
 
 === an-import-has-no-value [L25]
 function load() {
