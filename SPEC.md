@@ -2979,8 +2979,7 @@ targets.
    environment link every name lookup crosses. Allocation is at parity, which
    took the scope reuse described in §13.15.
 
-10. **Module export surface — decided (`RUST.md` D7): a file exports what it
-    declares unless it is marked `private` (§13.16).** Related to decision 9 in
+10. **Module export surface — open (§13.16, `RUST.md` D7).** Related to decision 9 in
     spirit but separable in practice: whether Ghost gains an explicit
     `export`, or a naming convention, or keeps exporting everything. The
     fallback that keeps every existing file working is to treat a module
