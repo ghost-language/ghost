@@ -11,7 +11,7 @@
 #![allow(unsafe_code)]
 
 use crate::bytecode::Chunk;
-use crate::class::{Body, Class, Layout};
+use crate::class::{Body, Class};
 use crate::date::{Date, Duration};
 use crate::fault::Fault;
 pub(crate) use crate::heap::{Gc, Heap};
@@ -22,6 +22,7 @@ use crate::machine::Machine;
 use crate::map::Entries;
 pub(crate) use crate::map::Key;
 use crate::names::{Symbol, Symbols};
+use crate::tree::Sort;
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
@@ -52,6 +53,7 @@ pub(crate) enum Value {
     Native(Gc<Native>),
     Module(Gc<Module>),
     Class(Gc<Class>),
+    /// A trait or an interface.
     Trait(Gc<Body>),
     Instance(Gc<Instance>),
     Date(Gc<Date>),
@@ -112,6 +114,7 @@ impl Value {
             Value::Function(_) | Value::Native(_) => "function",
             Value::Module(_) => "library_module",
             Value::Class(_) => "class",
+            Value::Trait(body) if body.sort == Sort::Interface => "interface",
             Value::Trait(_) => "trait",
             Value::Instance(_) => "instance",
             Value::Date(_) => "date",
@@ -126,6 +129,7 @@ impl Value {
             Value::Module(_) => "a module".into(),
             _ => match self.type_name() {
                 "null" => "null".into(),
+                "interface" => "an interface".into(),
                 name => format!("a {name}"),
             },
         }
@@ -458,85 +462,45 @@ impl Trace for Map {
 /// An instance of a class.
 pub(crate) struct Instance {
     pub class: Gc<Class>,
-    layout: Cell<Gc<Layout>>,
-    /// As many as the layout has names. One that has not been given its first
-    /// value yet holds the marker.
-    fields: UnsafeCell<Vec<Value>>,
+    /// Where the class says each is, and never any more or fewer.
+    fields: Box<[Cell<Value>]>,
 }
 
 impl Instance {
     pub fn new(class: Gc<Class>) -> Instance {
-        let mut fields = Vec::with_capacity(class.size.get());
-        fields.extend_from_slice(&class.template);
-        Instance { class, layout: Cell::new(class.layout), fields: UnsafeCell::new(fields) }
-    }
-
-    #[inline(always)]
-    pub fn layout(&self) -> Gc<Layout> {
-        self.layout.get()
-    }
-
-    #[inline(always)]
-    fn fields(&self) -> &Vec<Value> {
-        // SAFETY: as for `List`.
-        unsafe { &*self.fields.get() }
-    }
-
-    #[inline(always)]
-    #[allow(clippy::mut_from_ref)]
-    fn fields_mut(&self) -> &mut Vec<Value> {
-        // SAFETY: as above.
-        unsafe { &mut *self.fields.get() }
+        Instance { class, fields: class.template.iter().map(|value| Cell::new(*value)).collect() }
     }
 
     #[inline(always)]
     pub fn get(&self, place: u32) -> Value {
-        self.fields()[place as usize]
+        self.fields[place as usize].get()
     }
 
-    /// Copies a field to `to`, answering false when it has no value yet.
+    /// Copies a field to `to`.
     ///
     /// # Safety
     ///
     /// As for [`Value::copy`].
     #[inline(always)]
-    pub unsafe fn copy(&self, place: u32, to: *mut Value) -> bool {
-        let field = &self.fields()[place as usize];
+    pub unsafe fn copy(&self, place: u32, to: *mut Value) {
         // SAFETY: up to the caller.
-        unsafe { Value::copy(field, to) };
-        !field.is_unset()
+        unsafe { Value::copy(self.fields[place as usize].as_ptr(), to) };
     }
 
     #[inline(always)]
     pub fn set(&self, heap: &mut Heap, place: u32, value: Value) {
-        let field = &mut self.fields_mut()[place as usize];
-        heap.lose(*field);
-        *field = value;
-    }
-
-    /// Adds a field, going on to the layout that has it. The class still leads to
-    /// the layout from before.
-    #[inline(always)]
-    pub fn add(&self, value: Value, layout: Gc<Layout>) {
-        let fields = self.fields_mut();
-        if fields.len() == fields.capacity() {
-            // The next one can make room from the start.
-            self.class.size.set(self.class.size.get().max(fields.len() + 1));
-        }
-        fields.push(value);
-        self.layout.set(layout);
+        heap.assign(&self.fields[place as usize], value);
     }
 }
 
 impl Trace for Instance {
     fn extra(&self) -> usize {
-        self.fields().capacity() * size_of::<Value>()
+        size_of_val(&*self.fields)
     }
 
     fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
         marker.mark(self.class);
-        marker.mark(self.layout.get());
-        marker.values(self.fields());
+        self.fields.iter().for_each(|field| marker.value(field.get()));
         None
     }
 }
@@ -550,8 +514,8 @@ pub(crate) struct Function {
     pub globals: Gc<Globals>,
     /// The class whose method it is, or is inside, which `super` starts from.
     pub home: Cell<Option<Gc<Class>>>,
-    /// The instance a method was read from as a value.
-    pub receiver: Option<Gc<Instance>>,
+    /// What a method was read from as a value, or null.
+    pub receiver: Value,
 }
 
 impl Trace for Function {
@@ -564,7 +528,7 @@ impl Trace for Function {
         marker.mark_all(&self.cells);
         marker.mark(self.globals);
         marker.mark_all(&self.home.get());
-        marker.mark_all(&self.receiver);
+        marker.value(self.receiver);
         None
     }
 }

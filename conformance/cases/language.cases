@@ -723,12 +723,12 @@ while (true) { break }
 import "ghost:math";
 
 class Circle {
-	constructor(area) {
-		this.area = area;
+	constructor(radius) {
+		this.radius = radius;
 	}
 
 	area() {
-		return math.pi * this.area * this.area;
+		return math.pi * this.radius * this.radius;
 	}
 }
 
@@ -1711,6 +1711,8 @@ number 2
 let name = 99;
 
 class Thing {
+	name;
+
 	value() {
 		if (this.name) {
 			return 0;
@@ -1746,25 +1748,27 @@ number 6
 class A { value() { return 1; } }
 A.value;
 --- err
-property error: class `A` has no property `value` to read on the class itself
- --> main.gs:2:2
+property error: class `A` has no static property `value`
+ --> main.gs:2:3
   |
 2 | A.value;
-  |  ^
+  |   ^^^^^
   |
-  = help: properties are read on instances: `new A().value`
+  = `value` is declared at main.gs:1:11
+  = help: it belongs to each instance, as in `new A().value`
 
 === class-runtime-errors-2
 class A { value() { return 1; } }
 A.value();
 --- err
-property error: class `A` has no method `value` to call on the class itself
+property error: class `A` has no static method `value`
  --> main.gs:2:3
   |
 2 | A.value();
   |   ^^^^^
   |
-  = help: methods are called on instances: `new A().value()`
+  = `value` is declared at main.gs:1:11
+  = help: it belongs to each instance, as in `new A().value()`
 
 === class-runtime-errors-3
 class A extends Nope {}
@@ -1857,11 +1861,14 @@ property error: class `A` has no method `nope`
 class A { value = 5; }
 new A().value();
 --- err
-property error: class `A` has no method `value`
+type error: `value` is a field with a number, not a method
  --> main.gs:2:9
   |
 2 | new A().value();
   |         ^^^^^
+  |
+  = `value` is declared at main.gs:1:11
+  = help: read it without the brackets: `value`
 
 === equality-comparisons-1
 let result = (null == null);
@@ -1939,7 +1946,7 @@ console.log(type(result), result);
 boolean false
 
 === equality-comparisons-12
-class A {}
+class A { missing; }
 let result = (new A().missing == null);
 console.log(type(result), result);
 --- out

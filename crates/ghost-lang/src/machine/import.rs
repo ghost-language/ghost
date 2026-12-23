@@ -14,7 +14,7 @@ use crate::library::{self, SCHEME};
 use crate::names::Symbol;
 use crate::ops::fault;
 use crate::parser::{self, scheme};
-use crate::source::SourceId;
+use crate::source::{Position, SourceId};
 use crate::suggest::nearest;
 use crate::tree::Tree;
 use crate::value::{Gc, Globals, Key, Map, Member, Module, Outcome, Value};
@@ -148,7 +148,7 @@ impl Machine {
         let source = self.sources.add(name, text);
         let tree = parser::parse(&self.sources, source, &mut self.names)?;
         let globals = self.heap.add(Globals::default());
-        let chunk = self.compile(&tree, Whole::File, globals).map_err(|fault| vec![*fault])?;
+        let chunk = self.compile_file(&tree, globals).map_err(|fault| vec![*fault])?;
         Ok((chunk, globals))
     }
 
@@ -164,8 +164,14 @@ impl Machine {
             Some(globals) => globals,
             None => *self.session.insert(self.heap.add(Globals::default())),
         };
-        let chunk = self.compile(&tree, Whole::Text, globals).map_err(|fault| vec![*fault])?;
+        let chunk = self
+            .compile(&tree, Whole::Text, globals, Rc::default())
+            .map_err(|fault| vec![*fault])?;
         Ok((chunk, globals))
+    }
+
+    fn compile_file(&mut self, tree: &Tree, globals: Gc<Globals>) -> Outcome<Rc<Chunk>> {
+        self.compile(tree, Whole::File, globals, Rc::default())
     }
 
     pub(super) fn compile(
@@ -173,6 +179,7 @@ impl Machine {
         tree: &Tree,
         whole: Whole<'_>,
         globals: Gc<Globals>,
+        outside: Rc<[Position]>,
     ) -> Outcome<Rc<Chunk>> {
         let mut stars = Stars::default();
         for path in &tree.stars {
@@ -187,6 +194,7 @@ impl Machine {
             builtins: &self.builtins,
             strings: &mut self.strings,
             stars: &stars,
+            outside,
         };
         compiler::compile(tree, whole, &globals, around)
     }
@@ -253,7 +261,7 @@ impl Machine {
                 unreachable!("it was read just now")
             };
             let globals = self.heap.add(Globals::default());
-            Ok((self.compile(&tree, Whole::File, globals)?, globals))
+            Ok((self.compile_file(&tree, globals)?, globals))
         });
         let (chunk, globals) = started.map_err(|fault| self.failed_import(fault))?;
         let function = self.file(chunk, globals);

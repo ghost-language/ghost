@@ -57,7 +57,7 @@ two
 
 === an-assignment-target-is-evaluated-once [L4]
 let calls = 0;
-class Box { }
+class Box { x; }
 let box = new Box();
 function find() {
 	calls++;
@@ -572,7 +572,7 @@ syntax error: the end of the file can't start an expression
 
 === reserved-words-after-a-dot [L33]
 class A {
-	constructor() { this.default = 1; }
+	constructor() { this.default = 1; this.class = 0; }
 }
 let a = new A();
 a.class = 2;

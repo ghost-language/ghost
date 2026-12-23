@@ -243,7 +243,7 @@ console.log(z, z.merge({b: z.keys()}).length());
     assert_eq!(run(text), expected);
 }
 
-/// Instances that gain fields and stacks that grow while calls remember where
+/// Instances whose fields change and stacks that grow while calls remember where
 /// things were.
 #[test]
 fn instances_change_while_their_methods_run() {
@@ -251,12 +251,14 @@ fn instances_change_while_their_methods_run() {
 trait Tagged { tags = []; tag(t) { this.tags.push(t); return this; } }
 class Point {
     x = 0;
+    a; b; c; d; e; f; last;
     constructor(x, y = this.x) { this.x = x; this.y = y; }
     add(other) { return new Point(this.x + other.x, this.y + other.y); }
     deep(n) { return n > 0 ? this.deep(n - 1) : this.x; }
 }
 class Named extends Point {
     use Tagged;
+    name;
     label = `at ${this.x}`;
     copies = [1, 2].map(function(n) { return n + this.x; });
     constructor(...all) { super.constructor(...all); this.name = this.add(this).x; }
@@ -271,7 +273,7 @@ for (let i in 1 .. 12) {
 }
 let sum = 0;
 for (let p in points) { sum += p.x + p.y; p.y = p.add(p).y; p.last = sum; }
-console.log(sum, points.map(function(p) { return p.name; }), points[3].f, points[0].f, points[11].last);
+console.log(sum, points.map(function(p) { return p is Named ? p.name : null; }), points[3].f, points[0].f, points[11].last);
 let n = points[0];
 console.log(n.deep(300), n.tag("a").tag("b").tags, points[1].tags, n.label, n.copies);
 console.log([1, 2].map(n.deep), n.deep == n.deep);

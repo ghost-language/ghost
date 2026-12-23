@@ -219,10 +219,10 @@ console.log(bad);
 --- out
 0
 
-=== fields-are-added-again-later
+=== fields-are-set-again-later
 function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
-class One { a = 1; }
-class Two { b = 2; }
+class One { a = 1; late; }
+class Two { b = 2; late = [0]; }
 function add(object, value) { object.late = value; return object.late; }
 let bad = 0;
 for (let n = 0; n < 300; n++) {

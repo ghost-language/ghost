@@ -34,6 +34,7 @@ impl BinaryOp {
             BinaryOp::Greater => ">",
             BinaryOp::GreaterEqual => ">=",
             BinaryOp::Range => "..",
+            BinaryOp::Is => "is",
         }
     }
 }
@@ -284,8 +285,8 @@ fn same_alone(left: Value, right: Value) -> Option<bool> {
         // the same in every way.
         (Value::Function(a), Value::Function(b)) => {
             a == b
-                || a.receiver.is_some()
-                    && a.receiver == b.receiver
+                || !matches!(a.receiver, Value::Null)
+                    && same_alone(a.receiver, b.receiver) == Some(true)
                     && a.home == b.home
                     && Rc::ptr_eq(&a.chunk, &b.chunk)
         }

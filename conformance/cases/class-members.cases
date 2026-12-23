@@ -80,12 +80,13 @@ class C extends P {
 	label = 7;
 }
 --- err
-syntax error: `label` is declared as a field here and as a method on `P`
+type error: `label` is declared as a field here and as a method on `P`
  --> main.gs:5:2
   |
 5 |     label = 7;
   |     ^^^^^
   |
+  = `label` is declared at main.gs:2:2
   = help: rename one of them; otherwise `label` reads the field and `label()` calls the method, which is not a difference a reader will predict
 
 === inherited-member-collision-is-rejected-2
@@ -97,12 +98,13 @@ class A {
 	label = 7;
 }
 --- err
-syntax error: `label` is declared as a field here and as a method on `T`
+type error: `label` is declared as a field here and as a method on `T`
  --> main.gs:6:2
   |
 6 |     label = 7;
   |     ^^^^^
   |
+  = `label` is declared at main.gs:2:2
   = help: rename one of them; otherwise `label` reads the field and `label()` calls the method, which is not a difference a reader will predict
 
 === inherited-member-collision-is-rejected-3
@@ -113,12 +115,13 @@ class C extends P {
 	label() { return 1; }
 }
 --- err
-syntax error: `label` is declared as a method here and as a field on `P`
+type error: `label` is declared as a method here and as a field on `P`
  --> main.gs:5:2
   |
 5 |     label() { return 1; }
   |     ^^^^^
   |
+  = `label` is declared at main.gs:2:2
   = help: rename one of them; otherwise `label` reads the field and `label()` calls the method, which is not a difference a reader will predict
 
 === inherited-member-collision-is-rejected-4
@@ -130,12 +133,13 @@ class A {
 	label() { return 1; }
 }
 --- err
-syntax error: `label` is declared as a method here and as a field on `T`
+type error: `label` is declared as a method here and as a field on `T`
  --> main.gs:6:2
   |
 6 |     label() { return 1; }
   |     ^^^^^
   |
+  = `label` is declared at main.gs:2:2
   = help: rename one of them; otherwise `label` reads the field and `label()` calls the method, which is not a difference a reader will predict
 
 === inherited-member-collision-is-rejected-5
@@ -147,12 +151,13 @@ class C extends B {
 	label = 7;
 }
 --- err
-syntax error: `label` is declared as a field here and as a method on `A`
+type error: `label` is declared as a field here and as a method on `A`
  --> main.gs:6:2
   |
 6 |     label = 7;
   |     ^^^^^
   |
+  = `label` is declared at main.gs:2:2
   = help: rename one of them; otherwise `label` reads the field and `label()` calls the method, which is not a difference a reader will predict
 
 === inherited-overriding-is-still-allowed-1

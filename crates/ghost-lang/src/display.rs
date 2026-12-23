@@ -1,6 +1,8 @@
 //! Values as text: what `console.log`, a template and `toString()` show.
 
-use crate::value::Value;
+use crate::library::Args;
+use crate::machine::Machine;
+use crate::value::{Outcome, Value};
 use std::fmt::Write;
 
 /// How deeply collections are written out before the rest is left out. Writing
@@ -11,7 +13,43 @@ const MAX_DEPTH: usize = 100;
 pub(crate) fn write(out: &mut String, value: Value) {
     match value {
         Value::String(text) => out.push_str(&text),
-        _ => Writer { out, open: Vec::new(), most: usize::MAX }.nested(value),
+        _ => {
+            let written =
+                Writer { out, open: Vec::new(), most: usize::MAX, own: None }.nested(value);
+            debug_assert!(written.is_ok(), "nothing was run that could fail");
+        }
+    }
+}
+
+impl Machine {
+    /// Writes a value the way a program sees it, with the `toString()` of the
+    /// classes that have one. `args` are those of the function that wants it.
+    #[inline]
+    pub fn write(&mut self, args: Args, out: &mut String, value: Value) -> Outcome<()> {
+        match value {
+            Value::String(text) => out.push_str(&text),
+            Value::Instance(_) | Value::List(_) | Value::Map(_) => {
+                return self.write_own(args, out, value);
+            }
+            _ => write(out, value),
+        }
+        Ok(())
+    }
+
+    fn write_own(&mut self, args: Args, out: &mut String, value: Value) -> Outcome<()> {
+        let held = self.held.len();
+        let own = Some((&mut *self, args));
+        let written = Writer { out, open: Vec::new(), most: usize::MAX, own }.nested(value);
+        self.held.truncate(held);
+        written
+    }
+
+    /// What a program that has ended answered, as `console.log()` would show it.
+    pub fn shown(&mut self, answer: Value) -> Outcome<String> {
+        let mut text = String::new();
+        self.held.push(answer);
+        self.write(Args { name: "the prompt", start: 0, count: 0 }, &mut text, answer)?;
+        Ok(text)
     }
 }
 
@@ -21,7 +59,9 @@ const BRIEF: usize = 40;
 /// A value as it could be written in a program, cut short if it is long.
 pub(crate) fn brief(value: Value) -> String {
     let mut text = String::new();
-    Writer { out: &mut text, open: Vec::new(), most: 4 * BRIEF }.nested(value);
+    let mut writer = Writer { out: &mut text, open: Vec::new(), most: 4 * BRIEF, own: None };
+    let written = writer.nested(value);
+    debug_assert!(written.is_ok(), "nothing was run that could fail");
     if text.chars().count() > BRIEF {
         text = text.chars().take(BRIEF - 1).collect();
         text.push('…');
@@ -61,12 +101,14 @@ struct Writer<'a> {
     open: Vec<usize>,
     /// How many bytes are enough. What comes after may be left out.
     most: usize,
+    /// What runs the program's own `toString()`, and for whom, if anything does.
+    own: Option<(&'a mut Machine, Args)>,
 }
 
 impl Writer<'_> {
     /// Writes a value inside a collection, where a string is quoted so that
     /// `"1"` and `1` can be told apart.
-    fn nested(&mut self, value: Value) {
+    fn nested(&mut self, value: Value) -> Outcome<()> {
         match value {
             Value::Unset | Value::Null | Value::Cell(_) => self.out.push_str("null"),
             Value::Bool(value) => self.out.push_str(if value { "true" } else { "false" }),
@@ -81,7 +123,7 @@ impl Writer<'_> {
                 self.out.push_str(module.name);
             }
             Value::Class(_) => self.out.push_str("class"),
-            Value::Trait(_) => self.out.push_str("trait"),
+            Value::Trait(_) => self.out.push_str(value.type_name()),
             Value::Date(date) => {
                 write!(self.out, "{}", *date).expect("writing to a string does not fail");
             }
@@ -89,12 +131,19 @@ impl Writer<'_> {
                 write!(self.out, "{}", *duration).expect("writing to a string does not fail");
             }
             Value::Instance(instance) => {
+                if let Some((machine, args)) = &mut self.own
+                    && let Some(Value::String(text)) = machine.own_text(*args, instance)?
+                {
+                    self.out.push_str(&text);
+                    return Ok(());
+                }
                 self.out.push_str("class instance ");
                 self.out.push_str(&instance.class.body.name);
             }
             Value::List(list) => {
-                if !self.enter(list.address()) {
-                    return self.out.push_str("[...]");
+                if !self.enter(value, list.address()) {
+                    self.out.push_str("[...]");
+                    return Ok(());
                 }
                 self.out.push('[');
                 for index in 0..list.len() {
@@ -102,14 +151,15 @@ impl Writer<'_> {
                         break;
                     }
                     self.separate(index);
-                    self.nested(list.get(index).unwrap_or(Value::Null));
+                    self.nested(list.get(index).unwrap_or(Value::Null))?;
                 }
                 self.out.push(']');
                 self.open.pop();
             }
             Value::Map(map) => {
-                if !self.enter(map.address()) {
-                    return self.out.push_str("{...}");
+                if !self.enter(value, map.address()) {
+                    self.out.push_str("{...}");
+                    return Ok(());
                 }
                 self.out.push('{');
                 let mut place = 0;
@@ -122,22 +172,27 @@ impl Writer<'_> {
                     match key {
                         // As it could be written in a program.
                         Value::String(text) if is_name(&text) => self.out.push_str(&text),
-                        _ => self.nested(key),
+                        _ => self.nested(key)?,
                     }
                     self.out.push_str(": ");
-                    self.nested(value);
+                    self.nested(value)?;
                 }
                 self.out.push('}');
                 self.open.pop();
             }
         }
+        Ok(())
     }
 
-    fn enter(&mut self, address: usize) -> bool {
+    fn enter(&mut self, value: Value, address: usize) -> bool {
         if self.open.len() >= MAX_DEPTH || self.open.contains(&address) {
             return false;
         }
         self.open.push(address);
+        if let Some((machine, _)) = &mut self.own {
+            // What runs meanwhile may take it out of where it was.
+            machine.held.push(value);
+        }
         true
     }
 

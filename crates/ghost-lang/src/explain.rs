@@ -11,8 +11,7 @@ use crate::names::{Names, Symbol};
 use crate::parser;
 use crate::source::{Position, SourceId, Sources, Span};
 use crate::tree::{
-    BinaryOp, Block, ExprId, ExprKind, Function, Member, ModuleName, Name, Place, Stmt, Target,
-    Tree,
+    BinaryOp, Block, ExprId, ExprKind, Function, ModuleName, Name, Place, Stmt, Target, Tree,
 };
 
 /// The longest a piece of code is when a sentence quotes it.
@@ -395,10 +394,11 @@ impl<'a> Program<'a> {
                 }
                 ExprKind::Class(class) => &class.members,
                 ExprKind::Trait(declared) => &declared.members,
+                ExprKind::Interface(declared) => &declared.members,
                 _ => continue,
             };
             for member in members {
-                if let Member::Method(function) = member {
+                if let Some(function) = member.function() {
                     let start = function.name.map_or(function.body.span.start, |n| n.span.start);
                     functions.push((function, Span { start, end: function.body.span.end }));
                 }
@@ -451,6 +451,7 @@ impl<'a> Program<'a> {
                 }
                 ExprKind::Class(class) => bind(class.name, around()),
                 ExprKind::Trait(declared) => bind(declared.name, around()),
+                ExprKind::Interface(declared) => bind(declared.name, around()),
                 ExprKind::For(parts) => {
                     if let Some((name, _)) = parts.start {
                         bind(name, Some(expression.whole));

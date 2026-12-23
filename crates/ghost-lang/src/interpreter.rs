@@ -1,7 +1,6 @@
 //! Running programs: the way in for whoever embeds Ghost.
 
 use crate::color::Profile;
-use crate::display;
 use crate::explain::explain;
 use crate::fault::{Fault, Kind};
 use crate::heap::STOP;
@@ -115,7 +114,7 @@ impl Interpreter {
             let (chunk, globals) = machine.compile_text(name, text)?;
             match machine.execute(chunk, globals) {
                 Ok(Value::Null) => Ok(None),
-                Ok(answer) => Ok(Some(display::text(answer))),
+                Ok(answer) => machine.shown(answer).map(Some).map_err(|fault| vec![*fault]),
                 Err(_) if machine.exit.is_some() => Ok(None),
                 Err(fault) => Err(vec![*fault]),
             }

@@ -26,7 +26,6 @@ pub(crate) use arguments::Args;
 pub(crate) use pattern::Patterns;
 
 use crate::date::Duration;
-use crate::display;
 use crate::fault::{Fault, Kind};
 use crate::machine::Machine;
 use crate::names::{Names, Symbol};
@@ -103,14 +102,11 @@ pub(crate) struct Methods {
     pub string: Table<Gc<Str>>,
     pub number: Table<Value>,
     pub duration: Table<Gc<Duration>>,
-    /// Every value has this one.
-    pub to_string: Symbol,
 }
 
 impl Methods {
     pub fn new(names: &mut Names) -> Methods {
         Methods {
-            to_string: names.intern("toString"),
             list: Table::new(list::METHODS, names),
             map: Table::new(map::METHODS, names),
             string: Table::new(string::METHODS, names),
@@ -137,12 +133,14 @@ impl Methods {
 }
 
 /// `value.toString()`, for a value with no method of its own by that name.
-pub(crate) fn to_string(machine: &mut Machine, value: Value, count: usize) -> Outcome {
-    if count > 0 {
+pub(crate) fn to_string(machine: &mut Machine, value: Value, args: Args) -> Outcome {
+    if args.count > 0 {
         let name = format!("{}.toString()", value.type_name());
-        arguments::check_count(&name, Arity(0, 0), count)?;
+        arguments::check_count(&name, Arity(0, 0), args.count)?;
     }
-    machine.text(display::text(value))
+    let mut text = String::new();
+    machine.write(args, &mut text, value)?;
+    machine.text(text)
 }
 
 /// The scheme of the library itself, as in `ghost:math`.

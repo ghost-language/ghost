@@ -1,6 +1,7 @@
 //! Expressions, by operator precedence.
 
 use super::Parser;
+use crate::names::Symbol;
 use crate::source::Span;
 use crate::token::TokenKind;
 use crate::tree::{BinaryOp, ExprId, ExprKind, LogicalOp, MapKey, Name, UnaryOp};
@@ -73,11 +74,22 @@ impl Parser<'_> {
 
     fn operators(&mut self, level: Level) -> ExprId {
         let Some(mut left) = self.prefix() else { return self.missing() };
-        while infix_level(self.next.kind) > level && !self.next_begins_something_new() {
+        while self.next_level() > level && !self.next_begins_something_new() {
             self.advance();
             left = self.infix(left);
         }
         left
+    }
+
+    /// How tightly the next token binds as an operator. `is` is one only between a
+    /// value and a type, and a name anywhere else.
+    fn next_level(&self) -> Level {
+        let is_word = self.next_is(TokenKind::Name)
+            && matches!(self.next.text, Symbol::IS | Symbol::INSTANCEOF);
+        if is_word && !self.older && !self.next_starts_a_line() {
+            return Level::Comparison;
+        }
+        infix_level(self.next.kind)
     }
 
     /// Whether the next token is a bracket that would open a call or an index if
@@ -103,6 +115,9 @@ impl Parser<'_> {
     pub(super) fn prefix(&mut self) -> Option<ExprId> {
         use TokenKind::*;
         let token = self.current;
+        if let Some(sort) = self.sort_here() {
+            return Some(self.declared_type(sort));
+        }
         let simple = match token.kind {
             Name => ExprKind::Name(token.text),
             String => ExprKind::String(token.text),
@@ -131,8 +146,6 @@ impl Parser<'_> {
             Switch => return Some(self.switch()),
             Break | Continue => return Some(self.jump()),
             Function => return Some(self.function_expression()),
-            Class => return Some(self.class()),
-            Trait => return Some(self.trait_declaration()),
             Use => return Some(self.misplaced_use()),
             Import => return Some(self.import()),
             _ => {
@@ -187,6 +200,7 @@ impl Parser<'_> {
             }
             TokenKind::LeftBracket => self.index(left),
             TokenKind::Dot => self.member(left, true),
+            TokenKind::Name => self.type_check(left),
             TokenKind::PlusPlus | TokenKind::MinusMinus => {
                 let Some(target) = self.place(left) else {
                     if !self.is_missing(left) {
@@ -210,6 +224,27 @@ impl Parser<'_> {
                 self.add(expression, token.span)
             }
         }
+    }
+
+    /// `is Type`, starting on the `is`.
+    fn type_check(&mut self, value: ExprId) -> ExprId {
+        let span = self.current.span;
+        let whole = self.expressions[value.0 as usize].whole;
+        if self.current.text == Symbol::INSTANCEOF {
+            self.report(span, "there is no `instanceof`").help =
+                Some("write `is`, as in `value is Type`".into());
+        } else if let ExprKind::Unary(UnaryOp::Not, inner) = *self.kind(value)
+            // Between brackets it was meant that way.
+            && self.expressions[value.0 as usize].span.start == whole.start
+        {
+            let inner = self.expressions[inner.0 as usize].whole.of(self.scanner.text());
+            let help = format!("put brackets around what it should turn round: `!({inner} is …)`");
+            self.report(whole, "`!` turns round the value here, not the answer of `is`").help =
+                Some(help);
+        }
+        self.advance();
+        let wanted = self.expression(Level::Comparison);
+        self.add(ExprKind::Binary(BinaryOp::Is, value, wanted), span)
     }
 
     /// `? a : b`, where `b` may be another ternary.

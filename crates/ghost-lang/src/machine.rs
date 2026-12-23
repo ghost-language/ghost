@@ -48,6 +48,9 @@ use std::sync::atomic::{self, AtomicU8};
 /// How deeply calls can nest.
 const MAX_CALLS: usize = 4096;
 
+/// The one method that every value has.
+const TO_STRING: &str = "toString";
+
 /// How deeply functions written in Rust can call back into the program. Each of
 /// these does use the machine's own stack, and a host may have a small one.
 const MAX_CALLBACKS: usize = 200;
@@ -102,8 +105,6 @@ pub(crate) struct Machine {
     /// The regular expressions used so far.
     pub patterns: Patterns,
     methods: Methods,
-    /// The name `constructor`.
-    constructor: Symbol,
     /// The registers of every call in progress.
     pub stack: Vec<Value>,
     frames: Vec<Frame>,
@@ -112,7 +113,7 @@ pub(crate) struct Machine {
     /// Where the machine's own stack was when the program started.
     stack_start: usize,
     /// What those are still using.
-    held: Vec<Value>,
+    pub held: Vec<Value>,
 }
 
 impl Machine {
@@ -128,7 +129,6 @@ impl Machine {
             files: Files::default(),
             session: None,
             methods: Methods::new(&mut names),
-            constructor: names.intern("constructor"),
             heap,
             names,
             sources: Sources::default(),
@@ -168,7 +168,7 @@ impl Machine {
     /// The function that runs a file.
     fn file(&mut self, chunk: Rc<Chunk>, globals: Gc<Globals>) -> Gc<Function> {
         let (cells, home) = (Box::default(), Cell::new(None));
-        self.heap.add(Function { chunk, cells, globals, home, receiver: None })
+        self.heap.add(Function { chunk, cells, globals, home, receiver: Value::Null })
     }
 
     /// Calls something from a function written in Rust, whose own arguments are
@@ -176,9 +176,7 @@ impl Machine {
     /// arguments as it takes, as a Ghost function uses only as many as it names.
     pub fn call(&mut self, caller: Args, callee: Value, given: &[Value]) -> Outcome {
         // The first place that nothing in progress is using.
-        let frame = &self.frames[self.frames.len() - 1];
-        let in_use = frame.base + frame.function.chunk.registers;
-        let base = in_use.max(caller.start + caller.count);
+        let base = self.above().max(caller.start + caller.count);
         let start = base + 1;
         if start + given.len() > self.stack.len() {
             self.grow(start + given.len());
@@ -232,7 +230,7 @@ impl Machine {
     }
 
     /// Starts a call. Its arguments are already in the registers after `base`,
-    /// and if it is `METHOD` the instance it is called on is in that one.
+    /// and if it is `METHOD` what it is called on is in that one.
     #[inline(always)]
     fn enter<const METHOD: bool>(
         &mut self,
@@ -252,8 +250,8 @@ impl Machine {
             self.fit_arguments(chunk, base, count)?;
         }
         if !METHOD && chunk.is_method {
-            // A method by itself is one that was read from an instance.
-            self.stack[base] = function.receiver.map_or(Value::Null, Value::Instance);
+            // A method by itself is one that was read from something.
+            self.stack[base] = function.receiver;
         }
         // SAFETY: the stack was just made long enough.
         let registers = unsafe { self.stack.as_mut_ptr().add(base) };
@@ -533,7 +531,12 @@ impl Machine {
                 Op::Bool(to, value) => set!(to, Value::Bool(value)),
                 Op::Move(to, from) => copy!(to, at!(from)),
                 Op::Function(to, index) => self.make_function(to, index),
-                Op::Template(to, first, count) => attempt!(self.template(to, first, count)),
+                Op::Template(to, first, count) => {
+                    frame!().pc = pc;
+                    attempt!(self.template(to, first, count));
+                    // It may have called the program's own `toString()`.
+                    rebase!();
+                }
 
                 Op::Unset(to) => set!(to, Value::Unset),
                 Op::GetGlobal(to, place) => {
@@ -668,6 +671,10 @@ impl Machine {
                 Op::JumpGreaterEqualK(a, b, wanted) => {
                     compare!(at!(a), constant!(b), wanted, >=, BinaryOp::GreaterEqual);
                 }
+                Op::JumpIs(a, b, wanted) => {
+                    let holds = attempt!(self.is_a(get!(a), get!(b)));
+                    jump_when!(holds == wanted);
+                }
                 Op::JumpSame(a, b) => jump_when!(ops::same(get!(a), get!(b))),
 
                 Op::List(to, first, count) => self.make_list(to, first, count),
@@ -693,8 +700,10 @@ impl Machine {
                     let site = site!();
                     match get!(object) {
                         Value::Instance(instance)
-                            if let Some(place) = site.place(instance.layout())
-                                && unsafe { instance.copy(place, at!(to)) } => {}
+                            if let Some(place) = site.place(instance.class) =>
+                        {
+                            unsafe { instance.copy(place, at!(to)) };
+                        }
                         Value::Map(map)
                             if let Some((name, place)) = site.entry()
                                 && let Some(value) = map.at(place, name) =>
@@ -703,28 +712,30 @@ impl Machine {
                         }
                         _ => {
                             frame!().pc = pc;
-                            attempt!(self.get_property(to, object, site));
+                            if attempt!(self.get_property(to, object, site)) {
+                                load!();
+                            }
                         }
                     }
                 }
-                Op::SetProperty(object, value) => {
+                Op::SetProperty(object, value) | Op::InitProperty(object, value) => {
                     let site = site!();
                     match get!(object) {
                         Value::Instance(instance)
-                            if let Some(place) = site.place(instance.layout()) =>
+                            if let Some(place) = site.place(instance.class) =>
                         {
-                            match site.next() {
-                                None => instance.set(&mut self.heap, place, get!(value)),
-                                Some(next) => {
-                                    self.heap.count(size_of::<Value>());
-                                    instance.add(get!(value), next);
-                                }
-                            }
+                            instance.set(&mut self.heap, place, get!(value));
                         }
                         Value::Map(map)
                             if let Some((name, place)) = site.entry()
                                 && map.set_at(&mut self.heap, place, name, get!(value)) => {}
-                        _ => attempt!(self.set_property(object, value, site)),
+                        _ => {
+                            frame!().pc = pc;
+                            let is_first = matches!(unsafe { *at }, Op::InitProperty(..));
+                            if attempt!(self.set_property(object, value, site, is_first)) {
+                                load!();
+                            }
+                        }
                     }
                 }
                 Op::Unpack(first, from, count) => attempt!(self.unpack(first, from, count)),
@@ -747,7 +758,7 @@ impl Machine {
                     frame!().pc = pc;
                     match get!(first) {
                         Value::Instance(instance)
-                            if let Some(method) = site.method(instance.layout()) =>
+                            if let Some(method) = site.method(instance.class) =>
                         {
                             start!(true, method, first, count);
                         }
@@ -800,12 +811,39 @@ impl Machine {
                     finish!();
                 }
 
+                Op::Answer(from) => {
+                    let answer = get!(from);
+                    self.frames.pop();
+                    if self.frames.len() == floor {
+                        return Ok(answer);
+                    }
+                    load!();
+                    // The site of whatever wanted it is in between.
+                    if let Op::GetProperty(to, _) | Op::GetSuper(to, _) = unsafe { *pc.sub(2) } {
+                        set!(to, answer);
+                    }
+                }
+
                 Op::Class(first, index) => attempt!(self.make_class(first, index)),
-                Op::Trait(to, index) => self.make_trait(to, index),
+                Op::SetUp(class) => {
+                    frame!().pc = pc;
+                    attempt!(self.set_up_class(class));
+                    load!();
+                }
                 Op::Super(object) => attempt!(self.check_super(object)),
                 Op::GetSuper(to, object) => {
                     let site = site!();
-                    self.get_super(to, object, site);
+                    frame!().pc = pc;
+                    if attempt!(self.get_super(to, object, site)) {
+                        load!();
+                    }
+                }
+                Op::SetSuper(object, value) => {
+                    let site = site!();
+                    frame!().pc = pc;
+                    if attempt!(self.set_super(object, value, site)) {
+                        load!();
+                    }
                 }
 
                 Op::Import(first, index) => {
@@ -839,10 +877,12 @@ impl Machine {
     // first here too.
 
     /// A register of the call on top.
+    #[inline(always)]
     fn get(&self, register: Reg) -> Value {
         self.stack[self.base() + register as usize]
     }
 
+    #[inline(always)]
     fn set(&mut self, register: Reg, value: Value) {
         let place = self.base() + register as usize;
         self.stack[place] = value;
@@ -871,14 +911,16 @@ impl Machine {
             })
             .collect();
         let (globals, home) = (around.globals, around.home.clone());
-        self.heap.add(Function { chunk, cells, globals, home, receiver: None })
+        self.heap.add(Function { chunk, cells, globals, home, receiver: Value::Null })
     }
 
     #[inline(never)]
     fn template(&mut self, to: Reg, first: Reg, count: u16) -> Outcome<()> {
         let mut text = String::new();
+        let start = self.base() + first as usize;
+        let args = Args { name: "a template", start, count: count.into() };
         for register in first..first + count {
-            display::write(&mut text, self.get(register));
+            self.write(args, &mut text, self.get(register))?;
         }
         let text = self.text(text)?;
         self.set(to, text);
@@ -1058,22 +1100,20 @@ impl Machine {
         }
     }
 
+    /// Reads a property, or starts the getter that does. It answers whether it did
+    /// that.
     #[inline(never)]
-    fn get_property(&mut self, to: Reg, object: Reg, site: &Site) -> Outcome<()> {
+    fn get_property(&mut self, to: Reg, object: Reg, site: &Site) -> Outcome<bool> {
         let (object, name) = (self.get(object), site.name);
         match object {
-            Value::Instance(instance) => {
-                let value = self.member(instance, site);
-                self.set(to, value);
-                Ok(())
-            }
+            Value::Instance(_) | Value::Class(_) => self.read_member(object, to, site),
             Value::Map(map) => {
                 let place = self.find_entry(map, site);
                 let value = place.and_then(|(name, place)| map.at(place, name));
                 // One made while the program ran is the same name in another string.
                 let value = value.or_else(|| self.entry(map, name)).unwrap_or(Value::Null);
                 self.set(to, value);
-                Ok(())
+                Ok(false)
             }
             Value::Module(module) => {
                 if let Some(member) = module.member(name) {
@@ -1082,7 +1122,7 @@ impl Machine {
                         Member::Property(get) => get(self)?,
                     };
                     self.set(to, value);
-                    return Ok(());
+                    return Ok(false);
                 }
                 let name = self.names.text(name);
                 let message = format!("module `{}` has no property `{name}`", module.name);
@@ -1095,13 +1135,6 @@ impl Machine {
                 // not about the dot.
                 fault.position = self.position();
                 Err(Box::new(fault))
-            }
-            Value::Class(class) => {
-                let (class, name) = (&class.body.name, self.names.text(name));
-                let message =
-                    format!("class `{class}` has no property `{name}` to read on the class itself");
-                let help = format!("properties are read on instances: `new {class}().{name}`");
-                Err(Box::new(Fault::new(Kind::Property, message).with_help(help)))
             }
             _ => {
                 let name = self.names.text(name);
@@ -1121,10 +1154,20 @@ impl Machine {
         }
     }
 
+    /// Assigns to a property, or starts the setter that does. It answers whether it
+    /// did that.
     #[inline(never)]
-    fn set_property(&mut self, object: Reg, value: Reg, site: &Site) -> Outcome<()> {
+    fn set_property(
+        &mut self,
+        object: Reg,
+        value: Reg,
+        site: &Site,
+        is_first: bool,
+    ) -> Outcome<bool> {
         match self.get(object) {
-            Value::Instance(instance) => self.set_member(instance, site, self.get(value)),
+            object @ (Value::Instance(_) | Value::Class(_)) => {
+                return self.assign_member(object, self.get(value), site, is_first);
+            }
             Value::Map(map) => {
                 let key = self.strings.get(site.name, &self.names, &mut self.heap);
                 let value = self.get(value);
@@ -1140,7 +1183,7 @@ impl Machine {
                 return Err(Box::new(fault.about(Part::Object, object).with_clue(so)));
             }
         }
-        Ok(())
+        Ok(false)
     }
 
     #[inline(never)]
@@ -1288,8 +1331,8 @@ impl Machine {
             };
         }
         match object {
-            Value::Instance(instance) => {
-                if let Some(called) = self.find_method(instance, site, first) {
+            Value::Instance(_) | Value::Class(_) => {
+                if let Some(called) = self.find_method(object, site, first, count)? {
                     return Ok(called);
                 }
             }
@@ -1330,18 +1373,20 @@ impl Machine {
         count: usize,
         name: Symbol,
     ) -> Outcome<Called> {
-        if name != self.methods.to_string {
+        if name != Symbol::TO_STRING {
             return Err(self.no_method(object, name));
         }
-        let answer = library::to_string(self, object, count)?;
+        let start = self.base() + first as usize + 1;
+        let args = Args { name: TO_STRING, start, count };
+        let answer = library::to_string(self, object, args)?;
         self.set(first, answer);
         Ok(Called::Done)
     }
 
     #[cold]
     fn no_method(&self, object: Value, name: Symbol) -> Box<Fault> {
-        if let Value::Instance(instance) = object {
-            return self.no_member(&instance.class, name);
+        if let Value::Instance(_) | Value::Class(_) = object {
+            return self.no_such_method(object, name);
         }
         let name = self.names.text(name);
         if let Value::Module(module) = object {
@@ -1352,13 +1397,6 @@ impl Machine {
                 Some(meant) => fault.meaning(&format!("{}.{meant}()", module.name)),
                 None => fault,
             });
-        }
-        if let Value::Class(class) = object {
-            let class = &class.body.name;
-            let message =
-                format!("class `{class}` has no method `{name}` to call on the class itself");
-            let help = format!("methods are called on instances: `new {class}().{name}()`");
-            return Box::new(Fault::new(Kind::Property, message).with_help(help));
         }
         let message = format!("{} has no method `{name}`", object.described());
         let fault = Fault::new(Kind::Property, message).about(Part::Object, object);
@@ -1455,6 +1493,7 @@ impl Machine {
         let next = unsafe { frame.pc.offset_from(chunk.code.as_ptr()) } as usize;
         let class = |register: Reg| match self.stack[frame.base + register as usize] {
             Value::Instance(instance) => Some(instance.class),
+            Value::Class(class) => Some(class),
             _ => None,
         };
         if let Op::New(instance, ..) | Op::NewSpread(instance, _) =
@@ -1462,16 +1501,21 @@ impl Machine {
         {
             return Some(format!("{}()", class(instance)?.body.name));
         }
-        let (Op::CallMethod(first, _)
-        | Op::CallMethodSpread(first)
-        | Op::CallSuper(first, _)
-        | Op::CallSuperSpread(first)) = *chunk.code.get(next.checked_sub(2)?)?
-        else {
-            return None;
+        let (first, brackets) = match *chunk.code.get(next.checked_sub(2)?)? {
+            Op::CallMethod(first, _)
+            | Op::CallMethodSpread(first)
+            | Op::CallSuper(first, _)
+            | Op::CallSuperSpread(first) => (first, "()"),
+            Op::GetProperty(_, object)
+            | Op::SetProperty(object, _)
+            | Op::InitProperty(object, _)
+            | Op::GetSuper(_, object)
+            | Op::SetSuper(object, _) => (object, ""),
+            _ => return None,
         };
         let Op::Site(site) = chunk.code[next - 1] else { return None };
         let name = self.names.text(chunk.sites[site as usize].name);
-        Some(format!("{}.{name}()", class(first)?.body.name))
+        Some(format!("{}.{name}{brackets}", class(first)?.body.name))
     }
 
     #[cold]
@@ -1508,9 +1552,13 @@ impl Machine {
         }
         // A method is not a variable, and it is easy to think it is.
         let home = self.frames.last().and_then(|frame| frame.function.home.get());
-        if let Some(home) = home.filter(|home| home.methods.contains_key(&symbol)) {
+        if let Some(home) = home
+            && let is_static = home.statics.contains_key(&symbol)
+            && (is_static || home.members.contains_key(&symbol))
+        {
             let class = &home.body.name;
-            let help = format!("`{name}` is a member of `{class}`; reach it through `this.{name}`");
+            let of = if is_static { class } else { "this" };
+            let help = format!("`{name}` is a member of `{class}`; reach it through `{of}.{name}`");
             return Box::new(fault.with_help(help));
         }
         let visible = self.visible_names(at);
@@ -1687,6 +1735,10 @@ fn stack_address() -> usize {
 
 #[cold]
 fn too_many_callbacks(name: &str) -> Box<Fault> {
+    if name == TO_STRING {
+        let fault = Fault::new(Kind::Overflow, "`toString()` never stops calling itself");
+        return Box::new(fault.with_help("it shows the value that it belongs to, which calls it"));
+    }
     let message = "functions given to methods are nested too deeply";
     let help =
         format!("the function given to `{name}` probably leads back to this call every time");

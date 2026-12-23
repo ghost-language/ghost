@@ -1,103 +1,174 @@
-//! Classes and traits, and what only their methods can say.
+//! Classes, traits and interfaces, and what only their methods can say.
 
-use super::{Building, Compiler};
-use crate::bytecode::{ClassPlan, Op, Reg};
+use super::{Building, Compiler, Job};
+use crate::bytecode::{ClassPlan, MemberPlan, Op, Planned, Reg};
 use crate::names::Symbol;
 use crate::source::Span;
-use crate::tree::{ExprId, ExprKind, Function, Member, Name};
+use crate::tree::{ExprId, ExprKind, Function, Member, MemberKind, Name, Sort};
 use crate::value::Value;
 
-/// The methods a body declares, in order.
-pub(super) fn methods(members: &[Member]) -> impl Iterator<Item = &Function> {
-    members.iter().filter_map(|member| match member {
-        Member::Method(function) => Some(function),
-        _ => None,
-    })
+/// The functions a body declares, in order.
+pub(super) fn functions(members: &[Member]) -> impl Iterator<Item = &Function> {
+    members.iter().filter_map(Member::function)
 }
 
 /// The traits a body uses, in order.
 pub(super) fn traits(members: &[Member]) -> impl Iterator<Item = &Name> {
-    let used = members.iter().filter_map(|member| match member {
-        Member::Use(names) => Some(names),
+    let used = members.iter().filter_map(|member| match &member.kind {
+        MemberKind::Use(names) => Some(names),
         _ => None,
     });
     used.flatten()
 }
 
-/// The fields a body declares and their values. One declared twice keeps its
-/// place and has the later value.
-pub(super) fn fields(members: &[Member]) -> Vec<(Name, ExprId)> {
-    let mut fields: Vec<(Name, ExprId)> = Vec::new();
-    for member in members {
-        let Member::Field { name, value } = member else { continue };
+/// The fields that get a value before the constructor runs, or the static ones. One
+/// declared twice keeps its place and has the later value.
+pub(super) fn fields(members: &[Member], is_static: bool) -> Vec<(Name, Option<ExprId>)> {
+    let mut fields: Vec<(Name, Option<ExprId>)> = Vec::new();
+    for member in members.iter().filter(|member| member.is_static == is_static) {
+        let MemberKind::Field { name, value } = member.kind else { continue };
         match fields.iter_mut().find(|field| field.0.symbol == name.symbol) {
-            Some(earlier) => *earlier = (*name, *value),
-            None => fields.push((*name, *value)),
+            Some(earlier) => *earlier = (name, value),
+            None => fields.push((name, value)),
         }
     }
     fields
 }
 
+/// A declaration of any of the kinds that have members.
+pub(super) struct Declaration<'a> {
+    pub sort: Sort,
+    pub name: Name,
+    pub parent: Option<Name>,
+    pub interfaces: &'a [Name],
+    pub members: &'a [Member],
+}
+
+impl<'a> Declaration<'a> {
+    pub fn of(kind: &'a ExprKind) -> Option<Declaration<'a>> {
+        Some(match kind {
+            ExprKind::Class(class) => Declaration {
+                sort: if class.is_abstract { Sort::Abstract } else { Sort::Class },
+                name: class.name,
+                parent: class.parent,
+                interfaces: &class.interfaces,
+                members: &class.members,
+            },
+            ExprKind::Trait(found) => Declaration {
+                sort: Sort::Trait,
+                name: found.name,
+                parent: None,
+                interfaces: &found.interfaces,
+                members: &found.members,
+            },
+            ExprKind::Interface(found) => Declaration {
+                sort: Sort::Interface,
+                name: found.name,
+                parent: None,
+                interfaces: &found.interfaces,
+                members: &found.members,
+            },
+            _ => return None,
+        })
+    }
+
+    /// Every name it is built on, in the order they are read.
+    pub fn uses(&self) -> impl Iterator<Item = &Name> {
+        self.parent.iter().chain(traits(self.members)).chain(self.interfaces)
+    }
+}
+
 impl Compiler<'_> {
-    /// Compiles a class or trait, with its name as a variable of this block.
-    pub(super) fn class(
-        &mut self,
-        name: Name,
-        parent: Option<Name>,
-        members: &[Member],
-        is_class: bool,
-        span: Span,
-    ) -> Reg {
+    /// Compiles a class, a trait or an interface, with its name as a variable of
+    /// this block.
+    pub(super) fn class(&mut self, declared: &Declaration<'_>, whole: Span, span: Span) -> Reg {
+        let Declaration { sort, name, parent, interfaces, members } = *declared;
         let used: Vec<Name> = traits(members).copied().collect();
-        let count = if is_class { 2 + used.len() } else { 1 };
-        let first = self.reserve(count);
+        let first = self.reserve(2 + used.len() + interfaces.len());
         if let Some(parent) = parent {
             self.read_if_set(parent.symbol, parent.span, first + 1);
         }
-        for (index, name) in used.iter().enumerate() {
+        for (index, name) in used.iter().chain(interfaces).enumerate() {
             self.read_if_set(name.symbol, name.span, first + 2 + index as Reg);
         }
 
         let mut compiled = Vec::new();
-        for method in methods(members) {
-            let name = method.name.expect("the parser gives every method a name");
-            compiled.push((name, self.function_in(method, true)));
+        for member in members {
+            let Some(name) = member.name() else { continue };
+            let what = match &member.kind {
+                MemberKind::Method(function) if name.symbol == Symbol::CONSTRUCTOR => {
+                    Planned::Method(self.function_in(function, Job::Constructor))
+                }
+                MemberKind::Method(function) => {
+                    Planned::Method(self.function_in(function, Job::Method))
+                }
+                MemberKind::Get(function) => {
+                    Planned::Get(self.function_in(function, Job::Accessor))
+                }
+                MemberKind::Set(function) => {
+                    Planned::Set(self.function_in(function, Job::Accessor))
+                }
+                MemberKind::Required(function) => Planned::Required(super::required(function)),
+                MemberKind::Field { value: Some(value), .. } => Planned::Field(self.known(*value)),
+                MemberKind::Field { value: None, .. } | MemberKind::Given(_) => {
+                    Planned::Field(Some(Value::Null))
+                }
+                MemberKind::Assigned(_) => Planned::Assigned,
+                MemberKind::Use(_) => continue,
+            };
+            let Member { private, is_static, readonly, .. } = *member;
+            compiled.push(MemberPlan { name, what, private, is_static, readonly });
         }
-        let fields = fields(members);
-        let constants = fields.iter().map(|(_, value)| self.known(*value)).collect();
-        let initializer = (!fields.is_empty()).then(|| self.initializer(&fields));
+        let initializer = self.initializer(&fields(members, false));
+        let statics = self.initializer(&fields(members, true));
         let plan = ClassPlan {
-            name: name.symbol,
+            sort,
+            name,
+            whole,
             parent,
             traits: used,
-            methods: compiled,
-            fields: fields.iter().map(|field| field.0).collect(),
-            constants,
+            interfaces: interfaces.to_vec(),
+            members: compiled,
             initializer,
+            statics,
         };
         let classes = &mut self.building().chunk.classes;
         classes.push(plan);
         let index = classes.len() as u32 - 1;
-        let op = if is_class { Op::Class(first, index) } else { Op::Trait(first, index) };
-        self.emit(op, span);
+        self.emit(Op::Class(first, index), span);
         self.declare(name.symbol, first, span);
+        // Their values can use the class.
+        if statics.is_some() {
+            self.emit(Op::SetUp(first), span);
+        }
         first
     }
 
-    /// Compiles the function that sets a new instance's fields.
-    fn initializer(&mut self, fields: &[(Name, ExprId)]) -> u32 {
+    /// Compiles the function that sets a new instance's fields, or the static ones
+    /// of a class.
+    fn initializer(&mut self, fields: &[(Name, Option<ExprId>)]) -> Option<u32> {
+        if fields.is_empty() {
+            return None;
+        }
         self.functions.push(Building::new());
         let chunk = &mut self.building().chunk;
         (chunk.is_method, chunk.is_initializer) = (true, true);
         self.open_scope(None);
         for (name, value) in fields {
             let mark = self.mark();
-            let value = self.value(*value, None);
-            self.emit_named(Op::SetProperty(0, value), name.span, name.symbol, name.span);
+            let value = match value {
+                Some(value) => self.value(*value, None),
+                None => {
+                    let null = self.temporary();
+                    self.load(Value::Null, null, name.span);
+                    null
+                }
+            };
+            self.emit_named(Op::InitProperty(0, value), name.span, name.symbol, name.span);
             self.release(mark);
         }
         self.close_scope(1);
-        self.finish_inner_function()
+        Some(self.finish_inner_function())
     }
 
     /// The value of an expression that is one written out.
@@ -107,6 +178,25 @@ impl Compiler<'_> {
             ExprKind::Bool(value) => Some(Value::Bool(value)),
             ExprKind::String(text) => Some(self.string(text)),
             _ => self.literal(id),
+        }
+    }
+
+    /// The instruction that reads a property of an object.
+    pub(super) fn read_property(&self, object: ExprId, to: Reg, from: Reg) -> Op {
+        match self.tree[object].kind {
+            ExprKind::Super => Op::GetSuper(to, from),
+            _ => Op::GetProperty(to, from),
+        }
+    }
+
+    /// The instruction that assigns to a property of an object.
+    pub(super) fn assign_property(&self, object: ExprId, to: Reg, value: Reg) -> Op {
+        let in_constructor =
+            self.functions.last().is_some_and(|function| matches!(function.job, Job::Constructor));
+        match self.tree[object].kind {
+            ExprKind::Super => Op::SetSuper(to, value),
+            ExprKind::This if in_constructor => Op::InitProperty(to, value),
+            _ => Op::SetProperty(to, value),
         }
     }
 

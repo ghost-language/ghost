@@ -2,7 +2,6 @@
 
 use super::arguments::Args;
 use super::{Listed, number, range};
-use crate::display;
 use crate::fault::{Fault, Kind};
 use crate::machine::Machine;
 use crate::ops::{MAX_ITEMS, MAX_TEXT, fault};
@@ -169,7 +168,7 @@ fn format_text(machine: &mut Machine, text: Gc<Str>, args: Args) -> Outcome {
             Some('%') => made.push('%'),
             Some('s') => {
                 if used < args.count {
-                    display::write(&mut made, machine.argument(args, used));
+                    machine.write(args, &mut made, machine.argument(args, used))?;
                 }
                 used += 1;
             }

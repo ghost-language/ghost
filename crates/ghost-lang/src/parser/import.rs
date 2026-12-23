@@ -17,6 +17,7 @@
 //! export function name() {}
 //! export class Name {}
 //! export trait Name {}
+//! export interface Name {}
 //! export { a, b as c };
 //! ```
 
@@ -212,6 +213,7 @@ impl Parser<'_> {
             Stmt::Expression(id) => match self.kind(*id) {
                 ExprKind::Class(class) => Some(class.name),
                 ExprKind::Trait(declared) => Some(declared.name),
+                ExprKind::Interface(declared) => Some(declared.name),
                 ExprKind::Function(function) => function.name,
                 _ => None,
             },

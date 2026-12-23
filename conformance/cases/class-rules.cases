@@ -1,0 +1,1638 @@
+=== private-members-are-for-the-class
+class Account {
+	private balance = 0;
+	private check(amount) { return amount > 0; }
+	private get empty() { return this.balance == 0; }
+
+	deposit(amount) {
+		if (this.check(amount)) { this.balance += amount; }
+		return this;
+	}
+
+	isEmpty() { return this.empty; }
+	hasAsMuchAs(other) { return this.balance == other.balance; }
+	later() { return function() { return this.balance; }; }
+}
+let one = new Account().deposit(5);
+let two = new Account().deposit(5).deposit(-1);
+console.log(one.hasAsMuchAs(two), one.later()(), one.isEmpty(), new Account().isEmpty());
+--- out
+true 5 false true
+
+=== private-field-is-not-read-outside
+class Account { private balance = 0; }
+console.log(new Account().balance);
+--- err
+property error: `balance` is private to `Account`
+ --> main.gs:2:27
+  |
+2 | console.log(new Account().balance);
+  |                           ^^^^^^^
+  |
+  = `balance` is declared at main.gs:1:25
+  = help: only code inside `Account` can use it
+
+=== private-field-is-not-assigned-outside
+class Account { private balance = 0; }
+let account = new Account();
+account.balance = 100;
+--- err
+property error: `balance` is private to `Account`
+ --> main.gs:3:9
+  |
+3 | account.balance = 100;
+  |         ^^^^^^^
+  |
+  = `balance` is declared at main.gs:1:25
+  = help: only code inside `Account` can use it
+
+=== private-method-is-not-called-outside
+class Account { private check() { return true; } }
+new Account().check();
+--- err
+property error: `check` is private to `Account`
+ --> main.gs:2:15
+  |
+2 | new Account().check();
+  |               ^^^^^
+  |
+  = `check` is declared at main.gs:1:25
+  = help: only code inside `Account` can use it
+
+=== private-getter-is-not-read-outside
+class Account { private get empty() { return true; } }
+new Account().empty;
+--- err
+property error: `empty` is private to `Account`
+ --> main.gs:2:15
+  |
+2 | new Account().empty;
+  |               ^^^^^
+  |
+  = `empty` is declared at main.gs:1:29
+  = help: only code inside `Account` can use it
+
+=== private-static-is-not-used-outside
+class Account { private static count = 0; }
+Account.count;
+--- err
+property error: `count` is private to `Account`
+ --> main.gs:2:9
+  |
+2 | Account.count;
+  |         ^^^^^
+  |
+  = `count` is declared at main.gs:1:32
+  = help: only code inside `Account` can use it
+
+=== private-members-are-not-for-subclasses
+class Account { private balance = 0; }
+class Savings extends Account {
+	show() { return this.balance; }
+}
+new Savings().show();
+--- err
+property error: `balance` is private to `Account`
+ --> main.gs:3:23
+  |
+3 |     show() { return this.balance; }
+  |                          ^^^^^^^
+  |
+  = `balance` is declared at main.gs:1:25
+  = in Savings.show(), called at main.gs:5:15
+  = help: only code inside `Account` can use it
+
+=== private-method-is-not-called-through-super
+class Account { private check() { return true; } }
+class Savings extends Account {
+	show() { return super.check(); }
+}
+new Savings().show();
+--- err
+property error: `check` is private to `Account`
+ --> main.gs:3:24
+  |
+3 |     show() { return super.check(); }
+  |                           ^^^^^
+  |
+  = `check` is declared at main.gs:1:25
+  = in Savings.show(), called at main.gs:5:15
+  = help: only code inside `Account` can use it
+
+=== private-name-is-not-taken-by-a-subclass
+class Account { private balance = 0; }
+class Savings extends Account { balance = 1; }
+--- err
+type error: `balance` is private to `Account`, so `Savings` can't have one too
+ --> main.gs:2:33
+  |
+2 | class Savings extends Account { balance = 1; }
+  |                                 ^^^^^^^
+  |
+  = `balance` is declared at main.gs:1:25
+  = help: give one of them another name
+
+=== private-name-is-not-assigned-by-a-subclass
+class Account { private balance = 0; }
+class Savings extends Account {
+	constructor() { this.balance = 1; }
+}
+--- err
+type error: `balance` is private to `Account`, so `Savings` can't have one too
+ --> main.gs:3:23
+  |
+3 |     constructor() { this.balance = 1; }
+  |                          ^^^^^^^
+  |
+  = `balance` is declared at main.gs:1:25
+  = help: give one of them another name
+
+=== private-in-a-subclass-of-what-is-public
+class Account { balance = 0; }
+class Savings extends Account { private balance = 1; }
+--- err
+type error: `balance` is public on `Account`, so it can't be private here
+ --> main.gs:2:41
+  |
+2 | class Savings extends Account { private balance = 1; }
+  |                                         ^^^^^^^
+  |
+  = `balance` is declared at main.gs:1:17
+  = help: give one of them another name
+
+=== private-members-of-a-trait-are-for-the-trait
+trait Counted {
+	private count = 0;
+	bump() { this.count++; return this.count; }
+}
+class Door {
+	use Counted;
+	look() { return this.count; }
+}
+let door = new Door();
+console.log(door.bump(), door.bump());
+door.look();
+--- out
+1 2
+--- err
+property error: `count` is private to `Counted`
+ --> main.gs:7:23
+  |
+7 |     look() { return this.count; }
+  |                          ^^^^^
+  |
+  = `count` is declared at main.gs:2:10
+  = in Door.look(), called at main.gs:11:6
+  = help: only code inside `Counted` can use it
+
+=== private-method-of-a-trait-clashes
+trait Counted { private count() { } }
+class Door { use Counted; count() { } }
+--- err
+type error: `count` is private to `Counted`, so `Door` can't have one too
+ --> main.gs:2:27
+  |
+2 | class Door { use Counted; count() { } }
+  |                           ^^^^^
+  |
+  = `count` is declared at main.gs:1:25
+  = help: give one of them another name
+
+=== private-members-from-text-the-class-runs
+import "ghost:ghost" as ghost;
+class Account {
+	private balance = 7;
+	run(text) { return ghost.execute(text); }
+}
+let account = new Account();
+console.log(account.run("this.balance;"));
+console.log(account.run("ghost.execute(\"this.balance += 1; this.balance;\");"));
+ghost.execute("account.balance;");
+--- out
+7
+8
+--- err
+property error: `balance` is private to `Account`
+ --> ghost.execute:1:9
+  |
+1 | account.balance;
+  |         ^^^^^^^
+  |
+  = `balance` is declared at main.gs:3:10
+  = help: only code inside `Account` can use it
+
+=== a-suggestion-is-never-something-private
+class Account { private balance = 0; }
+new Account().balence;
+--- err
+property error: class `Account` has no property `balence`
+ --> main.gs:2:15
+  |
+2 | new Account().balence;
+  |               ^^^^^^^
+
+=== public-says-what-is-already-so
+class Point {
+	public x = 1;
+	public static zero = 0;
+	public sum() { return this.x + Point.zero; }
+}
+console.log(new Point().sum(), new Point().x);
+--- out
+1 1
+
+=== readonly-fields-are-set-while-the-instance-is-made
+class Point {
+	readonly x = 1;
+	readonly y;
+	constructor(y, readonly z = 3) {
+		this.y = y;
+		if (y > 5) { this.y = 5; }
+	}
+}
+let point = new Point(9);
+console.log(point.x, point.y, point.z);
+--- out
+1 5 3
+
+=== readonly-field-is-not-assigned-outside
+class Point { readonly x = 1; }
+let point = new Point();
+point.x = 2;
+--- err
+property error: `x` is readonly, so it can't be assigned to again
+ --> main.gs:3:7
+  |
+3 | point.x = 2;
+  |       ^
+  |
+  = `x` is declared at main.gs:1:24
+  = help: only the constructor of `Point` can set it, as `this.x = …`
+
+=== readonly-field-is-not-assigned-in-a-method
+class Point {
+	readonly x = 1;
+	move() { this.x += 1; }
+}
+new Point().move();
+--- err
+property error: `x` is readonly, so it can't be assigned to again
+ --> main.gs:3:16
+  |
+3 |     move() { this.x += 1; }
+  |                   ^
+  |
+  = `x` is declared at main.gs:2:11
+  = in Point.move(), called at main.gs:5:13
+  = help: only the constructor of `Point` can set it, as `this.x = …`
+
+=== readonly-field-is-not-set-by-a-subclass
+class Point { readonly x = 1; }
+class Dot extends Point {
+	constructor() { this.x = 2; }
+}
+new Dot();
+--- err
+property error: `x` is readonly, so it can't be assigned to again
+ --> main.gs:3:23
+  |
+3 |     constructor() { this.x = 2; }
+  |                          ^
+  |
+  = `x` is declared at main.gs:1:24
+  = in Dot(), called at main.gs:5:1
+  = help: only the constructor of `Point` can set it, as `this.x = …`
+
+=== readonly-field-of-another-instance
+class Point {
+	readonly x = 1;
+	constructor(other = null) { if (other != null) { other.x = 2; } }
+}
+new Point(new Point());
+--- err
+property error: `x` is readonly, so it can't be assigned to again
+ --> main.gs:3:57
+  |
+3 |     constructor(other = null) { if (other != null) { other.x = 2; } }
+  |                                                            ^
+  |
+  = `x` is declared at main.gs:2:11
+  = in Point(), called at main.gs:5:1
+  = help: only the constructor of `Point` can set it, as `this.x = …`
+
+=== readonly-static-field
+class Point { static readonly zero = 0; }
+console.log(Point.zero);
+Point.zero = 1;
+--- out
+0
+--- err
+property error: `zero` is readonly, so it can't be assigned to again
+ --> main.gs:3:7
+  |
+3 | Point.zero = 1;
+  |       ^^^^
+  |
+  = `zero` is declared at main.gs:1:31
+  = help: it keeps the value it was declared with
+
+=== readonly-list-can-still-change
+class Bag { readonly items = []; }
+let bag = new Bag();
+bag.items.push(1);
+console.log(bag.items);
+--- out
+[1]
+
+=== an-undeclared-field-is-not-assigned
+class Point { x = 1; }
+let point = new Point();
+point.color = "red";
+--- err
+property error: class `Point` has no property `color`
+ --> main.gs:3:7
+  |
+3 | point.color = "red";
+  |       ^^^^^
+  |
+  = help: declare it in the class: `color;`, or use a map for names that are not known beforehand
+
+=== an-undeclared-field-is-not-read
+class Point { x = 1; count = 2; }
+console.log(new Point().cuont);
+--- err
+property error: class `Point` has no property `cuont`
+ --> main.gs:2:25
+  |
+2 | console.log(new Point().cuont);
+  |                         ^^^^^
+  |
+  = help: did you mean `count`?
+
+=== an-undeclared-method-is-not-called
+class Point { length() { return 1; } }
+new Point().lenght();
+--- err
+property error: class `Point` has no method `lenght`
+ --> main.gs:2:13
+  |
+2 | new Point().lenght();
+  |             ^^^^^^
+  |
+  = help: did you mean `length`?
+
+=== a-field-without-a-value-is-null
+class Point { x; private y; look() { return this.y; } }
+console.log(new Point().x, new Point().look());
+--- out
+null null
+
+=== the-constructor-declares-what-it-assigns
+class Point {
+	constructor(x) {
+		this.x = x;
+		if (x > 1) { this.big = true; }
+		for (let i in 0 .. 1) { this.last = i; }
+	}
+}
+console.log(new Point(1).x, new Point(1).big, new Point(2).big, new Point(1).last);
+--- out
+1 null true 1
+
+=== a-function-in-the-constructor-declares-nothing
+class Point {
+	constructor() {
+		let set = function() { this.late = 1; };
+		set();
+	}
+}
+new Point();
+--- err
+property error: class `Point` has no property `late`
+ --> main.gs:3:31
+  |
+3 |         let set = function() { this.late = 1; };
+  |                                     ^^^^
+  |
+  = in set(), called at main.gs:4:3
+  = in Point(), called at main.gs:7:1
+  = help: declare it in the class: `late;`, or use a map for names that are not known beforehand
+
+=== adding-to-a-field-does-not-declare-it
+class Point { constructor() { this.count += 1; } }
+new Point();
+--- err
+property error: class `Point` has no property `count`
+ --> main.gs:1:36
+  |
+1 | class Point { constructor() { this.count += 1; } }
+  |                                    ^^^^^
+  |
+  = in Point(), called at main.gs:2:1
+
+=== a-method-is-not-assigned-to
+class Point { length() { return 1; } }
+new Point().length = 2;
+--- err
+property error: `length` is a method, so it can't be assigned to
+ --> main.gs:2:13
+  |
+2 | new Point().length = 2;
+  |             ^^^^^^
+  |
+  = `length` is declared at main.gs:1:15
+  = help: a function that can change belongs in a field
+
+=== a-method-is-not-assigned-to-in-the-constructor
+class Point {
+	length() { return 1; }
+	constructor() { this.length = 2; }
+}
+--- err
+syntax error: `length` is a method, so it can't be assigned to
+ --> main.gs:3:23
+  |
+3 |     constructor() { this.length = 2; }
+  |                          ^^^^^^
+  |
+  = help: give one of them another name
+
+=== marked-parameters-are-fields
+class Player {
+	constructor(public name, private lives = 3, readonly ...tags) { }
+	lose() { this.lives -= 1; return this.lives; }
+}
+let player = new Player("Ada", 2, "a", "b");
+console.log(player.name, player.lose(), player.tags, new Player("Bob").tags);
+player.name = "Eve";
+console.log(player.name);
+player.lives;
+--- out
+Ada 1 ["a", "b"] []
+Eve
+--- err
+property error: `lives` is private to `Player`
+ --> main.gs:9:8
+  |
+9 | player.lives;
+  |        ^^^^^
+  |
+  = `lives` is declared at main.gs:2:35
+  = help: only code inside `Player` can use it
+
+=== marked-parameters-are-set-before-the-body-runs
+class Player {
+	constructor(public name, public shout = name.toUpperCase()) { console.log(this.name, this.shout); }
+}
+new Player("Ada");
+--- out
+Ada ADA
+
+=== a-marked-parameter-is-declared-once
+class Player { name; constructor(public name) { } }
+--- err
+syntax error: `name` is already declared as a field in this body
+ --> main.gs:1:41
+  |
+1 | class Player { name; constructor(public name) { } }
+  |                                         ^^^^
+  |
+  = help: leave one out: `name` in the constructor declares the field too
+
+=== a-marked-parameter-clashes-with-a-method
+class Player { name() { } constructor(public name) { } }
+--- err
+syntax error: `name` is already declared as a method in this body
+ --> main.gs:1:46
+  |
+1 | class Player { name() { } constructor(public name) { } }
+  |                                              ^^^^
+  |
+  = help: rename one of them; otherwise `name` reads the field and `name()` calls the method, which is not a difference a reader will predict
+
+=== only-a-constructor-has-marked-parameters-1
+class Player { rename(public name) { } }
+--- err
+syntax error: only a parameter of a constructor can be `public`
+ --> main.gs:1:23
+  |
+1 | class Player { rename(public name) { } }
+  |                       ^^^^^^
+  |
+  = help: there it declares a field as well, and sets it
+
+=== only-a-constructor-has-marked-parameters-2
+function rename(private name) { }
+--- err
+syntax error: only a parameter of a constructor can be `private`
+ --> main.gs:1:17
+  |
+1 | function rename(private name) { }
+  |                 ^^^^^^^
+  |
+  = help: there it declares a field as well, and sets it
+
+=== a-parameter-is-not-static
+class Player { constructor(static name) { } }
+--- err
+syntax error: a parameter can't be `static`
+ --> main.gs:1:28
+  |
+1 | class Player { constructor(static name) { } }
+  |                            ^^^^^^
+
+=== getters-and-setters
+class Temperature {
+	constructor(public celsius) { }
+	get fahrenheit() { return this.celsius * 9 / 5 + 32; }
+	set fahrenheit(value) { this.celsius = (value - 32) * 5 / 9; }
+}
+let heat = new Temperature(100);
+console.log(heat.fahrenheit);
+heat.fahrenheit = 32;
+console.log(heat.celsius);
+heat.fahrenheit += 18;
+console.log(heat.celsius);
+heat.fahrenheit++;
+heat.fahrenheit--;
+console.log(heat.fahrenheit);
+for (let i in 0 .. 2) { heat.fahrenheit = 32 + i; console.log(heat.fahrenheit); }
+--- out
+212
+0
+10
+50
+32
+33
+34
+
+=== a-getter-has-no-setter
+class Circle { get area() { return 3; } }
+new Circle().area = 4;
+--- err
+property error: `area` has a getter and no setter
+ --> main.gs:2:14
+  |
+2 | new Circle().area = 4;
+  |              ^^^^
+  |
+  = `area` is declared at main.gs:1:20
+  = help: add one to assign to it: `set area(value) {…}`
+
+=== a-setter-has-no-getter
+class Circle { set area(value) { } }
+console.log(new Circle().area);
+--- err
+property error: `area` has a setter and no getter
+ --> main.gs:2:26
+  |
+2 | console.log(new Circle().area);
+  |                          ^^^^
+  |
+  = `area` is declared at main.gs:1:20
+  = help: add one to read it: `get area() {…}`
+
+=== a-setter-has-no-getter-to-call
+class Circle { set area(value) { } }
+new Circle().area();
+--- err
+property error: `area` has a setter and no getter
+ --> main.gs:2:14
+  |
+2 | new Circle().area();
+  |              ^^^^
+  |
+  = `area` is declared at main.gs:1:20
+  = help: add one to read it: `get area() {…}`
+
+=== a-subclass-replaces-half-of-an-accessor
+class Box {
+	private inner = 1;
+	get size() { return this.inner; }
+	set size(value) { this.inner = value; }
+}
+class Double extends Box {
+	get size() { return super.size * 2; }
+}
+class Odd extends Box {
+	set size(value) { super.size = value + 1; }
+}
+let double = new Double();
+double.size = 5;
+let odd = new Odd();
+odd.size = 5;
+console.log(double.size, odd.size);
+--- out
+10 6
+
+=== static-getters-and-setters
+class Settings {
+	private static level = 1;
+	static get volume() { return this.level * 10; }
+	static set volume(value) { Settings.level = value / 10; }
+}
+Settings.volume += 20;
+console.log(Settings.volume);
+--- out
+30
+
+=== a-getter-that-gives-a-function
+class Sum {
+	get add() { return function(a, b) { return a + b; }; }
+	get one() { return 1; }
+}
+console.log(new Sum().add(1, 2));
+new Sum().one();
+--- out
+3
+--- err
+type error: `one` is a getter with a number, not a method
+ --> main.gs:6:11
+  |
+6 | new Sum().one();
+  |           ^^^
+  |
+  = `one` is declared at main.gs:3:6
+  = help: read it without the brackets: `one`
+
+=== a-setter-answers-nothing
+class Box { value; set size(value) { this.value = value; return 9; } }
+let box = new Box();
+let other = 0;
+box.size = 4;
+console.log(box.value, other);
+--- out
+4 0
+
+=== a-getter-in-the-calls-of-a-report
+class Box {
+	get size() { return null.length; }
+	look() { return this.size; }
+}
+new Box().look();
+--- err
+property error: `null` is null, so it has no `length`
+ --> main.gs:2:26
+  |
+2 |     get size() { return null.length; }
+  |                             ^
+  |
+  = in Box.size, called at main.gs:3:23
+  = in Box.look(), called at main.gs:5:11
+  = help: check it first, as in `if (null != null) { … }`
+
+=== a-getter-that-reads-itself
+class Box { get size() { return this.size; } }
+new Box().size;
+--- err
+stack overflow: `Box.size` never stops calling itself
+ --> main.gs:1:37
+  |
+1 | class Box { get size() { return this.size; } }
+  |                                     ^
+  |
+  = in Box.size, called at main.gs:1:38
+  = the same call 4094 more times
+  = in Box.size, called at main.gs:2:11
+  = help: check the condition that should end it
+
+=== a-getter-takes-no-parameters
+class Box { get size(a) { return a; } }
+--- err
+syntax error: a getter takes no parameters
+ --> main.gs:1:17
+  |
+1 | class Box { get size(a) { return a; } }
+  |                 ^^^^
+
+=== a-setter-takes-one-parameter-1
+class Box { set size() { } }
+--- err
+syntax error: a setter takes one parameter, which is the new value
+ --> main.gs:1:17
+  |
+1 | class Box { set size() { } }
+  |                 ^^^^
+
+=== a-setter-takes-one-parameter-2
+class Box { set size(a, b) { } }
+--- err
+syntax error: a setter takes one parameter, which is the new value
+ --> main.gs:1:17
+  |
+1 | class Box { set size(a, b) { } }
+  |                 ^^^^
+
+=== a-getter-is-written-with-brackets
+class Box { get size; }
+let after = 1;
+--- err
+syntax error: expected `(`, found `;`
+ --> main.gs:1:21
+  |
+1 | class Box { get size; }
+  |                     ^
+  |
+  = help: write `get size() {…}`
+
+=== a-field-and-a-getter-of-one-name
+class Box { size = 1; get size() { return 2; } }
+--- err
+syntax error: `size` is already declared as a field in this body
+ --> main.gs:1:27
+  |
+1 | class Box { size = 1; get size() { return 2; } }
+  |                           ^^^^
+  |
+  = help: rename one of them: a name means one thing in a class
+
+=== a-getter-does-not-replace-a-method
+class Box { size() { return 1; } }
+class Small extends Box { get size() { return 1; } }
+--- err
+type error: `size` is declared as a getter here and as a method on `Box`
+ --> main.gs:2:31
+  |
+2 | class Small extends Box { get size() { return 1; } }
+  |                               ^^^^
+  |
+  = `size` is declared at main.gs:1:13
+  = help: rename one of them: a name means one thing in a class
+
+=== a-getter-does-not-replace-a-field
+class Box { size = 1; }
+class Small extends Box { get size() { return 1; } }
+--- err
+type error: `size` is declared as a getter here and as a field on `Box`
+ --> main.gs:2:31
+  |
+2 | class Small extends Box { get size() { return 1; } }
+  |                               ^^^^
+  |
+  = `size` is declared at main.gs:1:13
+  = help: rename one of them: a name means one thing in a class
+
+=== static-members
+class Point {
+	static origin = new Point(0, 0);
+	static made = 0;
+	static twice = this.made + 2;
+	constructor(public x, public y) { }
+	static at(x, y) { this.made += 1; return new this(x, y); }
+}
+let point = Point.at(3, 4);
+console.log(point.x, Point.made, Point.twice, Point.origin.y, type(point));
+--- out
+3 1 2 0 instance
+
+=== static-members-are-inherited
+class Animal {
+	static count = 0;
+	static kind = "animal";
+	static make() { Animal.count += 1; return new this(); }
+	static describe() { return this.kind; }
+}
+class Dog extends Animal {
+	static kind = "dog";
+	static describe() { return super.describe() + "!"; }
+}
+let dog = Dog.make();
+Dog.count += 1;
+console.log(dog is Dog, Animal.count, Dog.count, Animal.kind, Dog.describe());
+--- out
+true 2 2 animal dog!
+
+=== static-method-as-a-value
+class Counter {
+	static count = 0;
+	static next() { this.count += 1; return this.count; }
+}
+let next = Counter.next;
+next();
+console.log(next(), Counter.next == Counter.next);
+--- out
+2 true
+
+=== a-static-and-an-instance-member-share-a-name
+class Point { static x = 1; x = 2; static show() { return "class"; } show() { return "instance"; } }
+console.log(Point.x, new Point().x, Point.show(), new Point().show());
+--- out
+1 2 class instance
+
+=== a-static-member-read-on-an-instance
+class Point { static origin = 0; }
+new Point().origin;
+--- err
+property error: class `Point` has no property `origin`
+ --> main.gs:2:13
+  |
+2 | new Point().origin;
+  |             ^^^^^^
+  |
+  = `origin` is declared at main.gs:1:22
+  = help: it is static, so it belongs to the class: `Point.origin`
+
+=== a-static-method-called-on-an-instance
+class Point { static make() { } }
+new Point().make();
+--- err
+property error: class `Point` has no method `make`
+ --> main.gs:2:13
+  |
+2 | new Point().make();
+  |             ^^^^
+  |
+  = `make` is declared at main.gs:1:22
+  = help: it is static, so it belongs to the class: `Point.make()`
+
+=== an-instance-member-read-on-the-class
+class Point { x = 1; }
+Point.x;
+--- err
+property error: class `Point` has no static property `x`
+ --> main.gs:2:7
+  |
+2 | Point.x;
+  |       ^
+  |
+  = `x` is declared at main.gs:1:15
+  = help: it belongs to each instance, as in `new Point().x`
+
+=== an-instance-method-called-on-the-class
+class Point { length() { } }
+Point.length();
+--- err
+property error: class `Point` has no static method `length`
+ --> main.gs:2:7
+  |
+2 | Point.length();
+  |       ^^^^^^
+  |
+  = `length` is declared at main.gs:1:15
+  = help: it belongs to each instance, as in `new Point().length()`
+
+=== an-undeclared-static-field
+class Point { }
+Point.origin = 1;
+--- err
+property error: class `Point` has no static property `origin`
+ --> main.gs:2:7
+  |
+2 | Point.origin = 1;
+  |       ^^^^^^
+  |
+  = help: declare it in the class: `static origin = …;`
+
+=== a-static-field-that-fails
+class Point { static origin = null.x; }
+--- err
+property error: `null` is null, so it has no `x`
+ --> main.gs:1:35
+  |
+1 | class Point { static origin = null.x; }
+  |                                   ^
+  |
+  = help: check it first, as in `if (null != null) { … }`
+
+=== a-static-method-found-by-its-bare-name
+class Point { static make() { } go() { make(); } }
+new Point().go();
+--- err
+name error: there is no variable called `make`
+ --> main.gs:1:40
+  |
+1 | class Point { static make() { } go() { make(); } }
+  |                                        ^^^^
+  |
+  = in Point.go(), called at main.gs:2:13
+  = help: `make` is a member of `Point`; reach it through `Point.make`
+
+=== a-trait-has-no-static-members
+trait Counted { static count = 0; }
+--- err
+syntax error: a trait can't have static members
+ --> main.gs:1:17
+  |
+1 | trait Counted { static count = 0; }
+  |                 ^^^^^^
+  |
+  = help: a class can, and `export` works for a function or a value by itself
+
+=== a-private-constructor
+class Game {
+	private static only;
+	private constructor(readonly name) { }
+	static get() {
+		if (Game.only == null) { Game.only = new Game("one"); }
+		return Game.only;
+	}
+}
+console.log(Game.get() == Game.get(), Game.get().name);
+new Game("two");
+--- out
+true one
+--- err
+property error: the constructor of `Game` is private
+  --> main.gs:10:1
+   |
+10 | new Game("two");
+   | ^^^
+   |
+   = `constructor` is declared at main.gs:3:10
+   = help: only the code of `Game` can make one
+
+=== a-private-constructor-and-a-subclass
+class Game { private constructor() { } }
+class Chess extends Game { }
+new Chess();
+--- err
+property error: the constructor of `Game` is private
+ --> main.gs:3:1
+  |
+3 | new Chess();
+  | ^^^
+  |
+  = `constructor` is declared at main.gs:1:22
+  = help: only the code of `Game` can make one
+
+=== an-abstract-class-is-extended
+abstract class Shape {
+	constructor(readonly name) { }
+	area();
+	describe(unit) { return `${this.name}: ${this.area()} ${unit}`; }
+}
+class Square extends Shape {
+	constructor(private side) { super.constructor("square"); }
+	area() { return this.side * this.side; }
+}
+console.log(new Square(3).describe("cm"));
+--- out
+square: 9 cm
+
+=== an-abstract-class-has-no-instances
+abstract class Shape { area(); }
+new Shape();
+--- err
+type error: can't make an instance of `Shape`, which is abstract
+ --> main.gs:2:1
+  |
+2 | new Shape();
+  | ^^^
+  |
+  = help: make one of a class that extends it
+
+=== a-class-leaves-out-a-method
+abstract class Shape { area(); outline(width); }
+class Square extends Shape { area() { return 1; } }
+--- err
+type error: class `Square` leaves out `outline()` from `Shape`
+ --> main.gs:2:7
+  |
+2 | class Square extends Shape { area() { return 1; } }
+  |       ^^^^^^
+  |
+  = help: write it, or make this an `abstract class`
+
+=== a-class-leaves-out-methods-of-several
+interface Shape { area(); outline(width); }
+interface Named { title(); }
+class Square implements Shape, Named { }
+--- err
+type error: class `Square` leaves out `area()` and `outline()` from `Shape` and `title()` from `Named`
+ --> main.gs:3:7
+  |
+3 | class Square implements Shape, Named { }
+  |       ^^^^^^
+  |
+  = help: write them, or make this an `abstract class`
+
+=== an-abstract-class-leaves-methods-to-its-subclasses
+interface Shape { area(); }
+abstract class Sided implements Shape { sides(); }
+class Square extends Sided { sides() { return 4; } }
+--- err
+type error: class `Square` leaves out `area()` from `Shape`
+ --> main.gs:3:7
+  |
+3 | class Square extends Sided { sides() { return 4; } }
+  |       ^^^^^^
+  |
+  = help: write it, or make this an `abstract class`
+
+=== only-an-abstract-class-leaves-out-a-body
+class Shape { area(); }
+--- err
+syntax error: `area` has no body, and `Shape` is not abstract
+ --> main.gs:1:15
+  |
+1 | class Shape { area(); }
+  |               ^^^^
+  |
+  = help: give it one, or write `abstract class Shape`
+
+=== some-members-need-a-body-1
+abstract class Shape { static make(); }
+--- err
+syntax error: a static method needs a body
+ --> main.gs:1:31
+  |
+1 | abstract class Shape { static make(); }
+  |                               ^^^^
+
+=== some-members-need-a-body-2
+abstract class Shape { get area(); }
+--- err
+syntax error: a getter or a setter needs a body
+ --> main.gs:1:28
+  |
+1 | abstract class Shape { get area(); }
+  |                            ^^^^
+
+=== some-members-need-a-body-3
+abstract class Shape { private area(); }
+--- err
+syntax error: a method without a body can't be private: another class has to provide it
+ --> main.gs:1:32
+  |
+1 | abstract class Shape { private area(); }
+  |                                ^^^^
+
+=== some-members-need-a-body-4
+abstract class Shape { constructor(); }
+--- err
+syntax error: a constructor needs a body
+ --> main.gs:1:24
+  |
+1 | abstract class Shape { constructor(); }
+  |                        ^^^^^^^^^^^
+
+=== a-trait-needs-a-method
+trait Loud { speak(); shout() { return this.speak() + "!"; } }
+class Dog { use Loud; speak() { return "woof"; } }
+console.log(new Dog().shout());
+class Fish { use Loud; }
+--- out
+woof!
+--- err
+type error: class `Fish` leaves out `speak()` from `Loud`
+ --> main.gs:4:7
+  |
+4 | class Fish { use Loud; }
+  |       ^^^^
+  |
+  = help: write it, or make this an `abstract class`
+
+=== interfaces
+interface Shape { area(); }
+interface Solid extends Shape { volume(scale); }
+class Cube implements Solid {
+	area() { return 6; }
+	volume(scale = 1) { return scale; }
+}
+let cube = new Cube();
+console.log(cube is Shape, cube is Solid, cube.volume(2), type(Shape), Shape);
+--- out
+true true 2 interface interface
+
+=== an-interface-is-met-by-what-is-inherited
+interface Named { title(); }
+interface Loud { shout(); }
+class Thing { title() { return "thing"; } }
+trait Shouting { shout() { return this.title().toUpperCase(); } }
+class Horn extends Thing implements Named, Loud { use Shouting; }
+console.log(new Horn().shout(), new Horn() is Named);
+--- out
+THING true
+
+=== a-trait-implements-an-interface
+interface Loud { shout(); }
+trait Shouting implements Loud { shout() { return "hey"; } }
+class Horn { use Shouting; }
+console.log(new Horn() is Loud, new Horn() is Shouting);
+--- out
+true true
+
+=== a-method-that-needs-more-than-was-promised-1
+interface Shape { scale(by); }
+class Square implements Shape { scale(by, around) { } }
+--- err
+type error: `Square.scale()` needs 2 arguments, but `Shape` promises that 1 is enough
+ --> main.gs:2:33
+  |
+2 | class Square implements Shape { scale(by, around) { } }
+  |                                 ^^^^^
+  |
+  = `scale` is declared at main.gs:1:19
+  = help: give the rest a value to start with, as in `x = 0`
+
+=== a-method-that-needs-more-than-was-promised-2
+abstract class Shape { area(); }
+class Square extends Shape { area(unit) { } }
+--- err
+type error: `Square.area()` needs 1 argument, but `Shape` promises that it needs none
+ --> main.gs:2:30
+  |
+2 | class Square extends Shape { area(unit) { } }
+  |                              ^^^^
+  |
+  = `area` is declared at main.gs:1:24
+  = help: give the rest a value to start with, as in `x = 0`
+
+=== a-method-that-needs-less-than-was-promised
+interface Shape { scale(by, around); }
+class Square implements Shape { scale(by) { return by; } }
+console.log(new Square().scale(2, 3));
+--- out
+2
+
+=== a-private-method-was-promised
+interface Shape { area(); }
+class Square implements Shape { private area() { } }
+--- err
+type error: `area` is private, but `Shape` promises it
+ --> main.gs:2:41
+  |
+2 | class Square implements Shape { private area() { } }
+  |                                         ^^^^
+  |
+  = `area` is declared at main.gs:1:19
+
+=== a-field-where-a-method-was-promised
+interface Shape { area(); }
+class Square implements Shape { area = 1; }
+--- err
+type error: `area` is a field, but `Shape` promises a method
+ --> main.gs:2:33
+  |
+2 | class Square implements Shape { area = 1; }
+  |                                 ^^^^
+  |
+  = `area` is declared at main.gs:1:19
+
+=== an-interface-has-only-methods-1
+interface Shape { size = 1; }
+--- err
+syntax error: an interface can only have methods
+ --> main.gs:1:19
+  |
+1 | interface Shape { size = 1; }
+  |                   ^^^^
+  |
+  = help: a trait or an abstract class can have fields
+
+=== an-interface-has-only-methods-2
+interface Shape { area() { return 1; } }
+--- err
+syntax error: an interface can't give `area` a body
+ --> main.gs:1:19
+  |
+1 | interface Shape { area() { return 1; } }
+  |                   ^^^^
+  |
+  = help: end it with `;`, or write a trait to share code
+
+=== an-interface-has-only-methods-3
+interface Shape { static area(); }
+--- err
+syntax error: a static method needs a body
+ --> main.gs:1:26
+  |
+1 | interface Shape { static area(); }
+  |                          ^^^^
+
+=== an-interface-extends-and-does-not-implement
+interface Shape { area(); }
+interface Solid implements Shape { }
+--- err
+syntax error: an interface can't implement another
+ --> main.gs:2:17
+  |
+2 | interface Solid implements Shape { }
+  |                 ^^^^^^^^^^
+  |
+  = help: write `extends`, which takes several
+
+=== extending-what-is-not-a-class
+trait Loud { }
+class Dog extends Loud { }
+--- err
+type error: can't extend `Loud`, which is a trait, not a class
+ --> main.gs:2:19
+  |
+2 | class Dog extends Loud { }
+  |                   ^^^^
+  |
+  = help: write `use Loud;`
+
+=== implementing-what-is-not-an-interface
+class Animal { }
+class Dog implements Animal { }
+--- err
+type error: can't implement `Animal`, which is a class, not an interface
+ --> main.gs:2:22
+  |
+2 | class Dog implements Animal { }
+  |                      ^^^^^^
+  |
+  = help: write `class … extends Animal`
+
+=== using-what-is-not-a-trait
+interface Loud { shout(); }
+class Dog { use Loud; }
+--- err
+type error: can't use `Loud`, which is an interface, not a trait
+ --> main.gs:2:17
+  |
+2 | class Dog { use Loud; }
+  |                 ^^^^
+  |
+  = help: write `implements Loud`
+
+=== extending-what-does-not-exist
+class Animal { }
+class Dog extends Animl { }
+--- err
+name error: there is no class called `Animl`
+ --> main.gs:2:19
+  |
+2 | class Dog extends Animl { }
+  |                   ^^^^^
+  |
+  = help: did you mean `Animal`?
+
+=== implementing-what-does-not-exist
+class Dog implements Loud { }
+--- err
+name error: there is no interface called `Loud`
+ --> main.gs:1:22
+  |
+1 | class Dog implements Loud { }
+  |                      ^^^^
+
+=== a-class-extends-only-one
+class A { }
+class B { }
+class C extends A, B { }
+--- err
+syntax error: a class can extend only one other
+ --> main.gs:3:20
+  |
+3 | class C extends A, B { }
+  |                    ^
+  |
+  = help: a trait shares code as well: `use B;` in the class
+
+=== extends-comes-before-implements
+interface I { }
+class A { }
+class B implements I extends A { }
+--- err
+syntax error: `extends` has to come before `implements`
+ --> main.gs:3:22
+  |
+3 | class B implements I extends A { }
+  |                      ^^^^^^^
+
+=== is-looks-at-everything-a-value-is
+interface Named { }
+trait Loud { }
+class Animal { }
+class Dog extends Animal implements Named { use Loud; }
+let dog = new Dog();
+console.log(dog is Dog, dog is Animal, dog is Named, dog is Loud);
+console.log(new Animal() is Dog, 1 is Dog, null is Dog, Dog is Dog, "Dog" is Dog);
+if (dog is Animal and !(dog is Dog)) { console.log("no"); } else { console.log("yes"); }
+console.log(1 + 1 is Dog == false, [dog][0] is Dog ? "dog" : "not");
+--- out
+true true true true
+false false false false false
+yes
+true dog
+
+=== is-needs-a-type-1
+1 is 2;
+--- err
+type error: `is` needs a class, a trait or an interface on the right, got a number
+ --> main.gs:1:3
+  |
+1 | 1 is 2;
+  |   ^^
+
+=== is-needs-a-type-2
+let name = "Ada";
+if (name is "string") { }
+--- err
+type error: `is` needs a class, a trait or an interface on the right, got a string
+ --> main.gs:2:10
+  |
+2 | if (name is "string") { }
+  |          ^^
+  |
+  = help: write `type(value) == "string"` instead
+
+=== is-and-not
+class Dog { }
+let dog = new Dog();
+if (!dog is Dog) { }
+--- err
+syntax error: `!` turns round the value here, not the answer of `is`
+ --> main.gs:3:5
+  |
+3 | if (!dog is Dog) { }
+  |     ^^^^
+  |
+  = help: put brackets around what it should turn round: `!(dog is …)`
+
+=== there-is-no-instanceof
+class Dog { }
+let dog = new Dog();
+if (dog instanceof Dog) { }
+--- err
+syntax error: there is no `instanceof`
+ --> main.gs:3:9
+  |
+3 | if (dog instanceof Dog) { }
+  |         ^^^^^^^^^^
+  |
+  = help: write `is`, as in `value is Type`
+
+=== is-does-not-begin-a-line
+let is = 1;
+let value = 2;
+value++;
+is = value;
+console.log(is);
+--- out
+3
+
+=== to-string-is-used-wherever-a-value-is-shown
+import "ghost:math";
+class Point {
+	constructor(private x, private y) { }
+	toString() { return `(${this.x}, ${this.y})`; }
+}
+let point = new Point(1, 2);
+console.log(point, [point, "a"], {at: point});
+console.log(`${point} and ${[point]}`, [point, point].join(" "), "%s".format(point), [point].toString());
+--- out
+(1, 2) [(1, 2), "a"] {at: (1, 2)}
+(1, 2) and [(1, 2)] (1, 2) (1, 2) (1, 2) [(1, 2)]
+
+=== to-string-is-inherited-and-extended
+class Animal { toString() { return "animal"; } }
+class Dog extends Animal { toString() { return super.toString() + " dog"; } }
+class Plain { toString() { return "<" + super.toString() + ">"; } }
+class Thing { }
+class Special extends Thing { toString() { return "special " + super.toString(); } }
+console.log(new Dog(), new Special(), new Thing());
+console.log(new Plain());
+--- out
+animal dog special class instance Special class instance Thing
+--- err
+name error: class `Plain` has no superclass
+ --> main.gs:3:41
+  |
+3 | class Plain { toString() { return "<" + super.toString() + ">"; } }
+  |                                         ^^^^^
+  |
+  = help: declare one with `class Plain extends Parent`
+
+=== to-string-has-to-answer-a-string
+class Point { toString() { return 1; } }
+console.log(new Point());
+--- err
+type error: `Point.toString()` has to answer a string, got a number
+ --> main.gs:2:9
+  |
+2 | console.log(new Point());
+  |         ^^^
+
+=== to-string-that-shows-itself
+class Point { toString() { return `${this}`; } }
+console.log(new Point());
+--- err
+stack overflow: `toString()` never stops calling itself
+ --> main.gs:1:35
+  |
+1 | class Point { toString() { return `${this}`; } }
+  |                                   ^^^
+  |
+  = help: it shows the value that it belongs to, which calls it
+
+=== to-string-that-fails
+class Point { toString() { return "at " + this.x; } }
+console.log([new Point()]);
+--- err
+property error: class `Point` has no property `x`
+ --> main.gs:1:48
+  |
+1 | class Point { toString() { return "at " + this.x; } }
+  |                                                ^
+
+=== to-string-that-changes-the-list-it-is-in
+class Point { toString() { list.pop(); return "point"; } }
+let list = [new Point(), 2, 3];
+console.log(list);
+--- out
+[point, 2, null]
+
+=== to-string-is-not-in-json
+import "ghost:json";
+class Point { toString() { return "point"; } }
+json.encode(new Point());
+--- err
+argument error: `json.encode()` expects argument 1 to be a list or a map, got an instance of `Point`
+ --> main.gs:3:6
+  |
+3 | json.encode(new Point());
+  |      ^^^^^^
+  |
+  = `new Point()` is an instance of `Point`
+
+=== words-that-are-names-elsewhere
+let interface = 1; let abstract = 2; let is = 3; let get = 4; let static = 5;
+let private = 6; let readonly = 7; let set = 8; let implements = 9; let public = 10;
+interface = 11;
+console.log(interface, abstract, is, get, static, private, readonly, set, implements, public);
+--- out
+11 2 3 4 5 6 7 8 9 10
+
+=== words-that-are-names-of-members
+class Box {
+	private;
+	static = 1;
+	get() { return "get"; }
+	set(value) { return value; }
+	readonly() { return "readonly"; }
+	static static() { return "static"; }
+}
+let box = new Box();
+console.log(box.private, box.static, box.get(), box.set(2), box.readonly(), Box.static());
+--- out
+null 1 get 2 readonly static
+
+=== words-before-a-member-that-mean-nothing-1
+class Box { protected size; }
+--- err
+syntax error: there is no `protected`
+ --> main.gs:1:13
+  |
+1 | class Box { protected size; }
+  |             ^^^^^^^^^
+  |
+  = help: a member is `private` to the class, or subclasses and everyone can use it
+
+=== words-before-a-member-that-mean-nothing-2
+class Box { final size; }
+--- err
+syntax error: `final` can't be written before a member
+ --> main.gs:1:13
+  |
+1 | class Box { final size; }
+  |             ^^^^^
+  |
+  = help: `private`, `static`, `readonly`, `get` and `set` can
+
+=== words-before-a-member-that-mean-nothing-3
+abstract class Box { abstract size(); }
+--- err
+syntax error: a method doesn't need the word `abstract`
+ --> main.gs:1:22
+  |
+1 | abstract class Box { abstract size(); }
+  |                      ^^^^^^^^
+  |
+  = help: one that ends with `;` and has no body is left to subclasses
+
+=== words-before-a-member-that-do-not-go-together-1
+class Box { public private size; }
+--- err
+syntax error: a member can't be both `public` and `private`
+ --> main.gs:1:20
+  |
+1 | class Box { public private size; }
+  |                    ^^^^^^^
+
+=== words-before-a-member-that-do-not-go-together-2
+class Box { static static size; }
+--- err
+syntax error: `static` can't be written here again
+ --> main.gs:1:20
+  |
+1 | class Box { static static size; }
+  |                    ^^^^^^
+
+=== words-before-a-member-that-do-not-go-together-3
+class Box { readonly size() { } }
+--- err
+syntax error: only a field can be `readonly`
+ --> main.gs:1:13
+  |
+1 | class Box { readonly size() { } }
+  |             ^^^^^^^^
+
+=== words-before-a-constructor
+class Box { static constructor() { } }
+--- err
+syntax error: the constructor can't be `static`
+ --> main.gs:1:13
+  |
+1 | class Box { static constructor() { } }
+  |             ^^^^^^
+
+=== words-before-something-else-1
+private class Box { }
+--- err
+syntax error: `private` can only be used inside a class
+ --> main.gs:1:1
+  |
+1 | private class Box { }
+  | ^^^^^^^
+  |
+  = help: other files only see what this one marks with `export`
+
+=== words-before-something-else-2
+public function box() { }
+--- err
+syntax error: `public` can only be used inside a class
+ --> main.gs:1:1
+  |
+1 | public function box() { }
+  | ^^^^^^
+  |
+  = help: write `export` to let other files import it
+
+=== words-before-something-else-3
+readonly let box = 1;
+--- err
+syntax error: `readonly` can only be used inside a class
+ --> main.gs:1:1
+  |
+1 | readonly let box = 1;
+  | ^^^^^^^^
+  |
+  = help: write `const` for a variable that never changes
+
+=== words-before-something-else-4
+class Box { go() { private size = 1; } }
+--- err
+syntax error: `private` can only be used inside a class
+ --> main.gs:1:20
+  |
+1 | class Box { go() { private size = 1; } }
+  |                    ^^^^^^^
+
+=== a-body-with-a-mistake-is-passed-over
+class Box { size size size; go() { if (true) { } } }
+let box = = 1;
+--- err
+syntax error: `size` can't be written before a member
+ --> main.gs:1:13
+  |
+1 | class Box { size size size; go() { if (true) { } } }
+  |             ^^^^
+  |
+  = help: `private`, `static`, `readonly`, `get` and `set` can
+syntax error: expected a field, a method or `use`, found `size`
+ --> main.gs:1:18
+  |
+1 | class Box { size size size; go() { if (true) { } } }
+  |                  ^^^^
+syntax error: `=` can't start an expression
+ --> main.gs:2:11
+  |
+2 | let box = = 1;
+  |           ^
+
+=== types-are-exported
+import { Shape, Square, Loud } from "./shapes";
+console.log(new Square() is Shape, new Square() is Loud);
++++ shapes.gs
+export interface Shape { area(); }
+export trait Loud { }
+export abstract class Sided implements Shape { }
+export class Square extends Sided { use Loud; area() { return 1; } }
+--- out
+true true
+
+=== private-in-another-file
+import { Account } from "./account";
+let account = new Account();
+console.log(account.show());
+account.balance;
++++ account.gs
+export class Account {
+	private balance = 7;
+	show() { return this.balance; }
+}
+--- out
+7
+--- err
+property error: `balance` is private to `Account`
+ --> main.gs:4:9
+  |
+4 | account.balance;
+  |         ^^^^^^^
+  |
+  = `balance` is declared at account.gs:2:10
+  = help: only code inside `Account` can use it

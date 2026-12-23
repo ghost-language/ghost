@@ -172,6 +172,7 @@ fn symbol(operator: BinaryOp) -> &'static str {
         BinaryOp::Greater => ">",
         BinaryOp::GreaterEqual => ">=",
         BinaryOp::Range => "..",
+        BinaryOp::Is => "is",
     }
 }
 

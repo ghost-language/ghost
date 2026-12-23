@@ -1,0 +1,6 @@
+# The loop that runs bytecode comes back to one short piece of code for every
+# instruction. How fast that is depends on where it lands in memory, and without
+# this any change anywhere can move it: benchmarks went up and down by 12% while
+# the same instructions ran.
+[build]
+rustflags = ["-C", "llvm-args=-align-loops=64"]

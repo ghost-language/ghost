@@ -15,10 +15,6 @@ use ghost_lang::source::Sources;
 use std::io;
 use std::path::Path;
 
-/// Syntax errors that depend on what a class inherits, which is only known once
-/// the program runs.
-const FOUND_LATER: &str = "inherited-member-collision-is-rejected";
-
 fn faults(text: &str) -> String {
     let mut sources = Sources::default();
     let source = sources.add("main.gs", text);
@@ -39,7 +35,7 @@ fn problem(case: &Case) -> Option<String> {
         Some(Report::Exact(want))
             if want.0.starts_with("syntax error") && want.0.contains("--> main.gs:") =>
         {
-            got != want.0 && !(got.is_empty() && case.name.starts_with(FOUND_LATER))
+            got != want.0
         }
         Some(Report::Fault(want)) if want.starts_with("syntax error") => {
             !run::headline(&got).starts_with(want)
@@ -76,7 +72,8 @@ fn every_case_is_read_as_expected() {
 #[test]
 fn every_failure_can_be_drawn() {
     // These touch nothing outside the program.
-    const FILES: [&str; 8] = [
+    const FILES: [&str; 9] = [
+        "class-rules",
         "errors",
         "language",
         "logical",

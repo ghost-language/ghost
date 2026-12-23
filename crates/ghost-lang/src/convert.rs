@@ -11,7 +11,7 @@ use crate::parser;
 use crate::render::{Look, reports};
 use crate::source::Sources;
 use crate::tree::{
-    Block, ExprId, ExprKind, Function, MapKey, Member, Name, Place, Stmt, Target, Tree,
+    Block, ExprId, ExprKind, Function, MapKey, Member, MemberKind, Name, Place, Stmt, Target, Tree,
 };
 use std::collections::HashSet;
 
@@ -198,10 +198,9 @@ impl Walk<'_> {
 
     fn members(&mut self, members: &[Member]) {
         for member in members {
-            match member {
-                Member::Method(function) => self.function(function),
-                Member::Field { value, .. } => self.expression(*value),
-                Member::Use(_) => {}
+            member.function().iter().for_each(|function| self.function(function));
+            if let MemberKind::Field { value: Some(value), .. } = member.kind {
+                self.expression(value);
             }
         }
     }

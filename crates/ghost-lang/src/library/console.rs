@@ -2,7 +2,6 @@
 
 use super::arguments::Args;
 use crate::color::Role;
-use crate::display;
 use crate::fault::Kind;
 use crate::machine::Machine;
 use crate::ops::fault;
@@ -19,7 +18,7 @@ pub(super) const METHODS: super::Functions = &[
         print_line(machine, args, Some("error"))
     }),
     ("write", "console.write()", Arity::ANY, |machine, args| {
-        let text = joined(machine, args);
+        let text = joined(machine, args)?;
         machine.print(&text)
     }),
     ("newLine", "console.newLine()", Arity::ANY, |machine, _| machine.print("\n")),
@@ -30,19 +29,19 @@ pub(super) const METHODS: super::Functions = &[
     }),
 ];
 
-fn joined(machine: &mut Machine, args: Args) -> String {
+fn joined(machine: &mut Machine, args: Args) -> Outcome<String> {
     let mut text = String::new();
     for index in 0..args.count {
         if index > 0 {
             text.push(' ');
         }
-        display::write(&mut text, machine.argument(args, index));
+        machine.write(args, &mut text, machine.argument(args, index))?;
     }
-    text
+    Ok(text)
 }
 
 fn print_line(machine: &mut Machine, args: Args, label: Option<&str>) -> Outcome {
-    let mut line = joined(machine, args);
+    let mut line = joined(machine, args)?;
     if let Some(label) = label
         && args.count > 0
     {

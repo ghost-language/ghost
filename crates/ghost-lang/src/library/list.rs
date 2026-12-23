@@ -3,7 +3,6 @@
 use super::arguments::Args;
 use super::number::is_nan;
 use super::{Listed, range, too_long};
-use crate::display;
 use crate::fault::{Fault, Kind};
 use crate::machine::Machine;
 use crate::ops::{self, MAX_ITEMS, fault};
@@ -244,7 +243,7 @@ fn join(machine: &mut Machine, list: Gc<List>, args: Args) -> Outcome {
         if index > 0 {
             text.push_str(&separator);
         }
-        display::write(&mut text, list.get(index).unwrap_or(Value::Null));
+        machine.write(args, &mut text, list.get(index).unwrap_or(Value::Null))?;
         if text.len() > ops::MAX_TEXT {
             break;
         }

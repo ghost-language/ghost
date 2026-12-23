@@ -1,13 +1,19 @@
 //! Functions, classes and traits.
 
 use super::{Level, Parser};
+use crate::names::Symbol;
+use crate::source::Span;
 use crate::token::TokenKind;
-use crate::tree::{Block, Class, ExprId, ExprKind, Function, Member, Name, Parameter, Trait};
+use crate::tree::{
+    Block, Class, ExprId, ExprKind, Function, Interface, Member, MemberKind, Name, Parameter, Sort,
+    Trait,
+};
 
-const CONSTRUCTOR: &str = "constructor";
-
-/// What to do about a field and a method of one name.
-pub(crate) fn clash_help(name: &str) -> String {
+/// What to do about two kinds of member with one name.
+pub(crate) fn clash_help(name: &str, one: &str, other: &str) -> String {
+    if ![one, other].contains(&"field") || ![one, other].contains(&"method") {
+        return "rename one of them: a name means one thing in a class".into();
+    }
     format!(
         "rename one of them; otherwise `{name}` reads the field and `{name}()` calls the method, \
          which is not a difference a reader will predict"
@@ -46,32 +52,31 @@ impl Parser<'_> {
         if !self.next_is(TokenKind::LeftParen) {
             name = Some(self.new_name()?);
         }
-        self.function_from(name)
-    }
-
-    /// Reads parameters and a body, starting just before the `(`.
-    fn function_from(&mut self, name: Option<Name>) -> Option<Function> {
         if !self.expect(TokenKind::LeftParen) {
             return None;
         }
-        let (parameters, rest) = self.parameters()?;
+        let (parameters, rest) = self.parameters(None)?;
         if !self.expect(TokenKind::LeftBrace) {
             return None;
         }
         Some(Function { name, parameters, rest, body: self.function_body() })
     }
 
-    /// Reads a block that no loop outside it reaches into.
+    /// Reads a block that no loop outside it reaches into, and whose assignments
+    /// to `this` are not those of a constructor around it.
     fn function_body(&mut self) -> Block {
-        let loops = std::mem::take(&mut self.loops);
+        let (loops, assigned) = (std::mem::take(&mut self.loops), self.assigned.take());
         let body = self.block();
-        self.loops = loops;
+        (self.loops, self.assigned) = (loops, assigned);
         body
     }
 
     /// Reads the parameters and whether the last is `...rest`, from the `(` to
-    /// the `)`.
-    fn parameters(&mut self) -> Option<(Vec<Parameter>, bool)> {
+    /// the `)`. Those of a constructor can be `fields` as well.
+    fn parameters(
+        &mut self,
+        mut fields: Option<&mut Vec<Member>>,
+    ) -> Option<(Vec<Parameter>, bool)> {
         let mut parameters: Vec<Parameter> = Vec::new();
         let mut rest = false;
         self.advance();
@@ -84,6 +89,10 @@ impl Parser<'_> {
             if rest {
                 self.report(self.current.span, "a rest parameter has to be the last one");
                 break;
+            }
+            let words = self.modifiers();
+            if words.is_any() {
+                self.check_parameter_words(&words, fields.is_some());
             }
             if self.at(TokenKind::Ellipsis) {
                 rest = true;
@@ -110,7 +119,11 @@ impl Parser<'_> {
                 default = Some(self.expression(Level::Lowest));
                 self.advance();
             }
-            parameters.push(Parameter { name, default });
+            let is_field = words.is_any() && fields.is_some();
+            parameters.push(Parameter { name, default, is_field });
+            if let Some(fields) = fields.as_mut().filter(|_| is_field) {
+                fields.push(words.member(MemberKind::Given(name)));
+            }
 
             match self.current.kind {
                 TokenKind::Comma => self.advance(),
@@ -127,43 +140,86 @@ impl Parser<'_> {
         Some((parameters, rest))
     }
 
-    pub(super) fn class(&mut self) -> ExprId {
+    /// The kind of declaration that begins here, if one does. `interface` and
+    /// `abstract` are names anywhere else.
+    pub(super) fn sort_here(&self) -> Option<Sort> {
+        use TokenKind::{Class, LeftBrace, Name, Trait};
+        match (self.current.kind, self.current.text) {
+            (Class, _) => Some(Sort::Class),
+            (Trait, _) => Some(Sort::Trait),
+            _ if self.older => None,
+            (Name, Symbol::ABSTRACT) if self.next_is(Class) => Some(Sort::Abstract),
+            (Name, Symbol::INTERFACE) if matches!(self.next.kind, Name | LeftBrace) => {
+                Some(Sort::Interface)
+            }
+            _ => None,
+        }
+    }
+
+    /// Reads a class, a trait or an interface.
+    pub(super) fn declared_type(&mut self, sort: Sort) -> ExprId {
         let span = self.current.span;
-        match self.class_declaration() {
-            Some(class) => self.add(ExprKind::Class(Box::new(class)), span),
+        match self.type_declaration(sort) {
+            Some(kind) => self.add(kind, span),
             None => self.missing(),
         }
     }
 
-    fn class_declaration(&mut self) -> Option<Class> {
+    fn type_declaration(&mut self, sort: Sort) -> Option<ExprKind> {
+        if sort == Sort::Abstract {
+            self.advance();
+        }
         let name = self.new_name()?;
         let mut parent = None;
-        if self.next_is(TokenKind::Extends) {
+        let mut interfaces = Vec::new();
+        if self.next_is(TokenKind::Extends) && sort != Sort::Trait {
             self.advance();
-            if !self.expect(TokenKind::Name) {
+            let mut names = self.names_after()?;
+            if sort == Sort::Interface {
+                interfaces = names;
+            } else {
+                if let Some(second) = names.get(1) {
+                    let text = self.text(second.symbol);
+                    self.report(second.span, "a class can extend only one other").help =
+                        Some(format!("a trait shares code as well: `use {text};` in the class"));
+                }
+                parent = Some(names.swap_remove(0));
+            }
+        }
+        if self.next_is(TokenKind::Name) && self.next.text == Symbol::IMPLEMENTS {
+            self.advance();
+            if sort == Sort::Interface {
+                self.report(self.current.span, "an interface can't implement another").help =
+                    Some("write `extends`, which takes several".into());
+            }
+            interfaces = self.names_after()?;
+            if self.next_is(TokenKind::Extends) {
+                self.report(self.next.span, "`extends` has to come before `implements`");
                 return None;
             }
-            parent = Some(self.name());
         }
-        Some(Class { name, parent, members: self.members(true)? })
+        let members = self.members(sort, name)?;
+        Some(match sort {
+            Sort::Class | Sort::Abstract => {
+                let is_abstract = sort == Sort::Abstract;
+                ExprKind::Class(Box::new(Class { name, is_abstract, parent, interfaces, members }))
+            }
+            Sort::Trait => ExprKind::Trait(Box::new(Trait { name, interfaces, members })),
+            Sort::Interface => {
+                ExprKind::Interface(Box::new(Interface { name, interfaces, members }))
+            }
+        })
     }
 
-    pub(super) fn trait_declaration(&mut self) -> ExprId {
-        let span = self.current.span;
-        let Some(name) = self.new_name() else { return self.missing() };
-        match self.members(false) {
-            Some(members) => self.add(ExprKind::Trait(Box::new(Trait { name, members })), span),
-            None => self.missing(),
-        }
-    }
-
-    /// Reads the body of a class or trait, starting before its `{`.
-    fn members(&mut self, in_class: bool) -> Option<Vec<Member>> {
+    /// Reads the members between the braces, starting before the `{`.
+    fn members(&mut self, sort: Sort, name: Name) -> Option<Vec<Member>> {
         if !self.expect(TokenKind::LeftBrace) {
             return None;
         }
         let open = self.current.span;
-        let mut members = Vec::new();
+        let mut members: Vec<Member> = Vec::new();
+        // What only the constructor declares comes after the rest.
+        let (mut given, mut assigned) = (Vec::new(), Vec::new());
         self.advance();
         while !self.at(TokenKind::RightBrace) {
             if self.at(TokenKind::EndOfFile) {
@@ -171,46 +227,125 @@ impl Parser<'_> {
                 return None;
             }
             self.bodies += 1;
-            let member = self.member_declaration(in_class);
+            let member = self.member_declaration(sort, name, &mut given, &mut assigned);
             self.bodies -= 1;
-            let member = member?;
+            let Some(member) = member else {
+                self.skip_body();
+                return None;
+            };
             self.check_collision(&member, &members);
-            if matches!(member, Member::Method(_)) && self.next_is(TokenKind::Semicolon) {
+            if member.function().is_some() && self.next_is(TokenKind::Semicolon) {
                 self.advance();
             }
             members.push(member);
             self.advance();
         }
+        for member in given {
+            self.check_collision(&member, &members);
+            members.push(member);
+        }
+        for name in assigned {
+            let known = members.iter().find(|member| {
+                !member.is_static && member.name().is_some_and(|known| known.symbol == name.symbol)
+            });
+            match known.map(|member| &member.kind) {
+                None => members.push(Words::default().member(MemberKind::Assigned(name))),
+                Some(MemberKind::Method(_) | MemberKind::Required(_)) if !self.older => {
+                    let text = self.text(name.symbol);
+                    let message = format!("`{text}` is a method, so it can't be assigned to");
+                    self.report(name.span, message).help =
+                        Some("give one of them another name".into());
+                }
+                Some(_) => {}
+            }
+        }
         Some(members)
     }
 
-    fn member_declaration(&mut self, in_class: bool) -> Option<Member> {
+    /// Goes on to the `}` of a body that something is wrong in, so that what comes
+    /// after it is not taken for something else.
+    fn skip_body(&mut self) {
+        let mut open = 1;
+        loop {
+            match self.current.kind {
+                TokenKind::LeftBrace => open += 1,
+                TokenKind::RightBrace => open -= 1,
+                _ => {}
+            }
+            if open == 0 || self.next_is(TokenKind::EndOfFile) {
+                return;
+            }
+            self.advance();
+        }
+    }
+
+    /// Reads one member. A constructor adds the fields it declares to the lists:
+    /// those `given` as parameters, and those only `assigned`.
+    fn member_declaration(
+        &mut self,
+        sort: Sort,
+        of: Name,
+        given: &mut Vec<Member>,
+        assigned: &mut Vec<Name>,
+    ) -> Option<Member> {
+        use TokenKind::{Equal, Function, LeftParen, RightBrace, Semicolon, Use};
         const MEMBER: &str = "a field, a method or `use`";
+        let words = self.modifiers();
+        if let Some(word) = words.is_static.filter(|_| sort == Sort::Trait) {
+            self.report(word.span, "a trait can't have static members").help =
+                Some("a class can, and `export` works for a function or a value by itself".into());
+        }
+        if self.at(TokenKind::Name)
+            && self.next_is(TokenKind::Name)
+            && !self.older
+            && !self.next_starts_a_line()
+        {
+            let text = self.text(self.current.text);
+            self.report(self.current.span, format!("`{text}` can't be written before a member"))
+                .help = Some("`private`, `static`, `readonly`, `get` and `set` can".into());
+            self.advance();
+        }
         let token = self.current;
         let reserved = token.kind.is_keyword();
         let named = reserved || token.kind == TokenKind::Name;
+        // A field without a value may have lost its `;`.
+        let ends = matches!(self.next.kind, Semicolon | RightBrace)
+            || self.next_starts_a_line() && !matches!(token.kind, Use | Function);
         match self.next.kind {
-            next @ (TokenKind::LeftParen | TokenKind::Equal) if named => {
+            _ if words.accessor.is_some() && !self.next_is(LeftParen) && named => {
+                let (word, text) = (words.accessor?, self.name());
+                let text = self.text(text.symbol);
+                let example = if word.symbol == Symbol::GET { "() {…}" } else { "(value) {…}" };
+                let word = self.text(word.symbol);
+                self.expected("`(`", self.next).help =
+                    Some(format!("write `{word} {text}{example}`"));
+                self.advance();
+                None
+            }
+            LeftParen if named => {
                 if reserved {
                     self.report_reserved(MEMBER);
                 }
                 let name = self.name();
-                if next == TokenKind::LeftParen {
-                    return Some(Member::Method(self.function_from(Some(name))?));
-                }
-                self.advance();
-                Some(self.field(name))
+                self.method(sort, of, name, &words, given, assigned)
             }
-            _ if token.kind == TokenKind::Use => {
-                let traits = self.trait_names()?;
-                if !in_class {
+            _ if named && !self.older && ends || named && self.next_is(Equal) => {
+                if reserved {
+                    self.report_reserved(MEMBER);
+                }
+                let name = self.name();
+                self.field(sort, name, &words)
+            }
+            _ if token.kind == Use => {
+                let traits = self.names_after()?;
+                if !matches!(sort, Sort::Class | Sort::Abstract) {
                     self.report(token.span, "`use` can only appear inside a class");
                 }
                 self.end_member();
-                Some(Member::Use(traits))
+                Some(words.member(MemberKind::Use(traits)))
             }
             // The older spelling, `function name() {…}`, still works.
-            _ if token.kind == TokenKind::Function => Some(Member::Method(self.function()?)),
+            _ if token.kind == Function => Some(words.member(MemberKind::Method(self.function()?))),
             _ => {
                 self.expected(MEMBER, token);
                 None
@@ -218,19 +353,114 @@ impl Parser<'_> {
         }
     }
 
-    /// Reads the value of a field, starting on the `=`.
-    fn field(&mut self, name: Name) -> Member {
-        if self.text(name.symbol) == CONSTRUCTOR {
+    /// Reads a method, a getter or a setter, starting on its name.
+    fn method(
+        &mut self,
+        sort: Sort,
+        of: Name,
+        name: Name,
+        words: &Words,
+        given: &mut Vec<Member>,
+        assigned: &mut Vec<Name>,
+    ) -> Option<Member> {
+        let text = self.text(name.symbol);
+        let is_constructor = name.symbol == Symbol::CONSTRUCTOR;
+        if let Some(word) = words.readonly {
+            self.report(word.span, "only a field can be `readonly`");
+        }
+        if is_constructor && let Some(word) = words.is_static.or(words.accessor) {
+            let word_text = self.text(word.symbol);
+            self.report(word.span, format!("the constructor can't be `{word_text}`"));
+        }
+        self.advance();
+        let (parameters, rest) = self.parameters(is_constructor.then_some(given))?;
+        if let Some(word) = words.accessor {
+            if word.symbol == Symbol::GET && !parameters.is_empty() {
+                self.report(name.span, "a getter takes no parameters");
+            } else if word.symbol == Symbol::SET && (parameters.len() != 1 || rest) {
+                self.report(name.span, "a setter takes one parameter, which is the new value");
+            }
+        }
+
+        if self.next_is(TokenKind::Semicolon) && !self.older {
+            let end = self.next.span.start as usize;
+            let body = Block { span: Span::new(end, end), ..Block::default() };
+            self.advance();
+            let of = self.text(of.symbol);
+            let (problem, help) = if is_constructor {
+                ("a constructor needs a body".into(), None)
+            } else if words.accessor.is_some() {
+                ("a getter or a setter needs a body".into(), None)
+            } else if words.is_static.is_some() {
+                ("a static method needs a body".into(), None)
+            } else if words.private.is_some() {
+                let why =
+                    "a method without a body can't be private: another class has to provide it";
+                (why.into(), None)
+            } else if sort == Sort::Class {
+                let help = format!("give it one, or write `abstract class {of}`");
+                (format!("`{text}` has no body, and `{of}` is not abstract"), Some(help))
+            } else {
+                let function = Function { name: Some(name), parameters, rest, body };
+                return Some(words.member(MemberKind::Required(function)));
+            };
+            self.report(name.span, problem).help = help;
+            return Some(words.member(MemberKind::Required(Function {
+                name: Some(name),
+                parameters,
+                rest,
+                body,
+            })));
+        }
+        if !self.expect(TokenKind::LeftBrace) {
+            return None;
+        }
+        let body = if is_constructor {
+            let (loops, around) = (std::mem::take(&mut self.loops), self.assigned.take());
+            self.assigned = Some(Vec::new());
+            let body = self.block();
+            assigned.append(self.assigned.as_mut().expect("nothing takes it for good"));
+            (self.loops, self.assigned) = (loops, around);
+            body
+        } else {
+            self.function_body()
+        };
+        if sort == Sort::Interface {
+            self.report(name.span, format!("an interface can't give `{text}` a body")).help =
+                Some("end it with `;`, or write a trait to share code".into());
+        }
+        let function = Function { name: Some(name), parameters, rest, body };
+        Some(words.member(match words.accessor {
+            Some(Name { symbol: Symbol::GET, .. }) => MemberKind::Get(function),
+            Some(_) => MemberKind::Set(function),
+            None => MemberKind::Method(function),
+        }))
+    }
+
+    /// Reads the rest of a field, starting on its name.
+    fn field(&mut self, sort: Sort, name: Name, words: &Words) -> Option<Member> {
+        if sort == Sort::Interface {
+            self.report(name.span, "an interface can only have methods").help =
+                Some("a trait or an abstract class can have fields".into());
+        }
+        let mut value = None;
+        let has_value = self.next_is(TokenKind::Equal);
+        if has_value {
+            self.advance();
+        }
+        if name.symbol == Symbol::CONSTRUCTOR {
             self.report(
                 self.current.span,
                 "`constructor` has to be declared as a method, not a field",
             )
             .help = Some("write `constructor(...) { ... }` rather than `constructor = ...`".into());
         }
-        self.advance();
-        let value = self.expression(Level::Lowest);
+        if has_value {
+            self.advance();
+            value = Some(self.expression(Level::Lowest));
+        }
         self.end_member();
-        Member::Field { name, value }
+        Some(words.member(MemberKind::Field { name, value }))
     }
 
     /// Takes the `;` after a member that is not a method, or reports that there is
@@ -245,8 +475,65 @@ impl Parser<'_> {
         }
     }
 
-    /// Reads `use A, B`, starting on `use`.
-    fn trait_names(&mut self) -> Option<Vec<Name>> {
+    /// Reads the words before a member's name, such as `private static`, stopping
+    /// on the name.
+    fn modifiers(&mut self) -> Words {
+        let mut words = Words::default();
+        while self.at(TokenKind::Name)
+            && !self.older
+            && (matches!(self.next.kind, TokenKind::Name | TokenKind::Ellipsis)
+                || self.next.kind.is_keyword())
+        {
+            let word = self.name();
+            let place = match word.symbol {
+                Symbol::PUBLIC => &mut words.public,
+                Symbol::PRIVATE => &mut words.private,
+                Symbol::STATIC => &mut words.is_static,
+                Symbol::READONLY => &mut words.readonly,
+                Symbol::GET | Symbol::SET => &mut words.accessor,
+                Symbol::PROTECTED => {
+                    self.report(word.span, "there is no `protected`").help = Some(
+                        "a member is `private` to the class, or subclasses and everyone can use it"
+                            .into(),
+                    );
+                    self.advance();
+                    continue;
+                }
+                Symbol::ABSTRACT => {
+                    self.report(word.span, "a method doesn't need the word `abstract`").help =
+                        Some("one that ends with `;` and has no body is left to subclasses".into());
+                    self.advance();
+                    continue;
+                }
+                _ => break,
+            };
+            let earlier = place.replace(word);
+            if earlier.is_some() {
+                let text = self.text(word.symbol);
+                self.report(word.span, format!("`{text}` can't be written here again"));
+            } else if words.public.is_some() && words.private.is_some() {
+                self.report(word.span, "a member can't be both `public` and `private`");
+            }
+            self.advance();
+        }
+        words
+    }
+
+    /// Reports the words before a parameter that cannot be there.
+    fn check_parameter_words(&mut self, words: &Words, in_constructor: bool) {
+        if let Some(word) = words.is_static.or(words.accessor) {
+            let text = self.text(word.symbol);
+            self.report(word.span, format!("a parameter can't be `{text}`"));
+        } else if !in_constructor && let Some(word) = words.any() {
+            let text = self.text(word.symbol);
+            let message = format!("only a parameter of a constructor can be `{text}`");
+            self.report(word.span, message).help =
+                Some("there it declares a field as well, and sets it".into());
+        }
+    }
+
+    /// Reads `A, B` after a word such as `use`, starting on the word.
+    fn names_after(&mut self) -> Option<Vec<Name>> {
         let mut names = Vec::new();
         loop {
             if !self.expect(TokenKind::Name) {
@@ -262,32 +549,107 @@ impl Parser<'_> {
 
     pub(super) fn misplaced_use(&mut self) -> ExprId {
         let span = self.current.span;
-        if self.trait_names().is_some() {
+        if self.names_after().is_some() {
             self.report(span, "`use` can only appear inside a class");
         }
         self.missing()
     }
 
-    /// Reports a field and a method of one name. Two fields, or two methods, are
-    /// one replacing the other.
-    fn check_collision(&mut self, member: &Member, earlier: &[Member]) {
-        let declared = |member: &Member| match member {
-            Member::Field { name, .. } => Some((*name, "field")),
-            Member::Method(Function { name, .. }) => name.map(|name| (name, "method")),
-            Member::Use(_) => None,
+    /// Reports a word that belongs to a member before something else, and steps
+    /// past it.
+    pub(super) fn check_misplaced_word(&mut self) {
+        use TokenKind::{Class, Const, Function, Let, Name, Trait};
+        let word = self.current;
+        let known = matches!(
+            word.text,
+            Symbol::PRIVATE
+                | Symbol::PUBLIC
+                | Symbol::PROTECTED
+                | Symbol::STATIC
+                | Symbol::READONLY
+        );
+        let declares = matches!(self.next.kind, Class | Const | Function | Let | Trait);
+        let member = self.next_is(Name) && !self.next_starts_a_line();
+        if self.older || word.kind != Name || !known || !(declares || member) {
+            return;
+        }
+        let text = self.text(word.text);
+        let help = match word.text {
+            _ if !declares => None,
+            Symbol::PRIVATE => Some("other files only see what this one marks with `export`"),
+            Symbol::PUBLIC => Some("write `export` to let other files import it"),
+            Symbol::READONLY => Some("write `const` for a variable that never changes"),
+            _ => None,
         };
-        let Some((name, sort)) = declared(member) else { return };
-        let other = earlier
-            .iter()
-            .filter_map(declared)
-            .find(|(other, other_sort)| other.symbol == name.symbol && *other_sort != sort);
-        if let Some((_, other_sort)) = other {
-            let text = self.text(name.symbol);
-            self.report(
-                name.span,
-                format!("`{text}` is already declared as a {other_sort} in this body"),
-            )
-            .help = Some(clash_help(&text));
+        self.report(word.span, format!("`{text}` can only be used inside a class")).help =
+            help.map(str::to_string);
+        self.advance();
+    }
+
+    /// Reports two members of one name that are not of the same kind. Two fields, or
+    /// two methods, are one replacing the other.
+    fn check_collision(&mut self, member: &Member, earlier: &[Member]) {
+        let Some(name) = member.name() else { return };
+        let sort = sort_of(&member.kind);
+        let is_same = |other: &&Member| {
+            other.is_static == member.is_static
+                && other.name().is_some_and(|other| other.symbol == name.symbol)
+        };
+        let is_accessor = |sort| matches!(sort, "getter" | "setter");
+        let is_given = matches!(member.kind, MemberKind::Given(_));
+        let clash =
+            earlier.iter().filter(is_same).map(|other| sort_of(&other.kind)).find(|other| {
+                is_given || *other != sort && !(is_accessor(other) && is_accessor(sort))
+            });
+        let Some(other) = clash else { return };
+        let text = self.text(name.symbol);
+        let help = if is_given && other == sort {
+            format!("leave one out: `{text}` in the constructor declares the field too")
+        } else {
+            clash_help(&text, sort, other)
+        };
+        self.report(name.span, format!("`{text}` is already declared as a {other} in this body"))
+            .help = Some(help);
+    }
+}
+
+/// What a kind of member is called.
+fn sort_of(kind: &MemberKind) -> &'static str {
+    match kind {
+        MemberKind::Field { .. } | MemberKind::Given(_) | MemberKind::Assigned(_) => "field",
+        MemberKind::Method(_) | MemberKind::Required(_) => "method",
+        MemberKind::Get(_) => "getter",
+        MemberKind::Set(_) => "setter",
+        MemberKind::Use(_) => "trait",
+    }
+}
+
+/// The words written before a member.
+#[derive(Default)]
+struct Words {
+    public: Option<Name>,
+    private: Option<Name>,
+    is_static: Option<Name>,
+    readonly: Option<Name>,
+    /// `get` or `set`.
+    accessor: Option<Name>,
+}
+
+impl Words {
+    fn any(&self) -> Option<Name> {
+        self.public.or(self.private).or(self.is_static).or(self.readonly).or(self.accessor)
+    }
+
+    fn is_any(&self) -> bool {
+        self.any().is_some()
+    }
+
+    fn member(&self, kind: MemberKind) -> Member {
+        Member {
+            kind,
+            private: self.private.is_some(),
+            is_static: self.is_static.is_some(),
+            readonly: self.readonly.is_some(),
         }
     }
 }
