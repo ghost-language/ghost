@@ -112,6 +112,31 @@ jobs:
         cargo build --locked --release -p ghost-cli --features ghost-lang/stress --target-dir target/stress
         cargo run --locked --release -p ghost-conformance -- --rust target/stress/release/ghost --waiting 0
 
+  # What people run to get Ghost, so it has to work on what they have.
+  installer:
+    name: Installer
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+
+    - name: Check out code
+      uses: actions/checkout@v4
+
+    - name: Lint
+      if: runner.os == 'Linux'
+      run: shellcheck install.sh install_test.sh
+
+    - name: Test
+      run: ./install_test.sh
+
+    - name: Install the latest release
+      run: |
+        sh < install.sh
+        ~/.ghost/bin/ghost examples/fib.gs
+
   # The release workflow is only exercised when a release is published, by
   # which point the tag is already cut and a broken .goreleaser.yml is
   # expensive to discover. Validating the config on every pull request moves

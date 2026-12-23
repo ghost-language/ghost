@@ -173,7 +173,7 @@ Explicitly out of scope, so they are not mistaken for gaps:
 | Release branch | `1.0` |
 | Language | Go (`go 1.21.1`, per `go.mod`) |
 | External dependencies | `github.com/peterh/liner` (REPL line editing) only |
-| Distribution | GitHub Releases via GoReleaser, Homebrew tap, `go install` |
+| Distribution | GitHub Releases via GoReleaser, `install.sh` for macOS and Linux, `go install` |
 | CI | GitHub Actions: format check, vet, build, test, benchmarks (single-iteration, to catch parse breaks), GoReleaser config validation |
 | Test coverage | Present for scanner, parser, evaluator (per-feature files), object equality/broadcast, math, date, JSON, OS — no end-to-end coverage of the CLI flags themselves (which is how §13.4's `-i` gap went unnoticed) |
 

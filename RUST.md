@@ -261,7 +261,8 @@ At cutover, rewrite *Embedding* and *Scanning* (both are about Go types), drop
 `ghost.extend` from *ghost*, and replace every `go install` / `go get`.
 `SPEC.md` needs its own pass: §1's "Go program" and "tree-walking interpreter",
 §5's version `0.30.0`, the architecture in §6, §11's "UTC-only" dates, and all
-of §10.3. `README.md` names the old Homebrew tap.
+of §10.3. The site's installation page should give the command
+for `install.sh`, which replaces the Homebrew tap.
 
 ## 6. Architecture
 
@@ -762,10 +763,10 @@ represented.
    `README.md` and the sections of `SPEC.md` named in §5.
 3. Replace the workflows with `cargo fmt --check`, `clippy -D warnings`, tests
    on three platforms, and the conformance suite.
-4. Release with the **same archive names, `checksums.txt` and Homebrew cask**,
-   so `brew upgrade` works unchanged. Release Lumen's
-   port alongside it. Keep the check that the tag matches the
-   version.
+4. Release with the **same archive names and `checksums.txt`**, so that
+   `install.sh` works unchanged. Its archives for Linux have to run on any
+   distribution, as Go's do, so build them against musl. Release Lumen's port
+   alongside it. Keep the check that the tag matches the version.
 5. Publish `ghost-lang`. Swap `go install` for `cargo install` on the site.
 6. Publish release notes built from the *Breaks* column of §4, with a before
    and after for each.
