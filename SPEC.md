@@ -159,10 +159,9 @@ Explicitly out of scope, so they are not mistaken for gaps:
   goroutine-equivalent, no channels). Concurrency, where it exists, comes from
   the Go host calling into Ghost from multiple goroutines (`http.handle` is
   the one built-in example) — Ghost code itself is single-threaded per call.
-- **Access modifiers, static members, interfaces, or abstract classes.**
-  Every class member is public; there is no `static`, `private`, `protected`,
-  `interface`, or `abstract` keyword (§8.8). §14 confirms this as a permanent
-  stance for the 1.x line, not a placeholder.
+
+These are choices, not promises. Until `1.0.0` any of them can be reopened, here
+or in §14, however firmly it is worded (`RUST.md` D14).
 
 ## 5. Current Status
 
@@ -292,6 +291,8 @@ and the other a float, so they are not the same name.
 set through a method call needs two different words — one to read it, one to
 change it (`random.currentSeed` the property, `random.seed()` the method) —
 so that which one a piece of code means is never a guess from context alone.
+Classes with `get` and `set` replace this rule in the Rust implementation
+(`RUST.md` D13).
 
 **A read-only accessor is a property when it costs nothing to answer, and a
 method when it doesn't.** A property answers a stored or trivially-derived
@@ -697,8 +698,8 @@ new Dog("Fido").shout()
   sibling calls, which never worked for a callee that touched `this`.
 - **No static members, no access modifiers (`public`/`private`/`protected`),
   no `interface`, no `abstract`, no getters/setters syntax.** Every member is
-  a plain, public, instance-level field or method — a permanent stance for
-  1.0, confirmed in §14, not a placeholder (§4).
+  a plain, public, instance-level field or method. This describes the Go
+  implementation; the Rust one gains all of them (`RUST.md` D13).
 - Instantiation is **`new ClassName(args)`**; `ClassName.new()` is explicitly
   rejected at parse time with a message pointing at the correct syntax
   (leftover PHP/old-JS muscle memory is anticipated and corrected, not just
@@ -2883,9 +2884,12 @@ targets.
    server, not a web framework. Response objects, headers, status codes,
    cookies, and routing are explicitly out of scope for 1.0 and can be
    reconsidered for a later release if real usage asks for them.
-5. **OOP surface.** No static members, access modifiers, interfaces, or
-   abstract classes for 1.0 (§4, §8.8). Ghost's class model stays
-   deliberately small — every member public, one level of inheritance,
+5. **OOP surface — reversed.** Classes gain statics, `public` and `private`,
+   interfaces, abstract classes, getters and setters: `RUST.md` D13. What was
+   decided before, kept for the record:
+
+   No static members, access modifiers, interfaces, or abstract classes for
+   1.0 (§4, §8.8). Ghost's class model stays deliberately small — every member public, one level of inheritance,
    traits for the rest — as a permanent design stance for the 1.x line, not
    a placeholder.
 
@@ -2975,7 +2979,8 @@ targets.
    environment link every name lookup crosses. Allocation is at parity, which
    took the scope reuse described in §13.15.
 
-10. **Module export surface — open (§13.16).** Related to decision 9 in
+10. **Module export surface — decided (`RUST.md` D7): a file exports what it
+    declares unless it is marked `private` (§13.16).** Related to decision 9 in
     spirit but separable in practice: whether Ghost gains an explicit
     `export`, or a naming convention, or keeps exporting everything. The
     fallback that keeps every existing file working is to treat a module
@@ -3148,7 +3153,7 @@ came from.
 
 ### Already answered, no work outstanding
 
-- **No statics** — §14 decision 5, upheld with its cost recorded. The
+- **No statics** — §14 decision 5, since reversed (`RUST.md` D13). The
   Chisel report is the first of the two independent reports that decision
   names as its condition for revisiting; it is not a defect.
 - **Division promotes to float** — not reproducible as stated. `6 / 3` is

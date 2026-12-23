@@ -59,12 +59,14 @@ and §6 are chosen for frame time over simplicity.
 | **D4** | **What does integer overflow do?** Today it wraps. | Raise a `Value` error. An out-of-range literal and `math.lcm` already do. The alternative, promoting to a decimal as `math.pow` and `math.factorial` do, loses precision silently. |
 | **D5** | **Must seeded random sequences match Go's?** `random.seed(42)` exposes Go's `math/rand` algorithm, and `math.noise` and Lumen's fixed seed inherit it. | No. Name a small portable algorithm in the spec and promise its sequence from 1.0 onward. Existing seeded worlds and the outputs printed on the docs' neural-network page change once. |
 | **D6** | **What replaces `ghost.extend()`?** It loads Go plugins, which Rust cannot. It also fails in any binary built with the release configuration (T1). | Drop it from 1.0. Native extension happens through the embedding API. Revisit with WebAssembly modules, which are portable and sandboxed; a Rust dynamic-library version would inherit the same toolchain-matching problem. |
-| **D7** | **Module exports and resolution** (SPEC §13.16, §13.19, open decision 10). | Look next to the importing file first, and then where the path leads from the program's own folder, which is how larger programs write their imports. Nothing else is searched. Add `export`; a module that marks nothing exports what it declares, but not what it imported. |
+| **D7** | **Module exports and resolution** (SPEC §13.16, §13.19, open decision 10). | Look next to the importing file first, and then where the path leads from the program's own folder, which is how larger programs write their imports. Nothing else is searched. Everything a file declares can be imported unless it is marked `private`; what it imported cannot, unless it says `public import`. The same two words do the same job in a class (D13). They replace the `export` that was built first and never released. |
 | **D8** | **How is memory reclaimed?** Go's collector handles cycles; plain `Rc` leaks them, and every named function forms one with its scope. | **An incremental tracing collector.** With 100,000 live objects its worst pause was 0.4 ms, against 2 to 13 ms for reference counting with a cycle collector, and it ran the benchmarks up to 1.5 times as fast. It uses more memory: up to 38 MB where counting used 20. |
 | **D9** | **Can a string hold bytes that are not UTF-8?** Go's can: `file.read` on a binary file and writing it back is lossless today. Rust's `String` cannot. | No. `file.read` raises a `System` error naming the offset. Binary data gets its own type later (issue #106 asks for binary support). This is a real, small loss of function. |
 | **D10** | **Which platforms ship?** Go builds nine, including 32-bit x86 and ARM Linux. | Keep all nine as a target, but make only 64-bit Linux, macOS and Windows block a release. |
 | **D11** | **Tree-walking or bytecode?** Go walks the syntax tree. | Compile to bytecode and run it on a virtual machine, from the first version. Then add machine code for the functions that are worth it, as an optional part, before Lumen is ported. See *Compiler and machine* and *Machine code* in §6. |
 | **D12** | **What about names only known at run time?** A compiler places variables ahead of time. Two features add names later: `ghost.execute` can declare a variable in the function that called it, and `import *` works inside a function. | `ghost.execute` still reads and changes the variables its caller can use, but names it creates last only for that call, except at the top level of a file or the REPL. `import *` moves to the top level only. No bundled Ghost or Lumen example is affected. |
+| **D13** | **What can classes do?** SPEC called the small class model permanent. | It was not, and this replaces it: statics, `public` and `private`, `readonly`, interfaces, abstract classes, `is`, getters and setters, and fields declared by the constructor. An instance has the fields its class declares and no others. See *Classes* in §6. |
+| **D14** | **Are the other choices in `SPEC.md` closed?** Several are worded as permanent. | No. Until `1.0.0` any of them can be reopened for a better language. The wording records what was thought at the time, not a promise. A change is written down here before it is built. |
 
 ## 3. What parity means
 
@@ -72,9 +74,9 @@ Three sources disagree today, so precedence has to be fixed:
 
 1. **§4 of this file** where it names a behaviour.
 2. **`SPEC.md`**, including the settled decisions in its §14 (minimum-only
-   arity, insertion-ordered maps, no statics, cross-type `==` is an error,
-   walking assignment with block scopes, short-circuit `and`/`or`, members not
-   in lexical scope). The port does not reopen these.
+   arity, insertion-ordered maps, cross-type `==` is an error, walking
+   assignment with block scopes, short-circuit `and`/`or`, members not in
+   lexical scope), until a decision in §2 replaces one (D14).
 3. **The Go binary**, for anything neither describes, including exact error
    wording and positions.
 
@@ -220,7 +222,7 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | T5 | `os.args()` includes Ghost's own flags: `ghost -t x.gs a` → `[-t, x.gs, a]`. The docs say element 0 is the script. | Start at the script. | yes | run |
 | T6 | After `ghost.execute(…)`, a report for the calling file quotes no source, because the string replaced it, and a fault in the string claims to be in that file. | Give evaluated text its own source. | | run |
 | T7 | An unknown flag is reported in the format of Go's `flag` package, and the exit code is 0. | A Ghost message, exit code 2. | yes | run |
-| T8 | A module exports everything at its top level, its own imports included (SPEC §13.16). | D7: `export` in front of `name = value`, a function, a class or a trait, and `export { a, b as c }` for anything else, an import among them. `export` stays a name everywhere else. | yes | run |
+| T8 | A module exports everything at its top level, its own imports included (SPEC §13.16). | D7: `export` for now, to be replaced by `private` and `public import` | yes | run |
 | T9 | `import *` takes whatever is there when it runs, even from a file that the program has only just written. | The names are read before the program starts (see *Compiler and machine* in §6). A file that is not there by then is an import error that says so. | yes | run |
 | T10 | A name that `ghost.execute` creates inside a function or block is a variable of it from then on. | D12: it lasts as long as that text runs. At the outermost level of a file it stays. | yes | run |
 | T11 | At the prompt, a function that returns nothing answers `null`, but `console.log()` answers nothing at all. | `null` is not shown, wherever it comes from. `console.log(x)` shows it. | | run |
@@ -345,6 +347,84 @@ would have done.
 - **Bytecode is private.** Nothing saves or loads it in 1.0: `lumen package`
   keeps shipping source, and the format stays free to change. A debug flag
   prints it for working on the compiler.
+
+### Classes
+
+D13. Go stays as it is, so everything here is Rust only.
+
+```ghost
+interface Drawable { draw(canvas) }
+
+abstract class Shape implements Drawable {
+    static count = 0
+
+    constructor(public x = 0, public y = 0) { Shape.count++ }
+
+    area()                                  // no body: a subclass provides it
+}
+
+class Rect extends Shape {
+    static square(size) { return new Rect(0, 0, size, size) }
+
+    constructor(x, y, private w, private h) { super.constructor(x, y) }
+
+    get width() { return this.w }
+    set width(value) { this.w = math.max(0, value) }
+
+    area() { return this.w * this.h }
+    draw(canvas) { canvas.fill(this.x, this.y, this.w, this.h) }
+}
+
+Rect.square(10) is Drawable                 // true
+```
+
+- **Everything is public unless it says `private`,** in a class and in a file
+  alike. `public` can be written anywhere it is already true. There is no
+  `protected`; it can be added later without breaking anything.
+- **A private member can be used by the code of the class or trait that declares
+  it,** on any instance, and nowhere else: not by a subclass, and not through a
+  map-like access. Two classes in one chain may each have a private member of one
+  name, and they are two members.
+- **A private name in a file** cannot be imported or read through the module.
+  Asking for it says that it is private, rather than that it does not exist.
+- **`static` members belong to the class** and are reached through it, as
+  `Rect.square(10)`, or through `this` inside a static method. A subclass inherits them. A
+  static field has one value, held by the class that declared it, and is worked
+  out once, in order, when the class is declared.
+- **A method without a body is required.** Interfaces hold nothing else;
+  abstract classes and traits may have some. A class that is not abstract and
+  leaves one out is a fault where the class is declared, naming all that are
+  missing and where each comes from. `new` on an abstract class is a fault.
+- **`implements` takes several interfaces, and an interface may extend others.**
+  The check covers the names and how many arguments each method can take.
+- **`value is Type`** is true for the class of an instance, its superclasses, its
+  traits and the interfaces they implement. It goes by what was declared, not by
+  which methods happen to exist, and is `false` for any other value.
+- **`get` and `set` run on a plain read or assignment.** One name may have both.
+  With only `get`, assigning is a fault. This replaces the rule in SPEC §7 that a
+  getter and its setter need different names.
+- **`readonly` fields** can be assigned by the field's own value and by the
+  constructor of the class that declares them.
+- **A parameter of the constructor marked `public`, `private` or `readonly`**
+  declares that field, and sets it before the body runs.
+- **An instance has the fields its class declares.** A field is declared in the
+  body, by a marked parameter, or by a plain `this.name = …` in the constructor. Reading
+  or assigning any other is a property fault, with the nearest name suggested.
+  Programs that hang extra fields on an instance use a map.
+- **`toString()` is used wherever a value becomes text:** printing, templates and
+  `join`.
+- **The new words are only words where they can mean something.** `get`, `static`
+  and the rest stay usable as names, as `export` did.
+
+**Cost.** What a member is, and who may use it, is settled when a place in the
+program first meets a layout, and remembered there with the rest, so a plain
+field stays one comparison and one load. A getter is a call. With no fields
+appearing later, a class has one layout for its whole life, which machine code
+can rely on.
+
+**Not included.** Several superclasses, since traits cover that. Computed
+fields that are remembered and update themselves wait for desktop interfaces:
+they have to notice `this.items.push(x)` as well as `this.items = …`.
 
 ### Performance
 
@@ -742,6 +822,7 @@ Each phase ends on a check that either passes or does not.
 | **2b. Language core** *(done)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
 | **3. Standard library** *(done)* | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
 | **4. Command line** *(done on Linux; not yet run on macOS and Windows)* | Flags, exit codes, REPL with its own line editor, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
+| **4b. The language** | Classes as in D13 and *Classes* in §6, with D7's `private` in place of `export`. macOS and Windows join the checks at the same time. | Every rule in *Classes* has a case, the class page of the documentation is rewritten, and no benchmark is slower than before. |
 | **5. Embedding** | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
 | **7. Lumen** | The rest of the engine, in its own repository: audio, fonts, tilemaps, particles, collision, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |
