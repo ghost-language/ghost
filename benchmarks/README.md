@@ -25,3 +25,10 @@ Go Ghost `1.0.0-beta.3`, best of three, on a 4-core Linux virtual machine:
 | `native` | 600 ms | 36 ms | 16.5× |
 | `particles` | 887 ms | 131 ms | 6.8× |
 | `text` | 113 ms | 52 ms | 2.2× |
+
+## Pauses
+
+The programs in `pauses/` are for measuring the longest interruption rather than
+the total. Each builds a large world and defines `frame(n)`, which the host calls
+over and over while timing the collector. `RUST.md` has the first results, under
+*Memory*.
