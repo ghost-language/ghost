@@ -21,7 +21,7 @@ pub(crate) struct Args {
 
 impl Args {
     #[cold]
-    fn refuse(self, index: usize, wanted: &str, got: &str) -> Box<Fault> {
+    pub fn refuse(self, index: usize, wanted: &str, got: &str) -> Box<Fault> {
         let (name, number) = (self.name, index + 1);
         let message = format!("`{name}` expects argument {number} to be {wanted}, got {got}");
         fault(Kind::Argument, message)

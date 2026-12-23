@@ -5,9 +5,12 @@ use ghost_lang::color::Profile;
 use ghost_lang::fault::Kind;
 use ghost_lang::{Interpreter, Stopper};
 use std::cell::RefCell;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use std::{env, fs, process, thread};
 
@@ -401,4 +404,95 @@ fn a_file_that_is_not_text_is_refused() {
     let faults = ghost.run("main.gs", "import \"ghost:file\"\nfile.read(\"data\")").unwrap_err();
     fs::remove_dir_all(&folder).unwrap();
     assert!(faults[0].message.ends_with("it is not text from byte 4 on"), "{}", faults[0].message);
+}
+
+/// Sends a request on a connection of its own and reads all of the answer.
+fn ask(port: u16, request: &str) -> String {
+    let started = std::time::Instant::now();
+    let mut stream = loop {
+        match TcpStream::connect(("localhost", port)) {
+            Ok(stream) => break stream,
+            Err(why) if started.elapsed() > Duration::from_secs(20) => panic!("{why}"),
+            Err(_) => thread::sleep(Duration::from_millis(5)),
+        }
+    };
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    answer
+}
+
+/// Listens as a server does: on every address, those of IPv6 if there are any.
+fn listen(port: u16) -> TcpListener {
+    TcpListener::bind(("::", port)).or_else(|_| TcpListener::bind(("0.0.0.0", port))).unwrap()
+}
+
+/// A port nothing is listening on.
+fn free_port() -> u16 {
+    listen(0).local_addr().unwrap().port()
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "there is no network")]
+fn a_host_can_end_a_server() {
+    let port = free_port();
+    let is_over = Arc::new(AtomicBool::new(false));
+    let done = is_over.clone();
+    let client = thread::spawn(move || {
+        // Several on one connection, the last of which closes it.
+        let get = |path: &str| format!("GET /{path} HTTP/1.1\r\nHost: x\r\n\r\n");
+        let requests = get("page") + &get("wrong") + &get("page") + "HEAD /page HTTP/1.0\r\n\r\n";
+        let answers = ask(port, &requests);
+        done.store(true, Ordering::Relaxed);
+        answers
+    });
+
+    let (output, reports) = (Output::default(), Output::default());
+    let mut ghost = Interpreter::new(output.clone());
+    ghost.set_reports(reports.clone(), Profile::Plain);
+    ghost.stop_serving_when(move || is_over.load(Ordering::Relaxed));
+    let program = format!(
+        "import \"ghost:http\"
+        count = 0
+        http.handle(\"/page\", function(request) {{ count++; console.log(\"<p>\", count) }})
+        http.handle(\"/wrong\", function(request) {{ console.log(\"lost\"); missing() }})
+        http.listen({port}, function() {{ console.log(\"ready\") }})
+        console.log(\"after\", count)"
+    );
+    ghost.run("main.gs", &program).unwrap();
+    assert_eq!(output.0.take(), b"ready\nafter 3\n");
+    let reports = String::from_utf8(reports.0.take()).unwrap();
+    assert!(reports.starts_with("name error: `missing` is not defined"), "{reports}");
+
+    let answers = client.join().unwrap();
+    let statuses: Vec<_> = answers.lines().filter(|line| line.starts_with("HTTP/")).collect();
+    let fine = "HTTP/1.1 200 OK";
+    assert_eq!(statuses, [fine, "HTTP/1.1 500 Internal Server Error", fine, "HTTP/1.0 200 OK"]);
+    assert!(answers.contains("\r\n\r\n<p> 1\nHTTP/1.1 500"), "{answers}");
+    assert!(answers.contains("\r\n\r\n<p> 2\nHTTP/1.0 200"), "{answers}");
+    assert!(answers.ends_with("\r\n\r\n"), "{answers}");
+    // Someone else can have the port now.
+    listen(port);
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "there is no network")]
+fn a_server_stops_with_its_program() {
+    let serve = |handler: &str, ready: &str| {
+        let port = free_port();
+        let client = (!handler.is_empty())
+            .then(|| thread::spawn(move || ask(port, "GET / HTTP/1.1\r\nHost: x\r\n\r\n")));
+        let mut ghost = Interpreter::new(Output::default());
+        let program = format!(
+            "import \"ghost:http\"\nimport \"ghost:os\"
+            http.handle(\"/\", function(request) {{ {handler} }})
+            http.listen({port}, function() {{ {ready} }})"
+        );
+        let outcome = ghost.run("main.gs", &program);
+        let answer = client.map(|client| client.join().unwrap());
+        (outcome.err().map(|faults| faults[0].message.clone()), ghost.exit_status(), answer)
+    };
+    assert_eq!(serve("os.exit(3)", ""), (None, Some(3), Some(String::new())));
+    let fault = Some("`missing` is not defined".to_owned());
+    assert_eq!(serve("", "missing()"), (fault, None, None));
 }

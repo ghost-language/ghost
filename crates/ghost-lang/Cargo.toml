@@ -12,5 +12,13 @@ publish = false
 unsafe_code = "deny"
 missing_docs = "warn"
 
+[features]
+default = ["http", "time-zones"]
+# The module `ghost:http`, with its server.
+http = []
+# Zones by name, such as `Europe/London`, with their history. Half a megabyte.
+time-zones = ["dep:jiff"]
+
 [dependencies]
+jiff = { version = "1.1", default-features = false, features = ["std", "tzdb-bundle-always"], optional = true }
 regex = "1.12"

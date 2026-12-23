@@ -24,10 +24,6 @@ use std::rc::Rc;
 use survey::Survey;
 use variables::{OpenScope, State};
 
-/// Ends the message for something the plan has for a later phase, so that the
-/// conformance suite can tell a gap from a mistake.
-pub(crate) const NOT_YET: &str = "is not in the Rust implementation yet";
-
 /// What a program is compiled against.
 pub(crate) struct Surroundings<'a> {
     pub names: &'a Names,

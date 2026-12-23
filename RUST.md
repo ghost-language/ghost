@@ -28,7 +28,7 @@ Go implementation.
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 100 entries. The ones that matter most:
+  §4 lists 102 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -154,7 +154,7 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | C4 | Eight million consecutive comment lines overflow the scanner. | Skip comments in a loop. | run |
 | C5 | `l[99999999999] = 1`, `1..100000000000`, `"ab".repeat(99999999999999)` and `math.zeros(99999999999)`, or as many from `linspace` or `reshape`, exhaust memory. | Check the size first and raise a `Value` error. Hosts can set the limit. | run |
 | C6 | `math.identity(200000)` does the same through its product. | The same check, on the total. | run |
-| C7 | `list.chunk` with a huge size, `math.randomInt` over the full range, `math.percentile` at `NaN`, `json.encode([{1: 2}])`, and registering one HTTP path twice are each reported as an internal error. | Ordinary results or ordinary faults. | run |
+| C7 | `list.chunk` with a huge size, `math.randomInt` over the full range, `math.percentile` at `NaN`, `json.encode([{1: 2}])`, and registering an empty HTTP path, or one twice, are each reported as an internal error. | Ordinary results or ordinary faults. | run |
 | C8 | `math.isPrime(9223372036854775783)` did not finish in 5 seconds; the divisor check overflows, so it cannot. | Deterministic Miller–Rabin. | run |
 | C9 | `class A { c = new A() }` followed by `new A()` overflows the stack: setting a field does not count as a call. | It counts. | run |
 
@@ -194,11 +194,11 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | S10 | `math.min(math.nan, 1)` is `NaN` but `math.min(1, math.nan)` is 1. The same goes for `max` and `maximum`; `median`, `percentile` and `mode` answer some other number, and `math.sort` leaves the list out of order. | `NaN` whenever one is present. Sorting puts it last. | yes | run |
 | S11 | `math.transpose` turns integers into decimals and corrupts large ones. | Move values, do not convert them. | | run |
 | S12 | `math.matmul` reports errors as `math.dot()`. An error in the second matrix is reported for argument 1. | Its own name, and the right argument. | | run |
-| S13 | `date.ofInZone(…, "Local")` returns the machine's zone, which the module promises never to do. An empty zone is accepted as UTC. | Both are `Value` errors. | yes | run |
+| S13 | `date.ofInZone(…, "Local")` returns the machine's zone, which the module promises never to do. An empty zone is accepted as UTC. A date read by `parseISO` with the offset of the machine's zone gets that zone. | A date read from text has only its offset. The other two are `Value` errors. | yes | run |
 | S14 | `differenceInDays` between years 1000 and 2024 → 106751, the limit of Go's durations. `toUnixNano` wraps outside 1678–2262. | Correct answers, or a `Value` error where none fits. | | run |
-| S15 | `addHours` and `addMonths` with large counts wrap to unrelated dates. | `Value` error. | | run |
+| S15 | `addHours` and `addMonths` with large counts wrap to unrelated dates. | Dates go from the year -9999 to 9999. Past either is a `Value` error. | | run |
 | S16 | `date.format(d, "yyyy-MM-dd at HH:mm")` → `2024-01-02 AMt 00:00`. Literal text cannot be written. | Quote literals with `'…'`, as date-fns does. | | run |
-| S17 | `date.parseISO("2024-01-15T09:30")` is refused. | Accept missing seconds, read as UTC. | | run |
+| S17 | `date.parseISO("2024-01-15T09:30")` is refused, and so is `T09:30:00`, but `T9:30:00Z` is accepted. | Accept missing seconds and a missing zone, read as UTC. An hour has two digits. | | run |
 | S18 | `console.read()` throws away everything after the first line when input is piped, so a second read answers `null`. | Keep what was read ahead. | | run |
 | S19 | Printing an `http` request shows its fields in random order. | Declaration order. | | run |
 | S20 | `math.combinations(62, 31)` → `465428353255270850`, wrong from the twelfth digit, though the answer fits. Larger ones and `permutations` are as far out. | Exact while it fits, and right to the last digits of a decimal beyond that. | | run |
@@ -206,6 +206,8 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | S22 | `file.copy("a", "a")` empties the file. | Leave it as it is, also when the two names are links to one file. | | run |
 | S23 | `json.encode({1: "a", "1": "b"})` keeps one of the two, and not always the same one. | A `Value` error. | yes | run |
 | S24 | `ghost.identifiers()` answers only with the names of the innermost block, in any order. SPEC promises every name in scope. | Every name in scope, the nearest first. | yes | run |
+| S25 | A time that clocks skip becomes an earlier one west of Greenwich and a later one east of it, and of a time they show twice it is the first in one and the second in the other. So `startOfDay` can answer with the day before, and adding no days can move a date by an hour. | As in JavaScript: later by what was skipped, and the first of two. Adding nothing changes nothing. | | run |
+| S26 | `date.addDuration(a, date.durationBetween(b, a))` can miss `b` by days if `b` is the earlier one. SPEC promises that it never does. | It is worked out from `a`, in the order it will be added. | yes | run |
 
 ### 4.5 Modules, tooling and embedding
 
@@ -267,7 +269,7 @@ One Cargo workspace in this repository, so issues and history stay in place.
 
 | Crate | Contents | Replaces |
 |---|---|---|
-| `crates/ghost-lang` | Library: scanner, parser, compiler, virtual machine, values, faults, standard library. `http` behind a feature so hosts can leave it out. | Every package except the next two |
+| `crates/ghost-lang` | Library: scanner, parser, compiler, virtual machine, values, faults, standard library. `http` and `time-zones` are features, so hosts can leave them out. | Every package except the next two |
 | `crates/ghost-cli` | The `ghost` binary and REPL | `cmd`, `repl`, `log` |
 | `conformance` | The runner in §7; not published | |
 
@@ -655,7 +657,7 @@ if all of these hold:
 | Crate | Used by | With it come | Why not our own |
 |---|---|---|---|
 | `regex` | `ghost-lang` | 4 more | Never slow on any pattern, as in Go. An engine that is both that and fast is years of work. |
-| `jiff` | `ghost-lang`, optional | 1 to 4 more | Time zones and their history. The rules change several times a year. |
+| `jiff` | `ghost-lang`, optional | 2 more | Time zones and their history. The rules change several times a year. |
 | Cranelift | `ghost-lang`, optional | about 30 more | Machine code for two kinds of processor. **To be decided in Phase 6**: *plain* machine code is simple enough to write ourselves, and would save 4.3 MB. Cranelift is then what ours is checked against. |
 | Rune | Lumen | 2 or 3 from outside Rune | Windows, text, sound and the GPU on every platform. |
 | `gilrs` | Lumen | 9 to 20 | Every gamepad numbers its buttons differently, on three systems, and testing that takes the gamepads. To be replaced once Lumen runs and there are some to test with. |
@@ -669,7 +671,7 @@ server are written on `std` alone.
 
 ## 7. Conformance suite
 
-Built, in `conformance/`: 2,377 cases that run in seconds. CI runs all of them
+Built, in `conformance/`: 2,394 cases that run in seconds. CI runs all of them
 against Go and against Rust. `conformance/README.md` describes the format.
 
 The Go tests assert on Go objects, so they do not carry over. Their *programs*
@@ -721,8 +723,8 @@ Each phase ends on a check that either passes or does not.
 | **0. Groundwork** *(done, but for the † entries and the crate name)* | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down register machine: calls, closures, lists, instances and one native object. Report pauses and the programs in `benchmarks/`. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
 | **1. Front end** *(done)* | Scanner, parser, faults, renderer, colour, source registry. | Every syntax-error case matches byte for byte. The parser survives fuzzing without a panic. |
 | **2a. Compiler and machine** *(done)* | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Chunk verification holds under fuzzing. `fib` and the tile grid meet their target. |
-| **2b. Language core** *(classes, traits, modules, value methods and list arithmetic are done)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
-| **3. Standard library** | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
+| **2b. Language core** *(all done but collection and some crash limits)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
+| **3. Standard library** *(done)* | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
 | **4. Command line** | Flags, exit codes, REPL with its own line editor, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
 | **5. Embedding** | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |

@@ -66,6 +66,12 @@ impl Writer<'_> {
             }
             Value::Class(_) => self.out.push_str("class"),
             Value::Trait(_) => self.out.push_str("trait"),
+            Value::Date(date) => {
+                write!(self.out, "{}", *date).expect("writing to a string does not fail");
+            }
+            Value::Duration(duration) => {
+                write!(self.out, "{}", *duration).expect("writing to a string does not fail");
+            }
             Value::Instance(instance) => {
                 self.out.push_str("class instance ");
                 self.out.push_str(&instance.class.body.name);

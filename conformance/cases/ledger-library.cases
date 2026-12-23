@@ -1,4 +1,4 @@
-Bugs S1 to S24 of RUST.md section 4.4.
+Bugs S1 to S26 of RUST.md section 4.4.
 
 === an-error-in-a-handler-is-reported [S1]
 import "ghost:http"
@@ -8,6 +8,7 @@ http.listen({{port}}, function() { })
 --- out
 GET / -> 500
 --- fault name error at 2:38
+--- exit 0
 --- go out
 GET / -> 200
 
@@ -27,12 +28,12 @@ http.listen({{port}}, function() { })
 --- request GET /
 --- request GET /
 --- out
+GET / -> 200
 1
+GET / -> 200
 2
+GET / -> 200
 3
-GET / -> 200
-GET / -> 200
-GET / -> 200
 --- go varies
 
 === ready-is-not-called-when-the-port-is-taken [S3]
@@ -222,8 +223,8 @@ http.handle("/", function(request) { console.log(request) })
 http.listen({{port}}, function() { })
 --- request GET /
 --- out
-{method: "GET", host: "ghost.test", contentLength: 0, protocol: "HTTP/1.1", protocolMajor: 1, protocolMinor: 1, body: ""}
 GET / -> 200
+{method: "GET", host: "ghost.test", contentLength: 0, protocol: "HTTP/1.1", protocolMajor: 1, protocolMinor: 1, body: ""}
 --- go varies
 
 === nan-is-not-lost-in-statistics [S10]
@@ -322,3 +323,101 @@ console.log(ghost.identifiers())
 ["c", "a", "b", "ghost", "y", "f"]
 ["ghost", "y", "f"]
 --- go varies
+
+=== a-parsed-zone-of-this-machine [S13]
+import "ghost:date"
+console.log(`[${date.timeZone(date.parseISO("2024-01-15T09:30:00+00:00"))}]`)
+--- out
+[]
+--- go varies
+
+=== dates-end-with-the-year-9999 [S15]
+import "ghost:date"
+last = date.endOfYear(date.of(9999, 1, 1))
+console.log(last)
+date.addSeconds(last, 1)
+--- out
+9999-12-31T23:59:59Z
+--- err
+value error: `date.addSeconds()` leads to a date outside the range of dates
+ --> main.gs:4:6
+  |
+4 | date.addSeconds(last, 1)
+  |      ^^^^^^^^^^
+  |
+  = help: dates go from the year -9999 to the year 9999
+--- go out
+9999-12-31T23:59:59Z
+
+=== a-quote-in-a-date-format [S16]
+import "ghost:date"
+console.log(date.format(date.of(2024, 1, 2), "h 'o''clock' ''yy 'to the end"))
+--- out
+12 o'clock '24 to the end
+--- go out
+12 'o''clock' ''24 'to t12e en2
+
+=== a-time-without-a-zone [S17]
+import "ghost:date"
+console.log(date.parseISO("2024-01-15T09:30:00"))
+--- out
+2024-01-15T09:30:00Z
+--- go err
+value error: `date.parseISO()` cannot read `2024-01-15T09:30:00` as an ISO 8601 date
+ --> main.gs:2:18
+  |
+2 | console.log(date.parseISO("2024-01-15T09:30:00"))
+  |                  ^^^^^^^^
+  |
+  = help: an ISO date looks like 2024-01-15 or 2024-01-15T09:30:00Z
+
+=== an-hour-of-one-digit [S17]
+import "ghost:date"
+date.parseISO("2024-01-15T9:30:00Z")
+--- fault value error at 2:6
+--- go silent
+
+=== times-the-clocks-skip-or-repeat [S25]
+import "ghost:date"
+for (zone in ["America/New_York", "Europe/Berlin"]) {
+	day = zone == "Europe/Berlin" ? 31 : 10
+	console.log(date.ofInZone(2024, 3, day, 2, 30, 0, zone))
+}
+console.log(date.ofInZone(2024, 11, 3, 1, 30, 0, "America/New_York"), date.ofInZone(2024, 10, 27, 2, 30, 0, "Europe/Berlin"))
+--- out
+2024-03-10T03:30:00-04:00
+2024-03-31T03:30:00+02:00
+2024-11-03T01:30:00-04:00 2024-10-27T02:30:00+02:00
+--- go out
+2024-03-10T01:30:00-05:00
+2024-03-31T03:30:00+02:00
+2024-11-03T01:30:00-04:00 2024-10-27T02:30:00+01:00
+
+=== a-day-that-starts-at-one [S25]
+import "ghost:date"
+d = date.ofInZone(2018, 11, 4, 12, 0, 0, "America/Sao_Paulo")
+console.log(date.startOfDay(d), date.isSameDay(d, date.startOfDay(d)))
+--- out
+2018-11-04T01:00:00-02:00 true
+--- go out
+2018-11-03T23:00:00-03:00 false
+
+=== adding-nothing-to-a-repeated-time [S25]
+import "ghost:date"
+second = date.addHours(date.ofInZone(2024, 11, 3, 1, 30, 0, "America/New_York"), 1)
+console.log(second == date.addDays(second, 0), date.addDuration(second, date.duration(0, 0, 0, 0, 0, 1)))
+--- out
+true 2024-11-03T01:30:01-05:00
+--- go out
+false 2024-11-03T01:30:01-04:00
+
+=== a-duration-back-in-time-leads-there [S26]
+import "ghost:date"
+a = date.of(2023, 3, 1)
+b = date.of(2023, 1, 30)
+back = date.durationBetween(b, a)
+console.log(back, date.addDuration(a, back) == b)
+--- out
+P-1M-2D true
+--- go out
+P-1M-1D false

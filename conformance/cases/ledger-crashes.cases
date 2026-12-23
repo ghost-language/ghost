@@ -124,6 +124,14 @@ http.handle("/", function(request) { })
 internal error: Ghost stopped unexpectedly: http: multiple registrations for /
   = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include
 
+=== an-empty-path-to-serve [C7]
+import "ghost:http"
+http.handle("", function(request) { })
+--- fault value error at 2:6
+--- go err
+internal error: Ghost stopped unexpectedly: http: invalid pattern
+  = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include
+
 === the-largest-prime-that-fits [C8]
 import "ghost:math"
 console.log(math.isPrime(9223372036854775783))

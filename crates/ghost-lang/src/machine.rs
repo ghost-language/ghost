@@ -79,6 +79,12 @@ pub(crate) struct Machine {
     pub profile: Profile,
     /// Whether that is a terminal, which can be cleared.
     pub on_terminal: bool,
+    /// Where faults that do not stop the program are reported, and how styled.
+    #[cfg(feature = "http")]
+    pub reports: (Box<dyn Write>, Profile),
+    /// What `ghost:http` serves.
+    #[cfg(feature = "http")]
+    pub serving: library::http::Serving,
     /// Set from anywhere to stop the program.
     pub interrupt: Arc<AtomicBool>,
     /// What the program was started with, the name of its own file first.
@@ -120,6 +126,10 @@ impl Machine {
             out,
             profile: Profile::Plain,
             on_terminal: false,
+            #[cfg(feature = "http")]
+            reports: (Box::new(std::io::stderr()), Profile::Plain),
+            #[cfg(feature = "http")]
+            serving: library::http::Serving::default(),
             interrupt: Arc::default(),
             arguments: Vec::new(),
             exit: None,
@@ -1245,6 +1255,7 @@ impl Machine {
             }
             Value::String(text) => try_method!(string, text),
             Value::Integer(_) | Value::Decimal(_) => try_method!(number, object),
+            Value::Duration(duration) => try_method!(duration, duration),
             Value::Module(module)
                 if let Some(native) = site.native(module).or_else(|| find_native(module, site)) =>
             {

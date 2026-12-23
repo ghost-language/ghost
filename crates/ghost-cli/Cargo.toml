@@ -15,4 +15,5 @@ path = "src/main.rs"
 ghost-lang = { path = "../ghost-lang" }
 
 [lints.rust]
-unsafe_code = "forbid"
+# Allowed where Ctrl-C is caught.
+unsafe_code = "deny"

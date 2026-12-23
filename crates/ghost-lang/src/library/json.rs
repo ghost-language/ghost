@@ -405,6 +405,7 @@ impl Writer {
             Value::Bool(_) | Value::Integer(_) => display::write(&mut self.out, value),
             Value::Decimal(value) => self.number(value)?,
             Value::String(text) => self.string(&text),
+            Value::Date(_) | Value::Duration(_) => self.string(&display::text(value)),
             Value::List(list) => {
                 self.out.push('[');
                 self.go_deeper(Part::List(list, 0))?;

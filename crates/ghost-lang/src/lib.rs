@@ -1,7 +1,7 @@
 //! The Ghost scripting language.
 //!
 //! This is the Rust implementation, under construction: see `RUST.md` in the
-//! repository. So far its library lacks `date` and `http`.
+//! repository.
 //!
 //! ```
 //! let mut ghost = ghost_lang::Interpreter::new(std::io::stdout());
@@ -17,6 +17,7 @@ mod bytecode;
 mod class;
 pub mod color;
 mod compiler;
+mod date;
 mod display;
 pub mod fault;
 mod interpreter;
@@ -33,5 +34,6 @@ mod suggest;
 pub mod token;
 pub mod tree;
 mod value;
+mod zone;
 
 pub use interpreter::{Interpreter, Stopper};

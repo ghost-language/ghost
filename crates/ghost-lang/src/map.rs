@@ -21,6 +21,7 @@ impl Key {
                 Some(number) => Some(Key(Value::Integer(number))),
                 None => (!number.is_nan()).then_some(Key(value)),
             },
+            Value::Date(_) => Some(Key(value)),
             _ => None,
         }
     }
@@ -31,6 +32,7 @@ impl Key {
             (Value::Integer(a), Value::Integer(b)) => a == b,
             (Value::Decimal(a), Value::Decimal(b)) => a == b,
             (Value::Bool(a), Value::Bool(b)) => a == b,
+            (Value::Date(a), Value::Date(b)) => *a == *b,
             _ => false,
         }
     }
@@ -41,6 +43,7 @@ impl Key {
             Value::Integer(value) => value as u64,
             Value::Decimal(value) => value.to_bits(),
             Value::Bool(value) => value.into(),
+            Value::Date(date) => date.nanoseconds() as u64,
             _ => unreachable!("`new` lets nothing else in"),
         };
         // Spreads numbers that are close together, and mixes in the high bits.
@@ -131,7 +134,8 @@ impl Entries {
 
     pub fn set(&mut self, key: Key, value: Value) {
         if let Some(place) = self.find(key) {
-            self.pairs[place].1 = value;
+            // Equal dates can be in different zones, and the last one is shown.
+            self.pairs[place] = (key.0, value);
             return;
         }
         self.pairs.push((key.0, value));

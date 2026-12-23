@@ -1,13 +1,16 @@
 //! What a program can use without writing it: modules, `type()`, and the
-//! methods of lists, maps, strings and numbers.
+//! methods of lists, maps, strings, numbers and durations.
 //!
 //! A function here may allocate as it likes, but one that calls back into the
 //! program has to keep what it is still using with [`Machine::hold`].
 
 pub(crate) mod arguments;
 mod console;
+mod date;
 mod file;
 mod ghost;
+#[cfg(feature = "http")]
+pub(crate) mod http;
 mod json;
 mod list;
 mod map;
@@ -22,6 +25,7 @@ pub(crate) mod string;
 pub(crate) use arguments::Args;
 pub(crate) use pattern::Patterns;
 
+use crate::date::Duration;
 use crate::display;
 use crate::fault::{Fault, Kind};
 use crate::machine::Machine;
@@ -92,6 +96,7 @@ pub(crate) struct Methods {
     pub map: Table<Gc<Map>>,
     pub string: Table<Gc<Str>>,
     pub number: Table<Value>,
+    pub duration: Table<Gc<Duration>>,
     /// Every value has this one.
     pub to_string: Symbol,
 }
@@ -104,6 +109,7 @@ impl Methods {
             map: Table::new(map::METHODS, names),
             string: Table::new(string::METHODS, names),
             number: Table::new(number::METHODS, names),
+            duration: Table::new(date::DURATION_METHODS, names),
         }
     }
 }
@@ -140,16 +146,22 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let console = module("console", &[console::METHODS], &[], heap, names);
     let math = module("math", &math::ALL, math::CONSTANTS, heap, names);
     let random = module("random", &[random::METHODS], random::PROPERTIES, heap, names);
+    let date = module("date", &[date::METHODS], &[], heap, names);
     let file = module("file", &[file::METHODS], &[], heap, names);
     let ghost = module("ghost", &[ghost::METHODS], ghost::PROPERTIES, heap, names);
+    #[cfg(feature = "http")]
+    let http = module("http", &[http::METHODS], &[], heap, names);
     let json = module("json", &[json::METHODS], &[], heap, names);
     let os = module("os", &[os::METHODS], os::PROPERTIES, heap, names);
     let path = module("path", &[path::METHODS], &[], heap, names);
     let type_of = Value::Native(heap.add(type_of));
     let globals = [("console", console), ("type", type_of)];
     let others = [
+        ("date", date),
         ("file", file),
         ("ghost", ghost),
+        #[cfg(feature = "http")]
+        ("http", http),
         ("json", json),
         ("math", math),
         ("os", os),

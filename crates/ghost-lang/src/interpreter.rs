@@ -58,6 +58,21 @@ impl Interpreter {
         self.machine.on_terminal = on_terminal;
     }
 
+    /// Says where to report a fault that does not stop the program, which is one
+    /// in a function that answers a request. It is standard error by default.
+    #[cfg(feature = "http")]
+    pub fn set_reports(&mut self, out: impl Write + 'static, profile: Profile) {
+        self.machine.reports = (Box::new(out), profile);
+    }
+
+    /// Lets a host end `http.listen()`, which otherwise never returns. `is_over`
+    /// is called again and again while a program serves requests. Once it answers
+    /// true the server finishes the requests it has, and the program goes on.
+    #[cfg(feature = "http")]
+    pub fn stop_serving_when(&mut self, is_over: impl FnMut() -> bool + 'static) {
+        self.machine.serving.stop = Some(Box::new(is_over));
+    }
+
     /// Runs a program. `name` is what reports call it, usually its path.
     ///
     /// Either every fault is one of syntax and nothing ran, or there is one, and

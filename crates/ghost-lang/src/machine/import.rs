@@ -7,7 +7,7 @@
 
 use super::Machine;
 use crate::bytecode::{Chunk, ImportPlan, Op, Reg};
-use crate::compiler::{self, NOT_YET, Stars, Surroundings, Whole};
+use crate::compiler::{self, Stars, Surroundings, Whole};
 use crate::fault::{Fault, Frame, Kind};
 use crate::library::{self, SCHEME};
 use crate::names::Symbol;
@@ -429,12 +429,11 @@ impl Machine {
             return Ok(entry.1);
         }
         if scheme == SCHEME && library::MODULES.contains(&name) {
-            return Err((fault(Kind::Internal, format!("`{scheme}:{name}` {NOT_YET}")), None));
+            let message = format!("`{scheme}:{name}` is not part of this build of Ghost");
+            return Err((fault(Kind::Import, message), None));
         }
         let message = format!("no {what} named `{name}` registered under `{scheme}:`");
         let offered = known.entries.iter().filter(|entry| offer(entry.1)).map(|entry| entry.0);
-        let to_come = library::MODULES.into_iter().filter(|_| scheme == SCHEME);
-        let offered = offered.chain(to_come);
         Err((fault(Kind::Import, message), nearest(name, offered)))
     }
 }

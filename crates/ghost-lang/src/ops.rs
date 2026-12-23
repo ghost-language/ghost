@@ -235,12 +235,13 @@ pub(crate) fn clamp(value: Value, low: Value, high: Value, name: &str) -> Outcom
     })
 }
 
-/// How two numbers or two strings compare. `Ok(None)` is a comparison with
+/// How two numbers, two strings or two dates compare. `Ok(None)` is a comparison with
 /// `NaN`, which is false whichever way it is asked.
 pub(crate) fn order(operator: BinaryOp, left: Value, right: Value) -> Outcome<Option<Ordering>> {
     match (left, right) {
         (Value::Integer(a), Value::Integer(b)) => Ok(Some(a.cmp(&b))),
         (Value::String(a), Value::String(b)) => Ok(Some((**a).cmp(&**b))),
+        (Value::Date(a), Value::Date(b)) => Ok(Some((*a).cmp(&*b))),
         _ => match decimals(left, right) {
             Some((a, b)) => Ok(a.partial_cmp(&b)),
             None => Err(unsuited(operator, left, right)),
@@ -260,8 +261,8 @@ pub(crate) fn equal(operator: BinaryOp, left: Value, right: Value) -> Outcome<bo
     Ok(same(left, right))
 }
 
-/// Whether two values are equal, for any two values: by content for lists, maps
-/// and strings, by identity for the rest.
+/// Whether two values are equal, for any two values: by content for lists, maps,
+/// strings, dates and durations, by identity for the rest.
 pub(crate) fn same(left: Value, right: Value) -> bool {
     match (left, right) {
         (Value::List(_), Value::List(_)) | (Value::Map(_), Value::Map(_)) => {
@@ -293,6 +294,8 @@ fn same_alone(left: Value, right: Value) -> Option<bool> {
         (Value::Class(a), Value::Class(b)) => a == b,
         (Value::Trait(a), Value::Trait(b)) => a == b,
         (Value::Instance(a), Value::Instance(b)) => a == b,
+        (Value::Date(a), Value::Date(b)) => *a == *b,
+        (Value::Duration(a), Value::Duration(b)) => *a == *b,
         (Value::List(_), Value::List(_)) | (Value::Map(_), Value::Map(_)) => return None,
         _ => decimals(left, right).is_some_and(|(a, b)| a == b),
     })
@@ -385,6 +388,10 @@ pub(crate) fn unsuited(operator: BinaryOp, left: Value, right: Value) -> Box<Fau
     if left == "list" && right == "list" {
         let covers = "list arithmetic covers `+`, `-`, `*`, `/`, and `%`";
         fault = fault.with_help(format!("{covers}; to join two lists use `concat`"));
+    }
+    if left == "date" && right == "date" {
+        let covers = "date arithmetic goes through the date module";
+        fault = fault.with_help(format!("{covers} - addDays, differenceInDays, and the rest"));
     }
     Box::new(fault)
 }

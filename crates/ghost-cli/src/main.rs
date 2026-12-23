@@ -1,6 +1,8 @@
 //! The `ghost` command. It runs a file and nothing else yet: the options, the
 //! REPL and the rest are a later part of the plan.
 
+mod interrupt;
+
 use ghost_lang::Interpreter;
 use ghost_lang::color::Profile;
 use std::io::IsTerminal;
@@ -36,6 +38,8 @@ fn main() -> ExitCode {
 
     let mut ghost = Interpreter::new(io::stdout());
     ghost.set_profile(Profile::detect(&io::stdout()));
+    ghost.set_reports(io::stderr(), Profile::detect(&io::stderr()));
+    ghost.stop_serving_when(interrupt::is_asked);
     ghost.set_arguments(args);
     ghost.set_terminal(io::stdout().is_terminal());
     // Reports name a file from the program's own folder.

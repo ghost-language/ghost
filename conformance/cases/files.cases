@@ -256,6 +256,43 @@ POST ghost.test HTTP/1.1 1 1
 GET /missing -> 404
 404 page not found
 
+=== requests-find-the-closest-path
+import "ghost:http"
+function says(text) { return function(request) { console.log(text) } }
+http.handle("/", says("root"))
+http.handle("/tree/", says("tree"))
+http.handle("/tree/leaf", says("leaf"))
+http.handle("/a b", says("space"))
+http.handle("ghost.test/only", says("host"))
+http.listen({{port}}, function() { })
+--- request GET /tree/leaf
+--- request GET /tree/other?x=1
+--- request GET /elsewhere
+--- request GET /a%20b
+--- request GET /only
+--- request GET /tree?x=<1>
+--- request GET /tree/../tree//leaf
+--- request GET /a%2
+--- out
+GET /tree/leaf -> 200
+leaf
+GET /tree/other?x=1 -> 200
+tree
+GET /elsewhere -> 200
+root
+GET /a%20b -> 200
+space
+GET /only -> 200
+host
+GET /tree?x=<1> -> 301
+<a href="/tree/?x=&lt;1&gt;">Moved Permanently</a>.
+
+GET /tree/../tree//leaf -> 301
+<a href="/tree/leaf">Moved Permanently</a>.
+
+GET /a%2 -> 400
+400 Bad Request
+
 === paths-that-need-tidying
 import "ghost:path"
 console.log(path.join("a", "", "b//c/."), path.join("", ""), path.join("/", "../a"), path.join("..", "..", "a"), path.join("a", ".."))

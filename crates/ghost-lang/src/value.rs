@@ -12,6 +12,7 @@
 
 use crate::bytecode::Chunk;
 use crate::class::{Body, Class, Layout};
+use crate::date::{Date, Duration};
 use crate::fault::Fault;
 use crate::library::Args;
 use crate::machine::Machine;
@@ -51,6 +52,8 @@ pub(crate) enum Value {
     Class(Gc<Class>),
     Trait(Gc<Body>),
     Instance(Gc<Instance>),
+    Date(Gc<Date>),
+    Duration(Gc<Duration>),
     /// A variable shared with a closure. No program ever sees one.
     Cell(Gc<Cell<Value>>),
 }
@@ -109,6 +112,8 @@ impl Value {
             Value::Class(_) => "class",
             Value::Trait(_) => "trait",
             Value::Instance(_) => "instance",
+            Value::Date(_) => "date",
+            Value::Duration(_) => "duration",
         }
     }
 }

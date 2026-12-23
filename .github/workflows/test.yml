@@ -79,17 +79,19 @@ jobs:
       run: cargo fmt --all --check
 
     - name: Lint
-      run: cargo clippy --locked --all-targets -- -D warnings
+      run: |
+        cargo clippy --locked --all-targets -- -D warnings
+        cargo clippy --locked -p ghost-lang --no-default-features -- -D warnings
 
     - name: Test
       run: cargo test --locked
 
-    # Colour on a Windows console is the one part written against an operating
+    # Colour on a Windows console, and Ctrl-C, are written against an operating
     # system rather than the standard library.
     - name: Check the Windows build
       run: |
         rustup target add x86_64-pc-windows-gnu
-        cargo clippy --locked -p ghost-lang --target x86_64-pc-windows-gnu -- -D warnings
+        cargo clippy --locked -p ghost-cli --target x86_64-pc-windows-gnu -- -D warnings
 
     - name: Run the suite against Go
       run: |
@@ -101,7 +103,7 @@ jobs:
     - name: Run the suite against Rust
       run: |
         cargo build --locked --release -p ghost-cli
-        cargo run --locked --release -p ghost-conformance -- --rust target/release/ghost --waiting 312
+        cargo run --locked --release -p ghost-conformance -- --rust target/release/ghost --waiting 8
 
   # The release workflow is only exercised when a release is published, by
   # which point the tag is already cut and a broken .goreleaser.yml is
