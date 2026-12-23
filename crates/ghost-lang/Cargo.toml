@@ -1,0 +1,13 @@
+[package]
+name = "ghost-lang"
+version = "0.0.0"
+description = "The Ghost scripting language, as a library for programs that embed it"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints.rust]
+# Allowed module by module, where a comment says why.
+unsafe_code = "deny"
+missing_docs = "warn"

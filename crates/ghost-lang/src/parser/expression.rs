@@ -1,0 +1,430 @@
+//! Expressions, by operator precedence.
+
+use super::Parser;
+use crate::source::Span;
+use crate::token::TokenKind;
+use crate::tree::{BinaryOp, ExprId, ExprKind, LogicalOp, MapKey, Name, UnaryOp};
+
+/// How tightly an operator binds, loosest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Level {
+    Lowest,
+    Ternary,
+    Or,
+    And,
+    Range,
+    Equality,
+    Comparison,
+    Sum,
+    Product,
+    Prefix,
+    /// Between calls and members, so that `new a.B(1)` takes the call as its own.
+    Call,
+    Member,
+}
+
+fn infix_level(kind: TokenKind) -> Level {
+    use TokenKind::*;
+    match kind {
+        Question => Level::Ternary,
+        Or => Level::Or,
+        And => Level::And,
+        DotDot => Level::Range,
+        EqualEqual | BangEqual => Level::Equality,
+        Less | LessEqual | Greater | GreaterEqual => Level::Comparison,
+        Plus | Minus => Level::Sum,
+        Star | Slash | Percent => Level::Product,
+        LeftParen => Level::Call,
+        LeftBracket | Dot | PlusPlus | MinusMinus => Level::Member,
+        _ => Level::Lowest,
+    }
+}
+
+fn binary_operator(kind: TokenKind) -> Option<BinaryOp> {
+    Some(match kind {
+        TokenKind::Plus => BinaryOp::Add,
+        TokenKind::Minus => BinaryOp::Subtract,
+        TokenKind::Star => BinaryOp::Multiply,
+        TokenKind::Slash => BinaryOp::Divide,
+        TokenKind::Percent => BinaryOp::Remainder,
+        TokenKind::EqualEqual => BinaryOp::Equal,
+        TokenKind::BangEqual => BinaryOp::NotEqual,
+        TokenKind::Less => BinaryOp::Less,
+        TokenKind::LessEqual => BinaryOp::LessEqual,
+        TokenKind::Greater => BinaryOp::Greater,
+        TokenKind::GreaterEqual => BinaryOp::GreaterEqual,
+        TokenKind::DotDot => BinaryOp::Range,
+        _ => return None,
+    })
+}
+
+/// The one whole number whose digits do not fit until the `-` before them is
+/// counted.
+const SMALLEST: &str = "9223372036854775808";
+
+impl Parser<'_> {
+    /// Reads an expression, taking in only operators that bind tighter than the
+    /// level given. It starts on the first token and stops on the last.
+    pub(super) fn expression(&mut self, level: Level) -> ExprId {
+        let expression = if self.enter() { self.operators(level) } else { self.missing() };
+        self.leave();
+        expression
+    }
+
+    fn operators(&mut self, level: Level) -> ExprId {
+        let Some(mut left) = self.prefix() else { return self.missing() };
+        while infix_level(self.next.kind) > level {
+            self.advance();
+            left = self.infix(left);
+        }
+        left
+    }
+
+    /// Reads what an expression can start with, or reports that it cannot start
+    /// like this.
+    fn prefix(&mut self) -> Option<ExprId> {
+        use TokenKind::*;
+        let token = self.current;
+        let simple = match token.kind {
+            Name => ExprKind::Name(token.text),
+            String => ExprKind::String(token.text),
+            Null => ExprKind::Null,
+            True => ExprKind::Bool(true),
+            False => ExprKind::Bool(false),
+            This => ExprKind::This,
+            Super => ExprKind::Super,
+            Number => return Some(self.number()),
+            TemplateText | TemplateEnd => return Some(self.template()),
+            Bang | Minus => return Some(self.unary()),
+            Ellipsis => return Some(self.misplaced_spread()),
+            LeftParen => return Some(self.group()),
+            LeftBracket => {
+                let Some(items) = self.items(RightBracket) else { return Some(self.missing()) };
+                ExprKind::List(items)
+            }
+            LeftBrace => return Some(self.map()),
+            New => return Some(self.new_instance()),
+            If => return Some(self.if_expression()),
+            While => return Some(self.while_loop()),
+            For => return Some(self.for_loop()),
+            Switch => return Some(self.switch()),
+            Break | Continue => return Some(self.jump()),
+            Function => return Some(self.function_expression()),
+            Class => return Some(self.class()),
+            Trait => return Some(self.trait_declaration()),
+            Use => return Some(self.misplaced_use()),
+            Import => return Some(self.import()),
+            _ => {
+                self.cannot_start();
+                return None;
+            }
+        };
+        Some(self.add(simple, token.span))
+    }
+
+    fn cannot_start(&mut self) {
+        let token = self.current;
+        let closing = token.kind.spelling();
+        // A closing bracket here nearly always means its opener was never there,
+        // and saying so is more use than naming the token.
+        let opening = match token.kind {
+            TokenKind::RightParen => Some("("),
+            TokenKind::RightBracket => Some("["),
+            TokenKind::RightBrace => Some("{"),
+            _ => None,
+        };
+        let found = self.describe(token);
+        self.report(token.span, format!("{found} cannot start an expression")).help =
+            opening.map(|opening| {
+                format!("check for a missing opening `{opening}` or an extra `{closing}`")
+            });
+    }
+
+    /// Reads the rest of an operator, starting on it.
+    fn infix(&mut self, left: ExprId) -> ExprId {
+        let token = self.current;
+        let level = infix_level(token.kind);
+        match token.kind {
+            TokenKind::Question => self.ternary(left),
+            TokenKind::LeftParen => {
+                let Some(arguments) = self.items(TokenKind::RightParen) else {
+                    return self.missing();
+                };
+                self.add(ExprKind::Call { callee: left, arguments }, token.span)
+            }
+            TokenKind::LeftBracket => self.index(left),
+            TokenKind::Dot => self.member(left, true),
+            TokenKind::PlusPlus | TokenKind::MinusMinus => {
+                let Some(target) = self.place(left) else {
+                    if !self.is_missing(left) {
+                        self.report_not_a_place();
+                    }
+                    return self.missing();
+                };
+                let increase = token.kind == TokenKind::PlusPlus;
+                self.add(ExprKind::Step { target, increase }, token.span)
+            }
+            kind => {
+                self.advance();
+                let right = self.expression(level);
+                let expression = match binary_operator(kind) {
+                    Some(operator) => ExprKind::Binary(operator, left, right),
+                    None if kind == TokenKind::And => {
+                        ExprKind::Logical(LogicalOp::And, left, right)
+                    }
+                    None => ExprKind::Logical(LogicalOp::Or, left, right),
+                };
+                self.add(expression, token.span)
+            }
+        }
+    }
+
+    /// `? a : b`, where `b` may be another ternary.
+    fn ternary(&mut self, condition: ExprId) -> ExprId {
+        let span = self.current.span;
+        self.advance();
+        let then = self.expression(Level::Lowest);
+        if !self.expect(TokenKind::Colon) {
+            return self.missing();
+        }
+        self.advance();
+        let otherwise = self.expression(Level::Lowest);
+        self.add(ExprKind::Ternary { condition, then, otherwise }, span)
+    }
+
+    fn unary(&mut self) -> ExprId {
+        let token = self.current;
+        self.advance();
+        if token.kind == TokenKind::Bang {
+            let operand = self.expression(Level::Prefix);
+            return self.add(ExprKind::Unary(UnaryOp::Not, operand), token.span);
+        }
+        if self.at(TokenKind::Number)
+            && self.current.span.of(self.scanner.text()) == SMALLEST
+            && infix_level(self.next.kind) <= Level::Prefix
+        {
+            return self.add(ExprKind::Integer(i64::MIN), self.current.span);
+        }
+        let operand = self.expression(Level::Prefix);
+        self.add(ExprKind::Unary(UnaryOp::Negate, operand), token.span)
+    }
+
+    fn number(&mut self) -> ExprId {
+        let span = self.current.span;
+        let digits = span.of(self.scanner.text());
+        let (value, out_of_range) = if digits.contains(['.', 'e', 'E']) {
+            match digits.parse::<f64>() {
+                Ok(value) if value.is_finite() => (Some(ExprKind::Decimal(value)), false),
+                Ok(_) => (None, true),
+                Err(_) => (None, false),
+            }
+        } else {
+            (digits.parse().ok().map(ExprKind::Integer), true)
+        };
+        if let Some(value) = value {
+            return self.add(value, span);
+        }
+        self.report(span, format!("`{digits}` is not a valid number")).help =
+            out_of_range.then(|| {
+                format!(
+                    "this is outside the range Ghost can hold; the largest whole number is {}",
+                    i64::MAX
+                )
+            });
+        self.missing()
+    }
+
+    /// Text and interpolations by turns, ending with text.
+    fn template(&mut self) -> ExprId {
+        let span = self.current.span;
+        let mut chunks = vec![self.current.text];
+        let mut values = Vec::new();
+        while self.at(TokenKind::TemplateText) {
+            self.advance();
+            values.push(self.expression(Level::Lowest));
+            if !matches!(self.next.kind, TokenKind::TemplateText | TokenKind::TemplateEnd) {
+                self.expected("the template literal to continue", self.next);
+                return self.missing();
+            }
+            self.advance();
+            chunks.push(self.current.text);
+        }
+        self.add(ExprKind::Template { chunks, values }, span)
+    }
+
+    fn group(&mut self) -> ExprId {
+        self.advance();
+        let inside = self.expression(Level::Lowest);
+        if self.expect(TokenKind::RightParen) { inside } else { self.missing() }
+    }
+
+    /// Expressions separated by commas, up to and including the closing bracket.
+    /// It starts on the opening one.
+    fn items(&mut self, end: TokenKind) -> Option<Vec<ExprId>> {
+        let mut items = Vec::new();
+        while !self.next_is(end) {
+            self.advance();
+            let item = if self.at(TokenKind::Ellipsis) {
+                self.spread()
+            } else {
+                self.expression(Level::Lowest)
+            };
+            items.push(item);
+            if !self.next_is(TokenKind::Comma) {
+                break;
+            }
+            self.advance();
+        }
+        self.expect(end).then_some(items)
+    }
+
+    fn spread(&mut self) -> ExprId {
+        let span = self.current.span;
+        self.advance();
+        let list = self.expression(Level::Prefix);
+        self.add(ExprKind::Spread(list), span)
+    }
+
+    fn misplaced_spread(&mut self) -> ExprId {
+        let span = self.current.span;
+        self.advance();
+        let list = self.expression(Level::Prefix);
+        if !self.is_missing(list) {
+            self.report(span, "`...` can only be used in a call's arguments or a list literal");
+        }
+        self.missing()
+    }
+
+    fn map(&mut self) -> ExprId {
+        let span = self.current.span;
+        let mut entries = Vec::new();
+        while !self.next_is(TokenKind::RightBrace) {
+            self.advance();
+            let key = self.map_key();
+            let ends = matches!(self.next.kind, TokenKind::Comma | TokenKind::RightBrace);
+            match key {
+                // `{x}` is short for `{x: x}`.
+                MapKey::Name(name) if ends && self.at(TokenKind::Name) => {
+                    let value = self.add(ExprKind::Name(name.symbol), name.span);
+                    entries.push((key, value));
+                }
+                _ => {
+                    if !self.expect(TokenKind::Colon) {
+                        return self.missing();
+                    }
+                    self.advance();
+                    let value = self.expression(Level::Lowest);
+                    entries.push((key, value));
+                }
+            }
+            if !self.next_is(TokenKind::RightBrace) && !self.expect(TokenKind::Comma) {
+                return self.missing();
+            }
+        }
+        self.advance();
+        self.add(ExprKind::Map(entries), span)
+    }
+
+    fn map_key(&mut self) -> MapKey {
+        use TokenKind::{Colon, False, Null, True};
+        // A reserved word is as good a key as any other, except for the three
+        // that are values in their own right.
+        if self.current.kind.is_keyword()
+            && !matches!(self.current.kind, True | False | Null)
+            && self.next_is(Colon)
+        {
+            return MapKey::Name(self.name());
+        }
+        let key = self.expression(Level::Lowest);
+        match *self.kind(key) {
+            ExprKind::Name(symbol) => {
+                MapKey::Name(Name { symbol, span: self.expressions[key.0 as usize].span })
+            }
+            _ => MapKey::Value(key),
+        }
+    }
+
+    fn index(&mut self, object: ExprId) -> ExprId {
+        let span = self.current.span;
+        self.advance();
+        let index = self.expression(Level::Lowest);
+        if !self.expect(TokenKind::RightBracket) {
+            return self.missing();
+        }
+        self.add(ExprKind::Index { object, index }, span)
+    }
+
+    /// Reads what follows a `.`: a method if it is called and may be, a property
+    /// otherwise.
+    fn member(&mut self, object: ExprId, callable: bool) -> ExprId {
+        let dot = self.current.span;
+        self.advance();
+
+        if self.at(TokenKind::New) {
+            let class = match *self.kind(object) {
+                ExprKind::Name(symbol) => self.text(symbol),
+                _ => "Class".to_string(),
+            };
+            self.report(self.current.span, "`new` is not a method").help =
+                Some(format!("construct instances with `new {class}()`"));
+            return self.missing();
+        }
+
+        if !self.at(TokenKind::Name) && !self.current.kind.is_keyword() {
+            self.unnamed_member(dot);
+            return self.missing();
+        }
+
+        let name = self.name();
+        if callable && self.next_is(TokenKind::LeftParen) {
+            self.advance();
+            let Some(arguments) = self.items(TokenKind::RightParen) else { return self.missing() };
+            return self.add(ExprKind::Method { object, name, arguments }, dot);
+        }
+        self.add(ExprKind::Property { object, name }, dot)
+    }
+
+    /// Reads past something that is no name, so that it is reported once.
+    fn unnamed_member(&mut self, dot: Span) {
+        let reported = self.faults.len();
+        let called = self.next_is(TokenKind::LeftParen);
+        self.expression(Level::Member);
+        if self.faults.len() == reported {
+            let problem = if called {
+                "a method call needs a method name"
+            } else {
+                "a property has to be named"
+            };
+            self.report(dot, problem);
+        }
+    }
+
+    /// `new a.b.Class(1)`. The first call belongs to the class, and whatever is
+    /// chained after it applies to the instance.
+    fn new_instance(&mut self) -> ExprId {
+        let span = self.current.span;
+        self.advance();
+        let Some(mut class) = self.prefix() else { return self.missing() };
+        loop {
+            match self.next.kind {
+                TokenKind::Dot => {
+                    self.advance();
+                    class = self.member(class, false);
+                }
+                TokenKind::LeftBracket => {
+                    self.advance();
+                    class = self.index(class);
+                }
+                _ => break,
+            }
+        }
+        let arguments = if self.next_is(TokenKind::LeftParen) {
+            self.advance();
+            let Some(arguments) = self.items(TokenKind::RightParen) else { return self.missing() };
+            arguments
+        } else {
+            Vec::new()
+        };
+        self.add(ExprKind::New { class, arguments }, span)
+    }
+}

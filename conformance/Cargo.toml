@@ -12,5 +12,8 @@ default-run = "ghost-conformance"
 name = "ghost-conformance"
 path = "src/main.rs"
 
+[dev-dependencies]
+ghost-lang = { path = "../crates/ghost-lang" }
+
 [lints.rust]
 unsafe_code = "forbid"

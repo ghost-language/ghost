@@ -1,0 +1,436 @@
+//! The syntax tree.
+//!
+//! Expressions live in one list and refer to each other by [`ExprId`]. A tree
+//! as deep as a program can make it is then freed without recursion. How deep
+//! that is matters to anything that walks one: the parser limits nesting, but
+//! `1 + 1 + 1 + …` leans to the left by one level for every operator.
+//!
+//! A `span` is what a report about the node underlines, which is not always the
+//! whole of it: for an operator it is the operator.
+
+use crate::names::Symbol;
+use crate::source::{SourceId, Span};
+use std::ops::Index;
+
+/// A program that was read without a fault.
+#[derive(Debug)]
+pub struct Tree {
+    /// Where it was read from.
+    pub source: SourceId,
+    /// The program.
+    pub body: Block,
+    pub(crate) expressions: Vec<Expr>,
+}
+
+/// An expression in a [`Tree`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExprId(pub(crate) u32);
+
+impl Index<ExprId> for Tree {
+    type Output = Expr;
+
+    fn index(&self, id: ExprId) -> &Expr {
+        &self.expressions[id.0 as usize]
+    }
+}
+
+/// A name and where it was written.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Name {
+    /// The name.
+    pub symbol: Symbol,
+    /// Where it is.
+    pub span: Span,
+}
+
+/// Statements between braces, or a whole program.
+#[derive(Clone, Debug, Default)]
+pub struct Block {
+    /// The statements, in order.
+    pub statements: Vec<Stmt>,
+}
+
+/// A statement.
+#[derive(Clone, Debug)]
+pub enum Stmt {
+    /// An expression on its own. The last one in a block is the block's value.
+    Expression(ExprId),
+    /// `target = value`
+    Assign {
+        /// What is assigned to.
+        target: Target,
+        /// The value.
+        value: ExprId,
+        /// The `=`.
+        span: Span,
+    },
+    /// `target += value`
+    Compound {
+        /// What is read and then assigned to.
+        target: Place,
+        /// The operator applied.
+        operator: BinaryOp,
+        /// The right side.
+        value: ExprId,
+        /// The operator, `=` included.
+        span: Span,
+    },
+    /// `return value`
+    Return {
+        /// The value, if one was given.
+        value: Option<ExprId>,
+        /// The word `return`.
+        span: Span,
+    },
+}
+
+/// The left side of `=`.
+#[derive(Clone, Debug)]
+pub enum Target {
+    /// A single place.
+    Place(Place),
+    /// `[a, b] = list`
+    List {
+        /// The names bound, by position.
+        names: Vec<Name>,
+        /// The `[`.
+        span: Span,
+    },
+    /// `{a, b: c} = map`
+    Map {
+        /// The key read and the name it is bound to.
+        names: Vec<(Name, Name)>,
+        /// The `{`.
+        span: Span,
+    },
+}
+
+/// Something that can be assigned to.
+#[derive(Clone, Copy, Debug)]
+pub enum Place {
+    /// `name`
+    Name(Name),
+    /// `object.name`
+    Property {
+        /// What holds the property.
+        object: ExprId,
+        /// The property.
+        name: Name,
+        /// The dot.
+        span: Span,
+    },
+    /// `object[index]`
+    Index {
+        /// The list or map.
+        object: ExprId,
+        /// The index or key.
+        index: ExprId,
+        /// The `[`.
+        span: Span,
+    },
+}
+
+/// An expression.
+#[derive(Clone, Debug)]
+pub struct Expr {
+    /// What it is.
+    pub kind: ExprKind,
+    /// What a report about it underlines.
+    pub span: Span,
+}
+
+/// The kinds of expression.
+#[derive(Clone, Debug)]
+pub enum ExprKind {
+    /// Something that could not be read. A finished [`Tree`] has none.
+    Missing,
+    /// `null`
+    Null,
+    /// `true` or `false`
+    Bool(bool),
+    /// A whole number.
+    Integer(i64),
+    /// A number with a fraction or an exponent.
+    Decimal(f64),
+    /// A string, escapes already read.
+    String(Symbol),
+    /// A template literal.
+    Template {
+        /// The text around the values, always one more than there are values.
+        chunks: Vec<Symbol>,
+        /// The interpolated expressions.
+        values: Vec<ExprId>,
+    },
+    /// A name.
+    Name(Symbol),
+    /// `this`
+    This,
+    /// `super`
+    Super,
+    /// `[a, b]`
+    List(Vec<ExprId>),
+    /// `{a: b}`
+    Map(Vec<(MapKey, ExprId)>),
+    /// `...list`, only ever inside a list or a call's arguments.
+    Spread(ExprId),
+    /// `-a` or `!a`
+    Unary(UnaryOp, ExprId),
+    /// `a + b`
+    Binary(BinaryOp, ExprId, ExprId),
+    /// `a and b` or `a or b`, which may leave the right side alone.
+    Logical(LogicalOp, ExprId, ExprId),
+    /// `a ? b : c`
+    Ternary {
+        /// What decides.
+        condition: ExprId,
+        /// The value if it holds.
+        then: ExprId,
+        /// The value if it does not.
+        otherwise: ExprId,
+    },
+    /// `a++` or `a--`
+    Step {
+        /// What is read and then changed.
+        target: Place,
+        /// Whether it goes up.
+        increase: bool,
+    },
+    /// `callee(arguments)`
+    Call {
+        /// What is called.
+        callee: ExprId,
+        /// The arguments.
+        arguments: Vec<ExprId>,
+    },
+    /// `object.name(arguments)`
+    Method {
+        /// What the method is called on.
+        object: ExprId,
+        /// The method.
+        name: Name,
+        /// The arguments.
+        arguments: Vec<ExprId>,
+    },
+    /// `object.name`
+    Property {
+        /// What holds the property.
+        object: ExprId,
+        /// The property.
+        name: Name,
+    },
+    /// `object[index]`
+    Index {
+        /// The list, map or string.
+        object: ExprId,
+        /// The index or key.
+        index: ExprId,
+    },
+    /// `new Class(arguments)`
+    New {
+        /// The class.
+        class: ExprId,
+        /// The constructor's arguments.
+        arguments: Vec<ExprId>,
+    },
+    /// `if (…) {…} else if (…) {…} else {…}`
+    If {
+        /// Each condition and what runs when it is the first to hold.
+        branches: Vec<(ExprId, Block)>,
+        /// What runs when none holds.
+        otherwise: Option<Block>,
+    },
+    /// `while (…) {…}`
+    While {
+        /// Checked before each turn.
+        condition: ExprId,
+        /// What repeats.
+        body: Block,
+    },
+    /// `for (i = 0; i < 3; i++) {…}`
+    For(Box<For>),
+    /// `for (key, value in items) {…}`
+    ForIn(Box<ForIn>),
+    /// `switch (…) {…}`
+    Switch {
+        /// What the cases are compared with.
+        subject: ExprId,
+        /// The cases in order, `default` among them.
+        cases: Vec<Case>,
+    },
+    /// `break`
+    Break,
+    /// `continue`
+    Continue,
+    /// A function, with or without a name.
+    Function(Box<Function>),
+    /// A class.
+    Class(Box<Class>),
+    /// A trait.
+    Trait(Box<Trait>),
+    /// An import of any form.
+    Import(Box<Import>),
+}
+
+/// The key of an entry in a map literal.
+#[derive(Clone, Copy, Debug)]
+pub enum MapKey {
+    /// A bare name, which stands for the string it spells.
+    Name(Name),
+    /// Anything else.
+    Value(ExprId),
+}
+
+/// The operators with one operand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnaryOp {
+    /// `-`
+    Negate,
+    /// `!`
+    Not,
+}
+
+/// The operators with two operands that always read both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(missing_docs)]
+pub enum BinaryOp {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    /// `..`
+    Range,
+}
+
+/// The operators that may leave their right side alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(missing_docs)]
+pub enum LogicalOp {
+    And,
+    Or,
+}
+
+/// A counting loop. Any clause may be left out.
+#[derive(Clone, Debug)]
+pub struct For {
+    /// The variable and its first value.
+    pub start: Option<(Name, ExprId)>,
+    /// Checked before each turn. Without one the loop runs until `break`.
+    pub condition: Option<ExprId>,
+    /// Runs after each turn.
+    pub step: Option<Stmt>,
+    /// What repeats.
+    pub body: Block,
+}
+
+/// A loop over a list or a map.
+#[derive(Clone, Debug)]
+pub struct ForIn {
+    /// The index or key, if it was asked for.
+    pub key: Option<Name>,
+    /// The element or value.
+    pub value: Name,
+    /// What is walked.
+    pub items: ExprId,
+    /// What repeats.
+    pub body: Block,
+}
+
+/// One `case` or `default`.
+#[derive(Clone, Debug)]
+pub struct Case {
+    /// The values that select it, or `None` for `default`.
+    pub values: Option<Vec<ExprId>>,
+    /// What runs.
+    pub body: Block,
+}
+
+/// A function or method.
+#[derive(Clone, Debug)]
+pub struct Function {
+    /// Its name, if it has one.
+    pub name: Option<Name>,
+    /// The parameters.
+    pub parameters: Vec<Parameter>,
+    /// Whether the last parameter is `...rest`.
+    pub rest: bool,
+    /// What it runs.
+    pub body: Block,
+}
+
+/// A parameter of a function.
+#[derive(Clone, Copy, Debug)]
+pub struct Parameter {
+    /// Its name.
+    pub name: Name,
+    /// What it is when no argument is given.
+    pub default: Option<ExprId>,
+}
+
+/// A class.
+#[derive(Clone, Debug)]
+pub struct Class {
+    /// Its name.
+    pub name: Name,
+    /// The class it extends.
+    pub parent: Option<Name>,
+    /// Its members, in order.
+    pub members: Vec<Member>,
+}
+
+/// A trait.
+#[derive(Clone, Debug)]
+pub struct Trait {
+    /// Its name.
+    pub name: Name,
+    /// Its members, in order.
+    pub members: Vec<Member>,
+}
+
+/// Something declared in a class or trait.
+#[derive(Clone, Debug)]
+pub enum Member {
+    /// `name = value`, worked out afresh for each instance.
+    Field {
+        /// The field.
+        name: Name,
+        /// Its first value.
+        value: ExprId,
+    },
+    /// `name(parameters) {…}`. It always has a name.
+    Method(Function),
+    /// `use Trait, Other`, in a class only.
+    Use(Vec<Name>),
+}
+
+/// An import.
+#[derive(Clone, Debug)]
+pub struct Import {
+    /// The path, or `scheme:name`.
+    pub path: Symbol,
+    /// Where the path is.
+    pub path_span: Span,
+    /// What the whole module is bound to.
+    pub module: ModuleName,
+    /// Names taken out of the module: what each is there, and what it is here.
+    pub names: Vec<(Name, Name)>,
+    /// Whether `*` asked for all of them.
+    pub everything: bool,
+}
+
+/// How an import binds the module itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ModuleName {
+    /// `import "path"`: the name comes from the path.
+    FromPath,
+    /// `import "path" as name`, or `import name, {…} from "path"`.
+    Given(Name),
+    /// `import a from "path"`: it does not.
+    Unbound,
+}

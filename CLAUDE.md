@@ -14,12 +14,14 @@ go test -v ./evaluator/...  # Run tests for a specific package
 ## The move to Rust
 
 Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
-what Go gets wrong. `conformance/` holds the programs both implementations are
+what Go gets wrong. `crates/ghost-lang` is the Rust implementation, so far the
+scanner, parser, error reports and colour. `conformance/` holds the programs both implementations are
 checked against, `benchmarks/` the ones they are timed with.
 
 ```bash
 go build -o target/ghost ./cmd
 cargo run --release -p ghost-conformance -- --go target/ghost
+cargo test      # the Rust front end against every case, and its own tests
 ```
 
 ## Architecture Overview

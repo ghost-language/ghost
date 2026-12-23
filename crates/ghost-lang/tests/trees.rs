@@ -1,0 +1,351 @@
+//! What a program is understood to mean, written out with every operator in
+//! brackets.
+
+use ghost_lang::color::Profile;
+use ghost_lang::names::{Names, Symbol};
+use ghost_lang::parser::{self, MAX_NESTING};
+use ghost_lang::source::Sources;
+use ghost_lang::tree::{
+    BinaryOp, Block, ExprId, ExprKind, LogicalOp, MapKey, Place, Stmt, Target, Tree, UnaryOp,
+};
+
+struct Printer<'a> {
+    tree: &'a Tree,
+    names: &'a Names,
+}
+
+impl Printer<'_> {
+    fn text(&self, symbol: Symbol) -> &str {
+        self.names.text(symbol)
+    }
+
+    fn all(&self, items: &[ExprId]) -> String {
+        items.iter().map(|&item| self.expression(item)).collect::<Vec<_>>().join(", ")
+    }
+
+    fn block(&self, block: &Block) -> String {
+        block.statements.iter().map(|s| self.statement(s)).collect::<Vec<_>>().join("; ")
+    }
+
+    fn statement(&self, statement: &Stmt) -> String {
+        match statement {
+            Stmt::Expression(value) => self.expression(*value),
+            Stmt::Assign { target, value, .. } => {
+                let target = match target {
+                    Target::Place(place) => self.place(*place),
+                    Target::List { names, .. } => format!("list of {}", names.len()),
+                    Target::Map { names, .. } => format!("map of {}", names.len()),
+                };
+                format!("{target} := {}", self.expression(*value))
+            }
+            Stmt::Compound { target, operator, value, .. } => {
+                let operator = symbol(*operator);
+                format!("{} {operator}= {}", self.place(*target), self.expression(*value))
+            }
+            Stmt::Return { value, .. } => match value {
+                Some(value) => format!("return {}", self.expression(*value)),
+                None => "return".to_string(),
+            },
+        }
+    }
+
+    fn place(&self, place: Place) -> String {
+        match place {
+            Place::Name(name) => self.text(name.symbol).to_string(),
+            Place::Property { object, name, .. } => {
+                format!("{}.{}", self.expression(object), self.text(name.symbol))
+            }
+            Place::Index { object, index, .. } => {
+                format!("{}[{}]", self.expression(object), self.expression(index))
+            }
+        }
+    }
+
+    fn expression(&self, id: ExprId) -> String {
+        match &self.tree[id].kind {
+            ExprKind::Null => "null".to_string(),
+            ExprKind::Bool(value) => value.to_string(),
+            ExprKind::Integer(value) => value.to_string(),
+            ExprKind::Decimal(value) => format!("{value:?}"),
+            ExprKind::String(value) => format!("{:?}", self.text(*value)),
+            ExprKind::Name(name) => self.text(*name).to_string(),
+            ExprKind::This => "this".to_string(),
+            ExprKind::Super => "super".to_string(),
+            ExprKind::Template { chunks, values } => {
+                let mut out = format!("{:?}", self.text(chunks[0]));
+                for (value, chunk) in values.iter().zip(&chunks[1..]) {
+                    out += &format!(" ~ {} ~ {:?}", self.expression(*value), self.text(*chunk));
+                }
+                format!("({out})")
+            }
+            ExprKind::List(items) => format!("[{}]", self.all(items)),
+            ExprKind::Map(entries) => {
+                let entry = |(key, value): &(MapKey, ExprId)| {
+                    let key = match key {
+                        MapKey::Name(name) => self.text(name.symbol).to_string(),
+                        MapKey::Value(key) => format!("<{}>", self.expression(*key)),
+                    };
+                    format!("{key}: {}", self.expression(*value))
+                };
+                format!("{{{}}}", entries.iter().map(entry).collect::<Vec<_>>().join(", "))
+            }
+            ExprKind::Spread(list) => format!("...{}", self.expression(*list)),
+            ExprKind::Unary(operator, operand) => {
+                let operator = if *operator == UnaryOp::Not { "!" } else { "-" };
+                format!("({operator}{})", self.expression(*operand))
+            }
+            ExprKind::Binary(operator, left, right) => {
+                let operator = symbol(*operator);
+                format!("({} {operator} {})", self.expression(*left), self.expression(*right))
+            }
+            ExprKind::Logical(operator, left, right) => {
+                let operator = if *operator == LogicalOp::And { "and" } else { "or" };
+                format!("({} {operator} {})", self.expression(*left), self.expression(*right))
+            }
+            ExprKind::Ternary { condition, then, otherwise } => {
+                let [condition, then, otherwise] =
+                    [condition, then, otherwise].map(|&id| self.expression(id));
+                format!("({condition} ? {then} : {otherwise})")
+            }
+            ExprKind::Step { target, increase } => {
+                format!("({}{})", self.place(*target), if *increase { "++" } else { "--" })
+            }
+            ExprKind::Call { callee, arguments } => {
+                format!("{}({})", self.expression(*callee), self.all(arguments))
+            }
+            ExprKind::Method { object, name, arguments } => {
+                let name = self.text(name.symbol);
+                format!("{}.{name}({})", self.expression(*object), self.all(arguments))
+            }
+            ExprKind::Property { object, name } => {
+                format!("{}.{}", self.expression(*object), self.text(name.symbol))
+            }
+            ExprKind::Index { object, index } => {
+                format!("{}[{}]", self.expression(*object), self.expression(*index))
+            }
+            ExprKind::New { class, arguments } => {
+                format!("(new {}({}))", self.expression(*class), self.all(arguments))
+            }
+            ExprKind::If { branches, otherwise } => {
+                let mut out = String::new();
+                for (condition, body) in branches {
+                    out += &format!("if {} {{{}}} ", self.expression(*condition), self.block(body));
+                }
+                if let Some(body) = otherwise {
+                    out += &format!("else {{{}}}", self.block(body));
+                }
+                out
+            }
+            ExprKind::For(parts) => {
+                let start = parts.start.map(|(name, value)| {
+                    format!("{} := {}", self.text(name.symbol), self.expression(value))
+                });
+                let condition = parts.condition.map(|condition| self.expression(condition));
+                let step = parts.step.as_ref().map(|step| self.statement(step));
+                let clauses = [start, condition, step].map(Option::unwrap_or_default);
+                format!("for {} {{{}}}", clauses.join("; "), self.block(&parts.body))
+            }
+            other => panic!("the printer cannot show {other:?}"),
+        }
+    }
+}
+
+fn symbol(operator: BinaryOp) -> &'static str {
+    match operator {
+        BinaryOp::Add => "+",
+        BinaryOp::Subtract => "-",
+        BinaryOp::Multiply => "*",
+        BinaryOp::Divide => "/",
+        BinaryOp::Remainder => "%",
+        BinaryOp::Equal => "==",
+        BinaryOp::NotEqual => "!=",
+        BinaryOp::Less => "<",
+        BinaryOp::LessEqual => "<=",
+        BinaryOp::Greater => ">",
+        BinaryOp::GreaterEqual => ">=",
+        BinaryOp::Range => "..",
+    }
+}
+
+fn read(text: &str) -> Result<String, String> {
+    let mut sources = Sources::default();
+    let mut names = Names::default();
+    let source = sources.add("main.gs", text);
+    match parser::parse(&sources, source, &mut names) {
+        Ok(tree) => Ok(Printer { tree: &tree, names: &names }.block(&tree.body)),
+        Err(faults) => Err(faults
+            .iter()
+            .map(|fault| fault.render(&sources, Profile::Plain))
+            .collect::<Vec<_>>()
+            .join("\n")),
+    }
+}
+
+fn check(table: &[(&str, &str)]) {
+    for (text, meaning) in table {
+        assert_eq!(read(text).as_deref(), Ok(*meaning), "{text}");
+    }
+}
+
+#[test]
+fn operators_bind_as_they_do_elsewhere() {
+    check(&[
+        ("a + b * c", "(a + (b * c))"),
+        ("a * b % c / d", "(((a * b) % c) / d)"),
+        ("a - b - c", "((a - b) - c)"),
+        ("-a * b", "((-a) * b)"),
+        ("-a.b", "(-a.b)"),
+        ("!a == b", "((!a) == b)"),
+        ("a + 1 .. b", "((a + 1) .. b)"),
+        ("a < b == c > d", "((a < b) == (c > d))"),
+        ("a or b and c == d", "(a or (b and (c == d)))"),
+        ("!a.b(c)[d]++", "(!(a.b(c)[d]++))"),
+        ("[1, ...a.b, 2]", "[1, ...a.b, 2]"),
+    ]);
+}
+
+#[test]
+fn a_ternary_is_looser_than_every_operator() {
+    check(&[
+        ("a and b ? c : d", "((a and b) ? c : d)"),
+        ("a ? b : c or d", "(a ? b : (c or d))"),
+        ("a ? b : c ? d : e", "(a ? b : (c ? d : e))"),
+        ("a ? b ? c : d : e", "(a ? (b ? c : d) : e)"),
+        ("x = a ? b : c", "x := (a ? b : c)"),
+    ]);
+}
+
+#[test]
+fn an_assignment_takes_the_whole_right_side() {
+    check(&[
+        ("x = 1 + 2", "x := (1 + 2)"),
+        ("x += 1 + 2", "x += (1 + 2)"),
+        ("x %= a or b", "x %= (a or b)"),
+        ("a.b[c].d -= 1", "a.b[c].d -= 1"),
+        ("[a, b] = [b, a]", "list of 2 := [b, a]"),
+        ("{a, b: c} = m", "map of 2 := m"),
+        ("x = y++ - 1", "x := ((y++) - 1)"),
+    ]);
+}
+
+#[test]
+fn statements_end_where_they_can_go_no_further() {
+    check(&[
+        ("a b", "a; b"),
+        ("a\n-b", "(a - b)"),
+        ("a; -b", "a; (-b)"),
+        ("a\n[b]", "a[b]"),
+        ("if (a) { b } else if (c) { d } else { e }", "if a {b} if c {d} else {e}"),
+        ("for (i = 0; i < 3; i += 2) { a }", "for i := 0; (i < 3); i += 2 {a}"),
+        ("for (;;) { return }", "for ; ;  {return}"),
+    ]);
+}
+
+#[test]
+fn an_instance_is_built_before_anything_is_chained_to_it() {
+    check(&[
+        ("new A(1).b(2)", "(new A(1)).b(2)"),
+        ("new a.b.C(1).d", "(new a.b.C(1)).d"),
+        ("new A", "(new A())"),
+        ("new a[0](1)(2)", "(new a[0](1))(2)"),
+        ("-new A(1).b", "(-(new A(1)).b)"),
+    ]);
+}
+
+#[test]
+fn reserved_words_are_names_where_nothing_else_fits() {
+    check(&[
+        ("a.default.if(b)", "a.default.if(b)"),
+        ("a.class = 1", "a.class := 1"),
+        ("m = {from: 1, in: 2, true: 3, [1]: 4}", "m := {from: 1, in: 2, <true>: 3, <[1]>: 4}"),
+    ]);
+}
+
+#[test]
+fn literals() {
+    check(&[
+        ("-9223372036854775808", "-9223372036854775808"),
+        ("-1", "(-1)"),
+        ("1e+3 + 1E-1", "(1000.0 + 0.1)"),
+        ("1.5.a", "1.5.a"),
+        (r#""a\tb\q\"" "#, r#""a\tb\\q\"""#),
+        ("`a${ {x: `${1}`}.x }b`", r#"("a" ~ {x: ("" ~ 1 ~ "")}.x ~ "b")"#),
+        ("x /* one */+ // two\n1 # three", "(x + 1)"),
+    ]);
+}
+
+/// Every way of nesting, just within the limit and then far beyond it, on the
+/// smallest stack a host is likely to have.
+#[test]
+fn nesting_has_a_limit_and_reaching_it_is_safe() {
+    let nested = |open: &str, middle: &str, close: &str, count: usize| {
+        open.repeat(count) + middle + &close.repeat(count)
+    };
+    let ways = [
+        ("(", "1", ")", 1),
+        ("[", "1", "]", 1),
+        ("{a: ", "1", "}", 1),
+        ("- ", "1", "", 1),
+        ("!", "1", "", 1),
+        ("a[", "1", "]", 1),
+        ("f(", "1", ")", 1),
+        ("a.b(", "1", ")", 1),
+        ("a ? b : ", "1", "", 1),
+        ("a.(", "1", ")", 2),
+        ("`${", "1", "}`", 1),
+        ("new a[", "1", "]", 1),
+        ("f(...", "a", ")", 1),
+        ("if (a) {", "1", "}", 2),
+        ("if (", "1", ") {}", 1),
+        ("while (a) {", "1", "}", 2),
+        ("for (;;) {", "1", "}", 2),
+        ("for (a in b) {", "1", "}", 2),
+        ("switch (a) { case b {", "1", "}}", 2),
+        ("function() {", "1", "}", 2),
+        ("function(a = ", "1", ") {}", 1),
+        ("class A { b() {", "1", "}}", 2),
+        ("class A { b = ", "1", "}", 1),
+        ("return function() {", "1", "}", 2),
+        ("x = function() {", "1", "}", 2),
+    ];
+    let test = move || {
+        for (open, middle, close, levels) in ways {
+            let fits = nested(open, middle, close, MAX_NESTING / levels - 1);
+            if open != "a.(" {
+                assert!(accepts(&fits), "{open} {:?}", read(&fits));
+            }
+            for count in [MAX_NESTING + 1, 100_000] {
+                let report = read(&nested(open, middle, close, count)).unwrap_err();
+                assert!(
+                    report.starts_with("syntax error: this is nested too deeply"),
+                    "{open}: {report}"
+                );
+                assert_eq!(report.matches("syntax error").count(), 1, "{open}: {report}");
+            }
+        }
+    };
+    std::thread::Builder::new().stack_size(1 << 20).spawn(test).unwrap().join().unwrap();
+}
+
+fn accepts(text: &str) -> bool {
+    let mut sources = Sources::default();
+    let source = sources.add("main.gs", text);
+    parser::parse(&sources, source, &mut Names::default()).is_ok()
+}
+
+#[test]
+fn a_long_program_is_not_a_deep_one() {
+    let long = 100_000;
+    for text in [
+        "/* a */ // b\n# c\n".repeat(long),
+        "x = 1\n".repeat(long),
+        "a.b(c)".to_string() + &".b(c)".repeat(long),
+        "1".to_string() + &" + 1".repeat(long),
+        "if (a) { b }".to_string() + &" else if (a) { b }".repeat(long),
+        ") ".repeat(long),
+    ] {
+        let start = &text[..12];
+        let accepted = accepts(&text);
+        assert_eq!(accepted, !start.starts_with(')'), "{start}");
+    }
+}

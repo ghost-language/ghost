@@ -726,9 +726,12 @@ syntax error: expected `from` after the names being imported
   |
   = help: an import reads `import name from "module"`
 
-=== parsing-always-terminates-2
+=== parsing-always-terminates-2 [L32]
 function greet(name, greeting
 --- err
+syntax error: expected `)` to close the parameter list, found the end of the file
+ --> main.gs:2:1
+--- go err
 syntax error: expected `)` to close the parameter list, found the end of the file
  --> main.gs:2:1
 syntax error: expected `{`, found the end of the file
@@ -774,12 +777,26 @@ syntax error: expected `{`, found `:`
 
 === parsing-always-terminates-7 [L15]
 function greet() {
---- fault syntax error at 1:18
+--- err
+syntax error: this `{` is never closed
+ --> main.gs:1:18
+  |
+1 | function greet() {
+  |                  ^
+  |
+  = help: add the missing `}`
 --- go silent
 
 === parsing-always-terminates-8 [L15]
 class Point {
---- fault syntax error at 1:13
+--- err
+syntax error: this `{` is never closed
+ --> main.gs:1:13
+  |
+1 | class Point {
+  |             ^
+  |
+  = help: add the missing `}`
 --- go silent
 
 === semicolon-terminates-every-statement-kind-1
