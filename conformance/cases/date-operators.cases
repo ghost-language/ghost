@@ -63,14 +63,16 @@ boolean true
 
 === date-arithmetic-operators-are-rejected
 import "ghost:date";
-date.now() + date.now();
+const party = date.of(2024, 6, 15);
+party + party;
 --- err
-type error: cannot use `+` between two dates
- --> main.gs:2:12
+type error: can't add two dates
+ --> main.gs:3:7
   |
-2 | date.now() + date.now();
-  |            ^
+3 | party + party;
+  |       ^
   |
+  = `party` is the date 2024-06-15T00:00:00Z
   = help: date arithmetic goes through the date module - addDays, differenceInDays, and the rest
 
 === date-to-string

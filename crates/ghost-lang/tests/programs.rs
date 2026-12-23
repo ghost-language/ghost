@@ -56,7 +56,7 @@ fn calls_nest_to_a_limit() {
             ))
         };
         assert_eq!(nested(4096), "0\n");
-        assert!(nested(4097).starts_with("value error: "), "{}", nested(4097));
+        assert!(nested(4097).starts_with("stack overflow: "), "{}", nested(4097));
     });
 }
 
@@ -72,7 +72,7 @@ fn callbacks_nest_to_a_limit() {
         };
         // A build that is not optimised runs out of its share of the stack first.
         assert_eq!(nested(if cfg!(debug_assertions) { 25 } else { 200 }), "0\n");
-        assert!(nested(201).starts_with("value error: "), "{}", nested(201));
+        assert!(nested(201).starts_with("stack overflow: "), "{}", nested(201));
     });
 }
 
@@ -522,7 +522,7 @@ fn a_host_can_end_a_server() {
     ghost.run("main.gs", &program).unwrap();
     assert_eq!(output.0.take(), b"ready\nafter 3\n");
     let reports = String::from_utf8(reports.0.take()).unwrap();
-    assert!(reports.starts_with("name error: `missing` is not defined"), "{reports}");
+    assert!(reports.starts_with("name error: there is no variable called `missing`"), "{reports}");
 
     let answers = client.join().unwrap();
     let statuses: Vec<_> = answers.lines().filter(|line| line.starts_with("HTTP/")).collect();
@@ -553,6 +553,6 @@ fn a_server_stops_with_its_program() {
         (outcome.err().map(|faults| faults[0].message.clone()), ghost.exit_status(), answer)
     };
     assert_eq!(serve("os.exit(3);", ""), (None, Some(3), Some(String::new())));
-    let fault = Some("`missing` is not defined".to_owned());
+    let fault = Some("there is no variable called `missing`".to_owned());
     assert_eq!(serve("", "missing();"), (fault, None, None));
 }

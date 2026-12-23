@@ -10,6 +10,7 @@ use ghost_lang::color::Profile;
 use ghost_lang::fault::Kind;
 use ghost_lang::names::Names;
 use ghost_lang::parser;
+use ghost_lang::render::{Layout, Look};
 use ghost_lang::source::Sources;
 use std::io;
 use std::path::Path;
@@ -70,6 +71,46 @@ fn every_case_is_read_as_expected() {
     assert!(problems.is_empty(), "{} cases differ:\n\n{}", problems.len(), problems.join("\n"));
 }
 
+/// Everything that fails while it runs is explained by reading its source again,
+/// which has to work out for all of it, in every layout and at any width.
+#[test]
+fn every_failure_can_be_drawn() {
+    // These touch nothing outside the program.
+    const FILES: [&str; 8] = [
+        "errors",
+        "language",
+        "logical",
+        "method-arguments",
+        "list-arithmetic",
+        "scoping",
+        "templates",
+        "variables",
+    ];
+    let mut failed_count = 0;
+    for (file, case) in cases() {
+        if case.heavy || !FILES.contains(&&*file) {
+            continue;
+        }
+        let mut ghost = Interpreter::new(io::sink());
+        let Err(faults) = ghost.run("main.gs", &case.program) else { continue };
+        failed_count += 1;
+        for width in (0..100).step_by(7) {
+            for layout in [Layout::Drawn, Layout::Quiet] {
+                let look = Look { layout, profile: Profile::Plain, width };
+                let report = ghost.render_all(&faults, look);
+                assert!(!report.contains("stopped unexpectedly"), "{file}/{}", case.name);
+                // A word that is too long, such as a path, is not cut.
+                let rows = report.lines().filter(|line| line.split_whitespace().count() > 2);
+                let widest = rows.map(|line| line.chars().count()).max().unwrap_or(0);
+                // A corrected line is kept whole, to be copied.
+                let is_whole = faults.iter().any(|fault| fault.fix.is_some());
+                assert!(is_whole || width < 40 || widest <= width, "{width}:\n{report}");
+            }
+        }
+    }
+    assert!(failed_count > 100, "only {failed_count} programs failed");
+}
+
 /// Pieces that open, close or join things, which is where a parser goes wrong.
 const PIECES: [&str; 51] = [
     "(", ")", "{", "}", "[", "]", ",", ";", ".", "..", "...", ":", "?", "=", "+=", "++", "-", "%",
@@ -117,8 +158,11 @@ fn damaged_programs_are_compiled_without_a_panic() {
                 }
                 let text: String = text.into_iter().collect();
                 let Err(faults) = ghost.check("main.gs", &text) else { continue };
-                for fault in &faults {
-                    let report = ghost.render(fault, Profile::Plain);
+                let shown = [Layout::Drawn, Layout::Quiet, Layout::Plain].map(|layout| {
+                    let look = Look { layout, profile: Profile::Colored, width: random(100) };
+                    ghost.render_all(&faults, look)
+                });
+                for report in shown {
                     assert!(!report.contains("stopped unexpectedly"), "{text}\n{report}");
                 }
                 damaged_count += usize::from(faults[0].kind == Kind::Syntax);

@@ -53,11 +53,13 @@ import "ghost:math" as console;
 let two = console.floor(2.7);
 two.missing();
 --- err
-property error: number has no method `missing`
+property error: a number has no method `missing`
  --> main.gs:3:5
   |
 3 | two.missing();
   |     ^^^^^^^
+  |
+  = `two` is the number 2
 
 === library-globals-still-resolve-unshadowed-1
 let result = (type("x"));

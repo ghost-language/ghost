@@ -11,9 +11,9 @@
 //!
 //! `a + b` and `math.add(a, b)` both come here, so that they cannot disagree.
 
-use crate::fault::Kind;
+use crate::fault::{Fault, Kind, Part};
 use crate::library::too_long;
-use crate::ops::{MAX_ITEMS, fault};
+use crate::ops::MAX_ITEMS;
 use crate::value::{Gc, Heap, List, Outcome, Value};
 use std::fmt::{self, Write};
 
@@ -51,14 +51,19 @@ pub(crate) fn broadcast<const N: usize>(
     complaint: fmt::Arguments<'_>,
     operation: &mut impl FnMut([Value; N]) -> Outcome,
 ) -> Outcome {
-    let mismatch = |reason: String| fault(Kind::Value, format!("{complaint} {reason}"));
+    let mismatch = |reason: String| Fault::new(Kind::Value, format!("{complaint} {reason}"));
     let mut shapes = [Shape::NUMBER; N];
     let mut result = Shape::NUMBER;
-    for (operand, shape) in operands.iter().zip(&mut shapes) {
-        *shape = shape_of(*operand).map_err(mismatch)?;
+    for (index, (operand, shape)) in operands.iter().zip(&mut shapes).enumerate() {
+        *shape = shape_of(*operand)
+            .map_err(|reason| Box::new(mismatch(reason).about(Part::Argument(index), *operand)))?;
         result = combine(&result, shape).ok_or_else(|| {
             let (left, right) = (describe(&result), describe(shape));
-            mismatch(format!("shapes {left} and {right} cannot be combined"))
+            let fault = mismatch(format!("shapes {left} and {right} can't be combined"));
+            let parts = operands.iter().enumerate();
+            Box::new(parts.fold(fault, |fault, (index, operand)| {
+                fault.about(Part::Argument(index), *operand)
+            }))
         })?;
     }
     if is_too_large(&result) {
@@ -153,7 +158,7 @@ fn measure(value: Value, depth: usize) -> Result<Shape, String> {
         Value::List(list) if depth < MAX_RANK => list,
         Value::List(_) => return Err(too_deep()),
         _ => {
-            let got = value.type_name();
+            let got = value.described();
             return Err(format!("expected a number or a list of numbers, found {got}"));
         }
     };
@@ -172,7 +177,7 @@ fn measure(value: Value, depth: usize) -> Result<Shape, String> {
 }
 
 fn too_deep() -> String {
-    format!("lists nested more than {MAX_RANK} deep cannot be combined")
+    format!("lists nested more than {MAX_RANK} deep can't be combined")
 }
 
 fn describe(shape: &Shape) -> String {

@@ -3,7 +3,7 @@
 use super::{Machine, not_callable};
 use crate::bytecode::{ClassPlan, Reg};
 use crate::class::{Body, Class, Layout, Site};
-use crate::fault::{Fault, Kind};
+use crate::fault::{Fault, Kind, Part};
 use crate::names::{Symbol, Symbols};
 use crate::source::{Position, SourceId, Span};
 use crate::suggest::nearest;
@@ -45,12 +45,11 @@ impl Machine {
             (Some(name), found) => {
                 let text = self.names.text(name.symbol);
                 let fault = if found.is_unset() {
-                    Fault::new(Kind::Name, format!("`{text}` is not defined"))
+                    Fault::new(Kind::Name, format!("there is no class called `{text}`"))
                         .with_help("a class has to be declared before the class that extends it")
                 } else {
-                    let found = found.type_name();
-                    let message =
-                        format!("cannot extend `{text}`, which is a {found}, not a class");
+                    let found = found.described();
+                    let message = format!("can't extend `{text}`, which is {found}, not a class");
                     Fault::new(Kind::Type, message)
                 };
                 return Err(placed(fault, source, name.span));
@@ -62,10 +61,10 @@ impl Machine {
             let Value::Trait(found) = found else {
                 let text = self.names.text(name.symbol);
                 let fault = if found.is_unset() {
-                    Fault::new(Kind::Name, format!("trait `{text}` is not defined"))
+                    Fault::new(Kind::Name, format!("there is no trait called `{text}`"))
                 } else {
-                    let found = found.type_name();
-                    let message = format!("cannot use `{text}`, which is a {found}, not a trait");
+                    let found = found.described();
+                    let message = format!("can't use `{text}`, which is {found}, not a trait");
                     Fault::new(Kind::Type, message)
                 };
                 return Err(placed(fault, source, name.span));
@@ -170,10 +169,13 @@ impl Machine {
         let class = match self.get(first) {
             Value::Class(class) => class,
             other => {
-                let other = other.type_name();
-                let message = format!("cannot instantiate {other}, which is not a class");
+                let message = format!(
+                    "can't make an instance of {}, which is not a class",
+                    other.described()
+                );
                 let help = "`new` needs a class, as in `new Point(1, 2)`";
-                return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
+                let fault = Fault::new(Kind::Type, message).with_help(help);
+                return Err(Box::new(fault.about(Part::Callee, other)));
             }
         };
         let instance = Value::Instance(self.heap.add(Instance::new(class)));
@@ -319,7 +321,7 @@ impl Machine {
         let fault = Fault::new(Kind::Property, message);
         let members = class.members();
         Box::new(match nearest(name, members.iter().map(|name| self.names.text(*name))) {
-            Some(meant) => fault.with_help(format!("did you mean `{meant}`?")),
+            Some(meant) => fault.meaning(meant),
             None => fault,
         })
     }

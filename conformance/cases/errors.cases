@@ -1,7 +1,7 @@
 === undefined-names-suggest-the-nearest-1
 let name = "ghost"; type(nmae);
 --- err
-name error: `nmae` is not defined
+name error: there is no variable called `nmae`
  --> main.gs:1:26
   |
 1 | let name = "ghost"; type(nmae);
@@ -12,7 +12,7 @@ name error: `nmae` is not defined
 === undefined-names-suggest-the-nearest-2
 let total = 1; type(totl);
 --- err
-name error: `totl` is not defined
+name error: there is no variable called `totl`
  --> main.gs:1:21
   |
 1 | let total = 1; type(totl);
@@ -23,7 +23,7 @@ name error: `totl` is not defined
 === undefined-names-suggest-the-nearest-3
 typ(5);
 --- err
-name error: `typ` is not defined
+name error: there is no variable called `typ`
  --> main.gs:1:1
   |
 1 | typ(5);
@@ -34,7 +34,7 @@ name error: `typ` is not defined
 === undefined-names-suggest-the-nearest-4
 mathh.abs(-1);
 --- err
-name error: `mathh` is not defined
+name error: there is no variable called `mathh`
  --> main.gs:1:1
   |
 1 | mathh.abs(-1);
@@ -80,7 +80,7 @@ property error: module `math` has no property `pii`
 === unrelated-names-get-no-suggestion
 let name = "ghost"; type(quixotic);
 --- err
-name error: `quixotic` is not defined
+name error: there is no variable called `quixotic`
  --> main.gs:1:26
   |
 1 | let name = "ghost"; type(quixotic);
@@ -89,29 +89,23 @@ name error: `quixotic` is not defined
 === runaway-recursion-is-reported
 function loop(n) { return loop(n + 1); } loop(0);
 --- err
-value error: call depth of 4096 exceeded
+stack overflow: `loop()` never stops calling itself
  --> main.gs:1:27
   |
 1 | function loop(n) { return loop(n + 1); } loop(0);
   |                           ^^^^
   |
   = in loop(), called at main.gs:1:27
-  = in loop(), called at main.gs:1:27
-  = in loop(), called at main.gs:1:27
-  = in loop(), called at main.gs:1:27
-  = in loop(), called at main.gs:1:27
-  = in loop(), called at main.gs:1:27
-  = in loop(), called at main.gs:1:27
-  = in loop(), called at main.gs:1:27
-  = and 4088 more calls
-  = help: a function is almost certainly calling itself without ever stopping; check its base case
+  = the same call 4094 more times
+  = in loop(), called at main.gs:1:42
+  = help: check the condition that should end it
 
 === errors-carry-the-calls-they-passed-through
 function inner() { return missing; }
 function outer() { return inner(); }
 outer();
 --- err
-name error: `missing` is not defined
+name error: there is no variable called `missing`
  --> main.gs:1:27
   |
 1 | function inner() { return missing; }
@@ -141,7 +135,7 @@ argument error: `string.split()` expects 1 argument, got 0
 === value-methods-report-bad-arguments-2
 "a,b".split(5);
 --- err
-argument error: `string.split()` expects argument 1 to be a string, got number
+argument error: `string.split()` expects argument 1 to be a string, got a number
  --> main.gs:1:7
   |
 1 | "a,b".split(5);
@@ -159,7 +153,7 @@ argument error: `list.join()` expects 1 argument, got 0
 === value-methods-report-bad-arguments-4
 [1, 2].join(5);
 --- err
-argument error: `list.join()` expects argument 1 to be a string, got number
+argument error: `list.join()` expects argument 1 to be a string, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].join(5);
@@ -177,7 +171,7 @@ argument error: `list.push()` expects 1 argument, got 0
 === value-methods-report-bad-arguments-6
 [1, 2].concat(3);
 --- err
-argument error: `list.concat()` expects argument 1 to be a list, got number
+argument error: `list.concat()` expects argument 1 to be a list, got a number
  --> main.gs:1:8
   |
 1 | [1, 2].concat(3);
@@ -197,7 +191,7 @@ argument error: `list.length()` expects 0 arguments, got 1
 === value-methods-report-bad-arguments-8
 (1.5).round("two");
 --- err
-argument error: `number.round()` expects argument 1 to be a number, got string
+argument error: `number.round()` expects argument 1 to be a number, got a string
  --> main.gs:1:7
   |
 1 | (1.5).round("two");
@@ -210,7 +204,7 @@ argument error: `number.round()` expects argument 1 to be a number, got string
 === errors-are-classified-1
 missing;
 --- err
-name error: `missing` is not defined
+name error: there is no variable called `missing`
  --> main.gs:1:1
   |
 1 | missing;
@@ -219,7 +213,7 @@ name error: `missing` is not defined
 === errors-are-classified-2
 1 + "a";
 --- err
-type error: cannot use `+` between number and string
+type error: can't add a number and a string
  --> main.gs:1:3
   |
 1 | 1 + "a";
@@ -228,7 +222,7 @@ type error: cannot use `+` between number and string
 === errors-are-classified-3
 1 / 0;
 --- err
-value error: cannot divide by zero
+value error: can't divide by zero
  --> main.gs:1:3
   |
 1 | 1 / 0;
@@ -237,7 +231,7 @@ value error: cannot divide by zero
 === errors-are-classified-4
 5.nope();
 --- err
-property error: number has no method `nope`
+property error: a number has no method `nope`
  --> main.gs:1:3
   |
 1 | 5.nope();
@@ -263,3 +257,275 @@ system error: `file.read()` failed: open <dir>/not-a-real-file: no such file or 
   |
 2 | file.read("not-a-real-file");
   |      ^^^^
+
+=== the-values-that-did-not-fit
+function total(price, count) {
+    const label = "each";
+    return price * count + label;
+}
+total(12, 2);
+--- err
+type error: can't add a number and a string
+ --> main.gs:3:26
+  |
+3 |     return price * count + label;
+  |                          ^
+  |
+  = `price * count` is the number 24
+  = `label` is the string "each"
+  = in total(), called at main.gs:5:1
+  = help: put it in a template
+  = write: return `${price * count}${label}`;
+
+=== the-values-of-an-assignment-that-reads-first
+let count = 1;
+let name = "x";
+count += name;
+--- err
+type error: can't add a number and a string
+ --> main.gs:3:7
+  |
+3 | count += name;
+  |       ^^
+  |
+  = `count` is the number 1
+  = `name` is the string "x"
+
+=== adding-something-else-to-text
+let line = "a";
+line += 1 + 2;
+--- err
+type error: can't add a string and a number
+ --> main.gs:2:6
+  |
+2 | line += 1 + 2;
+  |      ^^
+  |
+  = `line` is the string "a"
+  = `1 + 2` is the number 3
+  = help: put it in a template
+  = write: line += `${1 + 2}`;
+
+=== counting-what-is-no-number
+let names = [];
+names++;
+--- err
+type error: can't use `++` on a list
+ --> main.gs:2:6
+  |
+2 | names++;
+  |      ^^
+  |
+  = `names` is the list []
+
+=== a-value-that-says-itself-is-not-repeated
+1 + "a";
+--- err
+type error: can't add a number and a string
+ --> main.gs:1:3
+  |
+1 | 1 + "a";
+  |   ^
+
+=== null-that-came-from-a-call
+const players = [{name: "Ada"}];
+let player = players.find(function (one) { return one.name == "Bob"; });
+player.name;
+--- err
+property error: `player` is null, so it has no `name`
+ --> main.gs:3:7
+  |
+3 | player.name;
+  |       ^
+  |
+  = `player` got its value at main.gs:2:14, null when nothing matches
+  = help: check it first, as in `if (player != null) { … }`
+
+=== null-that-was-passed-in
+class Enemy {
+    hit(target) { target.health -= 1; }
+}
+new Enemy().hit(null);
+--- err
+property error: `target` is null, so it has no `health`
+ --> main.gs:2:25
+  |
+2 |     hit(target) { target.health -= 1; }
+  |                         ^
+  |
+  = `target` was passed in at main.gs:4:17
+  = in Enemy.hit(), called at main.gs:4:13
+  = help: check it first, as in `if (target != null) { … }`
+
+=== null-that-could-have-come-from-anywhere
+let player = null;
+player = null;
+player.name;
+--- err
+property error: `player` is null, so it has no `name`
+ --> main.gs:3:7
+  |
+3 | player.name;
+  |       ^
+  |
+  = help: check it first, as in `if (player != null) { … }`
+
+=== null-that-is-called
+let handler;
+handler();
+--- err
+type error: `handler` is null, so it can't be called
+ --> main.gs:2:1
+  |
+2 | handler();
+  | ^^^^^^^
+  |
+  = `handler` was made at main.gs:1:5, without a value
+  = help: check it first, as in `if (handler != null) { … }`
+
+=== null-that-is-indexed
+let scores;
+scores[0];
+--- err
+type error: `scores` is null, so there is nothing to look up in it
+ --> main.gs:2:7
+  |
+2 | scores[0];
+  |       ^
+  |
+  = `scores` was made at main.gs:1:5, without a value
+  = help: check it first, as in `if (scores != null) { … }`
+
+=== null-that-is-changed
+let player;
+player.name = "Ada";
+--- err
+type error: `player` is null, so `name` can't be set on it
+ --> main.gs:2:7
+  |
+2 | player.name = "Ada";
+  |       ^
+  |
+  = `player` was made at main.gs:1:5, without a value
+  = help: check it first, as in `if (player != null) { … }`
+
+=== null-that-is-walked
+let names;
+for (let name in names) {}
+--- err
+type error: `names` is null, so there is nothing to loop over
+ --> main.gs:2:1
+  |
+2 | for (let name in names) {}
+  | ^^^
+  |
+  = `names` was made at main.gs:1:5, without a value
+  = help: check it first, as in `if (names != null) { … }`
+
+=== the-argument-at-fault
+import "ghost:math";
+let size = "wide";
+math.max(
+    10,
+    size,
+);
+--- err
+argument error: `math.max()` expects numbers or lists of numbers, got a string
+ --> main.gs:3:6
+  |
+3 | math.max(
+  |      ^^^
+  |
+  = `size` is the string "wide"
+
+=== a-divisor-of-nought
+let items = [];
+10 / items.length();
+--- err
+value error: can't divide by zero
+ --> main.gs:2:4
+  |
+2 | 10 / items.length();
+  |    ^
+  |
+  = `items.length()` is the number 0
+
+=== calls-that-take-turns-forever
+function even(n) { return odd(n - 1); }
+function odd(n) { return even(n - 1); }
+even(3);
+--- err
+stack overflow: `odd()` and `even()` never stop calling each other
+ --> main.gs:2:26
+  |
+2 | function odd(n) { return even(n - 1); }
+  |                          ^^^^
+  |
+  = in odd(), called at main.gs:1:27
+  = in even(), called at main.gs:2:26
+  = the same 2 calls 2046 more times
+  = in odd(), called at main.gs:1:27
+  = in even(), called at main.gs:3:1
+  = help: check the condition that should end it
+
+=== a-long-value-is-cut-short
+let numbers = 1 .. 1000;
+-numbers;
+--- err
+type error: can't negate a list
+ --> main.gs:2:1
+  |
+2 | -numbers;
+  | ^
+  |
+  = `numbers` is the list [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,…
+
+=== a-module-taken-from-itself
+import math from "ghost:math";
+--- err
+import error: module `math` does not define `math`
+ --> main.gs:1:1
+  |
+1 | import math from "ghost:math";
+  | ^^^^^^
+  |
+  = help: for the whole module write `import "ghost:math"`
+
+=== a-method-read-as-a-property
+let names = ["Ada"];
+names.length + 1;
+--- err
+property error: a list has no property `length`
+ --> main.gs:2:6
+  |
+2 | names.length + 1;
+  |      ^
+  |
+  = `names` is the list ["Ada"]
+  = help: it is a method, so call it: `length()`
+
+=== a-method-of-text-with-a-typo
+let name = "Ada";
+name.toUppercase();
+--- err
+property error: a string has no method `toUppercase`
+ --> main.gs:2:6
+  |
+2 | name.toUppercase();
+  |      ^^^^^^^^^^^
+  |
+  = `name` is the string "Ada"
+  = help: did you mean `toUpperCase()`?
+
+=== a-property-of-text-with-a-typo
+let name = "Ada";
+name.lenght;
+--- err
+property error: a string has no property `lenght`
+ --> main.gs:2:5
+  |
+2 | name.lenght;
+  |     ^
+  |
+  = `name` is the string "Ada"
+  = help: did you mean `length()`?

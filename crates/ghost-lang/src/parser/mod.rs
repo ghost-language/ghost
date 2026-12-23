@@ -220,8 +220,25 @@ impl<'a> Parser<'a> {
 
     // Building the tree
 
+    /// Files an expression that ends with the current token.
     fn add(&mut self, kind: ExprKind, span: Span) -> ExprId {
-        self.expressions.push(Expr { kind, span });
+        let first = match kind {
+            ExprKind::Binary(_, first, _)
+            | ExprKind::Logical(_, first, _)
+            | ExprKind::Ternary { condition: first, .. }
+            | ExprKind::Call { callee: first, .. }
+            | ExprKind::Method { object: first, .. }
+            | ExprKind::Property { object: first, .. }
+            | ExprKind::Index { object: first, .. }
+            | ExprKind::Step {
+                target: Place::Property { object: first, .. } | Place::Index { object: first, .. },
+                ..
+            } => self.expressions[first.0 as usize].whole,
+            ExprKind::Step { target: Place::Name(name), .. } => name.span,
+            _ => span,
+        };
+        let whole = Span { start: first.start, end: self.current.span.end.max(span.end) };
+        self.expressions.push(Expr { kind, span, whole });
         ExprId(self.expressions.len() as u32 - 1)
     }
 
@@ -262,6 +279,7 @@ impl<'a> Parser<'a> {
             self.unsaid.starts.push(self.current.span.start);
             self.next_statement(&mut block, false);
         }
+        block.span.end = self.current.span.end;
         block
     }
 
@@ -338,7 +356,7 @@ impl<'a> Parser<'a> {
     /// the `}`.
     fn block(&mut self) -> Block {
         let open = self.current.span;
-        let mut block = Block::default();
+        let mut block = Block { span: open, ..Block::default() };
         self.blocks += 1;
         if self.enter() {
             self.advance();
@@ -349,6 +367,7 @@ impl<'a> Parser<'a> {
                 self.report_unclosed(open);
             }
         }
+        block.span.end = self.current.span.end;
         self.leave();
         self.blocks -= 1;
         block
@@ -434,7 +453,7 @@ impl<'a> Parser<'a> {
         let is_assignment = self.next_is(TokenKind::Equal) || self.compound().is_some();
         if is_assignment {
             let help = "an assignment has no value: give it a statement of its own";
-            self.report(self.next.span, "an assignment cannot be part of an expression").help =
+            self.report(self.next.span, "an assignment can't be part of an expression").help =
                 Some(help.into());
             return;
         }
@@ -540,13 +559,13 @@ impl<'a> Parser<'a> {
     /// Reports the current operator for changing something that cannot change.
     fn report_not_a_place(&mut self) {
         let Token { kind, span, .. } = self.current;
-        self.report(span, format!("cannot assign to this expression with {}", kind.describe()))
+        self.report(span, format!("can't assign to this expression with {}", kind.describe()))
             .help =
             Some("only a variable, a list or map entry, or a property can be assigned to".into());
     }
 
     fn place(&self, id: ExprId) -> Option<Place> {
-        let Expr { kind, span } = &self.expressions[id.0 as usize];
+        let Expr { kind, span, .. } = &self.expressions[id.0 as usize];
         Some(match *kind {
             ExprKind::Name(symbol) => Place::Name(Name { symbol, span: *span }),
             ExprKind::Property { object, name } => Place::Property { object, name, span: *span },
@@ -564,7 +583,7 @@ impl<'a> Parser<'a> {
         if !literal {
             return None;
         }
-        let Expr { kind, span } = self.expressions[id.0 as usize].clone();
+        let Expr { kind, span, .. } = self.expressions[id.0 as usize].clone();
         let plain = |parser: &Self, id| match parser.place(id) {
             Some(Place::Name(name)) => Some(name),
             _ => None,

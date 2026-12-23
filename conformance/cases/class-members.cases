@@ -269,7 +269,7 @@ class W {
 }
 new W(5).show();
 --- err
-name error: `describe` is not defined
+name error: there is no variable called `describe`
  --> main.gs:4:18
   |
 4 |     show() { return describe(); }
@@ -285,7 +285,7 @@ class W {
 }
 new W().show();
 --- err
-name error: `helper` is not defined
+name error: there is no variable called `helper`
  --> main.gs:3:18
   |
 3 |     show() { return helper(); }
@@ -301,7 +301,7 @@ class W {
 }
 new W().show();
 --- err
-name error: `describe` is not defined
+name error: there is no variable called `describe`
  --> main.gs:3:18
   |
 3 |     show() { return describe(); }

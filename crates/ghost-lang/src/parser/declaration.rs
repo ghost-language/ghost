@@ -103,7 +103,7 @@ impl Parser<'_> {
             let mut default = None;
             if self.at(TokenKind::Equal) {
                 if rest {
-                    self.report(self.current.span, "a rest parameter cannot have a default value");
+                    self.report(self.current.span, "a rest parameter can't have a default value");
                     break;
                 }
                 self.advance();

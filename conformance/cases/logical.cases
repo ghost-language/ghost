@@ -107,18 +107,20 @@ boolean true
 === logical-operand-errors-1
 let x = null; x and true;
 --- err
-type error: cannot use `and` with null on the left
+type error: can't use `and` with null on the left
  --> main.gs:1:17
   |
 1 | let x = null; x and true;
   |                 ^^^
   |
+  = `x` is null
+  = `x` was made null at main.gs:1:5
   = help: compare it first, as in `x != null`
 
 === logical-operand-errors-2
 1 and 2;
 --- err
-type error: cannot use `and` with number on the left
+type error: can't use `and` with a number on the left
  --> main.gs:1:3
   |
 1 | 1 and 2;
@@ -127,7 +129,7 @@ type error: cannot use `and` with number on the left
 === logical-operand-errors-3
 "a" or false;
 --- err
-type error: cannot use `or` with string on the left
+type error: can't use `or` with a string on the left
  --> main.gs:1:5
   |
 1 | "a" or false;
@@ -136,7 +138,7 @@ type error: cannot use `or` with string on the left
 === logical-operand-errors-4
 true and 1;
 --- err
-type error: cannot use `and` with number on the right
+type error: can't use `and` with a number on the right
  --> main.gs:1:6
   |
 1 | true and 1;
@@ -145,10 +147,12 @@ type error: cannot use `and` with number on the right
 === logical-operand-errors-5
 let y = null; false or y;
 --- err
-type error: cannot use `or` with null on the right
+type error: can't use `or` with null on the right
  --> main.gs:1:21
   |
 1 | let y = null; false or y;
   |                     ^^
   |
+  = `y` is null
+  = `y` was made null at main.gs:1:5
   = help: compare it first, as in `x != null`

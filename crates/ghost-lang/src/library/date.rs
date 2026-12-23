@@ -28,7 +28,7 @@ pub(super) const METHODS: Functions = &[
     ("parseISO", "date.parseISO()", Arity(1, 1), |machine, args| {
         let text = machine.string(args, 0)?;
         let date = parse(&text).ok_or_else(|| {
-            let message = format!("`{}` cannot read `{}` as an ISO 8601 date", args.name, &**text);
+            let message = format!("`{}` can't read `{}` as an ISO 8601 date", args.name, &**text);
             let help = "an ISO date looks like 2024-01-15 or 2024-01-15T09:30:00Z";
             Box::new(Fault::new(Kind::Value, message).with_help(help))
         })?;
@@ -44,7 +44,7 @@ pub(super) const METHODS: Functions = &[
     ("toUnixNano", "date.toUnixNano()", Arity(1, 1), |machine, args| {
         let date = machine.date_at(args, 0)?;
         i64::try_from(date.nanoseconds()).map(Value::Integer).map_err(|_| {
-            let message = format!("`{}` cannot count as far as {}", args.name, *date);
+            let message = format!("`{}` can't count as far as {}", args.name, *date);
             let help = "a whole number holds the nanoseconds of the years 1678 to 2261";
             Box::new(Fault::new(Kind::Value, message).with_help(help))
         })
@@ -181,7 +181,7 @@ impl Machine {
     fn date_at(&self, args: Args, index: usize) -> Outcome<Gc<Date>> {
         match self.argument(args, index) {
             Value::Date(date) => Ok(date),
-            other => Err(args.refuse(index, "a date", other.type_name())),
+            other => Err(args.refuse(index, "a date", other)),
         }
     }
 
@@ -253,7 +253,7 @@ fn add_duration(machine: &mut Machine, args: Args, sign: i64) -> Outcome {
     let date = machine.date_at(args, 0)?;
     let duration = match machine.argument(args, 1) {
         Value::Duration(duration) => duration,
-        other => return Err(args.refuse(1, "a duration", other.type_name())),
+        other => return Err(args.refuse(1, "a duration", other)),
     };
     machine.date(date.add(&duration, sign), args)
 }

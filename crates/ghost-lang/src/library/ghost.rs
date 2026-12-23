@@ -28,10 +28,6 @@ fn abort(machine: &mut Machine, args: Args) -> Outcome {
     match machine.argument(args, 0) {
         Value::Null => Ok(Value::Null),
         reason @ Value::String(_) => Err(fault(Kind::Value, display::text(reason))),
-        other => {
-            let (name, got) = (args.name, other.type_name());
-            let message = format!("`{name}` expects argument 1 to be a string or null, got {got}");
-            Err(fault(Kind::Argument, message))
-        }
+        other => Err(args.refuse(0, "a string or null", other)),
     }
 }

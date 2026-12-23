@@ -5,10 +5,10 @@
 //! had. Where that happened a `let` goes, a `;` goes wherever one was left out, and
 //! the rest of the text stays as it was.
 
-use crate::color::Profile;
 use crate::fault::Fault;
 use crate::names::{Names, Symbol};
 use crate::parser;
+use crate::render::{Look, reports};
 use crate::source::Sources;
 use crate::tree::{
     Block, ExprId, ExprKind, Function, MapKey, Member, Name, Place, Stmt, Target, Tree,
@@ -31,13 +31,11 @@ pub fn convert(
     name: &str,
     text: &str,
     offers_everything: bool,
-    profile: Profile,
+    look: impl Into<Look>,
 ) -> Result<Converted, String> {
     let (mut sources, mut names) = (Sources::default(), Names::default());
-    let shown = |sources: &Sources, faults: Vec<Fault>| {
-        let faults: Vec<_> = faults.iter().map(|fault| fault.render(sources, profile)).collect();
-        faults.join("\n")
-    };
+    let look = look.into();
+    let shown = |sources: &Sources, faults: Vec<Fault>| reports(&faults, sources, look);
     let source = sources.add(name, text);
     let (tree, unsaid) = parser::parse_older(&sources, source, &mut names)
         .map_err(|faults| shown(&sources, faults))?;

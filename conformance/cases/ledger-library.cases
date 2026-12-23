@@ -187,7 +187,7 @@ NaN NaN NaN NaN
 import "ghost:math";
 math.dot([[1, 2]], [["a"], [1]]);
 --- err
-argument error: `math.dot()` expects argument 2 to be a list of numbers, got string at index 0
+argument error: `math.dot()` expects argument 2 to be a list of numbers, got a string at index 0
  --> main.gs:2:6
   |
 2 | math.dot([[1, 2]], [["a"], [1]]);
@@ -227,7 +227,7 @@ text
 import "ghost:json";
 json.encode({1: "a", "1": "b"});
 --- err
-value error: `json.encode()` cannot tell the keys `1` and `"1"` apart
+value error: `json.encode()` can't tell the keys `1` and `"1"` apart
  --> main.gs:2:6
   |
 2 | json.encode({1: "a", "1": "b"});

@@ -5,7 +5,7 @@
 //! taken as one piece, however many lines it has.
 
 use crate::history::History;
-use crate::terminal::{self, Raw};
+use crate::terminal::{self, Raw, Stream};
 use std::io::{self, BufRead, IsTerminal, Write};
 
 /// What stands before every line but the first of a piece of text.
@@ -24,7 +24,7 @@ pub fn read(prompt: &str, history: &History) -> io::Result<Option<String>> {
         && std::env::var_os("TERM").is_none_or(|term| term != "dumb");
     if let Some(_raw) = can_edit.then(Raw::new).flatten() {
         write!(out, "{PASTE_ON}")?;
-        let line = edit(prompt, history, &mut keys, &mut out, terminal::width);
+        let line = edit(prompt, history, &mut keys, &mut out, || terminal::width(Stream::Output));
         write!(out, "{PASTE_OFF}\r\n")?;
         out.flush()?;
         return line;

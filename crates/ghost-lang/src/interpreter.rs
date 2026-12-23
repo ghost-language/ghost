@@ -2,10 +2,12 @@
 
 use crate::color::Profile;
 use crate::display;
+use crate::explain::explain;
 use crate::fault::{Fault, Kind};
 use crate::heap::STOP;
 use crate::library::random::Random;
 use crate::machine::Machine;
+use crate::render::Look;
 use crate::value::Value;
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -21,7 +23,7 @@ use std::time::Duration;
 /// ghost.run("main.gs", "console.log(`1 + 1 is ${1 + 1}`);").unwrap();
 ///
 /// let faults = ghost.run("main.gs", "let x = 1 + null;").unwrap_err();
-/// assert_eq!(faults[0].message, "cannot use `+` between number and null");
+/// assert_eq!(faults[0].message, "can't add a number and null");
 /// ```
 pub struct Interpreter {
     machine: Machine,
@@ -65,8 +67,8 @@ impl Interpreter {
     /// Says where to report a fault that does not stop the program, which is one
     /// in a function that answers a request. It is standard error by default.
     #[cfg(feature = "http")]
-    pub fn set_reports(&mut self, out: impl Write + 'static, profile: Profile) {
-        self.machine.reports = (Box::new(out), profile);
+    pub fn set_reports(&mut self, out: impl Write + 'static, look: impl Into<Look>) {
+        self.machine.reports = (Box::new(out), look.into());
     }
 
     /// Lets a host end `http.listen()`, which otherwise never returns. `is_over`
@@ -151,15 +153,26 @@ impl Interpreter {
         work: impl FnOnce(&mut Machine) -> Result<T, Vec<Fault>>,
     ) -> Result<T, Vec<Fault>> {
         let machine = &mut self.machine;
-        catch_unwind(AssertUnwindSafe(|| work(machine))).unwrap_or_else(|_| {
+        catch_unwind(AssertUnwindSafe(|| {
+            work(machine).map_err(|mut faults| {
+                faults.iter_mut().for_each(|fault| explain(fault, &machine.sources));
+                faults
+            })
+        }))
+        .unwrap_or_else(|_| {
             let help = "this is a bug in Ghost, not in your program; please report it";
             Err(vec![Fault::new(Kind::Internal, "Ghost stopped unexpectedly").with_help(help)])
         })
     }
 
-    /// A fault as a terminal shows it. There is no newline at the end.
-    pub fn render(&self, fault: &Fault, profile: Profile) -> String {
-        fault.render(&self.machine.sources, profile)
+    /// A fault as its reader sees it. There is no newline at the end.
+    pub fn render(&self, fault: &Fault, look: impl Into<Look>) -> String {
+        fault.render(&self.machine.sources, look)
+    }
+
+    /// Everything that is wrong with a program, in one report.
+    pub fn render_all(&self, faults: &[Fault], look: impl Into<Look>) -> String {
+        crate::render::reports(faults, &self.machine.sources, look.into())
     }
 
     /// A handle that stops the running program from another thread.

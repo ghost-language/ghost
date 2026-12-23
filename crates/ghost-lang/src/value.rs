@@ -118,6 +118,18 @@ impl Value {
             Value::Duration(_) => "duration",
         }
     }
+
+    /// What it is, as a sentence says it: `a number`, `null`.
+    pub fn described(self) -> String {
+        match self {
+            Value::Instance(instance) => format!("an instance of `{}`", instance.class.body.name),
+            Value::Module(_) => "a module".into(),
+            _ => match self.type_name() {
+                "null" => "null".into(),
+                name => format!("a {name}"),
+            },
+        }
+    }
 }
 
 impl Heap {

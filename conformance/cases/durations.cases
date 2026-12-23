@@ -123,7 +123,7 @@ argument error: `date.durationBetween()` expects 2 arguments, got 1
 import "ghost:date";
 date.addDuration(date.now(), "not a duration");
 --- err
-argument error: `date.addDuration()` expects argument 2 to be a duration, got string
+argument error: `date.addDuration()` expects argument 2 to be a duration, got a string
  --> main.gs:2:6
   |
 2 | date.addDuration(date.now(), "not a duration");

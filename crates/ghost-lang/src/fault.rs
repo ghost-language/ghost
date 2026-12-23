@@ -5,8 +5,10 @@
 //! which calls were in flight. One renderer turns it into every message Ghost
 //! prints, so nothing else builds a message by hand.
 
-use crate::color::Profile;
+use crate::display;
+use crate::render::Look;
 use crate::source::{Position, Sources};
+use crate::value::Value;
 use std::fmt;
 
 /// What sort of thing went wrong.
@@ -33,6 +35,8 @@ pub enum Kind {
     Import,
     /// The world outside the program failing.
     System,
+    /// Calls inside calls, more than there is room for.
+    Overflow,
     /// A bug in Ghost itself.
     Internal,
 }
@@ -49,14 +53,17 @@ impl fmt::Display for Kind {
             Kind::Property => "property error",
             Kind::Import => "import error",
             Kind::System => "system error",
+            Kind::Overflow => "stack overflow",
             Kind::Internal => "internal error",
         })
     }
 }
 
-/// A runaway recursion has thousands of identical frames, and the first few say
-/// all there is to say.
+/// How many calls a report names, besides those it folds up.
 const MAX_FRAMES: usize = 8;
+
+/// How many calls can take turns and still be seen to repeat.
+const MAX_CYCLE: usize = 3;
 
 /// One call that was in progress when a fault was raised.
 #[derive(Clone, Debug, PartialEq)]
@@ -65,6 +72,82 @@ pub struct Frame {
     pub name: Option<String>,
     /// Where it was called.
     pub position: Option<Position>,
+    /// Set where a runaway recursion was folded up.
+    pub repeats: Option<Repeats>,
+}
+
+impl Frame {
+    /// A call to a function, and where it was made.
+    pub fn new(name: Option<String>, position: Option<Position>) -> Self {
+        Frame { name, position, repeats: None }
+    }
+
+    fn is_like(&self, other: &Frame) -> bool {
+        self.name == other.name && self.position == other.position
+    }
+}
+
+/// Calls that came again and again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Repeats {
+    /// How many calls take turns, this one being the last of them.
+    pub calls: usize,
+    /// How many more times they came.
+    pub times: usize,
+}
+
+/// A piece of source that a report says something about.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Label {
+    /// Where it is.
+    pub position: Position,
+    /// The type of the value there, or another remark. It is empty where the
+    /// message has said it all.
+    pub what: String,
+    /// The value, shortened, unless its type says everything.
+    pub value: String,
+}
+
+/// Where something in a report began.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Origin {
+    /// The variable it is about.
+    pub name: String,
+    /// What happened there, such as `got its value`.
+    pub what: &'static str,
+    /// The place.
+    pub label: Label,
+}
+
+/// Which part of the code at fault a value was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Part {
+    Left,
+    Right,
+    /// What an operator with one side was given.
+    Operand,
+    /// What a property, a method or an index was asked of.
+    Object,
+    Index,
+    /// What was called.
+    Callee,
+    Argument(usize),
+}
+
+/// What the machine knows when something fails and only a report needs.
+/// [`crate::explain`] turns it into labels.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Clue {
+    /// A value, by its type and written out.
+    Value(Part, String, String),
+    /// The variable that was probably meant.
+    Meant(String),
+    /// The fault is about a name that was declared somewhere else.
+    Declared,
+    /// What follows from the value being null, to put after "so".
+    So(String),
+    /// How deep the calls went is the fault.
+    Depth,
 }
 
 /// A single failure, described rather than formatted.
@@ -81,8 +164,19 @@ pub struct Fault {
     pub position: Option<Position>,
     /// The calls it passed through, innermost first.
     pub trace: Vec<Frame>,
-    /// How many calls were left out of the trace once it filled up.
+    /// How many calls were left out before the last one, once the trace filled up.
     pub hidden: usize,
+    /// The values that did not fit, and where in the source they are.
+    pub labels: Vec<Label>,
+    /// Where a value that did not fit came from, if that is certain.
+    pub origin: Option<Origin>,
+    /// The line at fault as it could be written instead.
+    pub fix: Option<String>,
+    /// Where the name that `help` suggests was declared.
+    pub meant: Option<Position>,
+    pub(crate) clues: Vec<Clue>,
+    /// How far into its next turn a recursion being folded up is.
+    turn: usize,
 }
 
 impl Fault {
@@ -95,6 +189,12 @@ impl Fault {
             position: None,
             trace: Vec::new(),
             hidden: 0,
+            labels: Vec::new(),
+            origin: None,
+            fix: None,
+            meant: None,
+            clues: Vec::new(),
+            turn: 0,
         }
     }
 
@@ -109,19 +209,93 @@ impl Fault {
         self
     }
 
-    /// Records a call the fault passed through on its way out.
-    pub fn with_frame(mut self, frame: Frame) -> Self {
-        if self.trace.len() < MAX_FRAMES {
-            self.trace.push(frame);
-        } else {
-            self.hidden += 1;
-        }
+    /// A name that stands for nothing.
+    pub(crate) fn unknown(name: &str) -> Self {
+        Fault::new(Kind::Name, format!("there is no variable called `{name}`"))
+    }
+
+    /// Suggests the name that was probably meant.
+    pub(crate) fn meaning(self, name: &str) -> Self {
+        let is_variable = self.kind == Kind::Name;
+        let fault = self.with_help(format!("did you mean `{name}`?"));
+        if is_variable { fault.with_clue(Clue::Meant(name.into())) } else { fault }
+    }
+
+    pub(crate) fn with_clue(mut self, clue: Clue) -> Self {
+        self.clues.push(clue);
         self
     }
 
-    /// The full report, as a terminal shows it. There is no newline at the end.
-    pub fn render(&self, sources: &Sources, profile: Profile) -> String {
-        crate::render::report(self, sources, profile)
+    /// Notes a value that took part in the fault.
+    pub(crate) fn about(self, part: Part, value: Value) -> Self {
+        let kind = value.type_name();
+        let (kind, text) = match value {
+            Value::Instance(instance) => ("instance", instance.class.body.name.to_string()),
+            Value::Class(class) => ("class", class.body.name.to_string()),
+            Value::Module(module) => ("module", module.name.to_string()),
+            _ => (kind, display::brief(value)),
+        };
+        let text = if text == kind { String::new() } else { text };
+        self.with_clue(Clue::Value(part, kind.into(), text))
+    }
+
+    /// Records a call the fault passed through on its way out. Calls that repeat
+    /// are folded up, and the last one is always kept: it is where it all began.
+    pub fn with_frame(mut self, frame: Frame) -> Self {
+        let count = self.trace.len();
+        if self.hidden > 0 {
+            self.hidden += 1;
+            self.trace[count - 1] = frame;
+            return self;
+        }
+        if let Some(Frame { repeats: Some(Repeats { calls, .. }), .. }) = self.trace.last() {
+            let (calls, start) = (*calls, count - *calls);
+            let turn = self.turn;
+            if self.trace[start + turn].is_like(&frame) {
+                self.turn = (turn + 1) % calls;
+                if self.turn == 0
+                    && let Some(repeats) = &mut self.trace[count - 1].repeats
+                {
+                    repeats.times += 1;
+                }
+                return self;
+            }
+            // It stopped partway through a turn, whose calls are named after all.
+            self.turn = 0;
+            let begun: Vec<_> = self.trace[start..start + turn].to_vec();
+            begun.into_iter().for_each(|frame| self.push(frame));
+        }
+        self.push(frame);
+        self
+    }
+
+    fn push(&mut self, frame: Frame) {
+        if self.trace.len() >= MAX_FRAMES
+            && self.trace.last().is_some_and(|last| last.repeats.is_none())
+        {
+            // The one that was last is not any more.
+            self.hidden += 1;
+            self.trace.pop();
+        }
+        self.trace.push(frame);
+        let all = &self.trace;
+        let cycle = (1..=MAX_CYCLE).find(|calls| {
+            let Some(start) = all.len().checked_sub(3 * calls) else { return false };
+            (start..all.len() - calls).all(|index| {
+                all[index].repeats.is_none() && all[index].is_like(&all[index + calls])
+            })
+        });
+        if let Some(calls) = cycle {
+            self.trace.truncate(self.trace.len() - 2 * calls);
+            let last = self.trace.last_mut().expect("one turn is left");
+            last.repeats = Some(Repeats { calls, times: 2 });
+            self.turn = 0;
+        }
+    }
+
+    /// The full report. There is no newline at the end.
+    pub fn render(&self, sources: &Sources, look: impl Into<Look>) -> String {
+        crate::render::report(self, sources, look.into())
     }
 
     /// The fault on one line, `main.gs:3:12: type error: …`, for tools.

@@ -240,7 +240,7 @@ console.log(math.round(math.angle(0, 0, 1, 1), 12));
 import "ghost:math";
 math.inverse([[1, 2], [2, 4]]);
 --- err
-value error: `math.inverse()` cannot invert a singular matrix
+value error: `math.inverse()` can't invert a singular matrix
  --> main.gs:2:6
   |
 2 | math.inverse([[1, 2], [2, 4]]);
@@ -250,7 +250,7 @@ value error: `math.inverse()` cannot invert a singular matrix
 import "ghost:math";
 math.solve([[1, 2], [2, 4]], [1, 2]);
 --- err
-value error: `math.solve()` cannot solve a singular system
+value error: `math.solve()` can't solve a singular system
  --> main.gs:2:6
   |
 2 | math.solve([[1, 2], [2, 4]], [1, 2]);
@@ -270,7 +270,7 @@ argument error: `math.transpose()` expects every row of argument 1 to be the sam
 import "ghost:math";
 math.add([1, 2], [1, 2, 3]);
 --- err
-value error: `math.add()` shapes 2 and 3 cannot be combined
+value error: `math.add()` shapes 2 and 3 can't be combined
  --> main.gs:2:6
   |
 2 | math.add([1, 2], [1, 2, 3]);
@@ -280,7 +280,7 @@ value error: `math.add()` shapes 2 and 3 cannot be combined
 import "ghost:math";
 math.reshape([1, 2, 3], 2, 2);
 --- err
-value error: `math.reshape()` cannot fit 3 values into the requested shape
+value error: `math.reshape()` can't fit 3 values into the requested shape
  --> main.gs:2:6
   |
 2 | math.reshape([1, 2, 3], 2, 2);
@@ -320,7 +320,7 @@ value error: `math.max()` expects at least one value
 import "ghost:math";
 math.divide(1, 0);
 --- err
-value error: `math.divide()` cannot divide by zero
+value error: `math.divide()` can't divide by zero
  --> main.gs:2:6
   |
 2 | math.divide(1, 0);
@@ -330,7 +330,7 @@ value error: `math.divide()` cannot divide by zero
 import "ghost:math";
 math.mod(1, 0);
 --- err
-value error: `math.mod()` cannot divide by zero
+value error: `math.mod()` can't divide by zero
  --> main.gs:2:6
   |
 2 | math.mod(1, 0);
@@ -350,7 +350,7 @@ value error: `math.percentile()` expects a position between 0 and 100, got 101
 import "ghost:math";
 math.normalize([0, 0]);
 --- err
-value error: `math.normalize()` cannot normalize a vector of length zero
+value error: `math.normalize()` can't normalize a vector of length zero
  --> main.gs:2:6
   |
 2 | math.normalize([0, 0]);

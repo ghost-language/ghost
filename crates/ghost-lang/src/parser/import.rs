@@ -188,7 +188,7 @@ impl Parser<'_> {
                 return Stmt::Expression(self.add(ExprKind::Null, export));
             }
             TokenKind::Import => {
-                self.report(export, "an import cannot be exported as it is written").help =
+                self.report(export, "an import can't be exported as it is written").help =
                     Some("import first, and pass on what is needed: `export { name }`".into());
             }
             _ => {}

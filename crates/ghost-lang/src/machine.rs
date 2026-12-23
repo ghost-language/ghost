@@ -21,13 +21,15 @@ use crate::class::Site;
 use crate::color::Profile;
 use crate::compiler::Strings;
 use crate::display;
-use crate::fault::{Fault, Frame as TraceFrame, Kind};
+use crate::fault::{Clue, Fault, Frame as TraceFrame, Kind, Part};
 use crate::heap::STOP;
 use crate::library::arguments::check_count;
 use crate::library::random::Random;
 use crate::library::{self, Args, Methods, Patterns, Scheme};
 use crate::names::{Names, Symbol};
 use crate::ops::{self, fault};
+#[cfg(feature = "http")]
+use crate::render::Look;
 use crate::source::{Position, Sources, Span};
 use crate::suggest::nearest;
 use crate::tree::{BinaryOp, LogicalOp};
@@ -85,7 +87,7 @@ pub(crate) struct Machine {
     pub on_terminal: bool,
     /// Where faults that do not stop the program are reported, and how styled.
     #[cfg(feature = "http")]
-    pub reports: (Box<dyn Write>, Profile),
+    pub reports: (Box<dyn Write>, Look),
     /// What `ghost:http` serves.
     #[cfg(feature = "http")]
     pub serving: library::http::Serving,
@@ -135,7 +137,7 @@ impl Machine {
             profile: Profile::Plain,
             on_terminal: false,
             #[cfg(feature = "http")]
-            reports: (Box::new(std::io::stderr()), Profile::Plain),
+            reports: (Box::new(std::io::stderr()), Profile::Plain.into()),
             #[cfg(feature = "http")]
             serving: library::http::Serving::default(),
             arguments: Vec::new(),
@@ -906,7 +908,7 @@ impl Machine {
         // SAFETY: up to the caller.
         let (left, right) = unsafe { (*left, *right) };
         let answer = if let Some(answer) = ops::arithmetic(operator, left, right) {
-            answer?
+            answer.map_err(|fault| Box::new(fault.about(Part::Right, right)))?
         } else {
             match (operator, left, right) {
                 (BinaryOp::Add, Value::String(a), Value::String(b)) => {
@@ -918,10 +920,10 @@ impl Machine {
                 (_, Value::List(_), Value::List(_) | Value::Integer(_) | Value::Decimal(_))
                 | (_, Value::Integer(_) | Value::Decimal(_), Value::List(_)) => {
                     let complaint =
-                        format_args!("cannot use `{}` between these values:", operator.symbol());
+                        format_args!("can't use `{}` on these values:", operator.symbol());
                     broadcast(&mut self.heap, [left, right], complaint, &mut |[a, b]| {
                         ops::arithmetic(operator, a, b)
-                            .unwrap_or_else(|| Err(ops::unsuited(operator, a, b)))
+                            .unwrap_or_else(|| Err(Box::new(ops::unsuited_items(operator, a, b))))
                     })?
                 }
                 _ => return Err(ops::unsuited(operator, left, right)),
@@ -976,10 +978,11 @@ impl Machine {
     fn spread(&mut self, to: Reg, from: Reg) -> Outcome<()> {
         let value = self.get(from);
         let Value::List(items) = value else {
-            let message = format!("cannot spread {}, only a list", value.type_name());
+            let message = format!("can't spread {}, only a list", value.described());
             let help =
                 "`...` expands a list's elements in place, as in `f(...list)` or `[...list, 1]`";
-            return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
+            let fault = Fault::new(Kind::Type, message).with_help(help);
+            return Err(Box::new(fault.about(Part::Operand, value)));
         };
         let to = list(self.get(to));
         if to.len() + items.len() > ops::MAX_ITEMS {
@@ -1027,7 +1030,7 @@ impl Machine {
         match object {
             Value::List(list) => {
                 let Some(place) = position(object, index)? else {
-                    let mut message = String::from("cannot assign to index ");
+                    let mut message = String::from("can't assign to index ");
                     display::write(&mut message, index);
                     message.push_str(", which is before the start of the list");
                     return Err(fault(Kind::Index, message));
@@ -1046,9 +1049,10 @@ impl Machine {
                 Ok(())
             }
             Value::String(_) => {
-                let message = "cannot assign into string";
+                let message = "can't assign into a string";
                 let help = "only lists and maps can be assigned into by index";
-                Err(Box::new(Fault::new(Kind::Type, message).with_help(help)))
+                let fault = Fault::new(Kind::Type, message).with_help(help);
+                Err(Box::new(fault.about(Part::Object, object)))
             }
             _ => Err(not_indexable(object)),
         }
@@ -1085,7 +1089,7 @@ impl Machine {
                 let mut fault = Fault::new(Kind::Property, message);
                 let known = module.members.iter().map(|member| self.names.text(member.0));
                 if let Some(meant) = nearest(name, known) {
-                    fault = fault.with_help(format!("did you mean `{}.{meant}`?", module.name));
+                    fault = fault.meaning(&format!("{}.{meant}", module.name));
                 }
                 // This one is about the name, which the machine has just read, and
                 // not about the dot.
@@ -1101,8 +1105,18 @@ impl Machine {
             }
             _ => {
                 let name = self.names.text(name);
-                let message = format!("cannot read property `{name}` of {}", object.type_name());
-                Err(fault(Kind::Property, message))
+                let message = format!("{} has no property `{name}`", object.described());
+                let fault = Fault::new(Kind::Property, message).about(Part::Object, object);
+                let fault = fault.with_clue(Clue::So(format!("it has no `{name}`")));
+                let methods = self.methods.names_for(object);
+                Err(Box::new(match nearest(name, methods.iter().copied()) {
+                    _ if matches!(object, Value::Null) => fault,
+                    _ if methods.contains(&name) => {
+                        fault.with_help(format!("it is a method, so call it: `{name}()`"))
+                    }
+                    Some(meant) => fault.meaning(&format!("{meant}()")),
+                    None => fault,
+                }))
             }
         }
     }
@@ -1118,9 +1132,12 @@ impl Machine {
                 self.find_entry(map, site);
             }
             object => {
-                let message = format!("cannot set a property on {}", object.type_name());
+                let name = self.names.text(site.name);
+                let message = format!("can't set a property on {}", object.described());
                 let help = "properties can be set on class instances and on maps";
-                return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
+                let fault = Fault::new(Kind::Type, message).with_help(help);
+                let so = Clue::So(format!("`{name}` can't be set on it"));
+                return Err(Box::new(fault.about(Part::Object, object).with_clue(so)));
             }
         }
         Ok(())
@@ -1155,9 +1172,11 @@ impl Machine {
                 (map.snapshot().into_iter().flat_map(|(key, value)| [key, value]).collect(), 2)
             }
             other => {
-                let message = format!("cannot loop over {}", other.type_name());
+                let message = format!("can't loop over {}", other.described());
                 let help = "`for ... in` walks a list or a map";
-                return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
+                let fault = Fault::new(Kind::Type, message).with_help(help);
+                let so = Clue::So("there is nothing to loop over".into());
+                return Err(Box::new(fault.about(Part::Operand, other).with_clue(so)));
             }
         };
         let items = self.heap.list(items);
@@ -1325,15 +1344,12 @@ impl Machine {
             return self.no_member(&instance.class, name);
         }
         let name = self.names.text(name);
-        let kind = object.type_name();
         if let Value::Module(module) = object {
             let message = format!("module `{}` has no method `{name}`", module.name);
             let fault = Fault::new(Kind::Property, message);
             let known = module.methods.keys().map(|name| self.names.text(*name));
             return Box::new(match nearest(name, known) {
-                Some(meant) => {
-                    fault.with_help(format!("did you mean `{}.{meant}()`?", module.name))
-                }
+                Some(meant) => fault.meaning(&format!("{}.{meant}()", module.name)),
                 None => fault,
             });
         }
@@ -1344,8 +1360,13 @@ impl Machine {
             let help = format!("methods are called on instances: `new {class}().{name}()`");
             return Box::new(Fault::new(Kind::Property, message).with_help(help));
         }
-        let article = if matches!(object, Value::Map(_)) { "a " } else { "" };
-        fault(Kind::Property, format!("{article}{kind} has no method `{name}`"))
+        let message = format!("{} has no method `{name}`", object.described());
+        let fault = Fault::new(Kind::Property, message).about(Part::Object, object);
+        let fault = fault.with_clue(Clue::So(format!("it has no `{name}()`")));
+        Box::new(match nearest(name, self.methods.names_for(object)) {
+            Some(meant) if !matches!(object, Value::Null) => fault.meaning(&format!("{meant}()")),
+            _ => fault,
+        })
     }
 
     /// Finds the entry a place in the program is about, noting where it is.
@@ -1390,7 +1411,7 @@ impl Machine {
                 self.files.give_up();
             }
             if is_call && self.frames.len() > floor {
-                let frame = TraceFrame { name: Some(self.call_name()), position: self.position() };
+                let frame = TraceFrame::new(Some(self.call_name()), self.position());
                 *fault = fault.with_frame(frame);
             }
         }
@@ -1465,21 +1486,21 @@ impl Machine {
         if self.is_declared_later(symbol, index as u32) {
             let message = format!("`{name}` is used before it is declared");
             let help = "its declaration has not run yet";
-            return Box::new(Fault::new(Kind::Name, message).with_help(help));
+            let fault = Fault::new(Kind::Name, message).with_help(help);
+            return Box::new(fault.with_clue(Clue::Declared));
         }
         // Text that is run while a program goes on only finds out here.
         let assigns = index.checked_sub(2).map(|before| chunk.code[before]);
         if let Some(Op::TrySetGlobal(..)) = assigns {
-            let message = format!("`{name}` is assigned to, but nothing declares it");
             let visible = self.visible_names(at);
             let known = visible.iter().map(|name| self.names.text(*name));
-            let help = match nearest(name, known) {
-                Some(meant) => format!("did you mean `{meant}`?"),
-                None => format!("write `let {name} = …` to make it"),
-            };
-            return Box::new(Fault::new(Kind::Name, message).with_help(help));
+            let fault = Fault::unknown(name);
+            return Box::new(match nearest(name, known) {
+                Some(meant) => fault.meaning(meant),
+                None => fault.with_help(format!("write `let {name} = …` to make it")),
+            });
         }
-        let fault = Fault::new(Kind::Name, format!("`{name}` is not defined"));
+        let fault = Fault::unknown(name);
         let import = |module: &str| format!("import it: `import \"ghost:{module}\"`");
         if library::MODULES.contains(&name) {
             let help = format!("`{name}` is not a global — {}", import(name));
@@ -1494,9 +1515,10 @@ impl Machine {
         }
         let visible = self.visible_names(at);
         let known = visible.iter().map(|name| self.names.text(*name));
-        let help = if let Some(meant) = nearest(name, known) {
-            format!("did you mean `{meant}`?")
-        } else if let Some(meant) = nearest(name, library::MODULES) {
+        if let Some(meant) = nearest(name, known) {
+            return Box::new(fault.meaning(meant));
+        }
+        let help = if let Some(meant) = nearest(name, library::MODULES) {
             format!("did you mean `{meant}`? {}", import(meant))
         } else {
             return Box::new(fault);
@@ -1619,13 +1641,13 @@ fn position(object: Value, index: Value) -> Outcome<Option<usize>> {
             None if number.trunc() == number => return Ok(None),
             None => {
                 let message = format!("a {} index has to be a whole number", object.type_name());
-                return Err(fault(Kind::Index, message));
+                return Err(Box::new(Fault::new(Kind::Index, message).about(Part::Index, index)));
             }
         },
         _ => {
-            let (object, index) = (object.type_name(), index.type_name());
-            let message = format!("a {object} index has to be a number, got {index}");
-            return Err(fault(Kind::Type, message));
+            let (object, got) = (object.type_name(), index.described());
+            let message = format!("a {object} index has to be a number, got {got}");
+            return Err(Box::new(Fault::new(Kind::Type, message).about(Part::Index, index)));
         }
     };
     Ok(usize::try_from(index).ok())
@@ -1637,20 +1659,20 @@ fn map_key(value: Value) -> Outcome<Key> {
         return Ok(key);
     }
     Err(match value {
-        Value::Decimal(_) => fault(Kind::Value, "NaN cannot be used as a map key"),
+        Value::Decimal(_) => fault(Kind::Value, "NaN can't be used as a map key"),
         _ => {
-            let message = format!("{} cannot be used as a map key", value.type_name());
-            Box::new(Fault::new(Kind::Type, message).with_help(library::KEY_HELP))
+            let message = format!("{} can't be used as a map key", value.described());
+            let fault = Fault::new(Kind::Type, message).with_help(library::KEY_HELP);
+            Box::new(fault.about(Part::Index, value))
         }
     })
 }
 
 #[cold]
 fn too_deep() -> Box<Fault> {
-    let message = format!("call depth of {MAX_CALLS} exceeded");
-    let help =
-        "a function is almost certainly calling itself without ever stopping; check its base case";
-    Box::new(Fault::new(Kind::Value, message).with_help(help))
+    let message = format!("more than {MAX_CALLS} calls are waiting for each other");
+    let help = "check the condition that should end it";
+    Box::new(Fault::new(Kind::Overflow, message).with_help(help).with_clue(Clue::Depth))
 }
 
 /// Roughly where the machine's own stack has got to.
@@ -1668,7 +1690,7 @@ fn too_many_callbacks(name: &str) -> Box<Fault> {
     let message = "functions given to methods are nested too deeply";
     let help =
         format!("the function given to `{name}` probably leads back to this call every time");
-    Box::new(Fault::new(Kind::Value, message).with_help(help))
+    Box::new(Fault::new(Kind::Overflow, message).with_help(help))
 }
 
 /// Looks up a function of a module, noting it where it is called.
@@ -1679,15 +1701,18 @@ fn find_native(module: Gc<Module>, site: &Site) -> Option<Gc<Native>> {
 }
 
 fn not_indexable(object: Value) -> Box<Fault> {
-    let message = format!("cannot index {}", object.type_name());
+    let message = format!("can't index {}", object.described());
     let help = "indexing works on lists, maps, and strings";
-    Box::new(Fault::new(Kind::Type, message).with_help(help))
+    let so = Clue::So("there is nothing to look up in it".into());
+    let fault = Fault::new(Kind::Type, message).with_help(help);
+    Box::new(fault.about(Part::Object, object).with_clue(so))
 }
 
 #[cold]
 fn not_callable(value: Value) -> Box<Fault> {
-    let message = format!("cannot call {}, which is not a function", value.type_name());
-    fault(Kind::Type, message)
+    let message = format!("can't call {}, which is not a function", value.described());
+    let fault = Fault::new(Kind::Type, message).about(Part::Callee, value);
+    Box::new(fault.with_clue(Clue::So("it can't be called".into())))
 }
 
 #[cold]
@@ -1698,9 +1723,10 @@ pub(crate) fn stopped() -> Box<Fault> {
 #[cold]
 fn not_a_boolean(value: Value, operator: LogicalOp, side: Side) -> Box<Fault> {
     let operator = if operator == LogicalOp::And { "and" } else { "or" };
-    let side = if side == Side::Left { "left" } else { "right" };
-    let message = format!("cannot use `{operator}` with {} on the {side}", value.type_name());
-    let mut fault = Fault::new(Kind::Type, message);
+    let (part, side) =
+        if side == Side::Left { (Part::Left, "left") } else { (Part::Right, "right") };
+    let message = format!("can't use `{operator}` with {} on the {side}", value.described());
+    let mut fault = Fault::new(Kind::Type, message).about(part, value);
     if matches!(value, Value::Null) {
         fault = fault.with_help("compare it first, as in `x != null`");
     }
@@ -1709,7 +1735,7 @@ fn not_a_boolean(value: Value, operator: LogicalOp, side: Side) -> Box<Fault> {
 
 #[cold]
 fn wrong_pattern(value: Value, wanted: &str) -> Box<Fault> {
-    let message = format!("cannot destructure {} as a {wanted}", value.type_name());
+    let message = format!("can't take {} apart as a {wanted}", value.described());
     let help = format!("a {wanted} pattern needs a {wanted} on the right of `=`");
-    Box::new(Fault::new(Kind::Type, message).with_help(help))
+    Box::new(Fault::new(Kind::Type, message).with_help(help).about(Part::Operand, value))
 }

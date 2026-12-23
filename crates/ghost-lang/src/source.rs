@@ -100,6 +100,19 @@ impl Sources {
         Some(format!("{}:{}:{}", place.name, place.line, place.column))
     }
 
+    /// How many lines a source has.
+    pub(crate) fn line_count(&self, id: SourceId) -> usize {
+        self.all[id.0 as usize].lines.len()
+    }
+
+    /// A line, counted from one, and where it starts.
+    pub(crate) fn line(&self, id: SourceId, number: usize) -> Option<(usize, &str)> {
+        let source = &self.all[id.0 as usize];
+        let start = *source.lines.get(number.checked_sub(1)?)? as usize;
+        let line = source.text[start..].split('\n').next()?;
+        Some((start, line.strip_suffix('\r').unwrap_or(line)))
+    }
+
     pub(crate) fn locate(&self, position: Position) -> Option<Place<'_>> {
         let source = &self.all[position.source.0 as usize];
         if source.name.is_empty() {

@@ -13,7 +13,7 @@ number 6
 === leaves-unfoldable-expressions-1 [L37]
 a + 1;
 --- err
-name error: `a` is not defined
+name error: there is no variable called `a`
  --> main.gs:1:1
   |
 1 | a + 1;
@@ -22,7 +22,7 @@ name error: `a` is not defined
 === leaves-unfoldable-expressions-2 [L37]
 foo() + 1;
 --- err
-name error: `foo` is not defined
+name error: there is no variable called `foo`
  --> main.gs:1:1
   |
 1 | foo() + 1;

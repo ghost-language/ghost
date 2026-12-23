@@ -1,6 +1,7 @@
 //! `console`: what a program prints and reads.
 
 use super::arguments::Args;
+use crate::color::Role;
 use crate::display;
 use crate::fault::Kind;
 use crate::machine::Machine;
@@ -47,9 +48,9 @@ fn print_line(machine: &mut Machine, args: Args, label: Option<&str>) -> Outcome
     {
         let profile = machine.profile;
         let label = match label {
-            "error" => profile.error(label),
-            "warning" => profile.warning(label),
-            _ => profile.debug(label),
+            "error" => profile.paint(Role::Error, label),
+            "warning" => profile.paint(Role::Warning, label),
+            _ => profile.paint(Role::Debug, label),
         };
         line.insert_str(0, &format!("{label}: "));
     }
@@ -72,7 +73,7 @@ fn read(machine: &mut Machine, args: Args) -> Outcome {
             let line = line.strip_suffix('\n').unwrap_or(&line);
             Ok(machine.heap.string(line.strip_suffix('\r').unwrap_or(line)))
         }
-        Err(why) => Err(fault(Kind::System, format!("cannot read from the terminal: {why}"))),
+        Err(why) => Err(fault(Kind::System, format!("can't read from the terminal: {why}"))),
     }
 }
 
@@ -81,7 +82,7 @@ impl Machine {
     pub fn print(&mut self, text: &str) -> Outcome {
         match self.out.write_all(text.as_bytes()) {
             Ok(()) => Ok(Value::Null),
-            Err(why) => Err(fault(Kind::System, format!("cannot write the output: {why}"))),
+            Err(why) => Err(fault(Kind::System, format!("can't write the output: {why}"))),
         }
     }
 

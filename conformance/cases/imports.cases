@@ -92,7 +92,7 @@ export let a = 1;
 running
 1 1
 --- err
-name error: `lib` is not defined
+name error: there is no variable called `lib`
  --> main.gs:6:1
   |
 6 | lib;
@@ -109,7 +109,7 @@ export let borrowed = 1;
 --- out
 1
 --- err
-name error: `borrowed` is not defined
+name error: there is no variable called `borrowed`
  --> main.gs:5:1
   |
 5 | borrowed;
@@ -187,7 +187,7 @@ import "b";
 +++ b.gs
 import "a";
 --- err
-import error: module `a` is still being imported, so it cannot be bound to a name yet
+import error: module `a` is still being imported, so it can't be bound to a name yet
  --> b.gs:1:1
   |
 1 | import "a";
@@ -221,7 +221,7 @@ import "a";
 +++ a.gs
 import "a";
 --- err
-import error: module `a` is still being imported, so it cannot be bound to a name yet
+import error: module `a` is still being imported, so it can't be bound to a name yet
  --> a.gs:1:1
   |
 1 | import "a";
@@ -260,7 +260,7 @@ import "lib";
 let x = );
 let y = );
 --- err
-syntax error: `)` cannot start an expression
+syntax error: `)` can't start an expression
  --> lib.gs:1:9
   |
 1 | let x = );
@@ -276,7 +276,7 @@ import "b";
 +++ b.gs
 export let x = 1 + null;
 --- err
-type error: cannot use `+` between number and null
+type error: can't add a number and null
  --> b.gs:1:18
   |
 1 | export let x = 1 + null;
@@ -292,7 +292,7 @@ go();
 +++ lib.gs
 export function fail() { return 1 + null; }
 --- err
-type error: cannot use `+` between number and null
+type error: can't add a number and null
  --> lib.gs:1:35
   |
 1 | export function fail() { return 1 + null; }
@@ -308,7 +308,7 @@ load();
 export function fail() { return 1 + null; }
 fail();
 --- err
-type error: cannot use `+` between number and null
+type error: can't add a number and null
  --> lib.gs:1:35
   |
 1 | export function fail() { return 1 + null; }

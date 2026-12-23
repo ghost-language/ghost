@@ -31,7 +31,7 @@ value error: abort example failed
 =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 
 --- err
-type error: cannot call class, which is not a function
+type error: can't call a class, which is not a function
   --> ada.gs:83:11
    |
 83 | let ada = Ada();
@@ -168,7 +168,7 @@ Shiba Inu
 hello world!
 greeting module runs hello
 --- err
-type error: cannot call class, which is not a function
+type error: can't call a class, which is not a function
  --> module.gs:5:11
   |
 5 | let dog = Animal();
@@ -219,7 +219,7 @@ autonomous robot
 start a
 start b
 --- err
-name error: `foo` is not defined
+name error: there is no variable called `foo`
  --> c.gs:1:13
   |
 1 | console.log(foo);
@@ -233,7 +233,7 @@ name error: `foo` is not defined
 --- copy examples
 --- args zoo/main.gs
 --- err
-type error: cannot call class, which is not a function
+type error: can't call a class, which is not a function
  --> main.gs:4:11
   |
 4 | let zoo = Zoo();
@@ -252,7 +252,7 @@ type error: cannot call class, which is not a function
 =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 
 --- err
-type error: cannot call class, which is not a function
+type error: can't call a class, which is not a function
   --> main.gs:16:11
    |
 16 | let ada = Ada();

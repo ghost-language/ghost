@@ -14,7 +14,7 @@ mod variables;
 
 use crate::bytecode::{Chunk, ImportPlan, MAX_REGISTERS, Op, Reg, Scope, Shared};
 use crate::class::Site;
-use crate::fault::{Fault, Kind};
+use crate::fault::{Clue, Fault, Kind};
 use crate::names::{Names, Symbol, Symbols};
 use crate::source::{Position, Span};
 use crate::tree::{Block, ExprId, Function, Import, Name, Place, Stmt, Target, Tree};
@@ -117,7 +117,7 @@ pub(crate) fn compile(
     for (_, name) in tree.exports.iter().filter(|_| all_known && !inside) {
         if globals.find(name.symbol).is_none() {
             let text = compiler.around.names.text(name.symbol);
-            let message = format!("cannot export `{text}`, which this file does not define");
+            let message = format!("can't export `{text}`, which this file does not define");
             compiler.report(Kind::Name, name.span, message, None);
         }
     }
@@ -295,11 +295,22 @@ impl Compiler<'_> {
     // Problems
 
     fn report(&mut self, kind: Kind, span: Span, message: String, help: Option<&str>) {
+        let mut fault = Fault::new(kind, message);
+        fault.help = help.map(str::to_string);
+        self.report_fault(fault, span);
+    }
+
+    fn report_fault(&mut self, mut fault: Fault, span: Span) {
         if self.problem.is_none() {
-            let position = Position { source: self.tree.source, span };
-            let mut fault = Fault::at(kind, position, message);
-            fault.help = help.map(str::to_string);
+            fault.position = Some(Position { source: self.tree.source, span });
             self.problem = Some(Box::new(fault));
+        }
+    }
+
+    /// Adds to what was just reported.
+    fn clue(&mut self, clue: Clue) {
+        if let Some(fault) = &mut self.problem {
+            fault.clues = vec![clue];
         }
     }
 

@@ -240,7 +240,7 @@ value error: `date.of()` expects an hour between 0 and 23, got 25
 import "ghost:date";
 date.parseISO("tomorrow");
 --- err
-value error: `date.parseISO()` cannot read `tomorrow` as an ISO 8601 date
+value error: `date.parseISO()` can't read `tomorrow` as an ISO 8601 date
  --> main.gs:2:6
   |
 2 | date.parseISO("tomorrow");

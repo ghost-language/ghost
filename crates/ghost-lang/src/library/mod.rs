@@ -88,6 +88,12 @@ impl<T> Table<T> {
     pub fn get(&self, name: Symbol) -> Option<Method<T>> {
         self.0.get(name.index()).copied().flatten()
     }
+
+    /// What the methods are called, without their type and brackets.
+    fn names(&self) -> impl Iterator<Item = &'static str> {
+        let methods = self.0.iter().flatten();
+        methods.filter_map(|method| Some(method.name.split_once('.')?.1.trim_end_matches("()")))
+    }
 }
 
 /// The methods of the built-in types.
@@ -111,6 +117,22 @@ impl Methods {
             number: Table::new(number::METHODS, names),
             duration: Table::new(date::DURATION_METHODS, names),
         }
+    }
+}
+
+impl Methods {
+    /// The names of the methods a value has. For reports, so not fast.
+    pub fn names_for(&self, value: Value) -> Vec<&'static str> {
+        let mut names: Vec<_> = match value {
+            Value::List(_) => self.list.names().collect(),
+            Value::Map(_) => self.map.names().collect(),
+            Value::String(_) => self.string.names().collect(),
+            Value::Integer(_) | Value::Decimal(_) => self.number.names().collect(),
+            Value::Duration(_) => self.duration.names().collect(),
+            _ => Vec::new(),
+        };
+        names.push("toString");
+        names
     }
 }
 
@@ -191,7 +213,7 @@ fn module(
 
 #[cold]
 pub(crate) fn too_long() -> Box<Fault> {
-    fault(Kind::Value, format!("a list cannot have more than {} elements", ops::MAX_ITEMS))
+    fault(Kind::Value, format!("a list can't have more than {} elements", ops::MAX_ITEMS))
 }
 
 /// Checks both ends of a run of elements or characters. `what` is what there are

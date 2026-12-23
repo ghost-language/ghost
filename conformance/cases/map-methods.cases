@@ -144,7 +144,7 @@ argument error: `map.set()` expects 2 arguments, got 1
 === map-method-errors-3
 {}.merge(1);
 --- err
-argument error: `map.merge()` expects argument 1 to be a map, got number
+argument error: `map.merge()` expects argument 1 to be a map, got a number
  --> main.gs:1:4
   |
 1 | {}.merge(1);
@@ -162,7 +162,7 @@ argument error: `map.remove()` expects 1 argument, got 0
 === map-method-errors-5
 {}.remove([1]);
 --- err
-type error: `map.remove()` cannot use list as a map key
+type error: `map.remove()` can't use a list as a map key
  --> main.gs:1:4
   |
 1 | {}.remove([1]);

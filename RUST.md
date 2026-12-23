@@ -438,7 +438,7 @@ so that is for the tuning before release, with profile-guided builds.
 
 Reports should be a pleasure to read, and so should everything else `ghost` prints:
 the prompt, `check`, `test`. Charm's Bubble Tea and Lip Gloss are the model. The
-look was drawn and agreed before being built:
+look was drawn and agreed before being built. Reports have it now:
 
 ```
  TYPE ERROR   Can't add a number and a string
@@ -446,17 +446,17 @@ look was drawn and agreed before being built:
   shop.gs:4
   3 │   let subtotal = price * count;
   4 │   return subtotal + label;
-    │          ────┬───   ──┬──
-    │              │        ╰ string  "each"
-    │              ╰ number  24
+    │          ───┬────   ──┬──
+    │             │         ╰ string  "each"
+    │             ╰ number  24
 
-  Try  put both in a template
-     return `${subtotal} ${label}`;
+  Try  put it in a template
+       return `${subtotal}${label}`;
 
   called from  total()  shop.gs:9
 ```
 
-What it has to do:
+What a report does:
 
 - **Say what was in the values,** not only their types: `number 24` under one side
   of the `+`, `string "each"` under the other.
@@ -467,17 +467,27 @@ What it has to do:
 - **Say where a bad value came from.** For `player.name` when `player` is `null`, the
   line that gave `player` its value, and what makes that `null`.
 - **Put several mistakes in one list,** with how many there are.
-- **Fold up what repeats:** "the same call 9,997 more times".
-- **Show only what differs** when `test` compares two lists or maps.
-- **Fit a narrow window,** and stay readable without colour. What goes to a file or a
-  pipe has no boxes or colour, and `--json` is for programs that read it.
+- **Fold up what repeats:** "the same call 4,093 more times".
+- **Fit a narrow window,** and stay readable without colour.
 
-Two more come after those: a way to look around after a crash, with the calls on one
+There are three layouts of the same facts. The one above is for a program that is
+run in a terminal. The prompt has a shorter one with a bar down its side, for the
+code is on the line above. A file or a pipe gets plain text without boxes or colour,
+as in SPEC.md §8.11, which is also what the cases compare.
+
+None of this costs a program anything until it fails. The machine notes which value
+was at fault and nothing else. `explain.rs` then reads the source again to find the
+code each value came from, so what a report says of an origin is only said when it is
+certain: of a variable that is never changed, or a parameter whose call is known.
+
+**Still to come:** `ghost test` shows only what differs between two lists or maps,
+and `--json` is for programs that read reports. Both come with those tools in 4d.
+After them: a way to look around after a crash, with the calls on one
 side and their variables on the other, and a watch mode that runs a program again
 when a file is saved and says when a mistake is gone.
 
-There is one renderer, as now. It draws with the pieces that *Programs in the
-terminal* gives everybody.
+There is one renderer, `render.rs`. When *Programs in the terminal* is built, it draws
+with the pieces that gives everybody.
 
 ### Waiting
 
@@ -1067,6 +1077,7 @@ Each phase ends on a check that either passes or does not.
 | **3. Standard library** *(done)* | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
 | **4. Command line** *(done on Linux; not yet run on macOS and Windows)* | Flags, exit codes, REPL with its own line editor, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
 | **4b. Variables and statements** *(done, but `grid` is 12% slower)* | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
+| **4b½. Error reports** *(done)* | *What the terminal shows* in §6, but for what needs `ghost test` and `ghost check`. | Every report of the suite has been read again. What fails, and where, is as before. Every failure in the suite can be drawn at any width. |
 | **4c. Classes** | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
 | **4d. The rest of the language** | *The rest of the language* in §6: errors first, then short functions and `null`, then the others. `fmt`, `check` and `test`. | The same. |
 | **4e. Waiting** | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |

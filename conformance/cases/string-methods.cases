@@ -211,7 +211,7 @@ string ["a", "a", "a"]
 === string-method-errors-1
 "ab".repeat(-1);
 --- err
-value error: `string.repeat()` count cannot be negative, got -1
+value error: `string.repeat()` count can't be negative, got -1
  --> main.gs:1:6
   |
 1 | "ab".repeat(-1);

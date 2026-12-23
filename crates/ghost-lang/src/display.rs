@@ -11,8 +11,22 @@ const MAX_DEPTH: usize = 100;
 pub(crate) fn write(out: &mut String, value: Value) {
     match value {
         Value::String(text) => out.push_str(&text),
-        _ => Writer { out, open: Vec::new() }.nested(value),
+        _ => Writer { out, open: Vec::new(), most: usize::MAX }.nested(value),
     }
+}
+
+/// The longest a value in a report is, in characters.
+const BRIEF: usize = 40;
+
+/// A value as it could be written in a program, cut short if it is long.
+pub(crate) fn brief(value: Value) -> String {
+    let mut text = String::new();
+    Writer { out: &mut text, open: Vec::new(), most: 4 * BRIEF }.nested(value);
+    if text.chars().count() > BRIEF {
+        text = text.chars().take(BRIEF - 1).collect();
+        text.push('…');
+    }
+    text
 }
 
 /// A value as `toString()` answers it.
@@ -45,6 +59,8 @@ struct Writer<'a> {
     out: &'a mut String,
     /// The collections being written, to notice one inside itself.
     open: Vec<usize>,
+    /// How many bytes are enough. What comes after may be left out.
+    most: usize,
 }
 
 impl Writer<'_> {
@@ -82,6 +98,9 @@ impl Writer<'_> {
                 }
                 self.out.push('[');
                 for index in 0..list.len() {
+                    if self.out.len() >= self.most {
+                        break;
+                    }
                     self.separate(index);
                     self.nested(list.get(index).unwrap_or(Value::Null));
                 }
@@ -96,6 +115,9 @@ impl Writer<'_> {
                 let mut place = 0;
                 let pairs = std::iter::from_fn(|| map.next(&mut place));
                 for (index, (key, value)) in pairs.enumerate() {
+                    if self.out.len() >= self.most {
+                        break;
+                    }
                     self.separate(index);
                     match key {
                         // As it could be written in a program.
@@ -128,6 +150,9 @@ impl Writer<'_> {
     fn quoted(&mut self, text: &str) {
         self.out.push('"');
         for character in text.chars() {
+            if self.out.len() >= self.most {
+                break;
+            }
             match character {
                 '"' => self.out.push_str("\\\""),
                 '\\' => self.out.push_str("\\\\"),

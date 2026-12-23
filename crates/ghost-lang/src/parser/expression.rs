@@ -154,7 +154,7 @@ impl Parser<'_> {
             .map(|position| position.span)
             .find(|span| blank(span.end).is_some_and(|between| between.trim().is_empty()));
         if let Some(span) = before {
-            self.report(span, "something here cannot be read");
+            self.report(span, "something here can't be read");
             return;
         }
         let closing = token.kind.spelling();
@@ -167,7 +167,7 @@ impl Parser<'_> {
             _ => None,
         };
         let found = self.describe(token);
-        self.report(token.span, format!("{found} cannot start an expression")).help =
+        self.report(token.span, format!("{found} can't start an expression")).help =
             opening.map(|opening| {
                 format!("check for a missing opening `{opening}` or an extra `{closing}`")
             });
@@ -286,9 +286,15 @@ impl Parser<'_> {
     }
 
     fn group(&mut self) -> ExprId {
+        let open = self.current.span;
         self.advance();
         let inside = self.expression(Level::Lowest);
-        if self.expect(TokenKind::RightParen) { inside } else { self.missing() }
+        if !self.expect(TokenKind::RightParen) {
+            return self.missing();
+        }
+        let whole = Span { start: open.start, end: self.current.span.end };
+        self.expressions[inside.0 as usize].whole = whole;
+        inside
     }
 
     /// Expressions separated by commas, up to and including the closing bracket.

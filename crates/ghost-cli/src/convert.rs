@@ -1,8 +1,8 @@
 //! `ghost convert`, which rewrites programs from before 1.0.
 
-use crate::complain;
-use ghost_lang::color::Profile;
+use crate::{complain, look};
 use ghost_lang::convert::{Converted, convert as rewrite};
+use ghost_lang::render::Layout;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -23,11 +23,11 @@ pub fn convert(paths: &[String]) -> ExitCode {
         return ExitCode::from(2);
     }
 
-    let profile = Profile::detect(&io::stderr());
+    let look = look(Layout::Drawn);
     let read = |path: &PathBuf, offers_everything| -> Result<(String, Converted), String> {
         let text = fs::read_to_string(path).map_err(|why| why.to_string())?;
         let name = path.to_string_lossy();
-        Ok((text.clone(), rewrite(&name, &text, offers_everything, profile)?))
+        Ok((text.clone(), rewrite(&name, &text, offers_everything, look)?))
     };
     // A file used to offer everything it declares, so what is imported has to be
     // known before any of them is written.

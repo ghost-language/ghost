@@ -70,7 +70,7 @@ b
 === template-string-propagates-errors
 `bad: ${1 + true}`;
 --- err
-type error: cannot use `+` between number and boolean
+type error: can't add a number and a boolean
  --> main.gs:1:11
   |
 1 | `bad: ${1 + true}`;

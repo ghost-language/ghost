@@ -270,7 +270,7 @@ impl Machine {
         if fault.position.is_none() {
             return fault;
         }
-        let frame = Frame { name: self.importing(), position: self.position() };
+        let frame = Frame::new(self.importing(), self.position());
         Box::new(fault.with_frame(frame))
     }
 
@@ -288,7 +288,7 @@ impl Machine {
     #[cold]
     fn circular(&self, plan: &ImportPlan, asked: &str) -> Box<Fault> {
         let effect = if plan.whole {
-            "it cannot be bound to a name yet"
+            "it can't be bound to a name yet"
         } else {
             "nothing can be taken from it yet"
         };
@@ -402,8 +402,14 @@ impl Machine {
         let (module, name) = (self.names.text(module), self.names.text(name));
         let message = format!("module `{module}` does not define `{name}`");
         let meant = nearest(name, known.map(|name| self.names.text(name)));
-        let help = meant.map(|meant| format!("did you mean `{meant}`?"));
-        Box::new(Fault { help, ..Fault::new(Kind::Import, message) })
+        let fault = Fault::new(Kind::Import, message);
+        Box::new(match meant {
+            Some(meant) => fault.meaning(meant),
+            None if name == module && library::MODULES.contains(&name) => {
+                fault.with_help(format!("for the whole module write `import \"{SCHEME}:{name}\"`"))
+            }
+            None => fault,
+        })
     }
 
     /// For a name that a file has and does not offer.
@@ -449,8 +455,12 @@ impl Machine {
         let Some(known) = self.schemes.iter().find(|known| known.name == scheme) else {
             let message = format!("no scheme named `{scheme}:` is registered");
             let meant = nearest(scheme, self.schemes.iter().map(|known| known.name));
-            let help = meant.map(|meant| format!("did you mean `{meant}:`?"));
-            return Err((Box::new(Fault { help, ..Fault::new(Kind::Import, message) }), None));
+            let fault = Fault::new(Kind::Import, message);
+            let fault = match meant {
+                Some(meant) => fault.meaning(&format!("{meant}:")),
+                None => fault,
+            };
+            return Err((Box::new(fault), None));
         };
         if let Some(entry) = known.entries.iter().find(|entry| entry.0 == name) {
             return Ok(entry.1);

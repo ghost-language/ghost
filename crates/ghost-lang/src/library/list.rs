@@ -262,7 +262,7 @@ fn flatten(machine: &mut Machine, list: Gc<List>, _: Args) -> Outcome {
             Some(Value::List(inner)) => {
                 *index += 1;
                 if !inside.insert(inner.address()) {
-                    let message = "a list that contains itself cannot be flattened";
+                    let message = "a list that contains itself can't be flattened";
                     return Err(fault(Kind::Value, message));
                 }
                 open.push((inner, 0));
@@ -318,7 +318,7 @@ fn sort(machine: &mut Machine, list: Gc<List>, args: Args) -> Outcome {
                 Value::Integer(order) => Ok(order < 0),
                 Value::Decimal(order) => Ok(order < 0.0),
                 other => {
-                    let got = other.type_name();
+                    let got = other.described();
                     let message =
                         format!("`list.sort()` comparator has to return a number, got {got}");
                     Err(fault(Kind::Type, message))

@@ -43,7 +43,7 @@ impl Compiler<'_> {
         }
         while self.chain.len() > floor {
             let id = self.chain.pop().expect("the loop checked");
-            let Expr { kind, span } = &tree[id];
+            let Expr { kind, span, .. } = &tree[id];
             if let Some(number) = known {
                 if let ExprKind::Binary(operator, _, right) = kind
                     && let Some(right) = self.literal(*right)
@@ -119,7 +119,7 @@ impl Compiler<'_> {
             }
             ExprKind::Call { callee, arguments } => {
                 let at = match &self.tree[*callee] {
-                    Expr { kind: ExprKind::Name(_), span } => *span,
+                    Expr { kind: ExprKind::Name(_), span, .. } => *span,
                     Expr { kind: ExprKind::Property { name, .. }, .. } => name.span,
                     _ => span,
                 };
@@ -303,7 +303,7 @@ impl Compiler<'_> {
             *waiting = 0;
         };
         for item in items {
-            if let Expr { kind: ExprKind::Spread(inner), span } = &self.tree[*item] {
+            if let Expr { kind: ExprKind::Spread(inner), span, .. } = &self.tree[*item] {
                 add(self, &mut waiting);
                 let more = self.value(*inner, None);
                 self.emit(Op::Spread(list, more), *span);
@@ -323,7 +323,7 @@ impl Compiler<'_> {
     /// Compiles an expression that is not a chain.
     fn single(&mut self, id: ExprId, to: Option<Reg>) -> Reg {
         let tree = self.tree;
-        let Expr { kind, span } = &tree[id];
+        let Expr { kind, span, .. } = &tree[id];
         let span = *span;
         if let ExprKind::Name(name) = kind {
             return self.read(*name, span, to);
@@ -523,7 +523,7 @@ impl Compiler<'_> {
     /// Compiles an expression for what it does, not for its value.
     pub(super) fn effect(&mut self, id: ExprId) {
         let mark = self.mark();
-        let Expr { kind, span } = &self.tree[id];
+        let Expr { kind, span, .. } = &self.tree[id];
         match kind {
             ExprKind::If { .. }
             | ExprKind::While { .. }
@@ -583,7 +583,7 @@ impl Compiler<'_> {
     pub(super) fn jump_if(&mut self, id: ExprId, wanted: bool) -> Vec<usize> {
         let tree = self.tree;
         let mark = self.mark();
-        let Expr { kind, span } = &tree[id];
+        let Expr { kind, span, .. } = &tree[id];
         let jumps = match kind {
             ExprKind::Unary(UnaryOp::Not, inner) => self.jump_if(*inner, !wanted),
             ExprKind::Bool(value) => {

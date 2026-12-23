@@ -59,7 +59,7 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
     ("repeat", "string.repeat()", ONE, |machine, text, args| {
         let count = machine.integer(args, 0)?;
         let Ok(times) = usize::try_from(count) else {
-            let message = format!("`string.repeat()` count cannot be negative, got {count}");
+            let message = format!("`string.repeat()` count can't be negative, got {count}");
             return Err(fault(Kind::Value, message));
         };
         check_length(text.len().checked_mul(times))?;
@@ -136,7 +136,7 @@ fn check_length(length: Option<usize>) -> Outcome<()> {
 
 #[cold]
 pub(crate) fn too_long() -> Box<Fault> {
-    fault(Kind::Value, format!("a string cannot be longer than {MAX_TEXT} bytes"))
+    fault(Kind::Value, format!("a string can't be longer than {MAX_TEXT} bytes"))
 }
 
 /// What brings a string up to the length that is the first argument.

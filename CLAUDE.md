@@ -51,6 +51,15 @@ with `let` and `;`. The parser reads those in its `older` mode.
 A statement ends with `;`, `let` and `const` make variables, and `=` only changes
 one that exists. New reports go through `Fault`, one for each mistake.
 
+Reports: a `Fault` says what kind of failure it is, in a sentence, and where. Code
+that fails because of a value adds `about(part, value)`, which is all the machine
+does. `explain.rs` later reads the source again and works out what the value was
+called, where it came from and what would fix it. `render/drawn.rs` draws that for a
+terminal and `render/plain.rs` writes it for a file or a pipe, which is what
+`conformance/` compares. Messages start lower-case, say "can't", name values with
+their article ("a number") and quote code in backticks. All colour is a `Role` in
+`color.rs`.
+
 ## Architecture Overview
 
 The Go implementation is a tree-walking interpreter. The execution pipeline follows this flow:
@@ -140,6 +149,9 @@ so a sibling method is reached as `this.method()` and a method never shadows an
 import of the same name (§14 decision 12).
 
 ## Error handling
+
+This section is about the Go implementation. *The move to Rust* above says what is
+different there.
 
 Every failure in Ghost is a `*fault.Fault`: a `Kind`, a sentence, a position with
 a width, an optional suggested fix, and the calls that were in flight. Nothing

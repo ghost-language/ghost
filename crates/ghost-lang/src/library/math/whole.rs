@@ -121,7 +121,7 @@ fn choice(machine: &Machine, args: Args) -> Outcome<(i64, i64)> {
         return Err(fault(Kind::Value, format!("`{name}` expects values of zero or greater")));
     }
     if chosen > total {
-        let message = format!("`{name}` cannot choose {chosen} from {total}");
+        let message = format!("`{name}` can't choose {chosen} from {total}");
         return Err(fault(Kind::Value, message));
     }
     Ok((total, chosen))

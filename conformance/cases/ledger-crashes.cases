@@ -4,7 +4,7 @@ Bugs C1 to C8 of RUST.md section 4.2.
 function f(n) { return [n].map(function(x) { return f(x + 1); }); }
 f(0);
 --- heavy
---- fault value error
+--- fault stack overflow
 
 === printing-a-list-that-contains-itself [C2]
 let l = [1];
@@ -118,7 +118,7 @@ true
 === an-instance-that-makes-itself [C9]
 class A { c = new A(); }
 new A();
---- fault value error at 1:15
+--- fault stack overflow at 1:15
 
 === a-list-in-itself-given-to-math [C2]
 import "ghost:math";
@@ -126,11 +126,13 @@ let l = [1];
 l.push(l);
 math.sum(l);
 --- err
-value error: `math.sum()` cannot read lists nested more than 32 deep
+value error: `math.sum()` can't read lists nested more than 32 deep
  --> main.gs:4:6
   |
 4 | math.sum(l);
   |      ^^^
+  |
+  = `l` is the list [1, [...]]
 
 === a-great-many-points [C5]
 import "ghost:math";

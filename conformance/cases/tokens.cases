@@ -1,7 +1,7 @@
 === scan-tokens [L16]
 ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar hello1 true false class trait use whilefoo こんにちは 世界 += -= *= /= import from as .. index++ index--
 --- err
-syntax error: `)` cannot start an expression
+syntax error: `)` can't start an expression
  --> main.gs:1:3
   |
 1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
@@ -13,7 +13,7 @@ syntax error: expected `)`, found `[`
   |
 1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
   |     ^
-syntax error: `]` cannot start an expression
+syntax error: `]` can't start an expression
  --> main.gs:1:7
   |
 1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
@@ -25,7 +25,7 @@ syntax error: expected `]`, found `{`
   |
 1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
   |         ^
-syntax error: `*` cannot start an expression
+syntax error: `*` can't start an expression
  --> main.gs:1:23
   |
 1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
@@ -51,7 +51,7 @@ syntax error: expected a name to import, found `from`
 === scan-ellipsis-1
 .
 --- err
-syntax error: `.` cannot start an expression
+syntax error: `.` can't start an expression
  --> main.gs:1:1
   |
 1 | .
@@ -60,7 +60,7 @@ syntax error: `.` cannot start an expression
 === scan-ellipsis-2
 ..
 --- err
-syntax error: `..` cannot start an expression
+syntax error: `..` can't start an expression
  --> main.gs:1:1
   |
 1 | ..
@@ -69,7 +69,7 @@ syntax error: `..` cannot start an expression
 === scan-ellipsis-3 [L27]
 ...
 --- err
-syntax error: the end of the file cannot start an expression
+syntax error: the end of the file can't start an expression
  --> main.gs:2:1
 
 === scan-ellipsis-4
@@ -90,7 +90,7 @@ list [1, 2, 3]
 === token-positions-1
 let total = count + 1;
 --- err
-name error: `count` is not defined
+name error: there is no variable called `count`
  --> main.gs:1:13
   |
 1 | let total = count + 1;
@@ -156,7 +156,7 @@ let y = 1;
 === template-literal-tokens [L37]
 `${a} units`;
 --- err
-name error: `a` is not defined
+name error: there is no variable called `a`
  --> main.gs:1:4
   |
 1 | `${a} units`;
@@ -177,7 +177,7 @@ syntax error: unterminated template literal
 first;
 second;
 --- err
-name error: `first` is not defined
+name error: there is no variable called `first`
  --> main.gs:1:1
   |
 1 | first;

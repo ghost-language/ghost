@@ -17,16 +17,64 @@ pub enum Profile {
     Colored,
 }
 
-const RESET: &str = "\x1b[0m";
-const BOLD: &str = "\x1b[1m";
-const DIM: &str = "\x1b[2m";
-const GREEN: &str = "\x1b[32m";
-const YELLOW: &str = "\x1b[33m";
-const BLUE: &str = "\x1b[34m";
-const CYAN: &str = "\x1b[36m";
-const BOLD_RED: &str = "\x1b[1;31m";
-const BOLD_BLUE: &str = "\x1b[1;34m";
-const BOLD_CYAN: &str = "\x1b[1;36m";
+/// The part a piece of text plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    /// What it always was.
+    Normal,
+    /// The kind of a failure.
+    Error,
+    /// The kind of something that did not stop the program.
+    Warning,
+    /// A confirmation, or code that is suggested.
+    Success,
+    /// What announces a suggestion.
+    Advice,
+    /// Output for whoever is working on Ghost itself.
+    Debug,
+    /// The label a report opens with.
+    Badge,
+    /// What a report is about.
+    Strong,
+    /// The name in it that is at fault, and the marks under the code.
+    Culprit,
+    /// Everything that is only there to help find the way.
+    Dim,
+    /// Code inside a sentence.
+    Code,
+    /// A reserved word or an operator.
+    Keyword,
+    /// A string.
+    Text,
+    /// A number, `true`, `false` or `null`.
+    Constant,
+    /// The first value a report points out, the second, and any other.
+    First,
+    /// See [`Role::First`].
+    Second,
+    /// See [`Role::First`].
+    Third,
+}
+
+impl Role {
+    /// Only the sixteen colours every terminal has, so that a report looks at home
+    /// in whichever theme its reader chose.
+    fn code(self) -> &'static str {
+        match self {
+            Role::Normal => "",
+            Role::Error | Role::Culprit => "1;31",
+            Role::Warning | Role::Second | Role::Text => "33",
+            Role::Success => "32",
+            Role::Advice => "1;32",
+            Role::Debug | Role::First => "34",
+            Role::Badge => "1;7;31",
+            Role::Strong => "1",
+            Role::Dim => "2",
+            Role::Code | Role::Constant => "36",
+            Role::Keyword | Role::Third => "35",
+        }
+    }
+}
 
 /// Something that may be a terminal: standard output, standard error, a file.
 #[cfg(not(windows))]
@@ -57,63 +105,14 @@ impl Profile {
         decide(variable, || stream.is_terminal() && shows_escapes(stream))
     }
 
-    fn paint(self, code: &str, text: &str) -> String {
+    /// Some text in the colour of its part.
+    pub fn paint(self, role: Role, text: &str) -> String {
         // An empty run of escapes is invisible clutter that still confuses
         // anything measuring the output.
-        if self == Profile::Plain || text.is_empty() {
+        if self == Profile::Plain || role == Role::Normal || text.is_empty() {
             return text.to_string();
         }
-        format!("{code}{text}{RESET}")
-    }
-
-    /// The heading of a failure, where the eye should land first.
-    pub fn error(self, text: &str) -> String {
-        self.paint(BOLD_RED, text)
-    }
-
-    /// The heading of something that did not stop the program.
-    pub fn warning(self, text: &str) -> String {
-        self.paint(YELLOW, text)
-    }
-
-    /// A confirmation.
-    pub fn success(self, text: &str) -> String {
-        self.paint(GREEN, text)
-    }
-
-    /// Output for whoever is working on Ghost itself.
-    pub fn debug(self, text: &str) -> String {
-        self.paint(BLUE, text)
-    }
-
-    /// A file, line and column.
-    pub fn location(self, text: &str) -> String {
-        self.paint(BOLD_BLUE, text)
-    }
-
-    /// The line numbers and rules around a quoted line.
-    pub fn gutter(self, text: &str) -> String {
-        self.paint(CYAN, text)
-    }
-
-    /// The marker under the offending text.
-    pub fn caret(self, text: &str) -> String {
-        self.paint(BOLD_RED, text)
-    }
-
-    /// A suggested fix.
-    pub fn help(self, text: &str) -> String {
-        self.paint(BOLD_CYAN, text)
-    }
-
-    /// A secondary remark, such as a call that was in progress.
-    pub fn note(self, text: &str) -> String {
-        self.paint(DIM, text)
-    }
-
-    /// A name or value inside a sentence.
-    pub fn emphasis(self, text: &str) -> String {
-        self.paint(BOLD, text)
+        format!("\x1b[{}m{text}\x1b[0m", role.code())
     }
 }
 
@@ -201,8 +200,8 @@ mod tests {
 
     #[test]
     fn plain_text_is_left_alone_and_nothing_is_never_painted() {
-        assert_eq!(Profile::Plain.error("x"), "x");
-        assert_eq!(Profile::Colored.error("x"), "\x1b[1;31mx\x1b[0m");
-        assert_eq!(Profile::Colored.error(""), "");
+        assert_eq!(Profile::Plain.paint(Role::Error, "x"), "x");
+        assert_eq!(Profile::Colored.paint(Role::Error, "x"), "\x1b[1;31mx\x1b[0m");
+        assert_eq!(Profile::Colored.paint(Role::Error, ""), "");
     }
 }

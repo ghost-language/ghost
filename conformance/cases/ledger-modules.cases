@@ -30,14 +30,14 @@ Press Ctrl + C to exit
 
 >> >> >> 
 --- err
-name error: `nope` is not defined
+name error: there is no variable called `nope`
  --> broken.gs:1:1
   |
 1 | nope();
   | ^^^^
   |
   = in import of `broken`, called at repl.gs:1:1
-name error: `nope` is not defined
+name error: there is no variable called `nope`
  --> broken.gs:1:1
   |
 1 | nope();
@@ -70,7 +70,7 @@ import "ghost:ghost";
 ghost.execute("let q = 1;");
 nope();
 --- err
-name error: `nope` is not defined
+name error: there is no variable called `nope`
  --> main.gs:3:1
   |
 3 | nope();
@@ -126,7 +126,7 @@ import error: module `lib` does not export `helper`
 console.log("not reached");
 export { missing };
 --- err
-name error: cannot export `missing`, which this file does not define
+name error: can't export `missing`, which this file does not define
  --> main.gs:2:10
   |
 2 | export { missing };
@@ -158,7 +158,7 @@ syntax error: `export` needs something that declares a name
 === exporting-an-import [T8]
 export import "ghost:console";
 --- err
-syntax error: an import cannot be exported as it is written
+syntax error: an import can't be exported as it is written
  --> main.gs:1:1
   |
 1 | export import "ghost:console";
@@ -210,7 +210,7 @@ import "ghost:ghost";
 function run(text) { return ghost.execute(text); }
 run("\nmissing + 1");
 --- err
-name error: `missing` is not defined
+name error: there is no variable called `missing`
  --> ghost.execute:2:1
   |
 2 | missing + 1
@@ -226,7 +226,7 @@ function f() {
 }
 f();
 --- err
-name error: `made` is not defined
+name error: there is no variable called `made`
  --> main.gs:4:9
   |
 4 |     return made;

@@ -72,6 +72,8 @@ pub struct Name {
 pub struct Block {
     /// The statements, in order.
     pub statements: Vec<Stmt>,
+    /// All of it.
+    pub span: Span,
 }
 
 /// A statement.
@@ -170,6 +172,8 @@ pub struct Expr {
     pub kind: ExprKind,
     /// What a report about it underlines.
     pub span: Span,
+    /// All of it, and the brackets around it if it has any.
+    pub whole: Span,
 }
 
 /// The kinds of expression.

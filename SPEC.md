@@ -897,15 +897,25 @@ A single renderer (`fault/render.go`) turns any fault into the boxed report
 every failure prints, e.g.:
 
 ```
-type error: cannot use `+` between number and string
- --> example.gs:4:15
+type error: can't add a number and a string
+ --> example.gs:4:21
   |
-4 | total = count + label
-  |               ^
+4 |     return subtotal + label;
+  |                     ^
   |
-  = in sum(), called at example.gs:9:1
-  = help: both sides of `+` have to be the same type
+  = `subtotal` is the number 24
+  = `label` is the string "each"
+  = in total(), called at example.gs:9:1
+  = help: put it in a template
+  = write: return `${subtotal}${label}`;
 ```
+
+That is what a file or a pipe gets. In a terminal the Rust implementation draws the
+same facts with the values under the code they came from, as `RUST.md` shows under
+*What the terminal shows*. Beyond what Go reports, it says what the values were, where
+a `null` came from when that is certain, and the corrected line when it knows it. It
+folds up calls that repeat, and calls that never end are a kind of their own,
+`stack overflow`.
 
 **Nothing below `ghost.Execute` is allowed to reach the caller as a Go
 panic.** Runaway recursion is counted and reported as an ordinary value
