@@ -559,21 +559,44 @@ What it has that Lumen needs:
 
 What stands against it:
 
-- **It has no gamepads.** Lumen does, so they would come from another crate.
+- **It has no gamepads**, which Lumen does.
 - **It draws interfaces, not sprites.** One element for each tile is the wrong
-  tool. Lumen would keep its own batches of sprites and draw them in the frame it
-  is handed, with Rune for text, menus and the error screen.
+  tool, so Lumen draws its own.
+- **Its GPU code is its own, and young.** It gave up `wgpu` this month. Lumen
+  would be among the first to draw a game with it.
 - **It is not released.** It asks its users to pin a commit, had about 400
   commits in the last two days, and takes issues but no pull requests. A bug that
   stops Lumen would wait for someone else, or need a fork.
-- **It is large**: nearly 100 crates. What that does to the size of a packaged game has
-  not been measured.
+- **It is a lot of code**: about 50 crates for a window. Only two or three of
+  them come from outside Rune, which is rare and is how we want to work too. What
+  it adds to a packaged game has not been measured.
 
 So Phase 5 tries it before Phase 7 depends on it. The slice of Lumen is built
 on Rune, and it stays if that slice draws the same pixels as the Go build, keeps
-a frame of 10,000 sprites within its time, plays a sound and reads a gamepad.
+a frame of 10,000 sprites within its time, runs a shader, plays a sound and reads
+a gamepad.
 If not, Lumen is ported on SDL2 as it is, and Rune is left to desktop apps.
-Rune is a dependency of Lumen or of the app program, never of `ghost-lang`.
+Rune is a dependency of Lumen or of the app program, never of `ghost-lang`. It
+is pinned to a commit that we keep a copy of.
+
+What Rune does not have, Lumen writes in Rust. [Bevy](https://bevy.org) is worth
+reading for much of it and is not a dependency: its renderer needs `wgpu`, and
+nearly every part of it needs its app and its entities, which would compete with
+the game's own loop and objects. Any code taken over from it keeps its notice.
+
+| Lumen's own | Notes |
+|---|---|
+| Sprite batches, blending, clipping, targets, cameras | Behind a small interface, so that Rune can be replaced without a game noticing |
+| Shaders | A game gives the shader; Lumen gives it the texture, the time and the game's own numbers |
+| Images packed into one texture | So that small images do not each end a batch |
+| Tilemaps, drawn in chunks | Only a chunk that changed is sent to the GPU again |
+| Particles | Moved and drawn in Rust; a game sets the rules |
+| Collision | Boxes, circles, slopes and tiles, with sliding along walls |
+| Gamepads | Behind an interface of its own, on `gilrs` to begin with: see *Dependencies* |
+
+Whatever runs for every tile or particle in every frame is Rust, and whatever
+decides what happens in the game is Ghost. Physics with joints and stacking is
+not planned for 1.0: it is a large subject, and few 2D games need it.
 
 **Desktop apps** are an idea, not part of 1.0. They would be a third program next
 to `ghost` and Lumen, with its own way to package an app into one file. Rune has
@@ -608,15 +631,31 @@ should allow for them:
 
 ### Dependencies
 
-The standard library, and four crates for what it does not have: `regex` (same
-linear-time guarantee as Go's), `jiff` with its bundled zone database, Cranelift
-for machine code, and `rustyline` for the REPL. The first three are features a
-host can leave out, and the last is only in `ghost-cli`. The front end, the machine, the collector,
-random numbers, JSON and the HTTP server are written on `std` alone.
+As few as possible, and Rust of our own by preference. A crate is taken on only
+if all of these hold:
+
+- It does something we would likely get wrong or could not test.
+- Our own code uses it through one file, so that it can be replaced.
+- This table says why.
+
+| Crate | Used by | With it come | Why not our own |
+|---|---|---|---|
+| `regex` | `ghost-lang` | 4 more | Never slow on any pattern, as in Go. An engine that is both that and fast is years of work. |
+| `jiff` | `ghost-lang`, optional | 1 to 4 more | Time zones and their history. The rules change several times a year. |
+| Cranelift | `ghost-lang`, optional | about 30 more | Machine code for two kinds of processor. **To be decided in Phase 6**: *plain* machine code is simple enough to write ourselves, and would save 4.3 MB. Cranelift is then what ours is checked against. |
+| Rune | Lumen | 2 or 3 from outside Rune | Windows, text, sound and the GPU on every platform. |
+| `gilrs` | Lumen | 9 to 20 | Every gamepad numbers its buttons differently, on three systems, and testing that takes the gamepads. To be replaced once Lumen runs and there are some to test with. |
+
+The line editor of the REPL was to be `rustyline`, which brings nine to twelve
+more. `ghost-cli` gets its own instead: moving in the line, history and pasting,
+over a few calls to the terminal.
+
+The front end, the machine, the collector, random numbers, JSON and the HTTP
+server are written on `std` alone.
 
 ## 7. Conformance suite
 
-Built, in `conformance/`: 2,280 cases that run in seconds. CI runs all of them
+Built, in `conformance/`: 2,301 cases that run in seconds. CI runs all of them
 against Go and against Rust. `conformance/README.md` describes the format.
 
 The Go tests assert on Go objects, so they do not carry over. Their *programs*
@@ -670,10 +709,10 @@ Each phase ends on a check that either passes or does not.
 | **2a. Compiler and machine** *(done)* | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Chunk verification holds under fuzzing. `fib` and the tile grid meet their target. |
 | **2b. Language core** *(classes, traits, value methods and list arithmetic are done)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
 | **3. Standard library** | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
-| **4. Command line** | Flags, exit codes, REPL, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
-| **5. Embedding** | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
+| **4. Command line** | Flags, exit codes, REPL with its own line editor, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
+| **5. Embedding** | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
-| **7. Lumen** | The rest of the engine, in its own repository: audio, fonts, joystick, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |
+| **7. Lumen** | The rest of the engine, in its own repository: audio, fonts, tilemaps, particles, collision, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |
 | **8. Hardening** | Differential fuzzing, long-running leak tests, performance. Run Chisel's and Studio's suites. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. Every benchmark meets its target, inside Lumen as well as alone. |
 | **9. Cutover** | See below. | `1.0.0` is tagged from Rust. |
 
@@ -704,6 +743,7 @@ represented.
 
 | Risk | Response |
 |---|---|
+| Rune changes under Lumen, or stops | Pinned to a commit we keep a copy of, and Lumen's drawing goes through its own interface. SDL2 is the way back until Phase 5 passes |
 | Lumen is stranded between implementations | It stays on the Go branch until Phase 7 passes |
 | Fixes break existing scripts unnoticed | The *Breaks* column, and running Chisel's and Studio's suites in Phase 8 |
 | Two implementations drift while the port runs | Go is frozen from Phase 0 |
