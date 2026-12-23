@@ -41,6 +41,8 @@ pub struct Case {
     /// Requests to send once the program is serving, such as `GET /path`.
     pub requests: Vec<String>,
     pub expected: Expectation,
+    /// What it prints on Windows, where paths are written with `\`.
+    pub windows: Option<Text>,
 }
 
 #[derive(Debug, Default)]
@@ -135,6 +137,7 @@ fn section(file: &mut CaseFile, marker: &str, body: String) -> Result<(), String
         "stdin" => case.stdin = Some(body),
         "heavy" => case.heavy = true,
         "request" => case.requests.push(rest.into()),
+        "windows" if rest == "out" => case.windows = Some(Text(body)),
         _ => expect(&mut case.expected, word, rest, body)?,
     }
     Ok(())
@@ -194,6 +197,10 @@ pub fn write(file: &CaseFile) -> Result<String, String> {
             let _ = writeln!(out, "--- request {request}");
         }
         expectation(&mut out, &case.expected)?;
+        if let Some(text) = &case.windows {
+            out.push_str("--- windows out\n");
+            body(&mut out, &text.0)?;
+        }
     }
     Ok(out)
 }
@@ -260,6 +267,8 @@ partial
 f()
 --- heavy
 --- fault value error at 1:1
+--- windows out
+a\\b
 ";
 
     #[test]

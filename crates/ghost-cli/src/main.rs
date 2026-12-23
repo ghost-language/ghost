@@ -70,6 +70,10 @@ fn main() -> ExitCode {
             let why = match why.kind() {
                 io::ErrorKind::NotFound => format!("open {path}: no such file or directory"),
                 io::ErrorKind::IsADirectory => format!("read {path}: is a directory"),
+                // What Windows says of a folder.
+                io::ErrorKind::PermissionDenied if cfg!(windows) && Path::new(path).is_dir() => {
+                    format!("read {path}: is a directory")
+                }
                 _ => why.to_string(),
             };
             complain(&format!("could not read {path}: {why}"));

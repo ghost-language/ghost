@@ -485,8 +485,22 @@ fn not_found(name: &str) -> Box<Fault> {
 
 /// Why something could not be read, without the number the system gives it.
 pub(crate) fn reason(why: &io::Error) -> String {
+    use io::ErrorKind::*;
+    // Windows has its own words for these, and a program reads the same anywhere.
+    if cfg!(windows) {
+        match why.kind() {
+            NotFound => return "no such file or directory".into(),
+            PermissionDenied => return "permission denied".into(),
+            AlreadyExists => return "file exists".into(),
+            NotADirectory => return "not a directory".into(),
+            IsADirectory => return "is a directory".into(),
+            DirectoryNotEmpty => return "directory not empty".into(),
+            AddrInUse => return "address already in use".into(),
+            _ => {}
+        }
+    }
     let text = why.to_string();
-    let text = text.split(" (os error").next().unwrap_or(&text);
+    let text = text.split(" (os error").next().unwrap_or(&text).trim_end_matches('.');
     let mut rest = text.chars();
     rest.next().map(|first| first.to_lowercase().chain(rest).collect()).unwrap_or_default()
 }

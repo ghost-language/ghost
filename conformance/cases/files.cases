@@ -66,6 +66,10 @@ console.log(path.isAbsolute("/a"), path.isAbsolute("a"), path.basename(""), path
 a/b/c.txt b a/b
 b.txt a .txt  .gz
 true false . .
+--- windows out
+a\b\c.txt b a\b
+b.txt a .txt  .gz
+false false . .
 
 === exit
 import "ghost:os";
@@ -293,6 +297,10 @@ console.log(path.extname(".hidden"), path.extname("a.b/c"), path.extname("a."), 
 --- out
 a/b/c  /a ../../a .
 b / / a/b ..
+.hidden  . false
+--- windows out
+a\b\c  \a ..\..\a .
+b \ \ a\b ..
 .hidden  . false
 
 === json-escapes

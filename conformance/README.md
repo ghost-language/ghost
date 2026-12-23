@@ -39,6 +39,7 @@ section 4) that the case keeps fixed.
 | `--- err` | Standard error, exactly, without colour. |
 | `--- fault type error at 2:8` | Only the kind and position. For new faults whose wording is not settled, and wording that belongs to a library or the operating system. The position is optional. |
 | `--- exit 3` | The exit code, when it is not 0, or 1 with a report. |
+| `--- windows out` | What it prints on Windows instead, only where a path is written with `\` |
 | `+++ sub/a.gs` | Another file beside the program. |
 | `--- copy examples` | Start from a copy of a directory of this repository. |
 | `--- args -t main.gs a` | The command line. `main.gs` alone by default. |

@@ -1,6 +1,6 @@
 //! Running one program and comparing what it did.
 
-use crate::case::{Case, Expectation, Report};
+use crate::case::{Case, Report};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -74,7 +74,10 @@ pub fn run(binary: &Path, root: &Path, case: &Case) -> io::Result<Outcome> {
         .env_clear()
         .envs(std::env::vars_os().filter(|(name, _)| {
             // What a process needs to start, and nothing a program could notice.
-            ["PATH", "HOME", "SystemRoot", "TEMP", "TMP"].iter().any(|kept| name == *kept)
+            ["PATH", "HOME", "SystemRoot", "TEMP", "TMP"].iter().any(|kept| {
+                // Windows does not care how they are written, and shells differ.
+                name == *kept || cfg!(windows) && name.eq_ignore_ascii_case(kept)
+            })
         }))
         .env("TZ", "UTC")
         .env("NO_COLOR", "1")
@@ -115,7 +118,7 @@ pub fn run(binary: &Path, root: &Path, case: &Case) -> io::Result<Outcome> {
 
     let mask = |text: Vec<u8>| {
         let text = String::from_utf8_lossy(&text).replace("\r\n", "\n");
-        let text = text.replace(&*directory.to_string_lossy(), "<dir>");
+        let text = mask_directory(&text, &directory.to_string_lossy());
         mask_version(&mask_time(&text.replace(&port, "<port>").replace(&busy_port, "<port>")))
     };
     Ok(Outcome {
@@ -218,6 +221,18 @@ pub fn expand(program: &str) -> String {
     out
 }
 
+/// Where a case ran, which is never the same twice. What follows it is written
+/// with `/`, and Windows leaves out the start that a resolved path has there.
+fn mask_directory(text: &str, directory: &str) -> String {
+    let mut parts = text.split(directory.trim_start_matches(r"\\?\"));
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let end = part.find(|c: char| c.is_whitespace() || c == ':').unwrap_or(part.len());
+        out.extend(["<dir>", &part[..end].replace('\\', "/"), &part[end..]]);
+    }
+    out
+}
+
 /// `-t` reports a duration, which is never the same twice.
 fn mask_time(text: &str) -> String {
     const LABEL: &str = "(executed in: ";
@@ -251,7 +266,9 @@ fn mask_version(text: &str) -> String {
 }
 
 /// Why an outcome is not what the case asks for, or `None` if it is.
-pub fn judge(expected: &Expectation, outcome: &Outcome) -> Option<String> {
+pub fn judge(case: &Case, outcome: &Outcome) -> Option<String> {
+    let expected = &case.expected;
+    let out = case.windows.as_ref().filter(|_| cfg!(windows)).or(expected.out.as_ref());
     let mut problems = Vec::new();
     let mut text = |what: &str, want: &str, got: &str| {
         if want != got {
@@ -259,7 +276,7 @@ pub fn judge(expected: &Expectation, outcome: &Outcome) -> Option<String> {
         }
     };
 
-    text("stdout", expected.out.as_ref().map_or("", |t| &t.0), &outcome.out);
+    text("stdout", out.map_or("", |t| &t.0), &outcome.out);
     match &expected.report {
         None => text("stderr", "", &outcome.err),
         Some(Report::Exact(want)) => text("stderr", &want.0, &outcome.err),
@@ -325,6 +342,15 @@ mod tests {
             "name error at sub/a.gs:12:3"
         );
         assert_eq!(headline("internal error: no\n"), "internal error");
+    }
+
+    #[test]
+    fn the_directory_is_masked() {
+        assert_eq!(mask_directory("open /tmp/x/a/b: no", "/tmp/x"), "open <dir>/a/b: no");
+        assert_eq!(
+            mask_directory("at C:\\t\\d\\e: a\\b C:\\t", r"\\?\C:\t"),
+            "at <dir>/d/e: a\\b <dir>"
+        );
     }
 
     #[test]

@@ -131,7 +131,7 @@ fn check(options: &Options) -> Result<bool, String> {
         if options.bless {
             bless(&mut file.cases[index], &outcome)?;
         }
-        if let Some(why) = run::judge(&file.cases[index].expected, &outcome) {
+        if let Some(why) = run::judge(&file.cases[index], &outcome) {
             failed += 1;
             println!("FAILED {title}\n  {}\n", why.replace('\n', "\n  "));
         }
@@ -155,7 +155,12 @@ fn bless(case: &mut case::Case, outcome: &Outcome) -> Result<(), String> {
     // Wording that belongs to a library stays unrecorded.
     if !matches!(case.expected.report, Some(Report::Fault(_))) {
         let exit = outcome.exit.ok_or_else(|| format!("`{}` did not finish", case.name))?;
+        let usual = case.expected.out.take();
         case.expected = Expectation::exact(outcome.out.clone(), outcome.err.clone(), exit);
+        if cfg!(windows) && case.windows.is_some() {
+            case.windows = case.expected.out.take();
+            case.expected.out = usual;
+        }
     }
     Ok(())
 }
