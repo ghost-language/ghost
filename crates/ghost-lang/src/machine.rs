@@ -768,36 +768,31 @@ impl Machine {
                         }
                     }
                 }
-                Op::CallMethodSpread(first) => {
+                // One arm, since each copy of `go_on!` makes the frame of this function
+                // larger, and callbacks nest it.
+                Op::CallMethodSpread(first)
+                | Op::CallSuper(first, _)
+                | Op::CallSuperSpread(first) => {
                     let site = site!();
-                    let count = self.spread_arguments(first);
+                    let count = match unsafe { *at } {
+                        Op::CallSuper(_, count) => count as usize,
+                        _ => self.spread_arguments(first),
+                    };
                     frame!().pc = pc;
-                    let called = attempt!(self.call_method(first, count, site));
+                    let called = attempt!(match unsafe { *at } {
+                        Op::CallMethodSpread(_) => self.call_method(first, count, site),
+                        _ => self.find_super(first, count, site),
+                    });
                     go_on!(called, first, count);
                 }
-                Op::CallSuper(first, count) => {
-                    let site = site!();
-                    frame!().pc = pc;
-                    let called = attempt!(self.find_super(first, count as usize, site));
-                    go_on!(called, first, count);
-                }
-                Op::CallSuperSpread(first) => {
-                    let site = site!();
-                    let count = self.spread_arguments(first);
-                    frame!().pc = pc;
-                    let called = attempt!(self.find_super(first, count, site));
-                    go_on!(called, first, count);
-                }
-                Op::New(to, first, count) => {
+                Op::New(to, first, _) | Op::NewSpread(to, first) => {
                     if self.is_signalled() && self.attend() {
                         break stopped();
                     }
-                    frame!().pc = pc;
-                    attempt!(self.construct(to, first, count as usize));
-                    load!();
-                }
-                Op::NewSpread(to, first) => {
-                    let count = self.spread_arguments(first);
+                    let count = match unsafe { *at } {
+                        Op::New(_, _, count) => count as usize,
+                        _ => self.spread_arguments(first),
+                    };
                     frame!().pc = pc;
                     attempt!(self.construct(to, first, count));
                     load!();
