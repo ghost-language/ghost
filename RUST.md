@@ -28,7 +28,7 @@ Go implementation.
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 91 entries. The ones that matter most:
+  §4 lists 93 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -59,7 +59,7 @@ and §6 are chosen for frame time over simplicity.
 | **D4** | **What does integer overflow do?** Today it wraps. | Raise a `Value` error. An out-of-range literal and `math.lcm` already do. The alternative, promoting to a decimal as `math.pow` and `math.factorial` do, loses precision silently. |
 | **D5** | **Must seeded random sequences match Go's?** `random.seed(42)` exposes Go's `math/rand` algorithm, and `math.noise` and Lumen's fixed seed inherit it. | No. Name a small portable algorithm in the spec and promise its sequence from 1.0 onward. Existing seeded worlds and the outputs printed on the docs' neural-network page change once. |
 | **D6** | **What replaces `ghost.extend()`?** It loads Go plugins, which Rust cannot. It also fails in any binary built with the release configuration (T1). | Drop it from 1.0. Native extension happens through the embedding API. Revisit with WebAssembly modules, which are portable and sandboxed; a Rust dynamic-library version would inherit the same toolchain-matching problem. |
-| **D7** | **Module exports and resolution** (SPEC §13.16, §13.19, open decision 10). | Resolve relative to the importing file. Add `export`; a module that marks nothing exports what it declares, but not what it imported. |
+| **D7** | **Module exports and resolution** (SPEC §13.16, §13.19, open decision 10). | Look next to the importing file first, and then where the path leads from the program's own folder, which is how larger programs write their imports. Nothing else is searched. Add `export`; a module that marks nothing exports what it declares, but not what it imported. |
 | **D8** | **How is memory reclaimed?** Go's collector handles cycles; plain `Rc` leaks them, and every named function forms one with its scope. | **An incremental tracing collector.** With 100,000 live objects its worst pause was 0.4 ms, against 2 to 13 ms for reference counting with a cycle collector, and it ran the benchmarks up to 1.5 times as fast. It uses more memory: up to 38 MB where counting used 20. |
 | **D9** | **Can a string hold bytes that are not UTF-8?** Go's can: `file.read` on a binary file and writing it back is lossless today. Rust's `String` cannot. | No. `file.read` raises a `System` error naming the offset. Binary data gets its own type later (issue #106 asks for binary support). This is a real, small loss of function. |
 | **D10** | **Which platforms ship?** Go builds nine, including 32-bit x86 and ARM Linux. | Keep all nine as a target, but make only 64-bit Linux, macOS and Windows block a release. |
@@ -212,6 +212,8 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | T5 | `os.args()` includes Ghost's own flags: `ghost -t x.gs a` → `[-t, x.gs, a]`. The docs say element 0 is the script. | Start at the script. | yes | run |
 | T6 | After `ghost.execute(…)`, a report for the calling file quotes no source, because the string replaced it. | Give evaluated text its own source. | | run |
 | T7 | An unknown flag is reported in the format of Go's `flag` package, and the exit code is 0. | A Ghost message, exit code 2. | yes | run |
+| T8 | A module exports everything at its top level, its own imports included (SPEC §13.16). | D7: `export` in front of `name = value`, a function, a class or a trait, and `export { a, b as c }` for anything else, an import among them. `export` stays a name everywhere else. | yes | run |
+| T9 | `import *` takes whatever is there when it runs, even from a file that the program has only just written. | The names are read before the program starts (see *Compiler and machine* in §6). A file that is not there by then is an import error that says so. | yes | run |
 
 ### 4.6 Intentional behaviour to keep
 
@@ -308,11 +310,16 @@ would have done.
   instruction takes the nearest one that is set. Usually there is only one
   candidate and no check.
 - **File-level names have numbered places in a table,** so functions can refer to
-  names declared later without looking anything up. In the REPL, under `-i`, and
-  in a file with `import *` or `ghost.execute` at its top level, names can also
-  appear that the compiler has not seen. Functions there are compiled a second
-  time, to check for each such name, and use that version from the first call
-  after one appears. Other files pay nothing for this.
+  names declared later without looking anything up.
+- **`import *` is settled before the file runs.** What a module exports can be
+  read off its source without running it, so the compiler looks there and knows
+  every name.
+- **In the REPL, under `-i`, and in a file that uses `ghost.execute`,** names can
+  still appear that the compiler has not seen. There, a name it does not know is
+  given a place in the table and checked when it is used, as any name is that may
+  not be set yet. Other files pay nothing for this.
+- **An import is a call.** Running a module's file pushes a frame like calling a
+  function does, so a long chain of imports uses none of the native stack.
 - **Blocks still have values.** `if` and `switch` answer their last expression,
   so the compiler tracks whether a result is wanted. A construct that produces
   nothing gives `null` (L25).
@@ -655,7 +662,7 @@ server are written on `std` alone.
 
 ## 7. Conformance suite
 
-Built, in `conformance/`: 2,301 cases that run in seconds. CI runs all of them
+Built, in `conformance/`: 2,345 cases that run in seconds. CI runs all of them
 against Go and against Rust. `conformance/README.md` describes the format.
 
 The Go tests assert on Go objects, so they do not carry over. Their *programs*
@@ -707,7 +714,7 @@ Each phase ends on a check that either passes or does not.
 | **0. Groundwork** *(done, but for the † entries and the crate name)* | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down register machine: calls, closures, lists, instances and one native object. Report pauses and the programs in `benchmarks/`. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
 | **1. Front end** *(done)* | Scanner, parser, faults, renderer, colour, source registry. | Every syntax-error case matches byte for byte. The parser survives fuzzing without a panic. |
 | **2a. Compiler and machine** *(done)* | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Chunk verification holds under fuzzing. `fib` and the tile grid meet their target. |
-| **2b. Language core** *(classes, traits, value methods and list arithmetic are done)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
+| **2b. Language core** *(classes, traits, modules, value methods and list arithmetic are done)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
 | **3. Standard library** | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
 | **4. Command line** | Flags, exit codes, REPL with its own line editor, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
 | **5. Embedding** | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |

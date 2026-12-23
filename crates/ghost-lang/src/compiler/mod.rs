@@ -12,12 +12,12 @@ mod expression;
 mod survey;
 mod variables;
 
-use crate::bytecode::{Chunk, MAX_REGISTERS, Op, Reg, Scope, Shared};
+use crate::bytecode::{Chunk, ImportPlan, MAX_REGISTERS, Op, Reg, Scope, Shared};
 use crate::class::Site;
 use crate::fault::{Fault, Kind};
-use crate::names::{Names, Symbol};
+use crate::names::{Names, Symbol, Symbols};
 use crate::source::{Position, Span};
-use crate::tree::{Block, ExprId, Function, Place, Stmt, Target, Tree};
+use crate::tree::{Block, ExprId, Function, Import, Place, Stmt, Target, Tree};
 use crate::value::{Globals, Heap, Outcome, Value};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -36,6 +36,22 @@ pub(crate) struct Surroundings<'a> {
     pub builtins: &'a HashMap<Symbol, Value>,
     /// One string object for each name or string a program spells out.
     pub strings: &'a mut Strings,
+    pub stars: &'a Stars,
+}
+
+/// The names that each path gives to `import *`, for those that could be read.
+pub(crate) type Stars = Symbols<Vec<Symbol>>;
+
+/// What a file offers to whoever imports it: each name outside, and in the file.
+/// That is what it marks, or everything it declares if it marks nothing. What it
+/// has only imported is its own business.
+pub(crate) fn exports(tree: &Tree) -> Vec<(Symbol, Symbol)> {
+    if !tree.exports.is_empty() {
+        return tree.exports.iter().map(|(out, name)| (out.symbol, name.symbol)).collect();
+    }
+    let survey = Survey::of(tree, &Stars::default());
+    let declared = survey.scopes[0].names.iter().filter(|declared| !declared.imported);
+    declared.map(|declared| (declared.name, declared.name)).collect()
 }
 
 /// The string object for each name or string a program spells out, made when it
@@ -63,7 +79,7 @@ pub(crate) fn compile(
     globals: &Globals,
     around: Surroundings<'_>,
 ) -> Outcome<Rc<Chunk>> {
-    let survey = Survey::of(tree);
+    let survey = Survey::of(tree, around.stars);
     // A name that has a value already never loses it.
     let mut states: Vec<State> = (0..globals.len() as u32)
         .map(|place| if globals.is_set(place) { State::Set } else { State::Unset })
@@ -89,6 +105,15 @@ pub(crate) fn compile(
         chain: Vec::new(),
         problem: None,
     };
+    // A file that could not be read is reported when it is imported.
+    let all_known = tree.stars.iter().all(|path| compiler.around.stars.contains_key(path));
+    for (_, name) in tree.exports.iter().filter(|_| all_known) {
+        if globals.find(name.symbol).is_none() {
+            let text = compiler.around.names.text(name.symbol);
+            let message = format!("cannot export `{text}`, which this file does not define");
+            compiler.report(Kind::Name, name.span, message, None);
+        }
+    }
     compiler.functions.push(Building::new());
     compiler.open_file();
     compiler.statements(&tree.body, None);
@@ -254,10 +279,6 @@ impl Compiler<'_> {
         self.report(Kind::Value, span, message.into(), Some("split it into several functions"));
     }
 
-    fn not_yet(&mut self, what: &str, span: Span) {
-        self.report(Kind::Internal, span, format!("{what} {NOT_YET}"), None);
-    }
-
     // Constants
 
     fn constant(&mut self, value: Value) -> u32 {
@@ -372,6 +393,40 @@ impl Compiler<'_> {
                     self.emit_named(Op::GetProperty(entry, map), key.span, key.symbol, key.span);
                     self.assign_name(name.symbol, entry, name.span);
                 }
+            }
+        }
+    }
+
+    /// Compiles an import. The module goes in one register, and what is taken
+    /// from it in the ones after.
+    fn import(&mut self, import: &Import, span: Span) {
+        let mut names: Vec<_> = import.names.iter().map(|(name, _)| name.symbol).collect();
+        let mut here: Vec<_> = import.names.iter().map(|(_, name)| name.symbol).collect();
+        if import.everything {
+            names = self.around.stars.get(&import.path).cloned().unwrap_or_default();
+            here.clone_from(&names);
+        }
+        let first = self.reserve(1 + names.len());
+        let imports = &mut self.building().chunk.imports;
+        let whole = import.module_name();
+        let everything = import.everything;
+        imports.push(ImportPlan { path: import.path, whole: whole.is_some(), names, everything });
+        let index = imports.len() as u32 - 1;
+        self.emit(Op::Import(first, index), span);
+        self.emit(Op::Imported(first, index), span);
+        if let Some(name) = whole {
+            self.declare(name, first, span);
+        }
+        for (index, name) in here.into_iter().enumerate() {
+            let register = first + 1 + index as Reg;
+            if everything {
+                let set = self.emit(Op::JumpSet(register, 0), span);
+                let unset = self.emit_jump();
+                self.aim_here(vec![set]);
+                self.declare(name, register, span);
+                self.aim_here(vec![unset]);
+            } else {
+                self.declare(name, register, span);
             }
         }
     }

@@ -20,7 +20,7 @@ use crate::fault::{Fault, Kind};
 use crate::machine::Machine;
 use crate::names::{Names, Symbol};
 use crate::ops::{self, fault};
-use crate::value::{Arity, Gc, Heap, List, Map, Module, Native, Outcome, Str, Value};
+use crate::value::{Arity, Gc, Heap, List, Map, Member, Module, Native, Outcome, Str, Value};
 use std::collections::HashMap;
 
 /// The modules a program can import as `ghost:name`.
@@ -33,6 +33,9 @@ pub(crate) const KEY_HELP: &str = "a map key has to be a string, a number, or a 
 /// arguments it takes, and what it does.
 type Functions =
     &'static [(&'static str, &'static str, Arity, fn(&mut Machine, Args) -> Outcome)];
+
+/// What a module has besides: each one's name, and how to work it out.
+type Properties = &'static [(&'static str, fn(&mut Machine) -> Outcome)];
 
 /// A method of a built-in type, given the value it was called on.
 pub(crate) struct Method<T> {
@@ -107,9 +110,18 @@ pub(crate) fn to_string(machine: &mut Machine, value: Value, count: usize) -> Ou
     machine.text(display::text(value))
 }
 
-/// The names that need no import.
-pub(crate) fn builtins(heap: &mut Heap, names: &mut Names) -> HashMap<Symbol, Value> {
-    let console = module("console", console::METHODS, heap, names);
+/// The scheme of the library itself, as in `ghost:math`.
+pub(crate) const SCHEME: &str = "ghost";
+
+/// What can be imported under one scheme.
+pub(crate) struct Scheme {
+    pub name: &'static str,
+    /// Modules, and functions that stand by themselves.
+    pub entries: Vec<(&'static str, Value)>,
+}
+
+/// Everything in the library, and the names of it that need no import.
+pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap<Symbol, Value>) {
     let type_of = Native {
         name: "type()",
         arity: Arity(1, 1),
@@ -118,20 +130,27 @@ pub(crate) fn builtins(heap: &mut Heap, names: &mut Names) -> HashMap<Symbol, Va
             Ok(machine.heap.string(name))
         },
     };
-    HashMap::from([
-        (names.intern("console"), console),
-        (names.intern("type"), Value::Native(heap.add(type_of))),
-    ])
+    let console = module("console", console::METHODS, &[], heap, names);
+    let type_of = Value::Native(heap.add(type_of));
+    let entries = vec![("console", console), ("type", type_of)];
+    let globals = entries.iter().map(|(name, value)| (names.intern(name), *value)).collect();
+    (Scheme { name: SCHEME, entries }, globals)
 }
 
-fn module(name: &'static str, methods: Functions, heap: &mut Heap, names: &mut Names) -> Value {
-    let methods = methods
-        .iter()
-        .map(|&(short, name, arity, run)| {
-            (names.intern(short), heap.add(Native { name, arity, run }))
-        })
-        .collect();
-    Value::Module(heap.add(Module { name, methods }))
+fn module(
+    name: &'static str,
+    methods: Functions,
+    properties: Properties,
+    heap: &mut Heap,
+    names: &mut Names,
+) -> Value {
+    let methods = methods.iter().map(|&(short, name, arity, run)| {
+        (short, Member::Method(heap.add(Native { name, arity, run })))
+    });
+    let properties = properties.iter().map(|&(name, get)| (name, Member::Property(get)));
+    let members =
+        methods.chain(properties).map(|(name, member)| (names.intern(name), member)).collect();
+    Value::Module(heap.add(Module::new(name, members)))
 }
 
 #[cold]

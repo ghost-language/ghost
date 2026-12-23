@@ -1,15 +1,11 @@
 //! Running programs: the way in for whoever embeds Ghost.
 
-use crate::bytecode::Chunk;
 use crate::color::Profile;
-use crate::compiler::{self, Surroundings};
 use crate::fault::{Fault, Kind};
 use crate::machine::Machine;
-use crate::parser;
-use crate::value::{Gc, Globals};
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::rc::Rc;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -37,6 +33,12 @@ impl Interpreter {
         self.machine.profile = profile;
     }
 
+    /// Says which folder a program's own folder is, where the modules it imports
+    /// are looked for. It is the current one by default.
+    pub fn set_directory(&mut self, directory: impl AsRef<Path>) {
+        self.machine.files.set_root(directory.as_ref());
+    }
+
     /// Says whether the output is a terminal, which `console.clear()` needs. It
     /// is taken not to be one by default.
     pub fn set_terminal(&mut self, on_terminal: bool) {
@@ -49,7 +51,7 @@ impl Interpreter {
     /// it stopped the program.
     pub fn run(&mut self, name: &str, text: &str) -> Result<(), Vec<Fault>> {
         let outcome = self.guarded(|machine| {
-            let (chunk, globals) = compile(machine, name, text)?;
+            let (chunk, globals) = machine.compile_program(name, text)?;
             machine.execute(chunk, globals).map_err(|fault| vec![*fault])
         });
         self.machine.flush();
@@ -59,7 +61,7 @@ impl Interpreter {
     /// Reads a program without running it, answering what [`Interpreter::run`]
     /// would find wrong before the first statement.
     pub fn check(&mut self, name: &str, text: &str) -> Result<(), Vec<Fault>> {
-        self.guarded(|machine| compile(machine, name, text).map(drop))
+        self.guarded(|machine| machine.compile_program(name, text).map(drop))
     }
 
     /// Nothing should panic. If something does, it is a bug in Ghost, and a host
@@ -83,26 +85,6 @@ impl Interpreter {
     /// A handle that stops the running program from another thread.
     pub fn stopper(&self) -> Stopper {
         Stopper(self.machine.interrupt.clone())
-    }
-}
-
-fn compile(
-    machine: &mut Machine,
-    name: &str,
-    text: &str,
-) -> Result<(Rc<Chunk>, Gc<Globals>), Vec<Fault>> {
-    let source = machine.sources.add(name, text);
-    let tree = parser::parse(&machine.sources, source, &mut machine.names)?;
-    let globals = machine.heap.add(Globals::default());
-    let around = Surroundings {
-        names: &machine.names,
-        heap: &mut machine.heap,
-        builtins: &machine.builtins,
-        strings: &mut machine.strings,
-    };
-    match compiler::compile(&tree, &globals, around) {
-        Ok(chunk) => Ok((chunk, globals)),
-        Err(fault) => Err(vec![*fault]),
     }
 }
 

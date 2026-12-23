@@ -1,8 +1,7 @@
 //! The Ghost scripting language.
 //!
 //! This is the Rust implementation, under construction: see `RUST.md` in the
-//! repository. So far it runs programs that need no imports, which leaves out
-//! the library's modules.
+//! repository. So far it has none of the library's modules except `console`.
 //!
 //! ```
 //! let mut ghost = ghost_lang::Interpreter::new(std::io::stdout());

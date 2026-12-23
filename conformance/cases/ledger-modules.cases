@@ -116,3 +116,170 @@ name error: `nope` is not defined
  --> main.gs:3:1
   |
   = help: did you mean `type`?
+
+=== an-import-is-not-passed-on [T8]
+import "lib"
+console.log(lib.keys())
+import { con } from "lib"
++++ lib.gs
+import "ghost:console" as con
+a = 1
+--- out
+["a"]
+--- err
+import error: module `lib` does not export `con`
+ --> main.gs:3:1
+  |
+3 | import { con } from "lib"
+  | ^^^^^^
+  |
+  = help: if it is meant for others, add `export { con }` to that file
+--- go varies
+
+=== a-module-can-say-what-it-exports [T8]
+import "lib"
+console.log(lib)
+import { Shape as S, pi } from "lib"
+console.log(new S().sides, pi)
+import * from "lib"
+console.log(twice(4))
+import { helper } from "lib"
++++ lib.gs
+import "ghost:console" as con
+helper = 2
+export pi = 3.14
+export function twice(n) { return n * helper }
+export class Shape { sides = 4 }
+export { con, helper as factor }
+--- out
+{pi: 3.14, twice: function, Shape: class, con: module console, factor: 2}
+4 3.14
+8
+--- err
+import error: module `lib` does not export `helper`
+ --> main.gs:7:1
+  |
+7 | import { helper } from "lib"
+  | ^^^^^^
+  |
+  = help: if it is meant for others, add `export { helper }` to that file
+--- go varies
+
+=== exporting-what-is-not-there [T8]
+console.log("not reached")
+export { missing }
+--- err
+name error: cannot export `missing`, which this file does not define
+ --> main.gs:2:10
+  |
+2 | export { missing }
+  |          ^^^^^^^
+--- go out
+not reached
+--- go err
+name error: `export` is not defined
+ --> main.gs:2:1
+  |
+2 | export { missing }
+  | ^^^^^^
+
+=== exporting-in-a-block [T8]
+if (true) { export x = 1 }
+--- err
+syntax error: `export` can only appear at the top level of a file
+ --> main.gs:1:13
+  |
+1 | if (true) { export x = 1 }
+  |             ^^^^^^
+  |
+  = help: a module offers what the file itself declares
+--- go err
+name error: `export` is not defined
+ --> main.gs:1:13
+  |
+1 | if (true) { export x = 1 }
+  |             ^^^^^^
+
+=== exporting-something-without-a-name [T8]
+x = 1
+export x
+--- err
+syntax error: `export` needs something that declares a name
+ --> main.gs:2:1
+  |
+2 | export x
+  | ^^^^^^
+  |
+  = help: write `export name = value`, or `export { name }` for one declared elsewhere
+--- go err
+name error: `export` is not defined
+ --> main.gs:2:1
+  |
+2 | export x
+  | ^^^^^^
+
+=== exporting-an-import [T8]
+export import "ghost:console"
+--- err
+syntax error: an import cannot be exported as it is written
+ --> main.gs:1:1
+  |
+1 | export import "ghost:console"
+  | ^^^^^^
+  |
+  = help: import first, and pass on what is needed: `export { name }`
+--- go err
+name error: `export` is not defined
+ --> main.gs:1:1
+  |
+1 | export import "ghost:console"
+  | ^^^^^^
+
+=== exporting-two-things-as-one [T8]
+a = 1
+b = 2
+export { a, b as a }
+--- err
+syntax error: something else is exported as `a`
+ --> main.gs:3:18
+  |
+3 | export { a, b as a }
+  |                  ^
+--- go err
+syntax error: expected `:`, found `as`
+ --> main.gs:3:15
+  |
+3 | export { a, b as a }
+  |               ^^
+
+=== the-importing-file-comes-first [T2]
+import "ui/button"
+console.log(button.label)
++++ ui/button.gs
+import "text"
+label = text.label
++++ ui/text.gs
+import "text" as outer
+label = "ui " + outer.label
++++ text.gs
+label = "top"
+--- out
+ui top
+--- go out
+top
+
+=== everything-from-a-file-just-written [T9]
+import "ghost:file"
+file.append("made.gs", "a = 1")
+import * from "made"
+console.log(a)
+--- err
+import error: `made` was not there to read before this file began
+ --> main.gs:3:1
+  |
+3 | import * from "made"
+  | ^^^^^^
+  |
+  = help: `import *` has to know the names by then; name what is needed instead
+--- go out
+1

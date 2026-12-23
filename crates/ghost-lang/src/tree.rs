@@ -19,6 +19,10 @@ pub struct Tree {
     pub source: SourceId,
     /// The program.
     pub body: Block,
+    /// What it marks with `export`: what each name is outside, and here.
+    pub exports: Vec<(Name, Name)>,
+    /// The paths it imports everything from.
+    pub(crate) stars: Vec<Symbol>,
     pub(crate) expressions: Vec<Expr>,
 }
 
@@ -444,11 +448,22 @@ pub struct Import {
     pub everything: bool,
 }
 
+impl Import {
+    /// The name the module itself is given.
+    pub(crate) fn module_name(&self) -> Option<Symbol> {
+        match self.module {
+            ModuleName::FromPath(name) => Some(name),
+            ModuleName::Given(name) => Some(name.symbol),
+            ModuleName::Unbound => None,
+        }
+    }
+}
+
 /// How an import binds the module itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ModuleName {
     /// `import "path"`: the name comes from the path.
-    FromPath,
+    FromPath(Symbol),
     /// `import "path" as name`, or `import name, {…} from "path"`.
     Given(Name),
     /// `import a from "path"`: it does not.

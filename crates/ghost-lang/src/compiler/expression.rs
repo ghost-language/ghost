@@ -479,7 +479,11 @@ impl Compiler<'_> {
                 let made = self.class(declared.name, None, &declared.members, false, span);
                 self.settle(made, to, mark)
             }
-            ExprKind::Import(_) => self.missing("`import`", to, span),
+            ExprKind::Import(import) => {
+                self.import(import, span);
+                self.release(mark);
+                self.loaded(Value::Null, to, span)
+            }
             ExprKind::Name(_)
             | ExprKind::Missing
             | ExprKind::Spread(_)
@@ -496,11 +500,6 @@ impl Compiler<'_> {
         let to = to.unwrap_or_else(|| self.temporary());
         self.load(value, to, span);
         to
-    }
-
-    fn missing(&mut self, what: &str, to: Option<Reg>, span: Span) -> Reg {
-        self.not_yet(what, span);
-        to.unwrap_or_else(|| self.temporary())
     }
 
     fn is_super(&self, id: ExprId) -> bool {

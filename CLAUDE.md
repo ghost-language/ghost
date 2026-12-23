@@ -15,10 +15,11 @@ go test -v ./evaluator/...  # Run tests for a specific package
 
 Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
 what Go gets wrong. `crates/ghost-lang` is the Rust implementation: so far the
-scanner, parser, compiler, bytecode machine, error reports, colour, classes and
-the methods of values, but no imports and no modules. `crates/ghost-cli` is the `ghost`
-command. `conformance/` holds the programs both implementations are checked
-against, `benchmarks/` the ones they are timed with.
+scanner, parser, compiler, bytecode machine, error reports, colour, classes,
+imports and the methods of values, but none of the library's modules except
+`console`. `crates/ghost-cli` is the `ghost` command. `conformance/` holds the
+programs both implementations are checked against, `benchmarks/` the ones they
+are timed with.
 
 ```bash
 go build -o target/ghost ./cmd
@@ -32,7 +33,8 @@ MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-deterministic-floats" cargo +nightly 
 
 A program goes from `scanner.rs` through `parser/` to a `tree.rs`, from there
 through `compiler/` to `bytecode.rs`, and is run by `machine.rs`. `class.rs` holds classes and the layouts instances
-share, and `machine/class.rs` what the machine does with them. Everything that
+share, and `machine/class.rs` what the machine does with them. `machine/import.rs` finds and
+runs the files a program imports. Everything that
 is true of an operator, whoever applies it, is in `ops.rs`. Something the Rust
 implementation does not have yet reports that it "is not in the Rust
 implementation yet", which the suite counts as waiting. When that number falls,

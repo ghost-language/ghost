@@ -6,7 +6,7 @@
 //! that the next instance like it needs no looking up.
 
 use crate::names::{Symbol, Symbols};
-use crate::value::{Function, Gc, Heap, Value};
+use crate::value::{Function, Gc, Heap, Module, Native, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -153,6 +153,7 @@ pub(crate) struct Site {
     place: Cell<u32>,
     next: Cell<Option<Gc<Layout>>>,
     method: Cell<Option<Gc<Function>>>,
+    native: Cell<Option<(Gc<Module>, Gc<Native>)>>,
 }
 
 impl Site {
@@ -176,6 +177,16 @@ impl Site {
     #[inline(always)]
     pub fn method(&self, layout: Gc<Layout>) -> Option<Gc<Function>> {
         if self.layout.get() == Some(layout) { self.method.get() } else { None }
+    }
+
+    /// The function that a module written in Rust has, if that is known.
+    #[inline(always)]
+    pub fn native(&self, module: Gc<Module>) -> Option<Gc<Native>> {
+        self.native.get().filter(|known| known.0 == module).map(|known| known.1)
+    }
+
+    pub fn found_native(&self, module: Gc<Module>, native: Gc<Native>) {
+        self.native.set(Some((module, native)));
     }
 
     pub fn found_field(&self, layout: Gc<Layout>, place: u32, next: Option<Gc<Layout>>) {

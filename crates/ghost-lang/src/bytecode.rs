@@ -176,6 +176,13 @@ pub(crate) enum Op {
     /// As `GetProperty`, for `super.name`.
     GetSuper(Reg, Reg),
 
+    // Imports. The module goes in the first register, and what is taken from it
+    // in the ones after.
+    /// Finds the module, running its file if nothing has yet.
+    Import(Reg, u32),
+    /// Fills in the registers. Always follows `Import`.
+    Imported(Reg, u32),
+
     /// Completes the instruction before it, saying which name it uses.
     Site(u32),
 }
@@ -211,6 +218,7 @@ pub(crate) struct Chunk {
     /// Each use of a property or method.
     pub sites: Vec<Site>,
     pub classes: Vec<ClassPlan>,
+    pub imports: Vec<ImportPlan>,
     /// The functions written inside this one.
     pub functions: Vec<Rc<Chunk>>,
     /// How many registers it uses, the function itself being in the first.
@@ -246,6 +254,17 @@ pub(crate) struct ClassPlan {
     pub constants: Option<Box<[Value]>>,
     /// The function that sets the fields, if there are any.
     pub initializer: Option<u32>,
+}
+
+/// What an import asks for.
+pub(crate) struct ImportPlan {
+    pub path: Symbol,
+    /// Whether the module itself is given a name.
+    pub whole: bool,
+    /// What is taken out of it.
+    pub names: Vec<Symbol>,
+    /// Whether that was written `*`.
+    pub everything: bool,
 }
 
 /// Where a function finds a variable it shares.
@@ -325,6 +344,14 @@ impl Chunk {
                         plan.methods.iter().map(|method| method.1).chain(plan.initializer);
                     if functions.any(|index| index as usize >= self.functions.len()) {
                         return wrong(at, "no such function");
+                    }
+                }
+                Op::Import(first, index) | Op::Imported(first, index) => {
+                    let Some(plan) = self.imports.get(index as usize) else {
+                        return wrong(at, "no such import");
+                    };
+                    if first as usize + 1 + plan.names.len() > self.registers {
+                        return wrong(at, "no such register");
                     }
                 }
                 Op::Fail(index) if index as usize >= self.failures.len() => {
@@ -534,7 +561,11 @@ impl Op {
                 registers[1] = (first, 2);
             }
             // The rest is checked with what they refer to.
-            Op::Class(a, _) | Op::Trait(a, _) | Op::Super(a) => registers[0].0 = a,
+            Op::Class(a, _)
+            | Op::Trait(a, _)
+            | Op::Super(a)
+            | Op::Import(a, _)
+            | Op::Imported(a, _) => registers[0].0 = a,
             Op::Return(a) => {
                 registers[0].0 = a;
                 operands.next = Follow::Nothing;
@@ -648,6 +679,7 @@ mod tests {
             ("a site for nothing", vec![site, Op::ReturnNull]),
             ("a missing site", vec![Op::GetProperty(0, 1), Op::Site(1), Op::ReturnNull]),
             ("a missing class", vec![Op::Class(0, 0), Op::ReturnNull]),
+            ("a missing import", vec![Op::Import(0, 0), Op::ReturnNull]),
             ("a jump before the start", vec![Op::Jump(-2)]),
             ("a jump past the end", vec![Op::Jump(0)]),
             ("a jump onto a site", vec![Op::Jump(1), Op::GetProperty(0, 1), site, Op::ReturnNull]),

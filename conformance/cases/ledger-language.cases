@@ -1165,3 +1165,17 @@ type error: cannot call super, which is not a function
   |                                           ^
   |
   = in C(), called at main.gs:3:1
+
+=== an-import-has-no-value [L25]
+function load() {
+	x = if (true) { import "lib" }
+	return x
+}
+console.log(load())
++++ lib.gs
+a = 1
+--- out
+null
+--- go err
+internal error: Ghost stopped unexpectedly: runtime error: invalid memory address or nil pointer dereference
+  = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include

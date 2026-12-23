@@ -4,6 +4,7 @@
 use ghost_lang::Interpreter;
 use ghost_lang::color::Profile;
 use std::io::IsTerminal;
+use std::path::Path;
 use std::process::ExitCode;
 use std::{env, fs, io, panic};
 
@@ -36,7 +37,10 @@ fn main() -> ExitCode {
     let mut ghost = Interpreter::new(io::stdout());
     ghost.set_profile(Profile::detect(&io::stdout()));
     ghost.set_terminal(io::stdout().is_terminal());
-    match ghost.run(&path, &text) {
+    // Reports name a file from the program's own folder.
+    let (folder, name) = (Path::new(&path).parent(), Path::new(&path).file_name());
+    ghost.set_directory(folder.filter(|folder| *folder != Path::new("")).unwrap_or(Path::new(".")));
+    match ghost.run(&name.unwrap_or_default().to_string_lossy(), &text) {
         Ok(()) => ExitCode::SUCCESS,
         Err(faults) => {
             let profile = Profile::detect(&io::stderr());

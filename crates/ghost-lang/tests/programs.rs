@@ -6,9 +6,10 @@ use ghost_lang::fault::Kind;
 use ghost_lang::{Interpreter, Stopper};
 use std::cell::RefCell;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::rc::Rc;
-use std::thread;
 use std::time::Duration;
+use std::{env, fs, process, thread};
 
 /// Output that a test can read.
 #[derive(Clone, Default)]
@@ -278,4 +279,74 @@ console.log([1, 2].map(n.deep), n.deep == n.deep)
 [4, 5] true
 ";
     assert_eq!(run(text), expected);
+}
+
+/// A folder of its own for a test, holding some files.
+fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let folder = env::temp_dir().join(format!("ghost-{name}-{}", process::id()));
+    fs::create_dir_all(&folder).unwrap();
+    for (name, text) in files {
+        fs::write(folder.join(name), text).unwrap();
+    }
+    folder
+}
+
+#[test]
+fn an_interpreter_keeps_its_modules() {
+    let files = [("count.gs", "console.log(`ran`)\nn = 1"), ("broken.gs", "nope()")];
+    let folder = folder("keeps", &files);
+    let output = Output::default();
+    let mut ghost = Interpreter::new(output.clone());
+    ghost.set_directory(&folder);
+    let program = "import { n } from \"count\"\nconsole.log(n)";
+    ghost.run("main.gs", program).unwrap();
+    ghost.run("main.gs", program).unwrap();
+    assert_eq!(output.0.take(), b"ran\n1\n1\n");
+
+    // One that failed is read again, and may be better by then.
+    for _ in 0..2 {
+        let faults = ghost.run("main.gs", "import \"broken\"").unwrap_err();
+        assert_eq!(faults[0].kind, Kind::Name);
+        assert_eq!(faults[0].trace[0].name.as_deref(), Some("import of `broken`"));
+    }
+    fs::write(folder.join("broken.gs"), "fine = true").unwrap();
+    ghost.run("main.gs", "import { fine } from \"broken\"\nconsole.log(fine)").unwrap();
+    assert_eq!(output.0.take(), b"true\n");
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn imports_nest_without_using_the_stack() {
+    let count = if cfg!(miri) { 20 } else { 1000 };
+    let names: Vec<_> = (0..=count).map(|index| format!("m{index}.gs")).collect();
+    let texts: Vec<_> = (0..count)
+        .map(|index| format!("import {{ last }} from \"m{}\"\nexport {{ last }}", index + 1))
+        .chain(["last = 7".to_string()])
+        .collect();
+    let files: Vec<_> =
+        names.iter().zip(&texts).map(|(name, text)| (name.as_str(), text.as_str())).collect();
+    let folder = folder("nest", &files);
+    let place = folder.clone();
+    on_a_small_stack(move || {
+        let output = Output::default();
+        let mut ghost = Interpreter::new(output.clone());
+        ghost.set_directory(&place);
+        ghost.run("main.gs", "import { last } from \"m0\"\nconsole.log(last)").unwrap();
+        assert_eq!(output.0.take(), b"7\n");
+    });
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_import_can_be_cut_short() {
+    let folder = folder("cut", &[("slow.gs", "while (true) {}")]);
+    let mut ghost = Interpreter::new(io::sink());
+    ghost.set_directory(&folder);
+    let stopper = ghost.stopper();
+    stopper.stop();
+    for _ in 0..2 {
+        let faults = ghost.run("main.gs", "import \"slow\"").unwrap_err();
+        assert_eq!(faults[0].message, "the program was stopped");
+    }
+    fs::remove_dir_all(folder).unwrap();
 }

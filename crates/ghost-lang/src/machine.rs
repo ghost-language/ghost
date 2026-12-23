@@ -11,6 +11,7 @@
 #![allow(unsafe_code)]
 
 mod class;
+mod import;
 
 use crate::broadcast::broadcast;
 use crate::bytecode::{Chunk, Location, NO_REGISTER, Op, Reg, Shared, Side};
@@ -20,14 +21,17 @@ use crate::compiler::Strings;
 use crate::display;
 use crate::fault::{Fault, Frame as TraceFrame, Kind};
 use crate::library::arguments::check_count;
-use crate::library::{self, Args, Methods, Patterns};
+use crate::library::{self, Args, Methods, Patterns, Scheme};
 use crate::names::{Names, Symbol};
 use crate::ops::{self, fault};
 use crate::source::{Position, Sources, Span};
 use crate::suggest::nearest;
 use crate::tree::{BinaryOp, LogicalOp};
-use crate::value::{Function, Gc, Globals, Heap, Key, List, Map, Native, Outcome, Value, whole};
+use crate::value::{
+    Function, Gc, Globals, Heap, Key, List, Map, Member, Module, Native, Outcome, Value, whole,
+};
 use class::Called;
+use import::Files;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::Write;
@@ -62,6 +66,10 @@ pub(crate) struct Machine {
     pub sources: Sources,
     pub strings: Strings,
     pub builtins: HashMap<Symbol, Value>,
+    /// What can be imported as `scheme:name`.
+    schemes: Vec<Scheme>,
+    /// The files that have been imported.
+    pub files: Files,
     pub out: Box<dyn Write>,
     /// How to style what is written there.
     pub profile: Profile,
@@ -89,8 +97,11 @@ impl Machine {
     pub fn new(out: Box<dyn Write>) -> Machine {
         let mut heap = Heap::default();
         let mut names = Names::default();
+        let (library, builtins) = library::everything(&mut heap, &mut names);
         Machine {
-            builtins: library::builtins(&mut heap, &mut names),
+            builtins,
+            schemes: vec![library],
+            files: Files::default(),
             methods: Methods::new(&mut names),
             constructor: names.intern("constructor"),
             heap,
@@ -112,20 +123,21 @@ impl Machine {
 
     /// Runs a file from its first statement to its last.
     pub fn execute(&mut self, chunk: Rc<Chunk>, globals: Gc<Globals>) -> Outcome<()> {
-        let file = self.heap.add(Function {
-            chunk,
-            cells: Box::default(),
-            globals,
-            home: Cell::new(None),
-            receiver: None,
-        });
+        let file = self.file(chunk, globals);
         // The last program may have been cut short.
         self.frames.clear();
+        self.files.forget_unfinished();
         self.held.clear();
         self.callbacks = 0;
         self.stack_start = stack_address();
         self.enter::<false>(file, 0, 0)?;
         self.run(0).map(drop)
+    }
+
+    /// The function that runs a file.
+    fn file(&mut self, chunk: Rc<Chunk>, globals: Gc<Globals>) -> Gc<Function> {
+        let (cells, home) = (Box::default(), Cell::new(None));
+        self.heap.add(Function { chunk, cells, globals, home, receiver: None })
     }
 
     /// Calls something from a function written in Rust, whose own arguments are
@@ -734,6 +746,13 @@ impl Machine {
                     self.get_super(to, object, site);
                 }
 
+                Op::Import(first, index) => {
+                    frame!().pc = pc;
+                    attempt!(self.import(first, index));
+                    load!();
+                }
+                Op::Imported(first, index) => attempt!(self.imported(first, index)),
+
                 Op::Site(_) => unreachable!("the verifier checked"),
             }
         };
@@ -980,9 +999,21 @@ impl Machine {
                 Ok(())
             }
             Value::Module(module) => {
+                if let Some(Member::Property(get)) = module.member(name) {
+                    let value = get(self)?;
+                    self.set(to, value);
+                    return Ok(());
+                }
                 let name = self.names.text(name);
                 let message = format!("module `{}` has no property `{name}`", module.name);
                 let mut fault = Fault::new(Kind::Property, message);
+                let known = module.members.iter().filter_map(|member| match member.1 {
+                    Member::Property(_) => Some(self.names.text(member.0)),
+                    Member::Method(_) => None,
+                });
+                if let Some(meant) = nearest(name, known) {
+                    fault = fault.with_help(format!("did you mean `{}.{meant}`?", module.name));
+                }
                 // This one is about the name, which the machine has just read, and
                 // not about the dot.
                 fault.position = self.position();
@@ -1183,7 +1214,9 @@ impl Machine {
             }
             Value::String(text) => try_method!(string, text),
             Value::Integer(_) | Value::Decimal(_) => try_method!(number, object),
-            Value::Module(module) if let Some(native) = module.method(name) => {
+            Value::Module(module)
+                if let Some(native) = site.native(module).or_else(|| find_native(module, site)) =>
+            {
                 let args = Args { name: native.name, start, count };
                 let answer = self.call_rust(&native, args)?;
                 self.set(first, answer);
@@ -1220,7 +1253,7 @@ impl Machine {
         if let Value::Module(module) = object {
             let message = format!("module `{}` has no method `{name}`", module.name);
             let fault = Fault::new(Kind::Property, message);
-            let known = module.methods.iter().map(|method| self.names.text(method.0));
+            let known = module.methods.keys().map(|name| self.names.text(*name));
             return Box::new(match nearest(name, known) {
                 Some(meant) => {
                     fault.with_help(format!("did you mean `{}.{meant}()`?", module.name))
@@ -1268,6 +1301,9 @@ impl Machine {
                 let chunk = &frame.function.chunk;
                 !chunk.is_initializer && frame.pc != chunk.code.as_ptr()
             });
+            if self.frames.len() > floor && self.importing().is_some() {
+                self.files.give_up();
+            }
             if is_call && self.frames.len() > floor {
                 let frame = TraceFrame { name: Some(self.call_name()), position: self.position() };
                 *fault = fault.with_frame(frame);
@@ -1289,7 +1325,7 @@ impl Machine {
     /// The name of the function being called: its class and name for a method,
     /// and otherwise as the call is written.
     fn call_name(&self) -> String {
-        if let Some(name) = self.method_name() {
+        if let Some(name) = self.importing().or_else(|| self.method_name()) {
             return name;
         }
         let written = self
@@ -1488,6 +1524,13 @@ fn too_many_callbacks(name: &str) -> Box<Fault> {
     let help =
         format!("the function given to `{name}` probably leads back to this call every time");
     Box::new(Fault::new(Kind::Value, message).with_help(help))
+}
+
+/// Looks up a function of a module, noting it where it is called.
+fn find_native(module: Gc<Module>, site: &Site) -> Option<Gc<Native>> {
+    let native = *module.methods.get(&site.name)?;
+    site.found_native(module, native);
+    Some(native)
 }
 
 fn not_indexable(object: Value) -> Box<Fault> {

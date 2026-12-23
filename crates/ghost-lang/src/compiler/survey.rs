@@ -6,6 +6,7 @@
 //! once. Blocks are numbered in the order they are met, and the compiler has to
 //! meet them in the same order.
 
+use super::Stars;
 use crate::names::Symbol;
 use crate::tree::{Block, ExprId, ExprKind, Function, Member, Place, Stmt, Target, Tree};
 use std::collections::HashMap;
@@ -29,6 +30,8 @@ pub(super) struct Declared {
     pub uncertain: bool,
     /// Used by a function inside this one.
     pub shared: bool,
+    /// Whether only imports declare it.
+    pub imported: bool,
 }
 
 #[derive(Debug, Default)]
@@ -48,9 +51,11 @@ pub(super) struct Survey {
 }
 
 impl Survey {
-    pub fn of(tree: &Tree) -> Survey {
+    /// Looks through a tree. `stars` is what each `import *` in it declares.
+    pub fn of(tree: &Tree, stars: &Stars) -> Survey {
         let mut surveyor = Surveyor {
             tree,
+            stars,
             survey: Survey { scopes: Vec::new(), assigns: vec![false; tree.expressions.len()] },
             declared: HashMap::new(),
             uses: Vec::new(),
@@ -69,6 +74,7 @@ impl Survey {
 
 struct Surveyor<'a> {
     tree: &'a Tree,
+    stars: &'a Stars,
     survey: Survey,
     /// Where each name of each scope is in the scope's list.
     declared: HashMap<(usize, Symbol), usize>,
@@ -95,10 +101,21 @@ impl Surveyor<'_> {
     fn declare(&mut self, name: Symbol, given: Given) {
         let names = &mut self.survey.scopes[self.scope].names;
         let index = *self.declared.entry((self.scope, name)).or_insert_with(|| {
-            names.push(Declared { name, given, uncertain: false, shared: false });
+            names.push(Declared { name, given, uncertain: false, shared: false, imported: false });
             names.len() - 1
         });
         names[index].uncertain |= self.uncertain;
+        names[index].imported = false;
+    }
+
+    /// Declares what an import brings in.
+    fn import(&mut self, name: Symbol) {
+        let known = self.declared.get(&(self.scope, name)).copied();
+        let names = &self.survey.scopes[self.scope].names;
+        let imported = known.is_none_or(|index| names[index].imported);
+        self.declare(name, Given::No);
+        let index = self.declared[&(self.scope, name)];
+        self.survey.scopes[self.scope].names[index].imported = imported;
     }
 
     fn refer(&mut self, name: Symbol) {
@@ -404,8 +421,19 @@ impl Surveyor<'_> {
                 self.declare(declared.name.symbol, Given::No);
                 true
             }
-            ExprKind::Import(_)
-            | ExprKind::Missing
+            ExprKind::Import(import) => {
+                let taken = import.names.iter().map(|(_, name)| name.symbol);
+                import.module_name().into_iter().chain(taken).for_each(|name| self.import(name));
+                if import.everything {
+                    // A module may stop before it has given every name a value.
+                    let before = std::mem::replace(&mut self.uncertain, true);
+                    let names = self.stars.get(&import.path);
+                    names.into_iter().flatten().for_each(|name| self.import(*name));
+                    self.uncertain = before;
+                }
+                true
+            }
+            ExprKind::Missing
             | ExprKind::Null
             | ExprKind::Bool(_)
             | ExprKind::Integer(_)

@@ -17,7 +17,7 @@ use crate::library::Args;
 use crate::machine::Machine;
 use crate::map::Entries;
 pub(crate) use crate::map::Key;
-use crate::names::Symbol;
+use crate::names::{Symbol, Symbols};
 use std::cell::{Cell, UnsafeCell};
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
@@ -494,12 +494,29 @@ impl Arity {
 /// A module written in Rust.
 pub(crate) struct Module {
     pub name: &'static str,
-    pub methods: Vec<(Symbol, Gc<Native>)>,
+    pub members: Vec<(Symbol, Member)>,
+    pub methods: Symbols<Gc<Native>>,
+}
+
+/// What a module written in Rust offers.
+#[derive(Clone, Copy)]
+pub(crate) enum Member {
+    Method(Gc<Native>),
+    /// Worked out each time it is read.
+    Property(fn(&mut Machine) -> Outcome),
 }
 
 impl Module {
-    pub fn method(&self, name: Symbol) -> Option<Gc<Native>> {
-        self.methods.iter().find(|method| method.0 == name).map(|method| method.1)
+    pub fn new(name: &'static str, members: Vec<(Symbol, Member)>) -> Module {
+        let methods = members.iter().filter_map(|&(name, member)| match member {
+            Member::Method(native) => Some((name, native)),
+            Member::Property(_) => None,
+        });
+        Module { name, methods: methods.collect(), members }
+    }
+
+    pub fn member(&self, name: Symbol) -> Option<Member> {
+        self.members.iter().find(|member| member.0 == name).map(|member| member.1)
     }
 }
 
@@ -545,6 +562,12 @@ impl Globals {
         // SAFETY: as above.
         let values = unsafe { &*self.values.get() };
         !values[place as usize].is_unset()
+    }
+
+    pub fn get(&self, place: u32) -> Value {
+        // SAFETY: as above.
+        let values = unsafe { &*self.values.get() };
+        values[place as usize]
     }
 
     /// Where a name's value is. It moves when a name is added.
