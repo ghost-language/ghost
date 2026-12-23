@@ -522,6 +522,9 @@ fn text_goes_on_where_a_program_ended() {
 fn errors_that_are_not_caught_reach_the_host() {
     let mut ghost = Interpreter::new(io::sink());
     let program = "class Lost extends Error { constructor(x, cause) { super(x, cause); } }
+        let caught = 0;
+        for (let i = 0; i < 3; i++) { try { missing(); } catch { caught++; } caught++; }
+        if (caught != 6) { throw new Error(\"it went on from the wrong place\"); }
         try { missing(); } catch (error) { throw new Lost(\"gone\", error); }";
     // The same again, to see that nothing is left over from the first.
     for _ in 0..2 {

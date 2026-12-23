@@ -1464,7 +1464,9 @@ impl Machine {
                 let error = self.caught(fault);
                 self.set(handler.error, error);
                 let frame = self.frames.last_mut().expect("it has the handler");
-                frame.pc = &frame.function.chunk.code[handler.target as usize];
+                // From the start of the code, because it goes on from there to any
+                // other part of it.
+                frame.pc = frame.function.chunk.code.as_ptr().wrapping_add(handler.target as usize);
                 return Ok(());
             }
             let is_hidden = self.frames.last().is_some_and(|f| f.function.chunk.source.is_none());
