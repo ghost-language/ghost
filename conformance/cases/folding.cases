@@ -10,9 +10,15 @@ console.log(type(result), result)
 --- out
 number 6
 
-=== leaves-unfoldable-expressions-1
+=== leaves-unfoldable-expressions-1 [L37]
 a + 1
 --- err
+name error: `a` is not defined
+ --> main.gs:1:1
+  |
+1 | a + 1
+  | ^
+--- go err
 name error: `a` is not defined
  --> main.gs:1:1
   |
@@ -21,9 +27,15 @@ name error: `a` is not defined
   |
   = help: did you mean `os`? import it: `import "ghost:os"`
 
-=== leaves-unfoldable-expressions-2
+=== leaves-unfoldable-expressions-2 [L37]
 foo() + 1
 --- err
+name error: `foo` is not defined
+ --> main.gs:1:1
+  |
+1 | foo() + 1
+  | ^^^
+--- go err
 name error: `foo` is not defined
  --> main.gs:1:1
   |

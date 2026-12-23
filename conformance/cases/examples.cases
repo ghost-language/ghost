@@ -212,13 +212,26 @@ approximation error
 artificial neural network
 autonomous robot
 
-=== shared-main
+=== shared-main [L37]
 --- copy examples
 --- args shared/main.gs
 --- out
 start a
 start b
 --- err
+name error: `foo` is not defined
+ --> c.gs:1:13
+  |
+1 | console.log(foo)
+  |             ^^^
+  |
+  = in import of `c`, called at b.gs:2:1
+  = in import of `b`, called at a.gs:2:1
+  = in import of `a`, called at main.gs:1:1
+--- go out
+start a
+start b
+--- go err
 name error: `foo` is not defined
  --> c.gs:1:13
   |

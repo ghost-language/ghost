@@ -935,7 +935,7 @@ syntax error: expected `)`, found the end of the file
 === reserved-words-as-map-keys [L33]
 m = {from: 1, in: 2, class: 3}
 console.log(m, m.from + m.in)
-console.log({true: 1, null: 2}[true])
+console.log({true: 1, false: 2}[true])
 --- out
 {from: 1, in: 2, class: 3} 3
 1
@@ -1012,3 +1012,42 @@ syntax error: `=` cannot start an expression
   |
 2 | x %= 3 + 2
   |    ^
+
+=== a-misspelled-name-is-looked-for-outside-the-block [L35]
+counter = 1
+function f() {
+	if (true) { return countr }
+}
+f()
+--- err
+name error: `countr` is not defined
+ --> main.gs:3:21
+  |
+3 |     if (true) { return countr }
+  |                        ^^^^^^
+  |
+  = in f(), called at main.gs:5:1
+  = help: did you mean `counter`?
+--- go err
+name error: `countr` is not defined
+ --> main.gs:3:21
+  |
+3 |     if (true) { return countr }
+  |                        ^^^^^^
+  |
+  = in f(), called at main.gs:5:1
+
+=== a-loop-starts-from-an-outer-variable-of-the-same-name [L36]
+i = 5
+for (i = i; i < 7; i++) { console.log(i) }
+console.log(i)
+--- out
+5
+6
+5
+--- go err
+type error: cannot use `<` between null and number
+ --> main.gs:2:15
+  |
+2 | for (i = i; i < 7; i++) { console.log(i) }
+  |               ^

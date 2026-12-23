@@ -1,0 +1,49 @@
+//! The `ghost` command. It runs a file and nothing else yet: the options, the
+//! REPL and the rest are a later part of the plan.
+
+use ghost_lang::Interpreter;
+use ghost_lang::color::Profile;
+use std::io::IsTerminal;
+use std::process::ExitCode;
+use std::{env, fs, io, panic};
+
+fn main() -> ExitCode {
+    let mut args = env::args().skip(1);
+    let path = args.next().filter(|path| !path.starts_with('-'));
+    let (Some(path), None) = (path, args.next()) else {
+        eprintln!("usage: ghost <file>");
+        return ExitCode::from(2);
+    };
+    let text = match fs::read(&path) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        Err(why) => {
+            let why = match why.kind() {
+                io::ErrorKind::NotFound => format!("open {path}: no such file or directory"),
+                io::ErrorKind::IsADirectory => format!("read {path}: is a directory"),
+                _ => why.to_string(),
+            };
+            eprintln!("error: could not read {path}: {why}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    // A bug in Ghost is reported like any other fault. The details are for
+    // whoever is looking for it.
+    if env::var_os("GHOST_DEBUG").is_none() {
+        panic::set_hook(Box::new(|_| {}));
+    }
+
+    let mut ghost = Interpreter::new(io::stdout());
+    ghost.set_profile(Profile::detect(&io::stdout()));
+    ghost.set_terminal(io::stdout().is_terminal());
+    match ghost.run(&path, &text) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(faults) => {
+            let profile = Profile::detect(&io::stderr());
+            for fault in &faults {
+                eprintln!("{}", ghost.render(fault, profile));
+            }
+            ExitCode::FAILURE
+        }
+    }
+}

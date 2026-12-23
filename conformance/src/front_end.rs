@@ -1,13 +1,16 @@
-//! Holds the Rust scanner and parser to the suite before there is a machine to
-//! run the programs: every syntax error has to be reported exactly, and every
+//! Holds the Rust scanner, parser and compiler to the suite without running the
+//! programs, which goes for the ones the machine cannot run yet too: every syntax error has to be reported exactly, and every
 //! other program has to be read without one.
 
 use crate::case::{Case, Report};
 use crate::{load, run, stem};
+use ghost_lang::Interpreter;
 use ghost_lang::color::Profile;
+use ghost_lang::fault::Kind;
 use ghost_lang::names::Names;
 use ghost_lang::parser;
 use ghost_lang::source::Sources;
+use std::io;
 use std::path::Path;
 
 /// Syntax errors that depend on what a class inherits, which is only known once
@@ -73,9 +76,10 @@ const PIECES: [&str; 48] = [
 
 /// Damages every program in the suite in a few places, over and over. Whatever
 /// comes of it, the parser has to finish, and to report in a way that can be
-/// shown. The damage is the same on every run.
+/// shown. What it lets through has to compile to bytecode that is sound, which a
+/// debug build checks. The damage is the same on every run.
 #[test]
-fn damaged_programs_are_read_without_a_panic() {
+fn damaged_programs_are_compiled_without_a_panic() {
     let mut state = 0x9E37_79B9_7F4A_7C15_u64;
     let mut random = move |below: usize| {
         // xorshift64
@@ -93,6 +97,7 @@ fn damaged_programs_are_read_without_a_panic() {
     let test = move || {
         let mut damaged_count = 0;
         for _ in 0..10 {
+            let mut ghost = Interpreter::new(io::sink());
             for program in &programs {
                 let mut text: Vec<char> = program.chars().collect();
                 for _ in 0..=random(4) {
@@ -107,7 +112,12 @@ fn damaged_programs_are_read_without_a_panic() {
                     }
                 }
                 let text: String = text.into_iter().collect();
-                damaged_count += usize::from(!faults(&text).is_empty());
+                let Err(faults) = ghost.check("main.gs", &text) else { continue };
+                for fault in &faults {
+                    let report = ghost.render(fault, Profile::Plain);
+                    assert!(!report.contains("stopped unexpectedly"), "{text}\n{report}");
+                }
+                damaged_count += usize::from(faults[0].kind == Kind::Syntax);
             }
         }
         assert!(damaged_count > 5000, "only {damaged_count} programs were damaged at all");

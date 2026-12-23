@@ -216,9 +216,15 @@ x = "one
 two"
 y = 1
 
-=== template-literal-tokens
+=== template-literal-tokens [L37]
 `${a} units`
 --- err
+name error: `a` is not defined
+ --> main.gs:1:4
+  |
+1 | `${a} units`
+  |    ^
+--- go err
 name error: `a` is not defined
  --> main.gs:1:4
   |

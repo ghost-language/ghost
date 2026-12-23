@@ -28,7 +28,7 @@ Go implementation.
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 81 entries. The ones that matter most:
+  §4 lists 84 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -63,7 +63,7 @@ and §6 are chosen for frame time over simplicity.
 | **D8** | **How is memory reclaimed?** Go's collector handles cycles; plain `Rc` leaks them, and every named function forms one with its scope. | **An incremental tracing collector.** With 100,000 live objects its worst pause was 0.4 ms, against 2 to 13 ms for reference counting with a cycle collector, and it ran the benchmarks up to 1.5 times as fast. It uses more memory: up to 38 MB where counting used 20. |
 | **D9** | **Can a string hold bytes that are not UTF-8?** Go's can: `file.read` on a binary file and writing it back is lossless today. Rust's `String` cannot. | No. `file.read` raises a `System` error naming the offset. Binary data gets its own type later (issue #106 asks for binary support). This is a real, small loss of function. |
 | **D10** | **Which platforms ship?** Go builds nine, including 32-bit x86 and ARM Linux. | Keep all nine as a target, but make only 64-bit Linux, macOS and Windows block a release. |
-| **D11** | **Tree-walking or bytecode?** Go walks the syntax tree. | Compile to bytecode and run it on a virtual machine, from the first version. See *Compiler and machine* in §6. |
+| **D11** | **Tree-walking or bytecode?** Go walks the syntax tree. | Compile to bytecode and run it on a virtual machine, from the first version. Then add machine code for the functions that are worth it, as an optional part, before Lumen is ported. See *Compiler and machine* and *Machine code* in §6. |
 | **D12** | **What about names only known at run time?** A compiler places variables ahead of time. Two features add names later: `ghost.execute` can declare a variable in the function that called it, and `import *` works inside a function. | `ghost.execute` still reads and changes the variables its caller can use, but names it creates last only for that call, except at the top level of a file or the REPL. `import *` moves to the top level only. No bundled Ghost or Lumen example is affected. |
 
 ## 3. What parity means
@@ -129,6 +129,9 @@ into the right one.
 | L32 | One mistake is reported several times at one place, or one column further on at the end of a file. | One report for each place. | | run |
 | L33 | Reserved words cannot follow `.` or be map keys (SPEC §13.24). | Allowed, except that `true`, `false` and `null` stay values as keys and `.new` keeps its message. | | run |
 | L34 | `%` has no compound form, unlike every other arithmetic operator (SPEC §12). | `x %= 3`. | | run |
+| L35 | A misspelled name is only compared with the names of the block it is in: `counter = 1; function f() { return countr }` gets no suggestion. | Every name the code can see. | | run |
+| L36 | `i = 5; for (i = i; i < 7; i++)` compares null with 7, because the first value is worked out with the loop's own `i` already there. | The first value is worked out before the loop's variable exists. | | run |
+| L37 | A suggestion may be one slip further off than the rule says, and for short names that is any name: an undefined `a`, `foo` or `i` is answered with "did you mean `os`?". | Keep to the rule: one slip in three letters, and no more than three. | | run |
 
 Already open in `SPEC.md`, and simplest to build in from the start: §13.16 and
 §13.19 (D7), §13.23 (call a function held in a field), and §12's
@@ -298,9 +301,12 @@ would have done.
   compiler knows which registers could be meant; unset ones hold a marker, and the
   instruction takes the nearest one that is set. Usually there is only one
   candidate and no check.
-- **File-level names use a table** looked up by name and cached at each use, so
-  functions can refer to names declared later, and the REPL, `-i` and `import *`
-  can add them.
+- **File-level names have numbered places in a table,** so functions can refer to
+  names declared later without looking anything up. In the REPL, under `-i`, and
+  in a file with `import *` or `ghost.execute` at its top level, names can also
+  appear that the compiler has not seen. Functions there are compiled a second
+  time, to check for each such name, and use that version from the first call
+  after one appears. Other files pay nothing for this.
 - **Blocks still have values.** `if` and `switch` answer their last expression,
   so the compiler tracks whether a result is wanted. A construct that produces
   nothing gives `null` (L25).
@@ -354,12 +360,77 @@ What the design does to reach them:
 - **`unsafe` is confined** to the machine, value and collector modules, and
   those are tested under Miri. Everything else forbids it.
 
-Not in 1.0: compiling to machine code. It multiplies the work, and iOS and
-consoles do not allow it. Also worth its own decision after 1.0: a built-in 2D
-vector, since `[x, y]` arithmetic allocates a list each time.
+Left for after 1.0: a built-in 2D vector, since `[x, y]` arithmetic allocates a
+list each time.
 
 Speed is checked from Phase 2a, not at the end. `benchmarks/` holds the
 programs above plus a particle system, collision checks and HUD text, and a change that slows one by more than 10% needs a reason.
+
+The real machine so far, best of several, whole process. The other programs need
+parts of Phase 2b:
+
+| Program | Rust | Lua 5.4 | |
+|---|---|---|---|
+| `calls` | 38 ms | 42 ms | meets the target |
+| `grid` | 12 ms | 9 ms | meets the target |
+| `collisions` | 48 ms | 12 ms | 2b: map entries are looked up by hashing the name every time |
+
+### Machine code
+
+The bytecode machine runs everything. A second step turns functions that run
+often into machine code. It is an optional part of `ghost-lang`, so a host can
+leave it out.
+
+It was tried on the Phase 0 prototype with Cranelift 0.125. *Plain* means each
+instruction becomes the machine code for it, with nothing assumed about types.
+*Learned* means the types seen so far are assumed and checked. Time in the
+function alone:
+
+| Program | Bytecode | Plain | Learned |
+|---|---|---|---|
+| `fib(30)` | 29 ms | 10 ms | 7 ms |
+| Tile grid | 6.6 ms | 2.1 ms | 1.4 ms |
+| Entities | 6.5 ms | 2.1 to 2.5 ms | 1.1 to 1.5 ms |
+
+Compiling took 0.2 to 0.9 ms for each function and made the program 4.3 MB
+bigger. For comparison, whole processes on the same machine, best of seven, in
+milliseconds:
+
+| Program | Go | Prototype | Lua 5.4 | LuaJIT, interpreting | LuaJIT |
+|---|---|---|---|---|---|
+| `allocation` | 607 | 22.9 | 57.8 | 31.6 | 1.9 |
+| `calls` | 1672 | 51.3 | 42.4 | 34.7 | 8.0 |
+| `collisions` | 345 | 18.2 | 11.9 | 8.9 | 2.2 |
+| `entities` | 229 | 18.3 | 17.3 | 12.0 | 2.9 |
+| `grid` | 263 | 14.6 | 9.1 | 6.9 | 2.9 |
+| `native` | 600 | 28.7 | 23.8 | 16.3 | 8.6 |
+| `particles` | 887 | 60.7 | 82.3 | 55.1 | 25.0 |
+| `text` | 113 | 20.1 | 33.4 | 20.4 | 13.0 |
+
+So the plan is:
+
+1. **Bytecode first**, complete and correct (Phases 2 to 5). Phones and consoles
+   that forbid generated code keep running it.
+2. **Plain machine code** in Phase 6, before Lumen. It is most of the gain for
+   the least that can go wrong. The suite runs with it on and with it off.
+3. **Learned types only if real games need them.** They bring assumptions that
+   can fail, and code to recover when they do. Profiles of games on finished
+   Lumen decide.
+
+Worth trying then, and not promised: compiling a game's functions ahead of time in
+`lumen package`, which would also reach platforms that forbid generating code at
+run time.
+
+What the bytecode does now so that this is an addition and not a rewrite:
+
+- **Every chunk is verified** before it runs, in release builds too. Generated
+  code can rely on operands being in range just as the machine does.
+- **The slow half of every instruction is a function of its own.** The machine's
+  loop holds only the quick half, and machine code can call the same function.
+- **All state is in the registers and the frame** between two instructions. Code
+  can be entered at the start of a function or a loop, and left at any
+  instruction, with the machine carrying on from there.
+- **A value has a fixed layout**: eight bytes for the kind, eight for the rest.
 
 ### Memory
 
@@ -453,6 +524,27 @@ Nothing a game sees changes either way: it still imports `lumen:canvas` and
 runs with `lumen`. Keep SDL2 for the port, so that rendering differences come
 from the port and not from a new library.
 
+### Desktop apps
+
+An idea, not decided and not part of 1.0: native desktop apps written in Ghost, drawn
+with [GPUI](https://gpui.rs), the Rust interface library the Zed editor is
+built on. It would be a third program next to `ghost` and Lumen, for the reasons
+Lumen is separate, with its own way to package an app into one file.
+
+It fits because a GPUI view is a function that builds a tree of elements and
+attaches closures to it, which a Ghost class with a `render()` method can say.
+What stands against it for now: GPUI is at 0.3 and still changes, and it has far
+more surface than a first version should offer.
+
+It is written down here because it asks for things from the host API that a game
+does not, and Phase 5 should allow for them:
+
+- A host keeps Ghost functions and calls them much later, and lets go of them.
+- The host owns the main loop and calls in when something happens, not each
+  frame.
+- Work on another thread hands its result to the interpreter's thread.
+- Building a few hundred short-lived host objects for a frame is cheap.
+
 ### Hazards that Go does not have
 
 | Hazard | Rule |
@@ -471,16 +563,16 @@ from the port and not from a new library.
 
 ### Dependencies
 
-The standard library, and three crates for what it does not have: `regex` (same
-linear-time guarantee as Go's), `jiff` with its bundled zone database, and
-`rustyline` for the REPL. The first two are features a host can leave out, and
-the third is only in `ghost-cli`. The front end, the machine, the collector,
+The standard library, and four crates for what it does not have: `regex` (same
+linear-time guarantee as Go's), `jiff` with its bundled zone database, Cranelift
+for machine code, and `rustyline` for the REPL. The first three are features a
+host can leave out, and the last is only in `ghost-cli`. The front end, the machine, the collector,
 random numbers, JSON and the HTTP server are written on `std` alone.
 
 ## 7. Conformance suite
 
-Built, in `conformance/`: 2,278 cases that run in seconds, and CI runs all of
-them against Go. `conformance/README.md` describes the format.
+Built, in `conformance/`: 2,280 cases that run in seconds. CI runs all of them
+against Go and against Rust. `conformance/README.md` describes the format.
 
 The Go tests assert on Go objects, so they do not carry over. Their *programs*
 do: they were logged from the scanner while the Go tests ran, not copied by
@@ -492,11 +584,15 @@ case for each entry in §4.
   recorded misbehaviour where the ledger says Go is wrong. Against Rust, every
   case must show the intended behaviour. A difference nobody has explained
   fails the build.
-- **The front end is held to it already.** `cargo test` puts every case through
-  the Rust scanner and parser: a syntax error has to be reported exactly as the
+- **The front end is held to all of it already.** `cargo test` puts every case
+  through the Rust scanner and parser, whether or not the machine can run it yet: a syntax error has to be reported exactly as the
   case says, and every other program has to be read without one. It then damages
   each program at random and checks that the parser finishes without a panic, on
-  a 1 MB stack.
+  a 1 MB stack, and that what it accepts compiles to bytecode that passes
+  verification.
+- **What is missing is counted.** A case that stops at something Rust does not
+  have yet is waiting, not wrong. CI fixes how many there are, so the number can
+  only be changed on purpose.
 - **Unstable values** (time, versions, directory names, ports) are masked by the
   runner.
 - **Not covered yet:** the embedding API, colour, REPL history, documentation
@@ -508,6 +604,10 @@ case for each entry in §4.
 The front end has been compared this way: more than 400,000 damaged programs through both
 parsers. Go accepted some that Rust refuses, and the reverse, and each kind is
 now a ledger entry (L14–L24, L28–L34).
+
+So has the machine: 3,000 generated programs with functions, closures, loops,
+destructuring, defaults, `switch` and templates, run by both. The only differences
+left were entries in the ledger, such as L4 and L10.
 
 `examples/` needs care as a baseline. Of the 27 top-level programs that run
 without a server or plugin, 23 exit cleanly with the same output twice.
@@ -522,14 +622,15 @@ Each phase ends on a check that either passes or does not.
 |---|---|---|
 | **0. Groundwork** *(done, but for the † entries and the crate name)* | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down register machine: calls, closures, lists, instances and one native object. Report pauses and the programs in `benchmarks/`. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
 | **1. Front end** *(done)* | Scanner, parser, faults, renderer, colour, source registry. | Every syntax-error case matches byte for byte. The parser survives fuzzing without a panic. |
-| **2a. Compiler and machine** | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Chunk verification holds under fuzzing. `fib` and the tile grid meet their target. |
-| **2b. Language core** | Lists, maps, classes and traits, modules, value methods, collection, the crash limits in §4.2, `console`, `type`. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
+| **2a. Compiler and machine** *(done)* | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Chunk verification holds under fuzzing. `fib` and the tile grid meet their target. |
+| **2b. Language core** | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
 | **3. Standard library** | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
 | **4. Command line** | Flags, exit codes, REPL, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
 | **5. Embedding** | The host API and its documentation. Port a slice of Lumen: window, canvas, image and one input module. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. |
-| **6. Lumen** | The rest of the engine, in its own repository: audio, fonts, joystick, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |
-| **7. Hardening** | Differential fuzzing, long-running leak tests, performance. Run Chisel's and Studio's suites. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. Every benchmark meets its target, inside Lumen as well as alone. |
-| **8. Cutover** | See below. | `1.0.0` is tagged from Rust. |
+| **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
+| **7. Lumen** | The rest of the engine, in its own repository: audio, fonts, joystick, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |
+| **8. Hardening** | Differential fuzzing, long-running leak tests, performance. Run Chisel's and Studio's suites. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. Every benchmark meets its target, inside Lumen as well as alone. |
+| **9. Cutover** | See below. | `1.0.0` is tagged from Rust. |
 
 Lumen comes before cutover on purpose: `1.0.0` freezes the host API, and the
 largest host should have finished using it first.
@@ -558,11 +659,12 @@ represented.
 
 | Risk | Response |
 |---|---|
-| Lumen is stranded between implementations | It stays on the Go branch until Phase 6 passes |
-| Fixes break existing scripts unnoticed | The *Breaks* column, and running Chisel's and Studio's suites in Phase 7 |
+| Lumen is stranded between implementations | It stays on the Go branch until Phase 7 passes |
+| Fixes break existing scripts unnoticed | The *Breaks* column, and running Chisel's and Studio's suites in Phase 8 |
 | Two implementations drift while the port runs | Go is frozen from Phase 0 |
 | The value representation proves wrong late | The Phase 0 spike and the Phase 2 API sketch |
 | Optimisations change behaviour | Each has a switch that turns it off, and the suite runs both ways |
+| Machine code goes wrong where bytecode is right | It is optional, does without assumptions about types, and has a switch to turn it off. The suite and the random programs run both ways |
 | Chasing speed delays the port | Layouts, caches and registers are designed in from the start; anything else waits for a profile |
 
 ## 9. Parity checklist

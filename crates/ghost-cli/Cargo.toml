@@ -1,0 +1,18 @@
+[package]
+name = "ghost-cli"
+version = "0.0.0"
+description = "The `ghost` command"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "ghost"
+path = "src/main.rs"
+
+[dependencies]
+ghost-lang = { path = "../ghost-lang" }
+
+[lints.rust]
+unsafe_code = "forbid"

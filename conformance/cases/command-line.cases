@@ -87,13 +87,21 @@ console.log(os.args().length())
 --- out
 3
 
-=== a-failing-script
+=== a-failing-script [L37]
 console.log("before")
 nope()
 --- args main.gs
 --- out
 before
 --- err
+name error: `nope` is not defined
+ --> main.gs:2:1
+  |
+2 | nope()
+  | ^^^^
+--- go out
+before
+--- go err
 name error: `nope` is not defined
  --> main.gs:2:1
   |
@@ -143,8 +151,6 @@ name error: `nope` is not defined
   |
 1 | nope
   | ^^^^
-  |
-  = help: did you mean `type`?
 --- exit 0
 --- go out (no newline)
 Ghost (<version>)

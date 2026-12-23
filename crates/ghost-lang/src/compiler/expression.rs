@@ -1,0 +1,639 @@
+//! Expressions.
+//!
+//! [`Compiler::value`] keeps two promises that the rest leans on. A register it
+//! was given is written once, last, so `x = [x, 1]` can build straight into `x`.
+//! And without one, the answer is either a variable where it stands or the
+//! first free register, which is then taken.
+
+use super::Compiler;
+use crate::bytecode::{Op, Reg, Side};
+use crate::ops;
+use crate::source::Span;
+use crate::tree::{BinaryOp, Expr, ExprId, ExprKind, LogicalOp, MapKey, Place, UnaryOp};
+use crate::value::Value;
+
+/// How many elements of a list literal are worked out before they are added.
+const BATCH: usize = 64;
+
+impl Compiler<'_> {
+    /// Compiles an expression, answering the register its value is in.
+    pub(super) fn value(&mut self, id: ExprId, to: Option<Reg>) -> Reg {
+        let tree = self.tree;
+        let floor = self.chain.len();
+        let mut first = id;
+        while let Some(inner) = tree.first_part(first) {
+            self.chain.push(first);
+            first = inner;
+        }
+        if self.chain.len() == floor {
+            return self.single(first, to);
+        }
+
+        // Every step's answer goes in the first free register, on top of the one
+        // before. A call has to find what it calls there as well.
+        let mark = self.mark();
+        let calls =
+            |id: ExprId| matches!(tree[id].kind, ExprKind::Call { .. } | ExprKind::Method { .. });
+        // While everything so far is a known number, nothing is written.
+        let mut known = self.literal(first);
+        let mut left = 0;
+        if known.is_none() {
+            let base = calls(self.chain[self.chain.len() - 1]).then(|| self.temporary());
+            left = self.single(first, base);
+        }
+        while self.chain.len() > floor {
+            let id = self.chain.pop().expect("the loop checked");
+            let Expr { kind, span } = &tree[id];
+            if let Some(number) = known {
+                if let ExprKind::Binary(operator, _, right) = kind
+                    && let Some(right) = self.literal(*right)
+                    && let Some(Ok(answer)) = ops::arithmetic(*operator, number, right)
+                {
+                    known = Some(answer);
+                    continue;
+                }
+                known = None;
+                left = self.temporary();
+                self.load(number, left, tree[first].span);
+            }
+            let to = if self.chain.len() > floor { None } else { to };
+            left = self.step_of_chain(kind, *span, left, to, mark);
+            if self.chain.len() > floor
+                && calls(self.chain[self.chain.len() - 1])
+                && left as usize != mark
+            {
+                left = self.copy(left);
+            }
+        }
+        if let Some(number) = known {
+            left = to.unwrap_or_else(|| self.temporary());
+            self.load(number, left, tree[id].span);
+        }
+        left
+    }
+
+    /// Compiles one step of a chain, whose first part is in `left`.
+    fn step_of_chain(
+        &mut self,
+        kind: &ExprKind,
+        span: Span,
+        mut left: Reg,
+        to: Option<Reg>,
+        mark: usize,
+    ) -> Reg {
+        // Where the answer goes: the register asked for, or the first free one.
+        let answer = |compiler: &mut Self| {
+            compiler.release(mark);
+            to.unwrap_or_else(|| compiler.temporary())
+        };
+        match kind {
+            ExprKind::Binary(operator, _, right) => {
+                left = self.steady(left, mark, &[*right]);
+                if Op::compare(*operator, 0, 0, true).is_some() {
+                    let holds = self.compare(*operator, left, *right, true, span);
+                    let to = answer(self);
+                    self.choose(to, vec![holds]);
+                    to
+                } else {
+                    let to = answer(self);
+                    // The right side is worked out above what is still needed.
+                    let floor = self.mark().max(left as usize + 1);
+                    self.release(floor);
+                    self.binary(*operator, left, *right, to, span);
+                    self.release(mark + usize::from(to as usize == mark));
+                    to
+                }
+            }
+            ExprKind::Index { index, .. } => {
+                left = self.steady(left, mark, &[*index]);
+                let index = self.value(*index, None);
+                let to = answer(self);
+                self.emit(Op::GetIndex(to, left, index), span);
+                to
+            }
+            ExprKind::Property { name, .. } => {
+                let to = answer(self);
+                self.emit_named(Op::GetProperty(to, left), span, name.symbol, name.span);
+                to
+            }
+            ExprKind::Call { callee, arguments } => {
+                let at = match &self.tree[*callee] {
+                    Expr { kind: ExprKind::Name(_), span } => *span,
+                    Expr { kind: ExprKind::Property { name, .. }, .. } => name.span,
+                    _ => span,
+                };
+                match self.arguments(arguments) {
+                    Some(count) => self.emit(Op::Call(left, count), at),
+                    None => self.emit(Op::CallSpread(left), at),
+                };
+                self.answered(left, to)
+            }
+            ExprKind::Method { name, arguments, .. } => {
+                let op = match self.arguments(arguments) {
+                    Some(count) => Op::CallMethod(left, count),
+                    None => Op::CallMethodSpread(left),
+                };
+                self.emit_named(op, name.span, name.symbol, name.span);
+                self.answered(left, to)
+            }
+            ExprKind::Step { target, increase } => {
+                let op = Op::Step(0, *increase);
+                match *target {
+                    Place::Property { name, span: dot, .. } => {
+                        let (old, new) = (self.temporary(), self.temporary());
+                        self.emit_named(Op::GetProperty(old, left), dot, name.symbol, name.span);
+                        self.emit(Op::Move(new, old), span);
+                        self.emit_step(op, new, span);
+                        self.emit_named(Op::SetProperty(left, new), dot, name.symbol, name.span);
+                        self.settle(old, to, mark)
+                    }
+                    Place::Index { index, span: bracket, .. } => {
+                        left = self.steady(left, mark, &[index]);
+                        let index = self.value(index, None);
+                        let (old, new) = (self.temporary(), self.temporary());
+                        self.emit(Op::GetIndex(old, left, index), bracket);
+                        self.emit(Op::Move(new, old), span);
+                        self.emit_step(op, new, span);
+                        self.emit(Op::SetIndex(left, index, new), bracket);
+                        self.settle(old, to, mark)
+                    }
+                    Place::Name(_) => unreachable!("a name has no first part"),
+                }
+            }
+            _ => unreachable!("only these have a first part"),
+        }
+    }
+
+    fn emit_step(&mut self, op: Op, register: Reg, span: Span) {
+        let Op::Step(_, increase) = op else { unreachable!("only steps come here") };
+        self.emit(Op::Step(register, increase), span);
+    }
+
+    /// Moves an answer from a working register to where it belongs.
+    fn settle(&mut self, from: Reg, to: Option<Reg>, mark: usize) -> Reg {
+        self.release(mark);
+        let to = to.unwrap_or_else(|| self.temporary());
+        if to != from {
+            self.emit(Op::Move(to, from), Span::default());
+        }
+        to
+    }
+
+    /// Takes a call's answer from where the call left it.
+    fn answered(&mut self, base: Reg, to: Option<Reg>) -> Reg {
+        self.release(base as usize + 1);
+        match to {
+            Some(to) => {
+                self.release(base as usize);
+                self.emit(Op::Move(to, base), Span::default());
+                to
+            }
+            None => base,
+        }
+    }
+
+    /// Copies a variable that something still to be worked out would change.
+    fn steady(&mut self, register: Reg, mark: usize, later: &[ExprId]) -> Reg {
+        if (register as usize) < mark && later.iter().any(|id| self.survey.assigns(*id)) {
+            self.copy(register)
+        } else {
+            register
+        }
+    }
+
+    /// Compiles an expression whose value is needed after others are worked out.
+    pub(super) fn held(&mut self, id: ExprId, later: &[ExprId]) -> Reg {
+        let mark = self.mark();
+        let register = self.value(id, None);
+        self.steady(register, mark, later)
+    }
+
+    /// `to = left operator right`, for arithmetic. The right side is worked out
+    /// here, above every register in use.
+    pub(super) fn binary(
+        &mut self,
+        operator: BinaryOp,
+        left: Reg,
+        right: ExprId,
+        to: Reg,
+        span: Span,
+    ) {
+        let mark = self.mark();
+        let constant = self.literal(right).map(|number| self.constant(number));
+        let op = constant
+            .and_then(|index| u16::try_from(index).ok())
+            .and_then(|index| Op::arithmetic_constant(operator, to, left, index))
+            .or_else(|| Op::arithmetic(operator, to, left, self.value(right, None)))
+            .expect("the operator is arithmetic");
+        self.emit(op, span);
+        self.release(mark);
+    }
+
+    /// Emits a comparison and answers the jump it takes when its answer is the
+    /// one wanted.
+    fn compare(
+        &mut self,
+        operator: BinaryOp,
+        left: Reg,
+        right: ExprId,
+        wanted: bool,
+        span: Span,
+    ) -> usize {
+        let constant = self.literal(right).map(|number| self.constant(number));
+        let op = constant
+            .and_then(|index| u16::try_from(index).ok())
+            .and_then(|index| Op::compare_constant(operator, left, index, wanted))
+            .or_else(|| Op::compare(operator, left, self.value(right, None), wanted))
+            .expect("the operator compares");
+        self.emit(op, span);
+        self.emit_jump()
+    }
+
+    /// Puts true in a register when one of the jumps was taken, false otherwise.
+    fn choose(&mut self, to: Reg, holds: Vec<usize>) {
+        self.emit(Op::Bool(to, false), Span::default());
+        let end = self.emit_jump();
+        self.aim_here(holds);
+        self.emit(Op::Bool(to, true), Span::default());
+        self.aim_here(vec![end]);
+    }
+
+    /// The value of a number written out, a `-` in front included.
+    fn literal(&self, id: ExprId) -> Option<Value> {
+        let plain = |id: ExprId| match self.tree[id].kind {
+            ExprKind::Integer(value) => Some(Value::Integer(value)),
+            ExprKind::Decimal(value) => Some(Value::Decimal(value)),
+            _ => None,
+        };
+        match self.tree[id].kind {
+            ExprKind::Unary(UnaryOp::Negate, inner) => ops::negate(plain(inner)?).ok(),
+            _ => plain(id),
+        }
+    }
+
+    /// Compiles a call's arguments into the registers after the callee's, and
+    /// answers how many there are, or `None` if they are in a list because one
+    /// is a spread.
+    fn arguments(&mut self, arguments: &[ExprId]) -> Option<u16> {
+        if arguments.iter().any(|id| matches!(self.tree[*id].kind, ExprKind::Spread(_))) {
+            let list = self.temporary();
+            self.items(arguments, list, Span::default());
+            return None;
+        }
+        for argument in arguments {
+            let register = self.temporary();
+            self.value(*argument, Some(register));
+        }
+        Some(arguments.len() as u16)
+    }
+
+    /// Builds a list in a register that nothing else uses meanwhile.
+    fn items(&mut self, items: &[ExprId], list: Reg, span: Span) {
+        let mark = self.mark();
+        self.emit(Op::List(list, list, 0), span);
+        let mut waiting = 0;
+        let add = |compiler: &mut Self, waiting: &mut u16| {
+            if *waiting > 0 {
+                compiler.emit(Op::Append(list, mark as Reg, *waiting), span);
+            }
+            compiler.release(mark);
+            *waiting = 0;
+        };
+        for item in items {
+            if let Expr { kind: ExprKind::Spread(inner), span } = &self.tree[*item] {
+                add(self, &mut waiting);
+                let more = self.value(*inner, None);
+                self.emit(Op::Spread(list, more), *span);
+                self.release(mark);
+                continue;
+            }
+            let register = self.temporary();
+            self.value(*item, Some(register));
+            waiting += 1;
+            if waiting as usize == BATCH {
+                add(self, &mut waiting);
+            }
+        }
+        add(self, &mut waiting);
+    }
+
+    /// Compiles an expression that is not a chain.
+    fn single(&mut self, id: ExprId, to: Option<Reg>) -> Reg {
+        let tree = self.tree;
+        let Expr { kind, span } = &tree[id];
+        let span = *span;
+        if let ExprKind::Name(name) = kind {
+            return self.read(*name, span, to);
+        }
+
+        let mark = self.mark();
+        // Something read into a register it was not asked to fill can go there
+        // only when it is written last, which is up to each kind.
+        let to_or_new = |compiler: &mut Self| {
+            compiler.release(mark);
+            to.unwrap_or_else(|| compiler.temporary())
+        };
+        match kind {
+            ExprKind::Null => self.loaded(Value::Null, to, span),
+            ExprKind::Bool(value) => self.loaded(Value::Bool(*value), to, span),
+            ExprKind::Integer(value) => self.loaded(Value::Integer(*value), to, span),
+            ExprKind::Decimal(value) => self.loaded(Value::Decimal(*value), to, span),
+            ExprKind::String(text) => {
+                let text = self.string(*text);
+                self.loaded(text, to, span)
+            }
+            ExprKind::Template { chunks, values } => {
+                let mut count = 0;
+                let first = self.mark() as Reg;
+                for (index, chunk) in chunks.iter().enumerate() {
+                    if !self.around.names.text(*chunk).is_empty() {
+                        let text = self.string(*chunk);
+                        self.loaded(text, None, span);
+                        count += 1;
+                    }
+                    if let Some(value) = values.get(index) {
+                        let register = self.temporary();
+                        self.value(*value, Some(register));
+                        count += 1;
+                    }
+                }
+                let to = to_or_new(self);
+                self.emit(Op::Template(to, first, count), span);
+                to
+            }
+            ExprKind::This => {
+                self.outside_a_class("`this` can only be used inside a class", to, span)
+            }
+            ExprKind::Super => {
+                self.outside_a_class("`super` can only be used inside a class", to, span)
+            }
+            ExprKind::List(items) => {
+                let simple = items.len() <= BATCH
+                    && !items.iter().any(|id| matches!(tree[*id].kind, ExprKind::Spread(_)));
+                if simple {
+                    let first = self.mark() as Reg;
+                    for item in items {
+                        let register = self.temporary();
+                        self.value(*item, Some(register));
+                    }
+                    let to = to_or_new(self);
+                    let first = if items.is_empty() { to } else { first };
+                    self.emit(Op::List(to, first, items.len() as u16), span);
+                    return to;
+                }
+                let list = self.temporary();
+                self.items(items, list, span);
+                self.settle(list, to, mark)
+            }
+            ExprKind::Map(entries) => {
+                let map = self.temporary();
+                self.emit(Op::Map(map), span);
+                for (key, value) in entries {
+                    let inner = self.mark();
+                    let key = match key {
+                        MapKey::Name(name) => {
+                            let text = self.string(name.symbol);
+                            self.loaded(text, None, name.span)
+                        }
+                        MapKey::Value(key) => self.held(*key, &[*value]),
+                    };
+                    let value = self.value(*value, None);
+                    self.emit(Op::SetEntry(map, key, value), span);
+                    self.release(inner);
+                }
+                self.settle(map, to, mark)
+            }
+            ExprKind::Unary(UnaryOp::Not, _) | ExprKind::Logical(..) => {
+                let holds = self.jump_if(id, true);
+                let to = to_or_new(self);
+                self.choose(to, holds);
+                to
+            }
+            ExprKind::Unary(UnaryOp::Negate, inner) => {
+                if let Some(number) = self.literal(id) {
+                    return self.loaded(number, to, span);
+                }
+                let inner = self.value(*inner, None);
+                let to = to_or_new(self);
+                self.emit(Op::Negate(to, inner), span);
+                to
+            }
+            ExprKind::Ternary { condition, then, otherwise } => {
+                let fails = self.jump_if(*condition, false);
+                let to = to_or_new(self);
+                self.value(*then, Some(to));
+                let end = self.emit_jump();
+                self.aim_here(fails);
+                self.value(*otherwise, Some(to));
+                self.aim_here(vec![end]);
+                to
+            }
+            ExprKind::Step { target: Place::Name(name), increase } => {
+                let old = self.temporary();
+                self.read(name.symbol, name.span, Some(old));
+                let new = self.copy(old);
+                self.emit(Op::Step(new, *increase), span);
+                self.assign_known(name.symbol, new, name.span);
+                self.settle(old, to, mark)
+            }
+            ExprKind::If { .. }
+            | ExprKind::While { .. }
+            | ExprKind::For(_)
+            | ExprKind::ForIn(_)
+            | ExprKind::Switch { .. } => {
+                let to = to_or_new(self);
+                self.control(id, Some(to));
+                to
+            }
+            ExprKind::Break | ExprKind::Continue => {
+                self.control(id, None);
+                to_or_new(self)
+            }
+            ExprKind::Function(function) => {
+                let made = self.temporary();
+                self.function(function, made, span);
+                if let Some(name) = function.name {
+                    self.declare(name.symbol, made, span);
+                }
+                self.settle(made, to, mark)
+            }
+            ExprKind::New { .. } => self.missing("`new`", to, span),
+            ExprKind::Class(_) => self.missing("`class`", to, span),
+            ExprKind::Trait(_) => self.missing("`trait`", to, span),
+            ExprKind::Import(_) => self.missing("`import`", to, span),
+            ExprKind::Name(_)
+            | ExprKind::Missing
+            | ExprKind::Spread(_)
+            | ExprKind::Step { .. }
+            | ExprKind::Binary(..)
+            | ExprKind::Call { .. }
+            | ExprKind::Method { .. }
+            | ExprKind::Property { .. }
+            | ExprKind::Index { .. } => unreachable!("these are dealt with elsewhere"),
+        }
+    }
+
+    fn loaded(&mut self, value: Value, to: Option<Reg>, span: Span) -> Reg {
+        let to = to.unwrap_or_else(|| self.temporary());
+        self.load(value, to, span);
+        to
+    }
+
+    fn missing(&mut self, what: &str, to: Option<Reg>, span: Span) -> Reg {
+        self.not_yet(what, span);
+        to.unwrap_or_else(|| self.temporary())
+    }
+
+    fn outside_a_class(&mut self, problem: &'static str, to: Option<Reg>, span: Span) -> Reg {
+        let failures = &mut self.building().chunk.failures;
+        failures.push(problem);
+        let index = failures.len() as u32 - 1;
+        self.emit(Op::Fail(index), span);
+        to.unwrap_or_else(|| self.temporary())
+    }
+
+    /// Compiles an expression for what it does, not for its value.
+    pub(super) fn effect(&mut self, id: ExprId) {
+        let mark = self.mark();
+        let Expr { kind, span } = &self.tree[id];
+        match kind {
+            ExprKind::If { .. }
+            | ExprKind::While { .. }
+            | ExprKind::For(_)
+            | ExprKind::ForIn(_)
+            | ExprKind::Switch { .. }
+            | ExprKind::Break
+            | ExprKind::Continue => self.control(id, None),
+            // Nobody looks at the old value, so there is no need to keep it.
+            ExprKind::Step { target: Place::Name(name), increase } => {
+                let register = self.read(name.symbol, name.span, None);
+                self.emit(Op::Step(register, *increase), *span);
+                if register as usize >= mark {
+                    self.assign_known(name.symbol, register, name.span);
+                }
+            }
+            _ => {
+                self.value(id, None);
+            }
+        }
+        self.release(mark);
+    }
+
+    /// `target operator= value`, reading and writing the one place.
+    pub(super) fn compound(
+        &mut self,
+        target: &Place,
+        operator: BinaryOp,
+        value: ExprId,
+        span: Span,
+    ) {
+        match *target {
+            Place::Name(name) => {
+                self.compound_name(name.symbol, name.span, operator, value, span);
+            }
+            Place::Property { object, name, span: dot } => {
+                let object = self.held(object, &[value]);
+                let held = self.temporary();
+                self.emit_named(Op::GetProperty(held, object), dot, name.symbol, name.span);
+                self.binary(operator, held, value, held, span);
+                self.emit_named(Op::SetProperty(object, held), dot, name.symbol, name.span);
+            }
+            Place::Index { object, index, span: bracket } => {
+                let object = self.held(object, &[index, value]);
+                let index = self.held(index, &[value]);
+                let held = self.temporary();
+                self.emit(Op::GetIndex(held, object, index), bracket);
+                self.binary(operator, held, value, held, span);
+                self.emit(Op::SetIndex(object, index, held), bracket);
+            }
+        }
+    }
+
+    /// Compiles a condition, answering the jumps taken when it comes out as
+    /// wanted. Otherwise the program carries on to the next instruction.
+    pub(super) fn jump_if(&mut self, id: ExprId, wanted: bool) -> Vec<usize> {
+        let tree = self.tree;
+        let mark = self.mark();
+        let Expr { kind, span } = &tree[id];
+        let jumps = match kind {
+            ExprKind::Unary(UnaryOp::Not, inner) => self.jump_if(*inner, !wanted),
+            ExprKind::Bool(value) => {
+                if *value == wanted {
+                    vec![self.emit_jump()]
+                } else {
+                    Vec::new()
+                }
+            }
+            ExprKind::Binary(operator, left, right)
+                if Op::compare(*operator, 0, 0, true).is_some() =>
+            {
+                let left = self.held(*left, &[*right]);
+                vec![self.compare(*operator, left, *right, wanted, *span)]
+            }
+            ExprKind::Logical(operator, ..) => self.jump_if_all_or_any(id, *operator, wanted),
+            _ => {
+                let register = self.value(id, None);
+                let op =
+                    if wanted { Op::JumpTrue(register, 0) } else { Op::JumpFalse(register, 0) };
+                vec![self.emit(op, *span)]
+            }
+        };
+        self.release(mark);
+        jumps
+    }
+
+    /// `a and b and c`, or the same with `or`. The operands have to be booleans,
+    /// but only those that are reached.
+    fn jump_if_all_or_any(&mut self, id: ExprId, operator: LogicalOp, wanted: bool) -> Vec<usize> {
+        let tree = self.tree;
+        let mut operands = Vec::new();
+        let mut first = id;
+        while let ExprKind::Logical(found, left, right) = tree[first].kind
+            && found == operator
+        {
+            operands.push((right, Side::Right, tree[first].span));
+            first = left;
+        }
+        let innermost = operands.last().map_or(tree[id].span, |operand| operand.2);
+        operands.push((first, Side::Left, innermost));
+        operands.reverse();
+
+        // What an operand has to be to settle the whole.
+        let settles = operator == LogicalOp::Or;
+        let last = operands.len() - 1;
+        let mut settled = Vec::new();
+        for (index, (operand, side, span)) in operands.into_iter().enumerate() {
+            let looking_for = if index == last { wanted } else { settles };
+            let jumps = if self.is_boolean(operand) {
+                self.jump_if(operand, looking_for)
+            } else {
+                let mark = self.mark();
+                let register = self.value(operand, None);
+                self.emit(Op::Logical(register, operator, side), span);
+                self.release(mark);
+                let op = if looking_for {
+                    Op::JumpTrue(register, 0)
+                } else {
+                    Op::JumpFalse(register, 0)
+                };
+                vec![self.emit(op, span)]
+            };
+            if index == last && settles != wanted {
+                // The earlier ones settled it the other way: carry on after this.
+                self.aim_here(std::mem::replace(&mut settled, jumps));
+            } else {
+                settled.extend(jumps);
+            }
+        }
+        settled
+    }
+
+    /// Whether an expression can only give a boolean.
+    fn is_boolean(&self, id: ExprId) -> bool {
+        match self.tree[id].kind {
+            ExprKind::Bool(_) | ExprKind::Unary(UnaryOp::Not, _) | ExprKind::Logical(..) => true,
+            ExprKind::Binary(operator, ..) => Op::compare(operator, 0, 0, true).is_some(),
+            _ => false,
+        }
+    }
+}

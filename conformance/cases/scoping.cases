@@ -126,10 +126,16 @@ name error: `leaked` is not defined
 2 | leaked
   | ^^^^^^
 
-=== blocks-introduce-a-scope-6
+=== blocks-introduce-a-scope-6 [L37]
 for (i = 0; i < 3; i++) { }
 i
 --- err
+name error: `i` is not defined
+ --> main.gs:2:1
+  |
+2 | i
+  | ^
+--- go err
 name error: `i` is not defined
  --> main.gs:2:1
   |

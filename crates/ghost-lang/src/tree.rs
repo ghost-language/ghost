@@ -34,6 +34,26 @@ impl Index<ExprId> for Tree {
     }
 }
 
+impl Tree {
+    /// The part of an expression that is worked out first and written first, for
+    /// the kinds that chain: `a + b + c`, `a.b().c[d]++`. Whoever walks a tree has
+    /// to follow it in a loop, since a chain has no limit to its length.
+    pub(crate) fn first_part(&self, id: ExprId) -> Option<ExprId> {
+        match self[id].kind {
+            ExprKind::Binary(_, first, _)
+            | ExprKind::Call { callee: first, .. }
+            | ExprKind::Method { object: first, .. }
+            | ExprKind::Property { object: first, .. }
+            | ExprKind::Index { object: first, .. }
+            | ExprKind::Step {
+                target: Place::Property { object: first, .. } | Place::Index { object: first, .. },
+                ..
+            } => Some(first),
+            _ => None,
+        }
+    }
+}
+
 /// A name and where it was written.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Name {

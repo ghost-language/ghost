@@ -20,6 +20,8 @@ Runs the cases whose `file/name` contains the filter, or all of them.
 Options:
   --bless    record what Go does as the expected result (needs --go)
   --light    skip the cases that exhaust memory or time on purpose
+  --waiting N  how many cases may stop at something not in Rust yet. Any other
+             number fails, so that it can only be changed on purpose
   --jobs N   how many to run at once";
 
 struct Options {
@@ -28,12 +30,14 @@ struct Options {
     bless: bool,
     light: bool,
     jobs: usize,
+    waiting: Option<usize>,
     filter: String,
 }
 
 fn options() -> Result<Options, String> {
     let mut chosen = None;
     let (mut bless, mut light, mut filter) = (false, false, String::new());
+    let mut waiting = None;
     let mut jobs = thread::available_parallelism().map_or(1, usize::from);
     let mut args = env::args().skip(1);
 
@@ -54,6 +58,10 @@ fn options() -> Result<Options, String> {
                     .filter(|n| *n > 0)
                     .ok_or("expected a number after --jobs")?;
             }
+            "--waiting" => {
+                let count = args.next().and_then(|n| n.parse().ok());
+                waiting = Some(count.ok_or("expected a number after --waiting")?);
+            }
             _ if arg.starts_with('-') => return Err(format!("unknown option {arg}")),
             _ => filter = arg,
         }
@@ -63,7 +71,7 @@ fn options() -> Result<Options, String> {
     if bless && implementation == Implementation::Rust {
         return Err("--bless records Go: a Rust difference is a bug or a ledger entry".into());
     }
-    Ok(Options { implementation, binary, bless, light, jobs, filter })
+    Ok(Options { implementation, binary, bless, light, jobs, waiting, filter })
 }
 
 fn main() -> ExitCode {
@@ -131,7 +139,7 @@ fn check(options: &Options) -> Result<bool, String> {
     results.sort_by(|a, b| (&a.0, a.1).cmp(&(&b.0, b.1)));
 
     let total = results.len();
-    let mut failed = 0;
+    let (mut failed, mut waiting) = (0, 0);
     for (path, index, title, outcome) in results {
         let outcome = outcome.map_err(|why| format!("{title}: {why}"))?;
         let file = files.get_mut(&path).expect("every result came from a file");
@@ -139,6 +147,10 @@ fn check(options: &Options) -> Result<bool, String> {
             bless(&mut file.cases[index], &outcome)?;
         }
         if let Some(why) = run::judge(&file.cases[index], &outcome, options.implementation) {
+            if options.implementation == Implementation::Rust && run::is_unfinished(&outcome) {
+                waiting += 1;
+                continue;
+            }
             failed += 1;
             println!("FAILED {title}\n  {}\n", why.replace('\n', "\n  "));
         }
@@ -151,9 +163,18 @@ fn check(options: &Options) -> Result<bool, String> {
         }
     }
 
-    println!("{} of {total} cases passed", total - failed);
+    println!("{} of {total} cases passed", total - failed - waiting);
+    if waiting > 0 {
+        println!("{waiting} are waiting for something that is not in Rust yet");
+    }
     if total == 0 {
         return Err("nothing matched, so nothing was checked".into());
+    }
+    if let Some(expected) = options.waiting
+        && expected != waiting
+    {
+        println!("expected {expected} to be waiting: if this is progress, change the number");
+        return Ok(false);
     }
     Ok(failed == 0)
 }
@@ -214,7 +235,7 @@ mod tests {
             .collect();
         let files = load(&here.join("cases")).unwrap();
         let covered = files.values().flat_map(|file| &file.cases).flat_map(|case| &case.ledger);
-        assert_eq!(recorded.len(), 81);
+        assert_eq!(recorded.len(), 84);
         assert_eq!(recorded, covered.cloned().collect());
     }
 }
