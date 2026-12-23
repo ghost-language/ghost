@@ -17,7 +17,7 @@ Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
 what Go gets wrong. `crates/ghost-lang` is the Rust implementation: so far the
 scanner, parser, compiler, bytecode machine, error reports, colour, classes,
 imports, the methods of values, every module, and a collector. `let`, `const`,
-`;` and `export` are only in Rust: Go stays as it was, and the two no longer read
+`;`, `export` and most of what classes can do are only in Rust: Go stays as it was, and the two no longer read
 the same programs.
 `crates/ghost-cli` is the `ghost` command, its prompt and line editor.
 `conformance/` holds the programs it is checked against, `benchmarks/` the ones it
@@ -37,8 +37,10 @@ MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-deterministic-floats" cargo +nightly 
 
 A program goes from `scanner.rs` through `parser/` to a `tree.rs`, from there
 through `compiler/` to `bytecode.rs`, and is run by `machine.rs`. `class.rs`
-holds classes and the layouts instances share, and `machine/class.rs` what the
-machine does with them. `heap.rs` is the memory values live in and its collector,
+holds classes, traits and interfaces, and `machine/class.rs` makes them and decides
+who may use which member. A `Site` is one place in a program that uses a name: it
+remembers what it found for the last class it met, and only what the code there may
+use. `heap.rs` is the memory values live in and its collector,
 which works in small steps between instructions. Code that overwrites or removes
 a value inside an object has to tell `Heap::lose`, and code in Rust that calls
 back into the program keeps what it needs in `Machine::hold`.
@@ -47,6 +49,12 @@ imports, and `machine/execute.rs` the text it gives to `ghost.execute()`.
 Everything that is true of an operator, whoever applies it, is in `ops.rs`.
 `convert.rs` is `ghost convert`, which turns programs from before 1.0 into ones
 with `let` and `;`. The parser reads those in its `older` mode.
+
+In a class, `private`, `static`, `readonly`, `get`, `set`, `abstract`, `interface`,
+`implements` and `is` are names that the parser takes for words only where they can
+be one (`Symbol::PRIVATE` and so on in `names.rs`). An instance has the fields its
+class declares and no others. SPEC §8.8 has every rule, `conformance/cases/class-rules.cases`
+a case for each, and `docs/classes.md` is the page for the documentation site.
 
 A statement ends with `;`, `let` and `const` make variables, and `=` only changes
 one that exists. New reports go through `Fault`, one for each mistake.

@@ -1411,13 +1411,13 @@ type error: `Point.toString()` has to answer a string, got a number
 class Point { toString() { return `${this}`; } }
 console.log(new Point());
 --- err
-stack overflow: `toString()` never stops calling itself
+stack overflow: `toString()` is called from inside itself too many times
  --> main.gs:1:35
   |
 1 | class Point { toString() { return `${this}`; } }
   |                                   ^^^
   |
-  = help: it shows the value that it belongs to, which calls it
+  = help: it probably shows the value that it belongs to, which calls it again
 
 === to-string-that-fails
 class Point { toString() { return "at " + this.x; } }

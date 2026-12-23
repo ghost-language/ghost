@@ -1,12 +1,15 @@
-import Animal from "animal";
-import Person from "person";
+import { Lion, Parrot, Speaker } from "./animal";
+import { Person } from "./person";
 
 export class Zoo {
-    function visit() {
-        let lion = Animal("Lion");
-        let visitor = Person();
+    private residents = [new Lion("Leo"), new Parrot("Polly")];
 
-        lion.speak();
-        visitor.speak();
+    get size() { return this.residents.length(); }
+
+    visit() {
+        for (let resident in this.residents.concat([new Person()])) {
+            if (resident is Parrot) { resident.hear("hello"); }
+            if (resident is Speaker) { resident.speak(); }
+        }
     }
 }

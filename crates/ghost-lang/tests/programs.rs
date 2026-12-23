@@ -286,6 +286,96 @@ console.log([1, 2].map(n.deep), n.deep == n.deep);
     assert_eq!(run(text), expected);
 }
 
+/// What the parser accepts, the rest of Ghost can deal with.
+#[test]
+#[cfg_attr(miri, ignore = "takes minutes")]
+fn programs_nest_to_a_limit() {
+    let ways = [
+        ("class A { static b() { ", "return 1; ", "} } "),
+        ("class A { static b = ", "1", "; } "),
+        ("let a = function() { ", "return 1; ", "}; "),
+        ("if (true) { ", "let b = 1; ", "} "),
+        ("for (let c in [1]) { ", "let b = 1; ", "} "),
+        ("[", "1", "]"),
+        ("`${", "1", "}`"),
+    ];
+    for (open, middle, close) in ways {
+        let end = if close.ends_with(' ') { "" } else { ";" };
+        let text = open.repeat(98) + middle + &close.repeat(98) + end;
+        on_a_small_stack(move || {
+            assert_eq!(run(&(text + "console.log(2);")), "2\n", "{open}");
+        });
+    }
+}
+
+/// Getters and `toString()` that call themselves end in a report.
+#[test]
+#[cfg_attr(miri, ignore = "takes minutes")]
+fn getters_and_text_nest_to_a_limit() {
+    let ways = [
+        ("get a() { return this.a; }", "new A().a;"),
+        ("set a(b) { this.a = b; }", "new A().a = 1;"),
+        ("static get a() { return this.a; }", "A.a;"),
+        ("toString() { return `${this}`; }", "console.log(new A());"),
+        ("toString() { return [this].join(\"\"); }", "console.log(`${[new A()]}`);"),
+        ("b = new A();", "new A();"),
+        ("constructor() { new A(); }", "new A();"),
+    ];
+    for (member, used) in ways {
+        on_a_small_stack(move || {
+            let report = run(&format!("class A {{ {member} }} {used}"));
+            assert!(report.starts_with("stack overflow: "), "{member}: {report}");
+        });
+    }
+}
+
+/// Getters, setters, static members and `toString()`, all of which run the program
+/// from inside an instruction, on a stack that has to grow meanwhile.
+#[test]
+fn properties_and_text_call_back_into_the_program() {
+    let text = r#"
+import "ghost:ghost" as ghost;
+interface Sized { size(); }
+trait Named { get title() { return `<${this}>`; } }
+abstract class Tree implements Sized {
+    static made = [];
+    static last = null;
+    private static total = 0;
+    constructor(readonly name, private children = []) { Tree.made.push(name); Tree.last = this; Tree.total += 1; }
+    static count() { return this.total; }
+    get depth() {
+        let most = 0;
+        for (let child in this.children) { let depth = child.depth; if (depth > most) { most = depth; } }
+        return most + 1;
+    }
+    set depth(value) { if (value > 1) { this.children = [new Leaf(`${value}`)]; this.children[0].depth = value - 1; } }
+    size() { return this.children.length() + 1; }
+    toString() { return `${this.name}${this.children}`; }
+}
+class Leaf extends Tree {
+    use Named;
+    get depth() { return super.depth; }
+    look(text) { return ghost.execute(text); }
+}
+let tree = new Leaf("root");
+tree.depth = 40;
+console.log(tree.depth, Tree.count(), Tree.made.length(), Leaf.last.name);
+tree.depth = 3;
+console.log(tree, [tree, {a: tree}], [tree, tree].join("+"), tree is Sized, tree is Named, 1 is Tree);
+console.log(tree.look("this.depth + this.size();"), tree.title == tree.title, tree.size == tree.size);
+let count = Tree.count;
+for (let i in 1 .. 30) { let other = new Leaf(`${i}`, [tree]); other.depth = i % 4; }
+console.log(count(), Leaf.last.depth);
+"#;
+    let expected = "\
+40 40 40 2
+root[3[2[]]] [root[3[2[]]], {a: root[3[2[]]]}] root[3[2[]]]+root[3[2[]]] true true false
+5 true true
+94 1
+";
+    assert_eq!(run(text), expected);
+}
+
 /// A folder of its own for a test, holding some files.
 fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
     let folder = env::temp_dir().join(format!("ghost-{name}-{}", process::id()));

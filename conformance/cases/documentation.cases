@@ -2,31 +2,36 @@ Examples from the documentation site, SPEC.md, README.md and CLAUDE.md that run
 on their own.
 
 === spec-1
+interface Drawable { draw(canvas); }
+
 trait Loud {
+    speak();                        // whoever uses it has to have this
+
     shout() { return this.speak().toUpperCase(); }
 }
 
-class Animal {
-    legs = 4;                       // field: re-evaluated per instance
+abstract class Animal implements Drawable {
+    static count = 0;               // belongs to the class
+    legs = 4;                       // worked out for each instance
 
-    constructor(name) {
-        this.name = name;
+    constructor(readonly name, private secret = null) {
+        Animal.count += 1;
     }
 
-    speak() { return "..."; }
+    speak();                        // no body: a subclass provides it
+
+    get title() { return `${this.name} on ${this.legs} legs`; }
 }
 
 class Dog extends Animal {
     use Loud;
 
-    constructor(name) {
-        super.constructor(name);
-    }
-
-    speak() { return super.speak() + " woof"; }
+    speak() { return "woof"; }
+    draw(canvas) { canvas.text(this.title); }
 }
 
-new Dog("Fido").shout();
+new Dog("Fido").shout();            // WOOF
+new Dog("Rex") is Drawable;         // true
 
 === spec-2
 let count = 3;
@@ -111,6 +116,246 @@ function draw() {
 
   canvas.print('Score', 20, 20); // unaffected by the camera
 }
+
+=== classes-page-1
+class Lamp {
+    on = false;
+
+    toggle() {
+        this.on = !this.on;
+    }
+}
+
+let lamp = new Lamp();
+lamp.toggle();
+console.log(lamp.on); // true
+--- out
+true
+
+=== classes-page-2
+class Backpack {
+    owner;
+    items = [];
+}
+
+let mine = new Backpack();
+mine.items.push("map");
+console.log(mine.items, new Backpack().items, mine.owner); // ["map"] [] null
+--- out
+["map"] [] null
+
+=== classes-page-3
+class Backpack { items = []; }
+
+let mine = new Backpack();
+mine.itmes = ["map"]; // property error: class `Backpack` has no property `itmes`
+--- err
+property error: class `Backpack` has no property `itmes`
+ --> main.gs:4:6
+  |
+4 | mine.itmes = ["map"]; // property error: class `Backpack` has no property `itmes`
+  |      ^^^^^
+  |
+  = help: did you mean `items`?
+
+=== classes-page-4
+class Point {
+    constructor(x, y = 0) {
+        this.x = x;
+        this.y = y;
+    }
+}
+
+let point = new Point(3);
+console.log(point.x, point.y); // 3 0
+--- out
+3 0
+
+=== classes-page-5
+class Point {
+    constructor(public x, public y = 0) { }
+}
+
+console.log(new Point(3).x); // 3
+--- out
+3
+
+=== classes-page-6
+class Account {
+    private balance = 0;
+
+    constructor(readonly owner) { }
+
+    deposit(amount) {
+        if (amount > 0) { this.balance += amount; }
+    }
+
+    isRicherThan(other) { return this.balance > other.balance; }
+}
+
+let ada = new Account("Ada");
+ada.deposit(50);
+console.log(ada.owner, ada.isRicherThan(new Account("Bob"))); // Ada true
+
+ada.balance = 1000; // property error: `balance` is private to `Account`
+--- out
+Ada true
+--- err
+property error: `balance` is private to `Account`
+  --> main.gs:17:5
+   |
+17 | ada.balance = 1000; // property error: `balance` is private to `Account`
+   |     ^^^^^^^
+   |
+   = `balance` is declared at main.gs:2:13
+   = help: only code inside `Account` can use it
+
+=== classes-page-7
+class Temperature {
+    constructor(public celsius) { }
+
+    get fahrenheit() { return this.celsius * 9 / 5 + 32; }
+    set fahrenheit(value) { this.celsius = (value - 32) * 5 / 9; }
+}
+
+let oven = new Temperature(100);
+console.log(oven.fahrenheit); // 212
+oven.fahrenheit = 32;
+console.log(oven.celsius); // 0
+--- out
+212
+0
+
+=== classes-page-8
+class Color {
+    static black = new Color(0, 0, 0);
+
+    static gray(level) { return new Color(level, level, level); }
+
+    constructor(readonly red, readonly green, readonly blue) { }
+}
+
+console.log(Color.gray(128).red, Color.black.blue); // 128 0
+--- out
+128 0
+
+=== classes-page-9
+class Animal {
+    constructor(readonly name) { }
+
+    speak() { return "..."; }
+}
+
+class Dog extends Animal {
+    constructor(name, private tricks) {
+        super.constructor(name);
+    }
+
+    speak() { return super.speak() + " woof"; }
+}
+
+console.log(new Dog("Rex", 3).name, new Dog("Rex", 3).speak()); // Rex ... woof
+--- out
+Rex ... woof
+
+=== classes-page-10
+abstract class Shape {
+    area();
+
+    describe() { return `It covers ${this.area()}.`; }
+}
+
+class Square extends Shape {
+    constructor(private side) { }
+
+    area() { return this.side * this.side; }
+}
+
+console.log(new Square(3).describe()); // It covers 9.
+--- out
+It covers 9.
+
+=== classes-page-11
+abstract class Shape { area(); }
+
+class Circle extends Shape { } // type error: class `Circle` leaves out `area()` from `Shape`
+--- err
+type error: class `Circle` leaves out `area()` from `Shape`
+ --> main.gs:3:7
+  |
+3 | class Circle extends Shape { } // type error: class `Circle` leaves out `area()` from `Shape`
+  |       ^^^^^^
+  |
+  = help: write it, or make this an `abstract class`
+
+=== classes-page-12
+interface Drawable { draw(canvas); }
+interface Clickable { click(x, y); }
+
+class Button implements Drawable, Clickable {
+    draw(canvas) { console.log("drawn on", canvas); }
+    click(x, y) { console.log("clicked at", x, y); }
+}
+
+new Button().click(4, 2); // clicked at 4 2
+--- out
+clicked at 4 2
+
+=== classes-page-13
+trait Loud {
+    speak(); // whoever uses this has to have it
+
+    shout() { return this.speak().toUpperCase() + "!"; }
+}
+
+class Dog {
+    use Loud;
+
+    speak() { return "woof"; }
+}
+
+console.log(new Dog().shout()); // WOOF!
+--- out
+WOOF!
+
+=== classes-page-14
+interface Drawable { draw(); }
+class Shape { }
+class Circle extends Shape implements Drawable { draw() { } }
+
+let thing = new Circle();
+console.log(thing is Circle, thing is Shape, thing is Drawable, 5 is Shape);
+// true true true false
+
+if (!(thing is Shape)) { console.log("something else"); }
+--- out
+true true true false
+
+=== classes-page-15
+class Point {
+    constructor(public x, public y) { }
+
+    toString() { return `(${this.x}, ${this.y})`; }
+}
+
+let point = new Point(1, 2);
+console.log(point);              // (1, 2)
+console.log([point, point]);     // [(1, 2), (1, 2)]
+console.log(`Go to ${point}`);   // Go to (1, 2)
+--- out
+(1, 2)
+[(1, 2), (1, 2)]
+Go to (1, 2)
+
+=== classes-page-16
+// main.gs
+import { Circle } from "./shapes";
+
+let circle = new Circle();
++++ shapes.gs
+// shapes.gs
+export interface Drawable { draw(canvas); }
+export class Circle implements Drawable { draw(canvas) { } }
 
 === classes-1
 class Player {

@@ -51,7 +51,9 @@ loop
 --- copy examples
 --- args class.gs
 --- out
-serving beverage...
+Steeping and serving 250 ml of green tea...
+Grinding and serving 30 ml of espresso...
+true true 2
 
 === clear
 --- copy examples
@@ -232,12 +234,11 @@ name error: there is no variable called `foo`
 === zoo-main
 --- copy examples
 --- args zoo/main.gs
---- err
-type error: can't call a class, which is not a function
- --> main.gs:4:11
-  |
-4 | let zoo = Zoo();
-  |           ^^^
+--- out
+The zoo has 2 animals.
+> Leo says roar.
+> Polly says hello.
+> A person says hello.
 
 === ada-main
 --- copy examples

@@ -1736,8 +1736,11 @@ fn stack_address() -> usize {
 #[cold]
 fn too_many_callbacks(name: &str) -> Box<Fault> {
     if name == TO_STRING {
-        let fault = Fault::new(Kind::Overflow, "`toString()` never stops calling itself");
-        return Box::new(fault.with_help("it shows the value that it belongs to, which calls it"));
+        let fault =
+            Fault::new(Kind::Overflow, "`toString()` is called from inside itself too many times");
+        return Box::new(
+            fault.with_help("it probably shows the value that it belongs to, which calls it again"),
+        );
     }
     let message = "functions given to methods are nested too deeply";
     let help =

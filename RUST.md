@@ -402,9 +402,8 @@ without any has one mistake and not hundreds. `ghost convert` cannot always know
 whether an assignment in a function meant a variable of the file declared further
 down or one of its own. It takes the first, and if that is wrong the program says
 so when it runs. One benchmark, `grid`, came out 12% slower while executing the
-same number of instructions: how the compiler lays out machine code. Aligning its
-blocks (`-align-all-nofallthru-blocks=5`) brings it back and makes calls 5% faster,
-so that is for the tuning before release, with profile-guided builds.
+same number of instructions: how the compiler lays out machine code. Phase 4c found
+the cause and removed it (see *Performance*).
 
 ### The rest of the language
 
@@ -672,10 +671,32 @@ Rect.square(10) is Drawable;                // true
   and the rest stay usable as names, as `export` did.
 
 **Cost.** What a member is, and who may use it, is settled when a place in the
-program first meets a layout, and remembered there with the rest, so a plain
+program first meets a class, and remembered there with the rest, so a plain
 field stays one comparison and one load. A getter is a call. With no fields
 appearing later, a class has one layout for its whole life, which machine code
 can rely on.
+
+**Built.** What building it settled:
+
+- An instance has all its fields from the start, `null` until something sets them,
+  so making one is a copy and the machine never asks whether a field is there.
+- "The code of the class" is what stands between its braces, whatever function it
+  is in, and text that such code gives to `ghost.execute()`.
+- A public member cannot become private in a subclass, and a field cannot become a
+  getter or the other way round. A getter alone can be replaced, and its setter
+  stays.
+- `this.name += 1` in a constructor does not declare a field, as nothing would have
+  been there to add to.
+- A method has to be content with as many arguments as an interface names. Taking
+  fewer is fine, as it is in a call.
+- Traits have no static members: it would not be clear whether two classes that use
+  one share them.
+- Two inherited members that clash are a type error now, since they are found when
+  the class is made. In one body it is still a syntax error.
+- `instanceof`, `protected` and words that mean nothing before a member are
+  recognised, and the report says what to write. `!x is Y` is rejected, because it
+  would ask what `!x` is.
+- `docs/classes.md` is the page for the documentation site.
 
 **Not included.** Several superclasses, since traits cover that. Computed
 fields that are remembered and update themselves wait for desktop interfaces:
@@ -706,9 +727,9 @@ What the design does to reach them:
 
 - **Values are 16 bytes and copied, never allocated,** for numbers, booleans and
   null. Packing into 8 bytes would mean giving up exact 64-bit integers.
-- **Instances share layouts.** Two entities built the same way store fields in
-  the same order, so `this.x` becomes an indexed read, cached where it is used.
-  Method lookups are cached the same way.
+- **A class knows its fields.** Every instance of it has the same ones in the same
+  order, so `this.x` becomes an indexed read, cached where it is used. Method
+  lookups are cached the same way.
 - **Arithmetic specialises itself.** An addition that has seen two decimals
   runs the decimal form first and falls back if that stops being true.
 - **Library calls do not allocate.** Arguments are a slice of registers, and
@@ -719,6 +740,13 @@ What the design does to reach them:
   after drawing.
 - **`unsafe` is confined** to the machine, value and collector modules, and
   those are tested under Miri. Everything else forbids it.
+
+- **Loops start where the processor likes them.** The machine comes back to one
+  short piece of code for every instruction, and benchmarks went up or down by 12%
+  with whatever address it happened to have, while executing the same
+  instructions. `.cargo/config.toml` aligns loops to 64 bytes, which ended that. It
+  holds for what is built in this repository, so for what we release; a program
+  that embeds Ghost has to ask for it itself.
 
 Left for after 1.0: a built-in 2D vector, since `[x, y]` arithmetic allocates a
 list each time.
@@ -1076,9 +1104,9 @@ Each phase ends on a check that either passes or does not.
 | **2b. Language core** *(done)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
 | **3. Standard library** *(done)* | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
 | **4. Command line** *(done on Linux; not yet run on macOS and Windows)* | Flags, exit codes, REPL with its own line editor, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
-| **4b. Variables and statements** *(done, but `grid` is 12% slower)* | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
+| **4b. Variables and statements** *(done)* | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
 | **4b½. Error reports** *(done)* | *What the terminal shows* in §6, but for what needs `ghost test` and `ghost check`. | What fails in the suite, and where, is as before, and each change of wording was compared. Every failure in the suite can be drawn at any width. |
-| **4c. Classes** | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
+| **4c. Classes** *(done)* | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
 | **4d. The rest of the language** | *The rest of the language* in §6: errors first, then short functions and `null`, then the others. `fmt`, `check` and `test`. | The same. |
 | **4e. Waiting** | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
 | **4f. The library** | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |

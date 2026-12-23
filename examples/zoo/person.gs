@@ -1,5 +1,7 @@
-export class Person {
-    function speak() {
-        console.log("> Person says hello.");
+import { Speaker } from "./animal";
+
+export class Person implements Speaker {
+    speak() {
+        console.log("> A person says hello.");
     }
 }

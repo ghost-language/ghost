@@ -1,6 +1,5 @@
-import "animal";
-import Zoo from "zoo";
+import { Zoo } from "./zoo";
 
-let zoo = Zoo();
-
+let zoo = new Zoo();
+console.log(`The zoo has ${zoo.size} animals.`);
 zoo.visit();

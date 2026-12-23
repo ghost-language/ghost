@@ -364,7 +364,7 @@ fn nesting_has_a_limit_and_reaching_it_is_safe() {
         ("function() {", "1", "}", 2),
         ("function(a = ", "1", ") {}", 1),
         ("class A { b() {", "1", "}}", 2),
-        ("class A { b = ", "1", "}", 1),
+        ("class A { b = ", "1", "}", 2),
         ("return function() {", "1", "}", 2),
         ("x = function() {", "1", "}", 2),
     ];
