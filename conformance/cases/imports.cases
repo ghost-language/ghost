@@ -1,93 +1,93 @@
 === the-forms-of-an-import
-import "lib/shapes"
-import "lib/shapes" as s
-import area, side as edge from "lib/shapes"
-import { area as size } from "lib/shapes"
-import again, { side } from "lib/shapes"
-import * from "lib/names"
-console.log(shapes.side, s.side, area(2), edge, size(3), again.area(4), side, first, second)
+import "lib/shapes";
+import "lib/shapes" as s;
+import area, side as edge from "lib/shapes";
+import { area as size } from "lib/shapes";
+import again, { side } from "lib/shapes";
+import * from "lib/names";
+console.log(shapes.side, s.side, area(2), edge, size(3), again.area(4), side, first, second);
 +++ lib/shapes.gs
-side = 5
-function area(n) { return n * n }
+export let side = 5;
+export function area(n) { return n * n; }
 +++ lib/names.gs
-first = "a"
-second = "b"
+export let first = "a";
+export let second = "b";
 --- out
 5 5 4 5 9 16 5 a b
 
 === a-module-runs-once
-console.log("before")
-import "counter"
-import "counter" as again
-import { n } from "counter"
-console.log(n)
+console.log("before");
+import "counter";
+import "counter" as again;
+import { n } from "counter";
+console.log(n);
 +++ counter.gs
-console.log("running")
-n = 1
+console.log("running");
+export let n = 1;
 --- out
 before
 running
 1
 
 === an-import-copies-values
-import "counter"
-import { n, more } from "counter"
-more()
-console.log(counter.n, n, more())
-import "counter" as later
-console.log(later.n)
+import "counter";
+import { n, more } from "counter";
+more();
+console.log(counter.n, n, more());
+import "counter" as later;
+console.log(later.n);
 +++ counter.gs
-n = 0
-function more() {
-	n += 1
-	return n
+export let n = 0;
+export function more() {
+	n += 1;
+	return n;
 }
 --- out
 0 0 2
 2
 
 === a-function-from-a-module-uses-its-own-file
-import { show } from "lib"
-name = "main"
-show()
+import { show } from "lib";
+let name = "main";
+show();
 +++ lib.gs
-name = "lib"
-function show() { console.log(name) }
+export let name = "lib";
+export function show() { console.log(name); }
 --- out
 lib
 
 === a-class-from-a-module
-import { Dog } from "animals"
-class Puppy extends Dog { speak() { return super.speak() + "!" } }
-console.log(new Puppy().speak())
+import { Dog } from "animals";
+class Puppy extends Dog { speak() { return super.speak() + "!"; } }
+console.log(new Puppy().speak());
 +++ animals.gs
-class Animal { speak() { return "..." } }
-class Dog extends Animal { speak() { return super.speak() + "woof" } }
+export class Animal { speak() { return "..."; } }
+export class Dog extends Animal { speak() { return super.speak() + "woof"; } }
 --- out
 ...woof!
 
 === a-module-is-a-map
-import "lib"
-console.log(type(lib), lib.missing, lib.has("a"))
-lib.a = 2
-import "lib" as fresh
-console.log(lib.a, fresh.a)
+import "lib";
+console.log(type(lib), lib.missing, lib.has("a"));
+lib.a = 2;
+import "lib" as fresh;
+console.log(lib.a, fresh.a);
 +++ lib.gs
-a = 1
+export let a = 1;
 --- out
 map null true
 2 1
 
 === an-import-inside-a-function
 function load() {
-	import "lib"
-	return lib.a
+	import "lib";
+	return lib.a;
 }
-console.log(load(), load())
-lib
+console.log(load(), load());
+lib;
 +++ lib.gs
-console.log("running")
-a = 1
+console.log("running");
+export let a = 1;
 --- out
 running
 1 1
@@ -95,102 +95,102 @@ running
 name error: `lib` is not defined
  --> main.gs:6:1
   |
-6 | lib
+6 | lib;
   | ^^^
 
 === an-import-inside-a-block
 if (true) {
-	import { borrowed } from "lib"
-	console.log(borrowed)
+	import { borrowed } from "lib";
+	console.log(borrowed);
 }
-borrowed
+borrowed;
 +++ lib.gs
-borrowed = 1
+export let borrowed = 1;
 --- out
 1
 --- err
 name error: `borrowed` is not defined
  --> main.gs:5:1
   |
-5 | borrowed
+5 | borrowed;
   | ^^^^^^^^
 
 === an-import-does-not-change-a-name-outside
-a = "outside"
+let a = "outside";
 function load() {
-	import { a } from "lib"
-	return a
+	import { a } from "lib";
+	return a;
 }
-console.log(load(), a)
+console.log(load(), a);
 +++ lib.gs
-a = "inside"
+export let a = "inside";
 --- out
 inside outside
 
 === a-closure-keeps-an-import
 function load() {
-	import { a } from "lib"
-	return function() { return a }
+	import { a } from "lib";
+	return function() { return a; };
 }
-console.log(load()())
+console.log(load()());
 +++ lib.gs
-a = "kept"
+export let a = "kept";
 --- out
 kept
 
 === a-module-is-found-from-the-programs-folder
-import "ui/button"
-console.log(button.label)
+import "ui/button";
+console.log(button.label);
 +++ ui/button.gs
-import "util/text"
-label = text.label
+import "util/text";
+export let label = text.label;
 +++ util/text.gs
-label = "text"
+export let label = "text";
 --- out
 text
 
 === a-path-can-go-up
-import "ui/../lib"
-import "./lib" as same
-console.log(lib.a, same.a)
+import "ui/../lib";
+import "./lib" as same;
+console.log(lib.a, same.a);
 +++ lib.gs
-console.log("running")
-a = 1
+console.log("running");
+export let a = 1;
 +++ ui/empty.gs
 --- out
 running
 1 1
 
 === a-module-can-stop-early
-import "lib"
-console.log(lib)
-import { b } from "lib"
+import "lib";
+console.log(lib);
+import { b } from "lib";
 +++ lib.gs
-a = 1
-if (a == 1) { return null }
-b = 2
+export let a = 1;
+if (a == 1) { return null; }
+export let b = 2;
 --- out
 {a: 1}
 --- err
 import error: module `lib` does not define `b`
  --> main.gs:3:1
   |
-3 | import { b } from "lib"
+3 | import { b } from "lib";
   | ^^^^^^
   |
   = help: did you mean `a`?
 
 === a-circular-import
-import "a"
+import "a";
 +++ a.gs
-import "b"
+import "b";
 +++ b.gs
-import "a"
+import "a";
 --- err
 import error: module `a` is still being imported, so it cannot be bound to a name yet
  --> b.gs:1:1
   |
-1 | import "a"
+1 | import "a";
   | ^^^^^^
   |
   = in import of `b`, called at a.gs:1:1
@@ -198,18 +198,18 @@ import error: module `a` is still being imported, so it cannot be bound to a nam
   = help: this is a circular import: a imports b imports a
 
 === a-circular-import-of-a-name
-import { x } from "a"
+import { x } from "a";
 +++ a.gs
-import { y } from "b"
-x = 1
+import { y } from "b";
+export let x = 1;
 +++ b.gs
-import { x } from "a"
-y = 1
+import { x } from "a";
+export let y = 1;
 --- err
 import error: module `a` is still being imported, so nothing can be taken from it yet
  --> b.gs:1:1
   |
-1 | import { x } from "a"
+1 | import { x } from "a";
   | ^^^^^^
   |
   = in import of `b`, called at a.gs:1:1
@@ -217,227 +217,227 @@ import error: module `a` is still being imported, so nothing can be taken from i
   = help: this is a circular import: a imports b imports a
 
 === a-module-importing-itself
-import "a"
+import "a";
 +++ a.gs
-import "a"
+import "a";
 --- err
 import error: module `a` is still being imported, so it cannot be bound to a name yet
  --> a.gs:1:1
   |
-1 | import "a"
+1 | import "a";
   | ^^^^^^
   |
   = in import of `a`, called at main.gs:1:1
   = help: this is a circular import: a imports a
 
 === a-name-that-is-not-there
-import { greet } from "lib"
+import { greet } from "lib";
 +++ lib.gs
-function great() {}
+export function great() {}
 --- err
 import error: module `lib` does not define `greet`
  --> main.gs:1:1
   |
-1 | import { greet } from "lib"
+1 | import { greet } from "lib";
   | ^^^^^^
   |
   = help: did you mean `great`?
 
 === a-name-that-is-nothing-like-it
-import { zebra } from "lib"
+import { zebra } from "lib";
 +++ lib.gs
-function great() {}
+export function great() {}
 --- err
 import error: module `lib` does not define `zebra`
  --> main.gs:1:1
   |
-1 | import { zebra } from "lib"
+1 | import { zebra } from "lib";
   | ^^^^^^
 
 === a-syntax-error-in-a-module
-import "lib"
+import "lib";
 +++ lib.gs
-x = )
-y = )
+let x = );
+let y = );
 --- err
 syntax error: `)` cannot start an expression
- --> lib.gs:1:5
+ --> lib.gs:1:9
   |
-1 | x = )
-  |     ^
+1 | let x = );
+  |         ^
   |
   = in import of `lib`, called at main.gs:1:1
   = help: check for a missing opening `(` or an extra `)`
 
 === a-fault-in-a-module
-import "a"
+import "a";
 +++ a.gs
-import "b"
+import "b";
 +++ b.gs
-x = 1 + null
+export let x = 1 + null;
 --- err
 type error: cannot use `+` between number and null
- --> b.gs:1:7
+ --> b.gs:1:18
   |
-1 | x = 1 + null
-  |       ^
+1 | export let x = 1 + null;
+  |                  ^
   |
   = in import of `b`, called at a.gs:1:1
   = in import of `a`, called at main.gs:1:1
 
 === a-fault-in-a-function-of-a-module
-import "lib"
-function go() { lib.fail() }
-go()
+import "lib";
+function go() { lib.fail(); }
+go();
 +++ lib.gs
-function fail() { return 1 + null }
+export function fail() { return 1 + null; }
 --- err
 type error: cannot use `+` between number and null
- --> lib.gs:1:28
+ --> lib.gs:1:35
   |
-1 | function fail() { return 1 + null }
-  |                            ^
+1 | export function fail() { return 1 + null; }
+  |                                   ^
   |
   = in fail(), called at main.gs:2:21
   = in go(), called at main.gs:3:1
 
 === a-fault-in-a-module-imported-by-a-function
 function load() { import "lib" }
-load()
+load();
 +++ lib.gs
-function fail() { return 1 + null }
-fail()
+export function fail() { return 1 + null; }
+fail();
 --- err
 type error: cannot use `+` between number and null
- --> lib.gs:1:28
+ --> lib.gs:1:35
   |
-1 | function fail() { return 1 + null }
-  |                            ^
+1 | export function fail() { return 1 + null; }
+  |                                   ^
   |
   = in fail(), called at lib.gs:2:1
   = in import of `lib`, called at main.gs:1:19
   = in load(), called at main.gs:2:1
 
 === an-unknown-scheme
-import "ghots:math"
+import "ghots:math";
 --- err
 import error: no scheme named `ghots:` is registered
  --> main.gs:1:1
   |
-1 | import "ghots:math"
+1 | import "ghots:math";
   | ^^^^^^
   |
   = help: did you mean `ghost:`?
 
 === an-unknown-module
-import "ghost:maths"
+import "ghost:maths";
 --- err
 import error: no module or function named `maths` registered under `ghost:`
  --> main.gs:1:1
   |
-1 | import "ghost:maths"
+1 | import "ghost:maths";
   | ^^^^^^
   |
   = help: did you mean `import "ghost:math"`?
 
 === an-unknown-module-by-name
-import { sin } from "ghost:maths"
+import { sin } from "ghost:maths";
 --- err
 import error: no module named `maths` registered under `ghost:`
  --> main.gs:1:1
   |
-1 | import { sin } from "ghost:maths"
+1 | import { sin } from "ghost:maths";
   | ^^^^^^
   |
   = help: did you mean `import { ... } from "ghost:math"`?
 
 === a-function-by-itself
-import "ghost:type"
-import "ghost:type" as kind
-console.log(type(1), kind(""))
+import "ghost:type";
+import "ghost:type" as kind;
+console.log(type(1), kind(""));
 --- out
 number string
 
 === nothing-can-be-taken-from-a-function
-import { x } from "ghost:type"
+import { x } from "ghost:type";
 --- err
 import error: `type` is a standalone function under `ghost:`, not a module
  --> main.gs:1:1
   |
-1 | import { x } from "ghost:type"
+1 | import { x } from "ghost:type";
   | ^^^^^^
   |
   = help: import it directly: `import "ghost:type"`
 
 === nothing-can-be-taken-from-a-function-with-its-name
-import kind, { x } from "ghost:type"
+import kind, { x } from "ghost:type";
 --- err
 import error: `type` is a standalone function under `ghost:`, not a module
  --> main.gs:1:1
   |
-1 | import kind, { x } from "ghost:type"
+1 | import kind, { x } from "ghost:type";
   | ^^^^^^
   |
   = help: a standalone function has nothing to import by name
 
 === taking-from-the-console
-import { log, warn } from "ghost:console"
-import out, { write } from "ghost:console"
-log("a")
-warn("b")
-write("c")
-out.log("d")
+import { log, warn } from "ghost:console";
+import out, { write } from "ghost:console";
+log("a");
+warn("b");
+write("c");
+out.log("d");
 --- out
 a
 warning: b
 cd
 
 === everything-from-the-console
-import * from "ghost:console"
-log("a")
-newLine()
+import * from "ghost:console";
+log("a");
+newLine();
 --- out
 a
 
 
 === a-method-the-console-does-not-have
-import { lgo } from "ghost:console"
+import { lgo } from "ghost:console";
 --- err
 import error: module `console` does not define `lgo`
  --> main.gs:1:1
   |
-1 | import { lgo } from "ghost:console"
+1 | import { lgo } from "ghost:console";
   | ^^^^^^
   |
   = help: did you mean `log`?
 
 === a-path-like-a-drive
-import "C:/lib"
+import "C:/lib";
 --- err
 import error: no module found at `C:/lib.gs`
  --> main.gs:1:1
   |
-1 | import "C:/lib"
+1 | import "C:/lib";
   | ^^^^^^
   |
   = help: modules are looked for next to the file importing them
 
 === an-imported-name-can-be-assigned
-import { a } from "lib"
-a += 1
-import "lib"
-console.log(a, lib.a)
+import { a } from "lib";
+a += 1;
+import "lib";
+console.log(a, lib.a);
 +++ lib.gs
-a = 1
+export let a = 1;
 --- out
 2 1
 
-=== export-is-still-a-name
-export = 1
-export += 1
-console.log(export)
-function show(export) { return export }
-console.log(show(2))
+=== export-after-a-dot-is-a-name
+let box = {export: 1};
+box.export += 1;
+console.log(box.export);
+function show(it) { return it.export; }
+console.log(show({"export": 2}));
 --- out
 2
 2

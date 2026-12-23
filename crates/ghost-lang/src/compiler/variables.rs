@@ -3,9 +3,12 @@
 use super::Compiler;
 use super::survey::Given;
 use crate::bytecode::{Location, Op, Reg, Scope};
+use crate::fault::Kind;
 use crate::names::Symbol;
 use crate::source::Span;
-use crate::tree::{BinaryOp, ExprId};
+use crate::suggest::nearest;
+use crate::tree::{BinaryOp, ExprId, Name};
+use crate::value::Value;
 
 /// What is known about a variable at one point in a program.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -25,6 +28,7 @@ pub(super) struct Variable {
     /// Whether the register holds a shared variable instead of the value.
     shared: bool,
     uncertain: bool,
+    constant: bool,
     state: State,
 }
 
@@ -47,12 +51,14 @@ enum Access {
     Global(u32),
 }
 
-/// The variables a name could mean, nearest first.
-struct Candidates {
-    /// Those that may not be set. The first that is wins.
-    maybe: Vec<Access>,
-    /// The one it means if none of those is set.
-    certain: Option<Access>,
+/// What a name means at one point in a program.
+enum Meaning {
+    /// A variable. If it is not certain to be set, that has to be looked at.
+    Variable { access: Access, is_set: bool, constant: bool },
+    /// Something this function has not declared yet.
+    Later,
+    /// Nothing that the program declares.
+    Nothing,
 }
 
 impl Compiler<'_> {
@@ -69,16 +75,17 @@ impl Compiler<'_> {
 
     /// Begins what is around some text that a program runs: a function that has
     /// only the variables the text can use.
-    pub(super) fn open_outside(&mut self, names: &[Symbol]) {
-        let variables = names.iter().enumerate().map(|(index, name)| Variable {
+    pub(super) fn open_outside(&mut self, names: &[(Symbol, bool)]) {
+        let variables = names.iter().enumerate().map(|(index, (name, constant))| Variable {
             name: *name,
+            constant: *constant,
             register: index as Reg,
             shared: true,
             uncertain: false,
             state: State::Set,
         });
         let variables = variables.collect();
-        self.building().chunk.is_method = names.contains(&Symbol::THIS);
+        self.building().chunk.is_method = names.iter().any(|name| name.0 == Symbol::THIS);
         self.building().scopes.push(OpenScope { variables, record: None, outer: None, mark: 1 });
     }
 
@@ -103,6 +110,7 @@ impl Compiler<'_> {
                 register,
                 shared: declared.shared,
                 uncertain: declared.uncertain,
+                constant: declared.constant,
                 state: match declared.given {
                     Given::Always => State::Set,
                     Given::Sometimes => State::Maybe,
@@ -121,7 +129,7 @@ impl Compiler<'_> {
         };
         let here = self.here() as u32;
         let chunk = &mut self.building().chunk;
-        chunk.scopes.push(Scope { outer: around, names: Vec::new() });
+        chunk.scopes.push(Scope { outer: around, names: Vec::new(), constants: Vec::new() });
         let record = Some(chunk.scopes.len() as u32 - 1);
         chunk.scope_starts.push((here, record));
         let outer = self.building().scopes.last().and_then(|scope| scope.record);
@@ -195,14 +203,18 @@ impl Compiler<'_> {
     /// Records that a variable can be seen from here on.
     fn see(&mut self, index: usize) {
         let here = self.here() as u32;
-        let Variable { name, register, shared, .. } = self.innermost()[index];
+        let Variable { name, register, shared, constant, .. } = self.innermost()[index];
         if name == Symbol::THIS {
             return;
         }
         let location = if shared { Location::Cell(register) } else { Location::Register(register) };
         let record = self.building().scopes.last().and_then(|scope| scope.record);
         if let Some(record) = record {
-            self.building().chunk.scopes[record as usize].names.push((name, location, here));
+            let scope = &mut self.building().chunk.scopes[record as usize];
+            scope.names.push((name, location, here));
+            if constant {
+                scope.constants.push(name);
+            }
         }
     }
 
@@ -214,22 +226,27 @@ impl Compiler<'_> {
 
     /// Shares every variable of the functions around with the one just begun, and
     /// answers where each is, the nearest first.
-    pub(super) fn everything_outside(&mut self) -> Vec<(Symbol, Location, u32)> {
-        let mut found = Vec::new();
+    pub(super) fn everything_outside(&mut self) -> Scope {
+        let (mut names, mut constants) = (Vec::new(), Vec::new());
         for level in (0..self.functions.len() - 1).rev() {
             for scope in (0..self.functions[level].scopes.len()).rev() {
                 let variables = &self.functions[level].scopes[scope].variables;
-                found.extend(variables.iter().map(|known| (known.name, level, known.register)));
+                let found =
+                    variables.iter().map(|known| (known.name, known.register, known.constant));
+                for (name, register, constant) in found.collect::<Vec<_>>() {
+                    if constant && !names.iter().any(|known: &(Symbol, _, _)| known.0 == name) {
+                        constants.push(name);
+                    }
+                    names.push((name, Location::Upvalue(self.upvalue(level, register)), 0));
+                }
             }
         }
-        let shared = found.into_iter().map(|(name, level, register)| {
-            (name, Location::Upvalue(self.upvalue(level, register)), 0)
-        });
-        shared.collect()
+        Scope { outer: None, names, constants }
     }
 
-    fn candidates(&mut self, name: Symbol) -> Candidates {
-        let mut maybe = Vec::new();
+    /// What a name means here: the nearest thing declared with it, whether that has
+    /// run yet or not.
+    fn meaning(&mut self, name: Symbol) -> Meaning {
         let innermost = self.functions.len() - 1;
         for level in (0..=innermost).rev() {
             for scope in (0..self.functions[level].scopes.len()).rev() {
@@ -237,39 +254,43 @@ impl Compiler<'_> {
                 let Some(found) = variables.iter().find(|variable| variable.name == name) else {
                     continue;
                 };
-                let Variable { register, shared, state, .. } = *found;
-                let access = if level == innermost {
-                    if state == State::Unset {
-                        continue;
-                    }
-                    if shared { Access::Cell(register) } else { Access::Register(register) }
-                } else {
+                let Variable { register, shared, state, constant, .. } = *found;
+                let access = if level < innermost {
                     // A function runs later, and may find set what is not yet.
                     debug_assert!(shared, "a closure uses a variable that is not shared");
                     Access::Upvalue(self.upvalue(level, register))
+                } else if state == State::Unset {
+                    return Meaning::Later;
+                } else if shared {
+                    Access::Cell(register)
+                } else {
+                    Access::Register(register)
                 };
-                if state == State::Set {
-                    return Candidates { maybe, certain: Some(access) };
-                }
-                maybe.push(access);
+                return Meaning::Variable { access, is_set: state == State::Set, constant };
             }
         }
         let place = match self.globals.find(name) {
             Some(place) => place,
-            // Text that has not been read yet may give it a value.
+            // Text that has not been read yet may declare it.
             None if self.open => {
                 self.global_states.push(State::Maybe);
                 self.globals.place(name)
             }
-            None => return Candidates { maybe, certain: None },
+            None => return Meaning::Nothing,
         };
-        let access = Access::Global(place);
-        match self.global_states[place as usize] {
-            State::Set => return Candidates { maybe, certain: Some(access) },
-            State::Unset if innermost == 0 => {}
-            _ => maybe.push(access),
+        let state = self.global_states[place as usize];
+        if state == State::Unset && innermost == 0 {
+            return Meaning::Later;
         }
-        Candidates { maybe, certain: None }
+        let constant = self.globals.is_constant(place);
+        Meaning::Variable { access: Access::Global(place), is_set: state == State::Set, constant }
+    }
+
+    /// Reports a name that is used before the line that declares it.
+    fn too_early(&mut self, name: Symbol, span: Span) {
+        let text = self.around.names.text(name);
+        let message = format!("`{text}` is used before it is declared");
+        self.report(Kind::Name, span, message, Some("move its declaration further up"));
     }
 
     /// Copies a variable to a register, the marker included.
@@ -317,85 +338,114 @@ impl Compiler<'_> {
         to: Option<Reg>,
         otherwise: impl Fn(Reg) -> Op,
     ) -> Reg {
-        let Candidates { mut maybe, certain } = self.candidates(name);
-        let builtin = match certain {
-            None => self.around.builtins.get(&name).copied(),
-            Some(_) => None,
-        };
-        if maybe.is_empty() {
-            if let (Some(Access::Register(register)), None) = (certain, to) {
-                return register;
+        let meaning = self.meaning(name);
+        if let (Meaning::Variable { access: Access::Register(register), is_set: true, .. }, None) =
+            (&meaning, to)
+        {
+            return *register;
+        }
+        let to = to.unwrap_or_else(|| self.temporary());
+        let builtin = self.around.builtins.get(&name).copied();
+        match meaning {
+            Meaning::Variable { access: Access::Register(register), is_set: true, .. }
+                if register == to => {}
+            Meaning::Variable { access, is_set: true, .. } => self.fetch(access, to, span),
+            // A name of the file is the common case, with its own check.
+            Meaning::Variable { access: Access::Global(place), .. } if builtin.is_none() => {
+                let faults = matches!(otherwise(to), Op::Undefined(_));
+                let op = if faults { Op::GetGlobal } else { Op::PeekGlobal };
+                self.emit(op(to, place), span);
             }
-            let to = to.unwrap_or_else(|| self.temporary());
-            match (certain, builtin) {
-                (Some(Access::Register(register)), _) if register == to => {}
-                (Some(access), _) => self.fetch(access, to, span),
-                (None, Some(value)) => self.load(value, to, span),
-                (None, None) => {
+            Meaning::Variable { access, .. } => {
+                self.fetch(access, to, span);
+                let set = self.emit(Op::JumpSet(to, 0), span);
+                match builtin.filter(|_| matches!(access, Access::Global(_))) {
+                    Some(value) => self.load(value, to, span),
+                    None => {
+                        self.emit(otherwise(to), span);
+                    }
+                }
+                self.aim_here(vec![set]);
+            }
+            Meaning::Later => {
+                self.too_early(name, span);
+                self.emit(otherwise(to), span);
+            }
+            Meaning::Nothing => match builtin {
+                Some(value) => self.load(value, to, span),
+                None => {
                     self.emit(otherwise(to), span);
                 }
-            }
-            return to;
+            },
         }
+        to
+    }
 
-        // A single name of the file is the common case, with its own check.
-        let into = to.unwrap_or_else(|| self.temporary());
-        let last = match (maybe.last(), certain, builtin) {
-            (Some(&Access::Global(place)), None, None) => {
-                maybe.pop();
-                Some(place)
+    /// The variable an assignment to a name changes, and whether it is certain to
+    /// be set. Reports it if there is none, or none that can change.
+    fn changeable(&mut self, name: Symbol, span: Span) -> Option<(Access, bool)> {
+        match self.meaning(name) {
+            Meaning::Variable { access, is_set, constant: false } => return Some((access, is_set)),
+            Meaning::Variable { .. } => {
+                let text = self.around.names.text(name);
+                let message = format!("`{text}` is a `const`, so it cannot be assigned to again");
+                let help = "make it with `let` if it has to change";
+                self.report(Kind::Name, span, message, Some(help));
             }
+            Meaning::Later => self.too_early(name, span),
+            Meaning::Nothing => {
+                let names = self.around.names;
+                let text = names.text(name);
+                let scopes = self.functions.iter().flat_map(|function| &function.scopes);
+                let locals = scopes.flat_map(|scope| &scope.variables).map(|known| known.name);
+                let globals = (0..self.globals.len() as u32).map(|place| self.globals.name(place));
+                let known = locals.chain(globals).filter(|known| *known != Symbol::THIS);
+                let help = match nearest(text, known.map(|known| names.text(known))) {
+                    Some(meant) => format!("did you mean `{meant}`?"),
+                    None => format!("write `let {text} = …` to make it"),
+                };
+                let message = format!("`{text}` is assigned to, but nothing declares it");
+                self.report(Kind::Name, span, message, Some(&help));
+            }
+        }
+        None
+    }
+
+    /// Checks that a name about to be read and assigned to can be.
+    pub(super) fn check_changeable(&mut self, name: Symbol, span: Span) {
+        self.changeable(name, span);
+    }
+
+    /// The register of the variable an assignment to a name changes, when the
+    /// value can be worked out straight into it.
+    pub(super) fn plain_target(&mut self, name: Symbol) -> Option<Reg> {
+        match self.meaning(name) {
+            Meaning::Variable {
+                access: Access::Register(register),
+                is_set: true,
+                constant: false,
+            } => Some(register),
+            _ => None,
+        }
+    }
+
+    /// `let name = value`, or `null` without one.
+    pub(super) fn declare_value(&mut self, name: Name, value: Option<ExprId>) {
+        let own = match self.own(name.symbol) {
+            Access::Register(register) => Some(register),
             _ => None,
         };
-        let mark = self.mark();
-        let found = if maybe.is_empty() || to.is_none() { into } else { self.temporary() };
-        let mut done = Vec::new();
-        for access in maybe {
-            self.fetch(access, found, span);
-            done.push(self.emit(Op::JumpSet(found, 0), span));
-        }
-        match (last, certain, builtin) {
-            (Some(place), ..) => {
-                let faults = matches!(otherwise(found), Op::Undefined(_));
-                let op = if faults { Op::GetGlobal } else { Op::PeekGlobal };
-                self.emit(op(found, place), span);
-            }
-            (None, Some(access), _) => self.fetch(access, found, span),
-            (None, None, Some(value)) => self.load(value, found, span),
-            (None, None, None) => {
-                self.emit(otherwise(found), span);
-            }
-        }
-        self.aim_here(done);
-        if found != into {
-            self.emit(Op::Move(into, found), span);
-        }
-        self.release(mark);
-        into
-    }
-
-    /// The register of the variable an assignment to a name would change, when
-    /// that is settled now and the value can be worked out straight into it.
-    pub(super) fn plain_target(&mut self, name: Symbol) -> Option<Reg> {
-        let Candidates { maybe, certain } = self.candidates(name);
-        if !maybe.is_empty() {
-            return None;
-        }
-        match certain {
-            Some(Access::Register(register)) => Some(register),
-            Some(_) => None,
+        let value = match value {
+            Some(value) => self.value(value, own),
             None => {
-                let own = self.innermost().iter().find(|variable| variable.name == name)?;
-                (!own.shared).then_some(own.register)
+                let to = own.unwrap_or_else(|| self.temporary());
+                self.load(Value::Null, to, name.span);
+                to
             }
-        }
-    }
-
-    /// Notes that an assignment has given a name a value here.
-    pub(super) fn became_set(&mut self, name: Symbol) {
-        let Candidates { maybe, certain } = self.candidates(name);
-        if maybe.is_empty() && certain.is_none() {
-            self.declared(name, State::Set);
+        };
+        match own {
+            Some(_) => self.declared(name.symbol, State::Set),
+            None => self.declare(name.symbol, value, name.span),
         }
     }
 
@@ -428,68 +478,37 @@ impl Compiler<'_> {
         }
     }
 
-    /// `name = value`: changes the nearest variable of that name that is set,
-    /// or gives the innermost block one.
+    /// `name = value`
     pub(super) fn assign_name(&mut self, name: Symbol, value: Reg, span: Span) {
-        let Candidates { maybe, certain } = self.candidates(name);
-        if let Some(access) = certain {
-            return self.store_nearest(maybe, access, value, span);
+        let Some((access, is_set)) = self.changeable(name, span) else { return };
+        if is_set {
+            return self.store(access, value, span);
         }
-        let own = self.own(name);
-        let elsewhere = maybe.iter().any(|access| *access != own);
-        if elsewhere
-            && let Access::Register(register) = own
-            && !maybe.contains(&own)
-        {
-            self.emit(Op::Unset(register), span);
-        }
-        self.store_nearest(maybe, own, value, span);
-        self.declared(name, if elsewhere { State::Maybe } else { State::Set });
-    }
-
-    /// Assigns to a name that has just been read, so it is set somewhere.
-    pub(super) fn assign_known(&mut self, name: Symbol, value: Reg, span: Span) {
-        let Candidates { mut maybe, certain } = self.candidates(name);
-        if let Some(last) = certain.or_else(|| maybe.pop()) {
-            self.store_nearest(maybe, last, value, span);
-        }
-    }
-
-    /// Assigns to the first of several variables that is set, or to the last.
-    fn store_nearest(&mut self, mut maybe: Vec<Access>, last: Access, value: Reg, span: Span) {
-        if maybe.last() == Some(&last) {
-            maybe.pop();
-        }
-        let mut done = Vec::new();
-        for access in maybe {
-            if let Access::Global(place) = access {
-                self.emit(Op::TrySetGlobal(value, place), span);
-                done.push(self.emit_jump());
-                continue;
-            }
+        let done = if let Access::Global(place) = access {
+            self.emit(Op::TrySetGlobal(value, place), span);
+            self.emit_jump()
+        } else {
             let mark = self.mark();
-            let found = match access {
-                Access::Register(register) => register,
-                _ => {
-                    let found = self.temporary();
-                    self.fetch(access, found, span);
-                    found
-                }
-            };
+            let found = self.temporary();
+            self.fetch(access, found, span);
             let set = self.emit(Op::JumpSet(found, 0), span);
-            let unset = self.emit_jump();
+            self.emit(Op::Undefined(name), span);
             self.aim_here(vec![set]);
-            self.store(access, value, span);
-            done.push(self.emit_jump());
-            self.aim_here(vec![unset]);
             self.release(mark);
-        }
-        self.store(last, value, span);
-        self.aim_here(done);
+            return self.store(access, value, span);
+        };
+        self.emit(Op::Undefined(name), span);
+        self.aim_here(vec![done]);
     }
 
-    /// Gives the innermost block a variable, whatever is outside: a named
-    /// function does not change one that happens to have its name.
+    /// Assigns to a name that has just been read, so it is set.
+    pub(super) fn assign_known(&mut self, name: Symbol, value: Reg, span: Span) {
+        if let Meaning::Variable { access, .. } = self.meaning(name) {
+            self.store(access, value, span);
+        }
+    }
+
+    /// Gives the innermost block a variable, whatever is outside.
     pub(super) fn declare(&mut self, name: Symbol, value: Reg, span: Span) {
         let own = self.own(name);
         self.store(own, value, span);
@@ -526,6 +545,7 @@ impl Compiler<'_> {
         value: ExprId,
         span: Span,
     ) {
+        self.check_changeable(name, name_span);
         let mark = self.mark();
         let mut left = self.read(name, name_span, None);
         if (left as usize) < mark {

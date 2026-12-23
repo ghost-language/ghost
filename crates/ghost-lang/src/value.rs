@@ -22,7 +22,7 @@ use crate::machine::Machine;
 use crate::map::Entries;
 pub(crate) use crate::map::Key;
 use crate::names::{Symbol, Symbols};
-use std::cell::{Cell, UnsafeCell};
+use std::cell::{Cell, RefCell, UnsafeCell};
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 use std::mem::MaybeUninit;
@@ -633,9 +633,24 @@ pub(crate) struct Globals {
     names: UnsafeCell<Vec<Symbol>>,
     places: UnsafeCell<HashMap<Symbol, u32>>,
     values: UnsafeCell<Vec<Value>>,
+    /// The places that something declares, and whether that was a `const`.
+    declared: RefCell<HashMap<u32, bool>>,
 }
 
 impl Globals {
+    /// Notes a declaration, for text that comes later.
+    pub fn declare(&self, place: u32, constant: bool) {
+        self.declared.borrow_mut().insert(place, constant);
+    }
+
+    pub fn is_declared(&self, place: u32) -> bool {
+        self.declared.borrow().contains_key(&place)
+    }
+
+    pub fn is_constant(&self, place: u32) -> bool {
+        self.declared.borrow().get(&place) == Some(&true)
+    }
+
     /// Makes room for a name and answers its place, the same one every time.
     pub fn place(&self, name: Symbol) -> u32 {
         // SAFETY: as for `List`.

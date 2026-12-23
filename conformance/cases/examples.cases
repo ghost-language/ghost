@@ -13,7 +13,7 @@ world
 value error: abort example failed
  --> abort.gs:4:11
   |
-4 |     ghost.abort("abort example failed")
+4 |     ghost.abort("abort example failed");
   |           ^^^^^
   |
   = in abort(), called at abort.gs:15:1
@@ -32,10 +32,10 @@ value error: abort example failed
 
 --- err
 type error: cannot call class, which is not a function
-  --> ada.gs:83:7
+  --> ada.gs:83:11
    |
-83 | ada = Ada()
-   |       ^^^
+83 | let ada = Ada();
+   |           ^^^
 
 === animal
 --- copy examples
@@ -169,10 +169,10 @@ hello world!
 greeting module runs hello
 --- err
 type error: cannot call class, which is not a function
- --> module.gs:5:7
+ --> module.gs:5:11
   |
-5 | dog = Animal()
-  |       ^^^^^^
+5 | let dog = Animal();
+  |           ^^^^^^
 
 === scratch
 --- copy examples
@@ -222,36 +222,22 @@ start b
 name error: `foo` is not defined
  --> c.gs:1:13
   |
-1 | console.log(foo)
+1 | console.log(foo);
   |             ^^^
   |
   = in import of `c`, called at b.gs:2:1
   = in import of `b`, called at a.gs:2:1
   = in import of `a`, called at main.gs:1:1
---- go out
-start a
-start b
---- go err
-name error: `foo` is not defined
- --> c.gs:1:13
-  |
-1 | console.log(foo)
-  |             ^^^
-  |
-  = in import of `c`, called at b.gs:2:1
-  = in import of `b`, called at a.gs:2:1
-  = in import of `a`, called at main.gs:1:1
-  = help: did you mean `os`? import it: `import "ghost:os"`
 
 === zoo-main
 --- copy examples
 --- args zoo/main.gs
 --- err
 type error: cannot call class, which is not a function
- --> main.gs:4:7
+ --> main.gs:4:11
   |
-4 | zoo = Zoo()
-  |       ^^^
+4 | let zoo = Zoo();
+  |           ^^^
 
 === ada-main
 --- copy examples
@@ -267,7 +253,7 @@ type error: cannot call class, which is not a function
 
 --- err
 type error: cannot call class, which is not a function
-  --> main.gs:16:7
+  --> main.gs:16:11
    |
-16 | ada = Ada()
-   |       ^^^
+16 | let ada = Ada();
+   |           ^^^

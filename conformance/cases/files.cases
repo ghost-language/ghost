@@ -1,17 +1,17 @@
 `file`, `path`, `os`, `console` and `json`, and a program over HTTP.
 
 === reading-and-writing [V11]
-import "ghost:file"
-file.write("notes.txt", "one\n")
-file.append("notes.txt", "two\n")
-console.log(file.read("notes.txt"), file.size("notes.txt"), file.exists("notes.txt"))
-file.copy("notes.txt", "copy.txt")
-file.move("copy.txt", "moved.txt")
-console.log(file.exists("copy.txt"), file.read("moved.txt").length())
-file.delete("moved.txt")
-console.log(file.exists("moved.txt"))
-file.mkdir("d")
-console.log(file.isDirectory("d"), file.isDirectory("notes.txt"), file.list("."))
+import "ghost:file";
+file.write("notes.txt", "one\n");
+file.append("notes.txt", "two\n");
+console.log(file.read("notes.txt"), file.size("notes.txt"), file.exists("notes.txt"));
+file.copy("notes.txt", "copy.txt");
+file.move("copy.txt", "moved.txt");
+console.log(file.exists("copy.txt"), file.read("moved.txt").length());
+file.delete("moved.txt");
+console.log(file.exists("moved.txt"));
+file.mkdir("d");
+console.log(file.isDirectory("d"), file.isDirectory("notes.txt"), file.list("."));
 +++ notes.txt
 old
 --- out
@@ -22,41 +22,33 @@ two
 false 9
 false
 true false ["d", "main.gs", "notes.txt"]
---- go out
-one
-two
-
- 9 true
-false 9
-false
-true false [d, main.gs, notes.txt]
 
 === reading-a-missing-file
-import "ghost:file"
-file.read("nope.txt")
+import "ghost:file";
+file.read("nope.txt");
 --- fault system error at 2:6
 
 === writing-does-not-create
-import "ghost:file"
-file.write("nope.txt", "x")
+import "ghost:file";
+file.write("nope.txt", "x");
 --- fault system error at 2:6
 
 === deleting-a-missing-file
-import "ghost:file"
-file.delete("nope.txt")
+import "ghost:file";
+file.delete("nope.txt");
 --- fault system error at 2:6
 
 === listing-a-missing-directory
-import "ghost:file"
-file.list("nope")
+import "ghost:file";
+file.list("nope");
 --- fault system error at 2:6
 
 === files-are-relative-to-the-script
-import "sub/reader"
-console.log(reader.text)
+import "sub/reader";
+console.log(reader.text);
 +++ sub/reader.gs
-import "ghost:file"
-text = file.read("here.txt")
+import "ghost:file";
+export let text = file.read("here.txt");
 +++ here.txt
 top
 +++ sub/here.txt
@@ -66,43 +58,47 @@ top
 
 
 === paths
-import "ghost:path"
-console.log(path.join("a", "b", "c.txt"), path.join("a", "../b"), path.join("a/", "/b"))
-console.log(path.basename("a/b.txt"), path.dirname("a/b.txt"), path.extname("a/b.txt"), path.extname("a"), path.extname("a.tar.gz"))
-console.log(path.isAbsolute("/a"), path.isAbsolute("a"), path.basename(""), path.dirname("a"))
+import "ghost:path";
+console.log(path.join("a", "b", "c.txt"), path.join("a", "../b"), path.join("a/", "/b"));
+console.log(path.basename("a/b.txt"), path.dirname("a/b.txt"), path.extname("a/b.txt"), path.extname("a"), path.extname("a.tar.gz"));
+console.log(path.isAbsolute("/a"), path.isAbsolute("a"), path.basename(""), path.dirname("a"));
 --- out
 a/b/c.txt b a/b
 b.txt a .txt  .gz
 true false . .
+--- windows out
+a\b\c.txt b a\b
+b.txt a .txt  .gz
+false false . .
 
 === exit
-import "ghost:os"
-console.log(type(os.name), os.name == "linux" or os.name == "darwin" or os.name == "windows")
-os.exit(3)
-console.log("after")
+import "ghost:os";
+console.log(type(os.name), os.name == "linux" or os.name == "darwin" or os.name == "windows");
+os.exit(3);
+console.log("after");
 --- out
 string true
 --- exit 3
 
 === exit-without-a-code
-import "ghost:os"
-os.exit()
+import "ghost:os";
+os.exit();
 --- err
 argument error: `os.exit()` expects between 1 and 2 arguments, got 0
  --> main.gs:2:4
   |
-2 | os.exit()
+2 | os.exit();
   |    ^^^^
 
 === console
-console.log("log", 1, null, true, [1, 2.5])
-console.info("info", 1)
-console.write("no newline")
-console.write(" ", 2)
-console.newLine()
-console.log()
-console.warn("warn", 1)
-console.error("error", 1)
+console.log("log", 1, null, true, [1, 2.5]);
+console.info("info", 1);
+console.write("no newline");
+console.write(" ", 2);
+console.newLine();
+console.log();
+console.warn("warn", 1);
+console.error("error", 1);
 --- out
 log 1 null true [1, 2.5]
 info: info 1
@@ -112,9 +108,9 @@ warning: warn 1
 error: error 1
 
 === console-read
-name = console.read()
-console.log("[" + name + "]")
-console.log(console.read("prompt> "))
+let name = console.read();
+console.log("[" + name + "]");
+console.log(console.read("prompt> "));
 --- stdin
 ada
 --- out
@@ -122,11 +118,11 @@ ada
 prompt> null
 
 === json-encoding
-import "ghost:json"
-console.log(json.encode({a: 1}))
-console.log(json.encode([1, 2.5, "x", true, null, {}]))
-console.log(json.encode(["quote \" and \\ and \n", "é"]))
-console.log(json.encode({a: {b: [1]}}))
+import "ghost:json";
+console.log(json.encode({a: 1}));
+console.log(json.encode([1, 2.5, "x", true, null, {}]));
+console.log(json.encode(["quote \" and \\ and \n", "é"]));
+console.log(json.encode({a: {b: [1]}}));
 --- out
 {"a":1}
 [1,2.5,"x",true,null,{}]
@@ -134,74 +130,74 @@ console.log(json.encode({a: {b: [1]}}))
 {"a":{"b":[1]}}
 
 === json-decoding
-import "ghost:json"
-console.log(json.decode("[1, 2.5, true, null, [3], 1e3]"))
-console.log(json.decode("{\"a\": {\"b\": [1]}}").a.b)
-console.log(json.decode("[\"\\u00e9\\n\"]")[0].length())
+import "ghost:json";
+console.log(json.decode("[1, 2.5, true, null, [3], 1e3]"));
+console.log(json.decode("{\"a\": {\"b\": [1]}}").a.b);
+console.log(json.decode("[\"\\u00e9\\n\"]")[0].length());
 --- out
 [1, 2.5, true, null, [3], 1000]
 [1]
 2
 
 === json-that-is-broken
-import "ghost:json"
-json.decode("{\"a\": }")
+import "ghost:json";
+json.decode("{\"a\": }");
 --- fault value error at 2:6
 
 === json-with-more-after-it
-import "ghost:json"
-json.decode("[1] 2")
+import "ghost:json";
+json.decode("[1] 2");
 --- fault value error at 2:6
 
 === json-that-is-empty
-import "ghost:json"
-json.decode("")
+import "ghost:json";
+json.decode("");
 --- fault value error at 2:6
 
 === ghost-module
-import "ghost:ghost"
-x = 1
-ghost.execute("x = x + 1")
-console.log(x, ghost.execute("2 + 2"), type(ghost.version))
-console.log(ghost.identifiers().contains("x"))
+import "ghost:ghost";
+let x = 1;
+ghost.execute("x = x + 1");
+console.log(x, ghost.execute("2 + 2"), type(ghost.version));
+console.log(ghost.identifiers().contains("x"));
 --- out
 2 4 string
 true
 
 === running-text-inside-a-method
-import "ghost:ghost"
+import "ghost:ghost";
 class Counter {
-	constructor() { this.count = 1 }
+	constructor() { this.count = 1; }
 	add(by) {
-		ghost.execute("this.count = this.count + by")
-		return this.count
+		ghost.execute("this.count = this.count + by");
+		return this.count;
 	}
 }
-console.log(new Counter().add(4))
+console.log(new Counter().add(4));
 --- out
 5
 
 === running-text-that-changes-variables
-import "ghost:ghost"
-import { execute as run } from "ghost:ghost"
+import "ghost:ghost";
+import { execute as run } from "ghost:ghost";
 function outer(a) {
-	hidden = 10
-	inner = function(c) { return run("hidden = hidden + a + c\nhidden") }
-	first = inner(1)
-	return [first, hidden, inner(2), hidden]
+	let hidden = 10;
+	let inner = function(c) { return run("hidden = hidden + a + c;\nhidden"); };
+	let first = inner(1);
+	return [first, hidden, inner(2), hidden];
 }
-console.log(outer(5))
+console.log(outer(5));
 function sums() {
-	x = 1
-	y = x + ghost.execute("x = 5\nx")
-	x += ghost.execute("x = 7\n1")
-	return [x, y]
+	let x = 1;
+	let y = x + ghost.execute("x = 5;\nx");
+	x += ghost.execute("x = 7;\n1");
+	return [x, y];
 }
-console.log(sums())
+console.log(sums());
 if (true) {
-	t = 1
-	ghost.execute("t = t + 1")
-	console.log(t)
+	let t = 1;
+	ghost.execute("t = t + 1");
+	console.log(t);
 }
 --- out
 [16, 16, 23, 23]
@@ -209,16 +205,16 @@ if (true) {
 2
 
 === running-text-that-declares
-import "ghost:ghost"
-ghost.execute("late = 3\nfunction made(n) { return n * late }")
-console.log(made(4), late)
+import "ghost:ghost";
+ghost.execute("let late = 3;\nfunction made(n) { return n * late; }");
+console.log(made(4), late);
 function raise() {
-	late = late + 1
-	return late
+	late = late + 1;
+	return late;
 }
-console.log(raise(), late)
-console.log(ghost.execute("ghost.execute(\"inner = 5\")\ninner + 1"), inner)
-console.log(ghost.execute("return 9\n1"), ghost.execute("if (true) { 4 }"))
+console.log(raise(), late);
+console.log(ghost.execute("ghost.execute(\"let inner = 5;\");\ninner + 1"), inner);
+console.log(ghost.execute("return 9;\n1"), ghost.execute("if (true) { 4 }"));
 --- out
 12 3
 4 4
@@ -226,26 +222,26 @@ console.log(ghost.execute("return 9\n1"), ghost.execute("if (true) { 4 }"))
 9 4
 
 === ghost-abort
-import "ghost:ghost"
-console.log("before")
-ghost.abort("enough")
-console.log("after")
+import "ghost:ghost";
+console.log("before");
+ghost.abort("enough");
+console.log("after");
 --- out
 before
 --- err
 value error: enough
  --> main.gs:3:7
   |
-3 | ghost.abort("enough")
+3 | ghost.abort("enough");
   |       ^^^^^
 
 === serving-requests
-import "ghost:http"
+import "ghost:http";
 http.handle("/hello", function(request) {
-	console.log(request.method, request.host, request.protocol, request.protocolMajor, request.protocolMinor)
-	console.log(request.contentLength, request.body)
-})
-http.listen({{port}}, function() { console.log("ready") })
+	console.log(request.method, request.host, request.protocol, request.protocolMajor, request.protocolMinor);
+	console.log(request.contentLength, request.body);
+});
+http.listen({{port}}, function() { console.log("ready"); });
 --- request POST /hello some text
 --- request GET /missing
 --- out
@@ -257,14 +253,14 @@ GET /missing -> 404
 404 page not found
 
 === requests-find-the-closest-path
-import "ghost:http"
-function says(text) { return function(request) { console.log(text) } }
-http.handle("/", says("root"))
-http.handle("/tree/", says("tree"))
-http.handle("/tree/leaf", says("leaf"))
-http.handle("/a b", says("space"))
-http.handle("ghost.test/only", says("host"))
-http.listen({{port}}, function() { })
+import "ghost:http";
+function says(text) { return function(request) { console.log(text); }; }
+http.handle("/", says("root"));
+http.handle("/tree/", says("tree"));
+http.handle("/tree/leaf", says("leaf"));
+http.handle("/a b", says("space"));
+http.handle("ghost.test/only", says("host"));
+http.listen({{port}}, function() { });
 --- request GET /tree/leaf
 --- request GET /tree/other?x=1
 --- request GET /elsewhere
@@ -294,111 +290,114 @@ GET /a%2 -> 400
 400 Bad Request
 
 === paths-that-need-tidying
-import "ghost:path"
-console.log(path.join("a", "", "b//c/."), path.join("", ""), path.join("/", "../a"), path.join("..", "..", "a"), path.join("a", ".."))
-console.log(path.basename("a/b/"), path.basename("/"), path.dirname("/a"), path.dirname("a//b/"), path.dirname("../a"))
-console.log(path.extname(".hidden"), path.extname("a.b/c"), path.extname("a."), path.isAbsolute(""))
+import "ghost:path";
+console.log(path.join("a", "", "b//c/."), path.join("", ""), path.join("/", "../a"), path.join("..", "..", "a"), path.join("a", ".."));
+console.log(path.basename("a/b/"), path.basename("/"), path.dirname("/a"), path.dirname("a//b/"), path.dirname("../a"));
+console.log(path.extname(".hidden"), path.extname("a.b/c"), path.extname("a."), path.isAbsolute(""));
 --- out
 a/b/c  /a ../../a .
 b / / a/b ..
 .hidden  . false
+--- windows out
+a\b\c  \a ..\..\a .
+b \ \ a\b ..
+.hidden  . false
 
 === json-escapes
-import "ghost:json"
-v = json.decode("[\"\\u0041\\/\\b\\t\\ud83d\\ude00\", \"\\ud83d!\", 1E+2, -0.5e-3, 1e-7]")
-console.log(v[0].length(), v[1].length(), v[2], v[3])
-console.log(v[0][3] == "\t", v[0][4])
-console.log(json.encode(v.slice(1, 5)))
+import "ghost:json";
+let v = json.decode("[\"\\u0041\\/\\b\\t\\ud83d\\ude00\", \"\\ud83d!\", 1E+2, -0.5e-3, 1e-7]");
+console.log(v[0].length(), v[1].length(), v[2], v[3]);
+console.log(v[0][3] == "\t", v[0][4]);
+console.log(json.encode(v.slice(1, 5)));
 --- out
 5 2 100 -0.0005
 true 😀
 ["�!",100,-0.0005,1e-7]
 
 === json-keys-that-are-not-strings
-import "ghost:json"
-console.log(json.encode({1: "a"}), json.encode({true: "b"}), json.encode({2.5: "c"}))
+import "ghost:json";
+console.log(json.encode({1: "a"}), json.encode({true: "b"}), json.encode({2.5: "c"}));
 --- out
 {"1":"a"} {"true":"b"} {"2.5":"c"}
 
 === json-numbers-that-are-not
-import "ghost:json"
-json.decode("[01]")
+import "ghost:json";
+json.decode("[01]");
 --- fault value error at 2:6
 
 === json-with-a-bare-line-break
-import "ghost:json"
-json.decode("[\"a\nb\"]")
+import "ghost:json";
+json.decode("[\"a\nb\"]");
 --- fault value error at 2:6
 
 === json-with-no-list-or-map
-import "ghost:json"
-json.decode(" 1 ")
+import "ghost:json";
+json.decode(" 1 ");
 --- err
 value error: `json.decode()` expects a JSON object or array at the top level
  --> main.gs:2:6
   |
-2 | json.decode(" 1 ")
+2 | json.decode(" 1 ");
   |      ^^^^^^
   |
   = help: wrap the value in `[` and `]` to decode it as a list
 
 === json-of-a-number-that-is-not-one
-import "ghost:json"
-import "ghost:math"
-json.encode([math.nan])
+import "ghost:json";
+import "ghost:math";
+json.encode([math.nan]);
 --- fault value error at 3:6
 
 === json-nested-too-deeply
-import "ghost:json"
-text = "[]"
-for (i = 0; i < 9999; i++) { text = "[" + text + "]" }
-json.decode(text)
-console.log("deep enough")
-json.decode("[" + text + "]")
+import "ghost:json";
+let text = "[]";
+for (let i = 0; i < 9999; i++) { text = "[" + text + "]"; }
+json.decode(text);
+console.log("deep enough");
+json.decode("[" + text + "]");
 --- out
 deep enough
 --- fault value error at 6:6
 
 === exit-with-a-message
-import "ghost:os"
-numbers = [1, 2, 3]
+import "ghost:os";
+let numbers = [1, 2, 3];
 numbers.map(function(n) {
-	console.write(n)
-	if (n == 2) { os.exit(0, " done") }
-})
+	console.write(n);
+	if (n == 2) { os.exit(0, " done"); }
+});
 --- out
 12 done
---- exit 0
 
 === sleeping-backwards
-import "ghost:os"
-os.sleep(1)
-os.sleep(-1)
+import "ghost:os";
+os.sleep(1);
+os.sleep(-1);
 --- err
 value error: `os.sleep()` expects a duration of zero or greater, got -1
  --> main.gs:3:4
   |
-3 | os.sleep(-1)
+3 | os.sleep(-1);
   |    ^^^^^
 
 === folders
-import "ghost:file"
-file.mkdir("a/b/c")
-file.append("a/b/c/x.txt", "x")
-file.append("a/b/a.txt", "")
-console.log(file.list("a/b").length(), file.list("a/./b/../b/c")[0], file.exists("nothing/../a"))
-file.delete("a/b/c")
+import "ghost:file";
+file.mkdir("a/b/c");
+file.append("a/b/c/x.txt", "x");
+file.append("a/b/a.txt", "");
+console.log(file.list("a/b").length(), file.list("a/./b/../b/c")[0], file.exists("nothing/../a"));
+file.delete("a/b/c");
 --- out
 2 x.txt true
 --- fault system error at 6:6
 
 === reading-a-folder
-import "ghost:file"
-file.mkdir("d")
-file.read("d")
+import "ghost:file";
+file.mkdir("d");
+file.read("d");
 --- err
 system error: `file.read()` failed: read <dir>/d: is a directory
  --> main.gs:3:6
   |
-3 | file.read("d")
+3 | file.read("d");
   |      ^^^^

@@ -1454,9 +1454,31 @@ impl Machine {
     }
 
     #[cold]
+    #[inline(never)]
     fn undefined(&self, name: Symbol, at: *const Op) -> Box<Fault> {
         let symbol = name;
         let name = self.names.text(name);
+        let frame = &self.frames[self.frames.len() - 1];
+        let chunk = &frame.function.chunk;
+        // SAFETY: `at` is the instruction the call has got to.
+        let index = unsafe { at.offset_from(chunk.code.as_ptr()) } as usize;
+        if self.is_declared_later(symbol, index as u32) {
+            let message = format!("`{name}` is used before it is declared");
+            let help = "its declaration has not run yet";
+            return Box::new(Fault::new(Kind::Name, message).with_help(help));
+        }
+        // Text that is run while a program goes on only finds out here.
+        let assigns = index.checked_sub(2).map(|before| chunk.code[before]);
+        if let Some(Op::TrySetGlobal(..)) = assigns {
+            let message = format!("`{name}` is assigned to, but nothing declares it");
+            let visible = self.visible_names(at);
+            let known = visible.iter().map(|name| self.names.text(*name));
+            let help = match nearest(name, known) {
+                Some(meant) => format!("did you mean `{meant}`?"),
+                None => format!("write `let {name} = …` to make it"),
+            };
+            return Box::new(Fault::new(Kind::Name, message).with_help(help));
+        }
         let fault = Fault::new(Kind::Name, format!("`{name}` is not defined"));
         let import = |module: &str| format!("import it: `import \"ghost:{module}\"`");
         if library::MODULES.contains(&name) {
@@ -1482,6 +1504,23 @@ impl Machine {
         Box::new(fault.with_help(help))
     }
 
+    /// Whether a name that has no value means something whose declaration is still
+    /// to come.
+    fn is_declared_later(&self, name: Symbol, at: u32) -> bool {
+        let function = &self.frames[self.frames.len() - 1].function;
+        let starts = &function.chunk.scope_starts;
+        let last = starts.partition_point(|start| start.0 <= at);
+        let mut scope = last.checked_sub(1).and_then(|index| starts[index].1);
+        while let Some(index) = scope {
+            let found = &function.chunk.scopes[index as usize];
+            if found.names.iter().any(|known| known.0 == name) {
+                return true;
+            }
+            scope = found.outer;
+        }
+        function.globals.find(name).is_some_and(|place| function.globals.is_declared(place))
+    }
+
     /// Every name an instruction of the call on top could have used.
     fn visible_names(&self, at: *const Op) -> Vec<Symbol> {
         let frame = &self.frames[self.frames.len() - 1];
@@ -1500,8 +1539,9 @@ impl Machine {
     }
 
     /// The variables of functions and blocks that an instruction of the call on
-    /// top could use, the nearest first, and whether it is inside one at all.
-    fn visible_variables(&self, at: u32) -> (Vec<(Symbol, Location)>, bool) {
+    /// top could use, the nearest first, and which are constant. Also whether it is
+    /// inside one at all.
+    fn visible_variables(&self, at: u32) -> (Vec<(Symbol, Location, bool)>, bool) {
         let frame = &self.frames[self.frames.len() - 1];
         let chunk = &frame.function.chunk;
         let mut visible = Vec::new();
@@ -1527,7 +1567,7 @@ impl Machine {
                     },
                 };
                 if is_set {
-                    visible.push((name, location));
+                    visible.push((name, location, found.constants.contains(&name)));
                 }
             }
             scope = found.outer;

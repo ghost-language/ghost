@@ -1,5 +1,5 @@
-player = { 'x': 5, 'y': 5 }
-grid = { 'width': 40, 'height': 20 }
+let player = { 'x': 5, 'y': 5 };
+let grid = { 'width': 40, 'height': 20 };
 
 class Game {
   constructor() {
@@ -7,42 +7,42 @@ class Game {
   }
 
   draw() {
-    for (i = 1; i <= grid.height; i = i + 1) {
-      for (j = 1; j <= grid.width; j = j + 1) {
+    for (let i = 1; i <= grid.height; i = i + 1) {
+      for (let j = 1; j <= grid.width; j = j + 1) {
         if (i == player.y and j == player.x) {
-          console.write('@')
+          console.write('@');
         } else {
-          console.write('.')
+          console.write('.');
         }
       }
 
-      console.newLine()
+      console.newLine();
     }
   }
 
   update() {
-    input = console.read()
+    let input = console.read();
 
     if (input == 'w') {
-      player.y = player.y - 1
+      player.y = player.y - 1;
     } else if (input == 's') {
-      player.y = player.y + 1
+      player.y = player.y + 1;
     } else if (input == 'a') {
-      player.x = player.x - 1
+      player.x = player.x - 1;
     } else if (input == 'd') {
-      player.x = player.x + 1
+      player.x = player.x + 1;
     }
   }
 
   run() {
     while (true) {
-      console.clear()
+      console.clear();
 
-      this.draw()
-      this.update()
+      this.draw();
+      this.update();
     }
   }
 }
 
-game = new Game()
-game.run()
+let game = new Game();
+game.run();

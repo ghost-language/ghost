@@ -1,12 +1,12 @@
-import Animal from "animal"
-import Person from "person"
+import Animal from "animal";
+import Person from "person";
 
-class Zoo {
+export class Zoo {
     function visit() {
-        lion = Animal("Lion")
-        visitor = Person()
+        let lion = Animal("Lion");
+        let visitor = Person();
 
-        lion.speak()
-        visitor.speak()
+        lion.speak();
+        visitor.speak();
     }
 }

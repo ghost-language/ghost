@@ -1,10 +1,10 @@
-//! Runs every case against one implementation of Ghost. See `README.md`.
+//! Runs every case against a build of Ghost. See `README.md`.
 
 mod case;
 mod run;
 
-use case::{CaseFile, Expectation, GoBehaviour, Report};
-use run::{Implementation, Outcome};
+use case::{CaseFile, Expectation, Report};
+use run::Outcome;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -13,48 +13,34 @@ use std::sync::{Mutex, PoisonError};
 use std::{env, fs, thread};
 
 const USAGE: &str = "\
-Usage: ghost-conformance (--go | --rust) <binary> [options] [filter]
+Usage: ghost-conformance <binary> [options] [filter]
 
 Runs the cases whose `file/name` contains the filter, or all of them.
 
 Options:
-  --bless    record what Go does as the expected result (needs --go)
+  --bless    record what Ghost does as the expected result. Read what changed
   --light    skip the cases that exhaust memory or time on purpose
-  --waiting N  how many cases may stop at something not in Rust yet. Any other
-             number fails, so that it can only be changed on purpose
-  --list     name each case that is waiting, and what it stopped at
   --jobs N   how many to run at once";
 
 struct Options {
-    implementation: Implementation,
     binary: PathBuf,
     bless: bool,
     light: bool,
-    list: bool,
     jobs: usize,
-    waiting: Option<usize>,
     filter: String,
 }
 
 fn options() -> Result<Options, String> {
-    let mut chosen = None;
-    let (mut bless, mut light, mut list) = (false, false, false);
+    let mut binary = None;
+    let (mut bless, mut light) = (false, false);
     let mut filter = String::new();
-    let mut waiting = None;
     let mut jobs = thread::available_parallelism().map_or(1, usize::from);
     let mut args = env::args().skip(1);
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--go" | "--rust" => {
-                let which = if arg == "--go" { Implementation::Go } else { Implementation::Rust };
-                let binary = args.next().ok_or("expected a path to the binary")?;
-                let binary = fs::canonicalize(&binary).map_err(|why| format!("{binary}: {why}"))?;
-                chosen = Some((which, binary));
-            }
             "--bless" => bless = true,
             "--light" => light = true,
-            "--list" => list = true,
             "--jobs" => {
                 jobs = args
                     .next()
@@ -62,20 +48,15 @@ fn options() -> Result<Options, String> {
                     .filter(|n| *n > 0)
                     .ok_or("expected a number after --jobs")?;
             }
-            "--waiting" => {
-                let count = args.next().and_then(|n| n.parse().ok());
-                waiting = Some(count.ok_or("expected a number after --waiting")?);
-            }
             _ if arg.starts_with('-') => return Err(format!("unknown option {arg}")),
+            _ if binary.is_none() => {
+                binary = Some(fs::canonicalize(&arg).map_err(|why| format!("{arg}: {why}"))?);
+            }
             _ => filter = arg,
         }
     }
-
-    let (implementation, binary) = chosen.ok_or("expected --go or --rust")?;
-    if bless && implementation == Implementation::Rust {
-        return Err("--bless records Go: a Rust difference is a bug or a ledger entry".into());
-    }
-    Ok(Options { implementation, binary, bless, light, list, jobs, waiting, filter })
+    let binary = binary.ok_or("expected a path to the binary")?;
+    Ok(Options { binary, bless, light, jobs, filter })
 }
 
 fn main() -> ExitCode {
@@ -143,21 +124,14 @@ fn check(options: &Options) -> Result<bool, String> {
     results.sort_by(|a, b| (&a.0, a.1).cmp(&(&b.0, b.1)));
 
     let total = results.len();
-    let (mut failed, mut waiting) = (0, 0);
+    let mut failed = 0;
     for (path, index, title, outcome) in results {
         let outcome = outcome.map_err(|why| format!("{title}: {why}"))?;
         let file = files.get_mut(&path).expect("every result came from a file");
         if options.bless {
             bless(&mut file.cases[index], &outcome)?;
         }
-        if let Some(why) = run::judge(&file.cases[index], &outcome, options.implementation) {
-            if options.implementation == Implementation::Rust && run::is_unfinished(&outcome) {
-                waiting += 1;
-                if options.list {
-                    println!("waiting {title}: {}", outcome.err.lines().next().unwrap_or_default());
-                }
-                continue;
-            }
+        if let Some(why) = run::judge(&file.cases[index], &outcome) {
             failed += 1;
             println!("FAILED {title}\n  {}\n", why.replace('\n', "\n  "));
         }
@@ -170,33 +144,23 @@ fn check(options: &Options) -> Result<bool, String> {
         }
     }
 
-    println!("{} of {total} cases passed", total - failed - waiting);
-    if waiting > 0 {
-        println!("{waiting} are waiting for something that is not in Rust yet");
-    }
+    println!("{} of {total} cases passed", total - failed);
     if total == 0 {
         return Err("nothing matched, so nothing was checked".into());
-    }
-    if let Some(expected) = options.waiting
-        && expected != waiting
-    {
-        println!("expected {expected} to be waiting: if this is progress, change the number");
-        return Ok(false);
     }
     Ok(failed == 0)
 }
 
 fn bless(case: &mut case::Case, outcome: &Outcome) -> Result<(), String> {
-    let exact = || {
+    // Wording that belongs to a library stays unrecorded.
+    if !matches!(case.expected.report, Some(Report::Fault(_))) {
         let exit = outcome.exit.ok_or_else(|| format!("`{}` did not finish", case.name))?;
-        Ok::<_, String>(Expectation::exact(outcome.out.clone(), outcome.err.clone(), exit))
-    };
-    match &case.go {
-        // Wording that belongs to a library stays unrecorded.
-        None if matches!(case.expected.report, Some(Report::Fault(_))) => {}
-        None => case.expected = exact()?,
-        Some(GoBehaviour::Prints(_)) => case.go = Some(GoBehaviour::Prints(exact()?)),
-        Some(_) => {}
+        let usual = case.expected.out.take();
+        case.expected = Expectation::exact(outcome.out.clone(), outcome.err.clone(), exit);
+        if cfg!(windows) && case.windows.is_some() {
+            case.windows = case.expected.out.take();
+            case.expected.out = usual;
+        }
     }
     Ok(())
 }

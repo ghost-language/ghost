@@ -1,6 +1,6 @@
 //! Running one program and comparing what it did.
 
-use crate::case::{Case, Expectation, GoBehaviour, Report};
+use crate::case::{Case, Report};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -8,12 +8,6 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use std::{fs, io, thread};
-
-#[derive(Clone, Copy, PartialEq)]
-pub enum Implementation {
-    Go,
-    Rust,
-}
 
 pub struct Outcome {
     pub out: String,
@@ -80,7 +74,10 @@ pub fn run(binary: &Path, root: &Path, case: &Case) -> io::Result<Outcome> {
         .env_clear()
         .envs(std::env::vars_os().filter(|(name, _)| {
             // What a process needs to start, and nothing a program could notice.
-            ["PATH", "HOME", "SystemRoot", "TEMP", "TMP"].iter().any(|kept| name == *kept)
+            ["PATH", "HOME", "SystemRoot", "TEMP", "TMP"].iter().any(|kept| {
+                // Windows does not care how they are written, and shells differ.
+                name == *kept || cfg!(windows) && name.eq_ignore_ascii_case(kept)
+            })
         }))
         .env("TZ", "UTC")
         .env("NO_COLOR", "1")
@@ -97,11 +94,7 @@ pub fn run(binary: &Path, root: &Path, case: &Case) -> io::Result<Outcome> {
     let _ = stdin.write_all(case.stdin.as_deref().unwrap_or("").as_bytes());
     drop(stdin);
 
-    let patience = match (&case.go, case.heavy) {
-        (Some(GoBehaviour::Hangs), _) => Duration::from_secs(5),
-        (_, true) => Duration::from_secs(60),
-        _ => Duration::from_secs(20),
-    };
+    let patience = Duration::from_secs(if case.heavy { 60 } else { 20 });
     let started = Instant::now();
     let mut answers = String::new();
     if !case.requests.is_empty() {
@@ -125,7 +118,7 @@ pub fn run(binary: &Path, root: &Path, case: &Case) -> io::Result<Outcome> {
 
     let mask = |text: Vec<u8>| {
         let text = String::from_utf8_lossy(&text).replace("\r\n", "\n");
-        let text = text.replace(&*directory.to_string_lossy(), "<dir>");
+        let text = mask_directory(&text, &directory.to_string_lossy());
         mask_version(&mask_time(&text.replace(&port, "<port>").replace(&busy_port, "<port>")))
     };
     Ok(Outcome {
@@ -228,6 +221,18 @@ pub fn expand(program: &str) -> String {
     out
 }
 
+/// Where a case ran, which is never the same twice. What follows it is written
+/// with `/`, and Windows leaves out the start that a resolved path has there.
+fn mask_directory(text: &str, directory: &str) -> String {
+    let mut parts = text.split(directory.trim_start_matches(r"\\?\"));
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let end = part.find(|c: char| c.is_whitespace() || c == ':').unwrap_or(part.len());
+        out.extend(["<dir>", &part[..end].replace('\\', "/"), &part[end..]]);
+    }
+    out
+}
+
 /// `-t` reports a duration, which is never the same twice.
 fn mask_time(text: &str) -> String {
     const LABEL: &str = "(executed in: ";
@@ -261,40 +266,9 @@ fn mask_version(text: &str) -> String {
 }
 
 /// Why an outcome is not what the case asks for, or `None` if it is.
-pub fn judge(case: &Case, outcome: &Outcome, implementation: Implementation) -> Option<String> {
-    let Some(go) = &case.go else {
-        return compare(&case.expected, outcome);
-    };
-    if implementation == Implementation::Rust {
-        return compare(&case.expected, outcome);
-    }
-    let problem = match go {
-        GoBehaviour::Prints(expected) => compare(expected, outcome),
-        GoBehaviour::Crashes => (!outcome.err.contains("fatal error:"))
-            .then(|| format!("expected Go to crash\n{}", describe(outcome))),
-        GoBehaviour::Hangs => {
-            outcome.exit.map(|_| format!("expected no answer\n{}", describe(outcome)))
-        }
-        GoBehaviour::Varies => None,
-    };
-    if problem.is_some() || *go == GoBehaviour::Varies {
-        return problem;
-    }
-    compare(&case.expected, outcome).is_none().then(|| {
-        "Go already does what Rust should, so this is not a divergence: remove the ledger entry"
-            .into()
-    })
-}
-
-/// Whether the Rust implementation stopped at something it says it lacks. That is
-/// a gap, which the plan knows about, and not a wrong answer.
-pub fn is_unfinished(outcome: &Outcome) -> bool {
-    outcome.err.starts_with("internal error: ")
-        && outcome.err.lines().next().is_some_and(|line| line.contains(" is not in the Rust "))
-        || outcome.err.starts_with("usage: ghost <file>")
-}
-
-fn compare(expected: &Expectation, outcome: &Outcome) -> Option<String> {
+pub fn judge(case: &Case, outcome: &Outcome) -> Option<String> {
+    let expected = &case.expected;
+    let out = case.windows.as_ref().filter(|_| cfg!(windows)).or(expected.out.as_ref());
     let mut problems = Vec::new();
     let mut text = |what: &str, want: &str, got: &str| {
         if want != got {
@@ -302,7 +276,7 @@ fn compare(expected: &Expectation, outcome: &Outcome) -> Option<String> {
         }
     };
 
-    text("stdout", expected.out.as_ref().map_or("", |t| &t.0), &outcome.out);
+    text("stdout", out.map_or("", |t| &t.0), &outcome.out);
     match &expected.report {
         None => text("stderr", "", &outcome.err),
         Some(Report::Exact(want)) => text("stderr", &want.0, &outcome.err),
@@ -349,10 +323,6 @@ fn difference(want: &str, got: &str) -> String {
     format!("{}{}", shown('-', want), shown('+', got)).trim_end().to_string()
 }
 
-fn describe(outcome: &Outcome) -> String {
-    difference("", &format!("{}{}", outcome.out, outcome.err))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -375,6 +345,15 @@ mod tests {
     }
 
     #[test]
+    fn the_directory_is_masked() {
+        assert_eq!(mask_directory("open /tmp/x/a/b: no", "/tmp/x"), "open <dir>/a/b: no");
+        assert_eq!(
+            mask_directory("at C:\\t\\d\\e: a\\b C:\\t", r"\\?\C:\t"),
+            "at <dir>/d/e: a\\b <dir>"
+        );
+    }
+
+    #[test]
     fn versions_are_masked() {
         assert_eq!(mask_version("Ghost (1.0.0-beta.3)\nhi\n"), "Ghost (<version>)\nhi\n");
         assert_eq!(mask_version("ghost 1.0.0\nghost town\n"), "ghost <version>\nghost town\n");
@@ -383,16 +362,5 @@ mod tests {
     #[test]
     fn durations_are_masked() {
         assert_eq!(mask_time("a\n(executed in: 1.5ms)\n"), "a\n(executed in: <time>)\n");
-    }
-
-    #[test]
-    fn a_fixed_divergence_is_reported() {
-        let mut case = Case { ledger: vec!["L1".into()], ..Case::default() };
-        case.go = Some(GoBehaviour::Prints(Expectation::default()));
-        let outcome = Outcome { out: String::new(), err: String::new(), exit: Some(0) };
-        assert!(
-            judge(&case, &outcome, Implementation::Go).unwrap().contains("remove the ledger entry")
-        );
-        assert!(judge(&case, &outcome, Implementation::Rust).is_none());
     }
 }

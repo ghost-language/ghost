@@ -2,13 +2,13 @@ Every `math` function answering. Results that come from an approximation are
 rounded, because the last digit belongs to the platform and not to Ghost.
 
 === rounding
-import "ghost:math"
-console.log(math.floor(2.7), math.floor(-2.7), math.ceil(2.1), math.ceil(-2.1))
-console.log(math.truncate(2.7), math.truncate(-2.7))
-console.log(math.round(2.5), math.round(-2.5), math.round(3.5), math.round(2.4))
-console.log(math.round(2.567, 2), math.round(1234, -2), math.round(1.005, 2))
-console.log(math.floor([[1.5], [-0.5]]))
-console.log(type(math.floor(2.0)), math.floor(7))
+import "ghost:math";
+console.log(math.floor(2.7), math.floor(-2.7), math.ceil(2.1), math.ceil(-2.1));
+console.log(math.truncate(2.7), math.truncate(-2.7));
+console.log(math.round(2.5), math.round(-2.5), math.round(3.5), math.round(2.4));
+console.log(math.round(2.567, 2), math.round(1234, -2), math.round(1.005, 2));
+console.log(math.floor([[1.5], [-0.5]]));
+console.log(type(math.floor(2.0)), math.floor(7));
 --- out
 2 -3 3 -2
 2 -2
@@ -18,11 +18,11 @@ console.log(type(math.floor(2.0)), math.floor(7))
 number 7
 
 === signs
-import "ghost:math"
-console.log(math.abs(-5), math.abs(5), math.abs(-2.5))
-console.log(math.sign(-0.5), math.sign(0), math.sign(9))
-console.log(math.copySign(3, -1), math.copySign(-3, 1), math.copySign(2.5, -0.0))
-console.log(math.abs([[-1, 2], [2, -3.5]]))
+import "ghost:math";
+console.log(math.abs(-5), math.abs(5), math.abs(-2.5));
+console.log(math.sign(-0.5), math.sign(0), math.sign(9));
+console.log(math.copySign(3, -1), math.copySign(-3, 1), math.copySign(2.5, -0.0));
+console.log(math.abs([[-1, 2], [2, -3.5]]));
 --- out
 5 5 2.5
 -1 0 1
@@ -30,14 +30,14 @@ console.log(math.abs([[-1, 2], [2, -3.5]]))
 [[1, 2], [2, 3.5]]
 
 === arithmetic
-import "ghost:math"
-console.log(math.add(2, 3), math.subtract(2, 3), math.multiply(2, 3), math.divide(10, 4))
-console.log(math.divide(6, 3), math.add(0.1, 0.2))
-console.log(math.mod(10, 3), math.mod(-10, 3), math.mod(10, -3), math.mod(5.5, 2))
-console.log(math.remainder(10, 3), math.remainder(-10, 3), math.remainder(11, 3))
-console.log(math.add([1, 2, 3], 10), math.add(10, [1, 2, 3]))
-console.log(math.add([[1, 2], [3, 4]], [10, 20]), math.add([[1, 2], [3, 4]], [[10], [20]]))
-console.log(math.multiply([1, 2, 3], [4, 5, 6]))
+import "ghost:math";
+console.log(math.add(2, 3), math.subtract(2, 3), math.multiply(2, 3), math.divide(10, 4));
+console.log(math.divide(6, 3), math.add(0.1, 0.2));
+console.log(math.mod(10, 3), math.mod(-10, 3), math.mod(10, -3), math.mod(5.5, 2));
+console.log(math.remainder(10, 3), math.remainder(-10, 3), math.remainder(11, 3));
+console.log(math.add([1, 2, 3], 10), math.add(10, [1, 2, 3]));
+console.log(math.add([[1, 2], [3, 4]], [10, 20]), math.add([[1, 2], [3, 4]], [[10], [20]]));
+console.log(math.multiply([1, 2, 3], [4, 5, 6]));
 --- out
 5 -1 6 2.5
 2 0.30000000000000004
@@ -48,11 +48,11 @@ console.log(math.multiply([1, 2, 3], [4, 5, 6]))
 [4, 10, 18]
 
 === powers-and-roots
-import "ghost:math"
-console.log(math.pow(2, 10), math.pow(2, -1), math.pow(2, 0.5), math.pow(0, 0))
-console.log(math.sqrt(16), math.sqrt(2), math.sqrt(-1), math.sqrt([1, 4, 9]))
-console.log(math.cbrt(27), math.cbrt(-8), math.square(7), math.square(1.5), math.reciprocal(4))
-console.log(math.hypot(3, 4), math.hypot(1, 1))
+import "ghost:math";
+console.log(math.pow(2, 10), math.pow(2, -1), math.pow(2, 0.5), math.pow(0, 0));
+console.log(math.sqrt(16), math.sqrt(2), math.sqrt(-1), math.sqrt([1, 4, 9]));
+console.log(math.cbrt(27), math.cbrt(-8), math.square(7), math.square(1.5), math.reciprocal(4));
+console.log(math.hypot(3, 4), math.hypot(1, 1));
 --- out
 1024 0.5 1.4142135623730951 1
 4 1.4142135623730951 NaN [1, 2, 3]
@@ -60,38 +60,38 @@ console.log(math.hypot(3, 4), math.hypot(1, 1))
 5 1.4142135623730951
 
 === logarithms-and-exponentials
-import "ghost:math"
-console.log(math.log(1), math.log(8, 2), math.log2(8), math.log10(1000))
-console.log(math.round(math.log(10), 12), math.round(math.log1p(1), 12), math.round(math.expm1(1), 12))
-console.log(math.exp(0), math.round(math.exp(1), 12), math.exp2(10), math.exp2(0.5) > 1.4142)
+import "ghost:math";
+console.log(math.log(1), math.log(8, 2), math.log2(8), math.log10(1000));
+console.log(math.round(math.log(10), 12), math.round(math.log1p(1), 12), math.round(math.expm1(1), 12));
+console.log(math.exp(0), math.round(math.exp(1), 12), math.exp2(10), math.exp2(0.5) > 1.4142);
 --- out
 0 3 3 3
 2.302585092994 0.69314718056 1.718281828459
 1 2.718281828459 1024 true
 
 === trigonometry-and-special-functions
-import "ghost:math"
-console.log(math.round(math.sin(1), 12))
-console.log(math.round(math.cos(1), 12))
-console.log(math.round(math.tan(1), 12))
-console.log(math.round(math.asin(0.5), 12))
-console.log(math.round(math.acos(0.5), 12))
-console.log(math.round(math.atan(0.5), 12))
-console.log(math.round(math.sinh(1), 12))
-console.log(math.round(math.cosh(1), 12))
-console.log(math.round(math.tanh(1), 12))
-console.log(math.round(math.asinh(1), 12))
-console.log(math.round(math.acosh(2), 12))
-console.log(math.round(math.atanh(0.5), 12))
-console.log(math.round(math.gamma(4.5), 12))
-console.log(math.round(math.logGamma(10), 12))
-console.log(math.round(math.erf(0.5), 12))
-console.log(math.round(math.erfc(0.5), 12))
-console.log(math.sin(0), math.cos(0), math.tan(0), math.gamma(5), math.erf(0))
-console.log(math.asin(2), math.acosh(0))
-console.log(math.round(math.atan2(1, 1), 12), math.round(math.atan2(-1, -1), 12), math.atan2(0, 1))
-console.log(math.degrees(math.pi), math.round(math.radians(180), 12))
-console.log(math.round(math.sin([0, math.pi / 2]), 12))
+import "ghost:math";
+console.log(math.round(math.sin(1), 12));
+console.log(math.round(math.cos(1), 12));
+console.log(math.round(math.tan(1), 12));
+console.log(math.round(math.asin(0.5), 12));
+console.log(math.round(math.acos(0.5), 12));
+console.log(math.round(math.atan(0.5), 12));
+console.log(math.round(math.sinh(1), 12));
+console.log(math.round(math.cosh(1), 12));
+console.log(math.round(math.tanh(1), 12));
+console.log(math.round(math.asinh(1), 12));
+console.log(math.round(math.acosh(2), 12));
+console.log(math.round(math.atanh(0.5), 12));
+console.log(math.round(math.gamma(4.5), 12));
+console.log(math.round(math.logGamma(10), 12));
+console.log(math.round(math.erf(0.5), 12));
+console.log(math.round(math.erfc(0.5), 12));
+console.log(math.sin(0), math.cos(0), math.tan(0), math.gamma(5), math.erf(0));
+console.log(math.asin(2), math.acosh(0));
+console.log(math.round(math.atan2(1, 1), 12), math.round(math.atan2(-1, -1), 12), math.atan2(0, 1));
+console.log(math.degrees(math.pi), math.round(math.radians(180), 12));
+console.log(math.round(math.sin([0, math.pi / 2]), 12));
 --- out
 0.841470984808
 0.540302305868
@@ -116,11 +116,11 @@ NaN NaN
 [0, 1]
 
 === interpolation
-import "ghost:math"
-console.log(math.clamp(15, 0, 10), math.clamp(-5, 0, 10), math.clamp(5.5, 0, 10))
-console.log(math.clamp([-5, 5, 15], 0, 10))
-console.log(math.lerp(0, 100, 0.25), math.lerp(10, 0, 0.5), math.lerp(0, 10, 2))
-console.log(math.smoothstep(0, 1, 0.5), math.smoothstep(0, 1, -1), math.smoothstep(0, 10, 2.5))
+import "ghost:math";
+console.log(math.clamp(15, 0, 10), math.clamp(-5, 0, 10), math.clamp(5.5, 0, 10));
+console.log(math.clamp([-5, 5, 15], 0, 10));
+console.log(math.lerp(0, 100, 0.25), math.lerp(10, 0, 0.5), math.lerp(0, 10, 2));
+console.log(math.smoothstep(0, 1, 0.5), math.smoothstep(0, 1, -1), math.smoothstep(0, 10, 2.5));
 --- out
 10 0 5.5
 [0, 5, 10]
@@ -128,15 +128,15 @@ console.log(math.smoothstep(0, 1, 0.5), math.smoothstep(0, 1, -1), math.smoothst
 0.5 0 0.15625
 
 === predicates
-import "ghost:math"
-console.log(math.isNaN(math.nan), math.isNaN(1), math.isFinite(1), math.isFinite(math.infinity))
-console.log(math.isInfinite(math.infinity), math.isInfinite(-math.infinity), math.isInfinite(1))
-console.log(math.isInteger(2), math.isInteger(2.0), math.isInteger(2.5))
-console.log(math.isEven(4), math.isEven(3), math.isOdd(3), math.isOdd(-3))
-console.log(math.isPrime(97), math.isPrime(1), math.isPrime(2), math.isPrime(-7), math.isPrime(561), math.isPrime(1000003))
-console.log(math.isZero(0), math.isZero(0.0), math.isZero(1), math.isPositive(1), math.isPositive(0), math.isNegative(-1))
-console.log(math.isClose(0.1 + 0.2, 0.3), math.isClose(0.1, 0.3), math.isClose(0.1, 0.3, 0.5))
-console.log(math.isNegative([-1, 0, 1]))
+import "ghost:math";
+console.log(math.isNaN(math.nan), math.isNaN(1), math.isFinite(1), math.isFinite(math.infinity));
+console.log(math.isInfinite(math.infinity), math.isInfinite(-math.infinity), math.isInfinite(1));
+console.log(math.isInteger(2), math.isInteger(2.0), math.isInteger(2.5));
+console.log(math.isEven(4), math.isEven(3), math.isOdd(3), math.isOdd(-3));
+console.log(math.isPrime(97), math.isPrime(1), math.isPrime(2), math.isPrime(-7), math.isPrime(561), math.isPrime(1000003));
+console.log(math.isZero(0), math.isZero(0.0), math.isZero(1), math.isPositive(1), math.isPositive(0), math.isNegative(-1));
+console.log(math.isClose(0.1 + 0.2, 0.3), math.isClose(0.1, 0.3), math.isClose(0.1, 0.3, 0.5));
+console.log(math.isNegative([-1, 0, 1]));
 --- out
 true false true false
 true true false
@@ -148,35 +148,35 @@ true false true
 [true, false, false]
 
 === extremes
-import "ghost:math"
-console.log(math.min(3, 1, 2), math.max(3, 1, 2), math.min([3, 1, 2]), math.max([[3, 1], [9, 2]]))
-console.log(math.minimum(3, 7), math.maximum(3, 7), math.maximum([1, 5], [4, 2]), math.minimum([1, 5], 3))
-console.log(math.argmin([3, 1, 2]), math.argmax([3, 1, 2]), math.argmax([1, 5, 5]))
+import "ghost:math";
+console.log(math.min(3, 1, 2), math.max(3, 1, 2), math.min([3, 1, 2]), math.max([[3, 1], [9, 2]]));
+console.log(math.minimum(3, 7), math.maximum(3, 7), math.maximum([1, 5], [4, 2]), math.minimum([1, 5], 3));
+console.log(math.argmin([3, 1, 2]), math.argmax([3, 1, 2]), math.argmax([1, 5, 5]));
 --- out
 1 3 1 9
 3 7 [4, 5] [1, 3]
 1 0 1
 
 === totals
-import "ghost:math"
-console.log(math.sum(1, 2, 3, 4), math.sum([1, 2, 3, 4]), math.sum([[1, 2], [3, 4]]), math.sum([0.5, 1]))
-console.log(math.product([1, 2, 3, 4]), math.product(2, 0.5))
-console.log(math.cumulativeSum([1, 2, 3]), math.cumulativeProduct([1, 2, 3, 4]))
+import "ghost:math";
+console.log(math.sum(1, 2, 3, 4), math.sum([1, 2, 3, 4]), math.sum([[1, 2], [3, 4]]), math.sum([0.5, 1]));
+console.log(math.product([1, 2, 3, 4]), math.product(2, 0.5));
+console.log(math.cumulativeSum([1, 2, 3]), math.cumulativeProduct([1, 2, 3, 4]));
 --- out
 10 10 10 1.5
 24 1
 [1, 3, 6] [1, 2, 6, 24]
 
 === statistics
-import "ghost:math"
-sample = [2, 4, 4, 4, 5, 5, 7, 9]
-console.log(math.mean(sample), math.median(sample), math.median([1, 3, 2]), math.mode([1, 2, 2, 3]))
-console.log(math.mode([3, 3, 1, 1]))
-console.log(math.variance(sample), math.standardDeviation(sample))
-console.log(math.round(math.sampleVariance(sample), 12), math.round(math.sampleStandardDeviation(sample), 12))
-console.log(math.percentile([1, 2, 3, 4], 50), math.percentile([1, 2, 3, 4], 0), math.percentile([1, 2, 3, 4], 100))
-console.log(math.quantile([1, 2, 3, 4], 0.25))
-console.log(math.sort([3, 1, 2]), math.sort([3, 1, 2], true), math.unique([1, 1, 2, 3, 3]), math.unique([3, 1, 3]))
+import "ghost:math";
+let sample = [2, 4, 4, 4, 5, 5, 7, 9];
+console.log(math.mean(sample), math.median(sample), math.median([1, 3, 2]), math.mode([1, 2, 2, 3]));
+console.log(math.mode([3, 3, 1, 1]));
+console.log(math.variance(sample), math.standardDeviation(sample));
+console.log(math.round(math.sampleVariance(sample), 12), math.round(math.sampleStandardDeviation(sample), 12));
+console.log(math.percentile([1, 2, 3, 4], 50), math.percentile([1, 2, 3, 4], 0), math.percentile([1, 2, 3, 4], 100));
+console.log(math.quantile([1, 2, 3, 4], 0.25));
+console.log(math.sort([3, 1, 2]), math.sort([3, 1, 2], true), math.unique([1, 1, 2, 3, 3]), math.unique([3, 1, 3]));
 --- out
 5 4.5 2 2
 1
@@ -187,45 +187,45 @@ console.log(math.sort([3, 1, 2]), math.sort([3, 1, 2], true), math.unique([1, 1,
 [1, 2, 3] [3, 2, 1] [1, 2, 3] [3, 1]
 
 === counting
-import "ghost:math"
-console.log(math.gcd(12, 18), math.gcd([12, 18, 24]), math.gcd(0, 5), math.gcd(-4, 6), math.lcm([4, 6]), math.lcm(0, 3))
-console.log(math.factorial(0), math.factorial(10), math.factorial(20))
-console.log(math.combinations(5, 2), math.combinations(5, 0), math.permutations(5, 2))
+import "ghost:math";
+console.log(math.gcd(12, 18), math.gcd([12, 18, 24]), math.gcd(0, 5), math.gcd(-4, 6), math.lcm([4, 6]), math.lcm(0, 3));
+console.log(math.factorial(0), math.factorial(10), math.factorial(20));
+console.log(math.combinations(5, 2), math.combinations(5, 0), math.permutations(5, 2));
 --- out
 6 6 5 2 12 0
 1 3628800 2432902008176640000
 10 1 20
 
 === building-arrays
-import "ghost:math"
-console.log(math.arange(5), math.arange(1, 4), math.arange(0, 1, 0.25), math.arange(5, 0, -2))
-console.log(math.linspace(0, 1, 5), math.linspace(0, 10, 1))
-console.log(math.zeros(3), math.zeros(2, 2), math.ones(2, 3), math.full(2, 7), math.identity(2))
+import "ghost:math";
+console.log(math.arange(5), math.arange(1, 4), math.arange(0, 1, 0.25), math.arange(5, 0, -2));
+console.log(math.linspace(0, 1, 5), math.linspace(0, 10, 1));
+console.log(math.zeros(3), math.zeros(2, 2), math.ones(2, 3), math.full(2, 7), math.identity(2));
 --- out
 [0, 1, 2, 3, 4] [1, 2, 3] [0, 0.25, 0.5, 0.75] [5, 3, 1]
 [0, 0.25, 0.5, 0.75, 1] [0]
 [0, 0, 0] [[0, 0], [0, 0]] [[1, 1, 1], [1, 1, 1]] [7, 7] [[1, 0], [0, 1]]
 
 === reshaping-arrays
-import "ghost:math"
-console.log(math.reshape([1, 2, 3, 4, 5, 6], 2, 3), math.reshape([1, 2, 3, 4, 5, 6], -1, 2))
-console.log(math.flatten([[1, 2], [3, [4]]]), math.shape([[1, 2, 3], [4, 5, 6]]), math.shape([1, 2, 3]))
-console.log(math.transpose([[1, 2, 3], [4, 5, 6]]))
+import "ghost:math";
+console.log(math.reshape([1, 2, 3, 4, 5, 6], 2, 3), math.reshape([1, 2, 3, 4, 5, 6], -1, 2));
+console.log(math.flatten([[1, 2], [3, [4]]]), math.shape([[1, 2, 3], [4, 5, 6]]), math.shape([1, 2, 3]));
+console.log(math.transpose([[1, 2, 3], [4, 5, 6]]));
 --- out
 [[1, 2, 3], [4, 5, 6]] [[1, 2], [3, 4], [5, 6]]
 [1, 2, 3, 4] [2, 3] [3]
 [[1, 4], [2, 5], [3, 6]]
 
 === linear-algebra
-import "ghost:math"
-console.log(math.dot([1, 2, 3], [4, 5, 6]), math.dot([[1, 2], [3, 4]], [[5, 6], [7, 8]]), math.dot([[1, 2], [3, 4]], [5, 6]))
-console.log(math.matmul([[1, 2]], [[3], [4]]))
-console.log(math.cross([1, 0, 0], [0, 1, 0]), math.cross([1, 0], [0, 1]), math.outer([1, 2, 3], [10, 20]))
-console.log(math.norm([3, 4]), math.norm([3, -4], 1), math.normalize([3, 4]))
-console.log(math.round(math.determinant([[1, 2], [3, 4]]), 12), math.trace([[1, 2], [3, 4]]))
-console.log(math.round(math.inverse([[4, 7], [2, 6]]), 12), math.round(math.solve([[2, 1], [1, 3]], [5, 10]), 12))
-console.log(math.distance(0, 0, 3, 4), math.distance([0, 0], [3, 4]), math.distance([0, 0, 0], [1, 2, 2]))
-console.log(math.round(math.angle(0, 0, 1, 1), 12))
+import "ghost:math";
+console.log(math.dot([1, 2, 3], [4, 5, 6]), math.dot([[1, 2], [3, 4]], [[5, 6], [7, 8]]), math.dot([[1, 2], [3, 4]], [5, 6]));
+console.log(math.matmul([[1, 2]], [[3], [4]]));
+console.log(math.cross([1, 0, 0], [0, 1, 0]), math.cross([1, 0], [0, 1]), math.outer([1, 2, 3], [10, 20]));
+console.log(math.norm([3, 4]), math.norm([3, -4], 1), math.normalize([3, 4]));
+console.log(math.round(math.determinant([[1, 2], [3, 4]]), 12), math.trace([[1, 2], [3, 4]]));
+console.log(math.round(math.inverse([[4, 7], [2, 6]]), 12), math.round(math.solve([[2, 1], [1, 3]], [5, 10]), 12));
+console.log(math.distance(0, 0, 3, 4), math.distance([0, 0], [3, 4]), math.distance([0, 0, 0], [1, 2, 2]));
+console.log(math.round(math.angle(0, 0, 1, 1), 12));
 --- out
 32 [[19, 22], [43, 50]] [17, 39]
 [[11]]
@@ -237,189 +237,189 @@ console.log(math.round(math.angle(0, 0, 1, 1), 12))
 0.785398163397
 
 === a-singular-inverse
-import "ghost:math"
-math.inverse([[1, 2], [2, 4]])
+import "ghost:math";
+math.inverse([[1, 2], [2, 4]]);
 --- err
 value error: `math.inverse()` cannot invert a singular matrix
  --> main.gs:2:6
   |
-2 | math.inverse([[1, 2], [2, 4]])
+2 | math.inverse([[1, 2], [2, 4]]);
   |      ^^^^^^^
 
 === a-singular-system
-import "ghost:math"
-math.solve([[1, 2], [2, 4]], [1, 2])
+import "ghost:math";
+math.solve([[1, 2], [2, 4]], [1, 2]);
 --- err
 value error: `math.solve()` cannot solve a singular system
  --> main.gs:2:6
   |
-2 | math.solve([[1, 2], [2, 4]], [1, 2])
+2 | math.solve([[1, 2], [2, 4]], [1, 2]);
   |      ^^^^^
 
 === a-ragged-matrix
-import "ghost:math"
-math.transpose([[1, 2], [3]])
+import "ghost:math";
+math.transpose([[1, 2], [3]]);
 --- err
 argument error: `math.transpose()` expects every row of argument 1 to be the same length, got 2 and 1
  --> main.gs:2:6
   |
-2 | math.transpose([[1, 2], [3]])
+2 | math.transpose([[1, 2], [3]]);
   |      ^^^^^^^^^
 
 === shapes-that-do-not-broadcast
-import "ghost:math"
-math.add([1, 2], [1, 2, 3])
+import "ghost:math";
+math.add([1, 2], [1, 2, 3]);
 --- err
 value error: `math.add()` shapes 2 and 3 cannot be combined
  --> main.gs:2:6
   |
-2 | math.add([1, 2], [1, 2, 3])
+2 | math.add([1, 2], [1, 2, 3]);
   |      ^^^
 
 === a-reshape-that-does-not-fit
-import "ghost:math"
-math.reshape([1, 2, 3], 2, 2)
+import "ghost:math";
+math.reshape([1, 2, 3], 2, 2);
 --- err
 value error: `math.reshape()` cannot fit 3 values into the requested shape
  --> main.gs:2:6
   |
-2 | math.reshape([1, 2, 3], 2, 2)
+2 | math.reshape([1, 2, 3], 2, 2);
   |      ^^^^^^^
 
 === a-negative-factorial
-import "ghost:math"
-math.factorial(-1)
+import "ghost:math";
+math.factorial(-1);
 --- err
 value error: `math.factorial()` expects a value of zero or greater, got -1
  --> main.gs:2:6
   |
-2 | math.factorial(-1)
+2 | math.factorial(-1);
   |      ^^^^^^^^^
 
 === an-empty-mean
-import "ghost:math"
-math.mean([])
+import "ghost:math";
+math.mean([]);
 --- err
 value error: `math.mean()` expects at least one value
  --> main.gs:2:6
   |
-2 | math.mean([])
+2 | math.mean([]);
   |      ^^^^
 
 === an-empty-maximum
-import "ghost:math"
-math.max([])
+import "ghost:math";
+math.max([]);
 --- err
 value error: `math.max()` expects at least one value
  --> main.gs:2:6
   |
-2 | math.max([])
+2 | math.max([]);
   |      ^^^
 
 === dividing-by-zero
-import "ghost:math"
-math.divide(1, 0)
+import "ghost:math";
+math.divide(1, 0);
 --- err
 value error: `math.divide()` cannot divide by zero
  --> main.gs:2:6
   |
-2 | math.divide(1, 0)
+2 | math.divide(1, 0);
   |      ^^^^^^
 
 === mod-by-zero
-import "ghost:math"
-math.mod(1, 0)
+import "ghost:math";
+math.mod(1, 0);
 --- err
 value error: `math.mod()` cannot divide by zero
  --> main.gs:2:6
   |
-2 | math.mod(1, 0)
+2 | math.mod(1, 0);
   |      ^^^
 
 === a-percentile-out-of-range
-import "ghost:math"
-math.percentile([1], 101)
+import "ghost:math";
+math.percentile([1], 101);
 --- err
 value error: `math.percentile()` expects a position between 0 and 100, got 101
  --> main.gs:2:6
   |
-2 | math.percentile([1], 101)
+2 | math.percentile([1], 101);
   |      ^^^^^^^^^^
 
 === normalizing-nothing
-import "ghost:math"
-math.normalize([0, 0])
+import "ghost:math";
+math.normalize([0, 0]);
 --- err
 value error: `math.normalize()` cannot normalize a vector of length zero
  --> main.gs:2:6
   |
-2 | math.normalize([0, 0])
+2 | math.normalize([0, 0]);
   |      ^^^^^^^^^
 
 === an-lcm-that-overflows
-import "ghost:math"
-math.lcm(9223372036854775807, 2)
+import "ghost:math";
+math.lcm(9223372036854775807, 2);
 --- err
 value error: `math.lcm()` overflowed; the result is too large to represent
  --> main.gs:2:6
   |
-2 | math.lcm(9223372036854775807, 2)
+2 | math.lcm(9223372036854775807, 2);
   |      ^^^
 
 === a-square-that-is-not
-import "ghost:math"
-math.determinant([[1, 2, 3], [4, 5, 6]])
+import "ghost:math";
+math.determinant([[1, 2, 3], [4, 5, 6]]);
 --- err
 argument error: `math.determinant()` expects a square matrix
  --> main.gs:2:6
   |
-2 | math.determinant([[1, 2, 3], [4, 5, 6]])
+2 | math.determinant([[1, 2, 3], [4, 5, 6]]);
   |      ^^^^^^^^^^^
 
 === a-step-of-zero
-import "ghost:math"
-math.arange(0, 5, 0)
+import "ghost:math";
+math.arange(0, 5, 0);
 --- err
 value error: `math.arange()` expects a step other than zero
  --> main.gs:2:6
   |
-2 | math.arange(0, 5, 0)
+2 | math.arange(0, 5, 0);
   |      ^^^^^^
 
 === constants
-import "ghost:math"
-console.log(math.pi, math.tau, math.e, math.phi)
-console.log(math.sqrt2, math.ln2, math.epsilon)
-console.log(math.largestInteger, math.smallestInteger, math.nan)
+import "ghost:math";
+console.log(math.pi, math.tau, math.e, math.phi);
+console.log(math.sqrt2, math.ln2, math.epsilon);
+console.log(math.largestInteger, math.smallestInteger, math.nan);
 --- out
 3.141592653589793 6.283185307179586 2.718281828459045 1.618033988749895
 1.4142135623730951 0.6931471805599453 0.0000000000000002220446049250313
 9223372036854775807 -9223372036854775808 NaN
 
 === randomness-stays-in-range
-import "ghost:math"
-import "ghost:random"
-ok = true
-for (i = 0; i < 200; i++) {
-	n = math.randomInt(1, 6)
-	if (n < 1 or n > 6 or !math.isInteger(n)) { ok = false }
-	x = random.random(2, 3)
-	if (x < 2 or x >= 3) { ok = false }
-	y = math.noise(i / 7)
-	if (y < -1 or y > 1) { ok = false }
+import "ghost:math";
+import "ghost:random";
+let ok = true;
+for (let i = 0; i < 200; i++) {
+	let n = math.randomInt(1, 6);
+	if (n < 1 or n > 6 or !math.isInteger(n)) { ok = false; }
+	let x = random.random(2, 3);
+	if (x < 2 or x >= 3) { ok = false; }
+	let y = math.noise(i / 7);
+	if (y < -1 or y > 1) { ok = false; }
 }
-console.log(ok)
+console.log(ok);
 --- out
 true
 
 === a-seed-repeats-the-sequence
-import "ghost:math"
-import "ghost:random"
-random.seed(42)
-first = [random.random(), math.randomInt(1, 1000000)]
-math.randomSeed(42)
-console.log(first == [random.random(), math.randomInt(1, 1000000)], random.currentSeed)
-console.log(math.noise(1.5) == math.noise(1.5), math.noise(1.5, 2.5) == math.noise(1.5, 2.5))
+import "ghost:math";
+import "ghost:random";
+random.seed(42);
+let first = [random.random(), math.randomInt(1, 1000000)];
+math.randomSeed(42);
+console.log(first == [random.random(), math.randomInt(1, 1000000)], random.currentSeed);
+console.log(math.noise(1.5) == math.noise(1.5), math.noise(1.5, 2.5) == math.noise(1.5, 2.5));
 --- out
 true 42
 true true

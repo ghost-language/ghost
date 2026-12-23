@@ -1,15 +1,15 @@
-function strUpper() {
-    console.log("strUpper called")
+export function strUpper() {
+    console.log("strUpper called");
 }
 
-function strLower() {
-    console.log("strLower called")
+export function strLower() {
+    console.log("strLower called");
 }
 
-function strReverse() {
-    console.log("strReverse")
+export function strReverse() {
+    console.log("strReverse");
 }
 
-function isString() {
-    console.log("isString")
+export function isString() {
+    console.log("isString");
 }

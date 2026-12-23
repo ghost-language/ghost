@@ -60,7 +60,6 @@ jobs:
       run: make bench
 
   # The programs in conformance/ are what the Rust implementation is held to.
-  # Running them against Go is what keeps the recorded answers true.
   conformance:
     name: Conformance
     runs-on: ubuntu-latest
@@ -69,11 +68,6 @@ jobs:
 
     - name: Check out code
       uses: actions/checkout@v4
-
-    - name: Set up Go
-      uses: actions/setup-go@v5
-      with:
-        go-version-file: go.mod
 
     - name: Check formatting
       run: cargo fmt --all --check
@@ -93,24 +87,44 @@ jobs:
         rustup target add x86_64-pc-windows-gnu
         cargo clippy --locked -p ghost-cli --target x86_64-pc-windows-gnu -- -D warnings
 
-    - name: Run the suite against Go
-      run: |
-        go build -o target/ghost ./cmd
-        cargo run --locked --release -p ghost-conformance -- --go target/ghost
-
-    # The number is how many cases need something Rust does not have yet. Lower
-    # it with every part that is added.
-    - name: Run the suite against Rust
+    - name: Run the suite
       run: |
         cargo build --locked --release -p ghost-cli
-        cargo run --locked --release -p ghost-conformance -- --rust target/release/ghost --waiting 0
+        cargo run --locked --release -p ghost-conformance -- target/release/ghost
 
     # A collector that never rests and spoils what it frees shows up anything
     # that is freed too early.
     - name: Run the suite while collecting all the time
       run: |
         cargo build --locked --release -p ghost-cli --features ghost-lang/stress --target-dir target/stress
-        cargo run --locked --release -p ghost-conformance -- --rust target/stress/release/ghost --waiting 0
+        cargo run --locked --release -p ghost-conformance -- target/stress/release/ghost
+
+  # Files, terminals and the network behave differently there.
+  platforms:
+    name: Rust
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+
+    - name: Check out code
+      uses: actions/checkout@v4
+
+    - name: Test
+      run: cargo test --locked
+
+    - name: Run the suite
+      run: |
+        cargo build --locked --release -p ghost-cli
+        name=ghost
+        if [ "$RUNNER_OS" = Windows ]; then name=ghost.exe; fi
+        cargo run --locked --release -p ghost-conformance -- "target/release/$name" --light
 
   # What people run to get Ghost, so it has to work on what they have.
   installer:
@@ -135,7 +149,10 @@ jobs:
     - name: Install the latest release
       run: |
         sh < install.sh
-        ~/.ghost/bin/ghost examples/fib.gs
+        # The latest release may be older than the examples, so this is a
+        # program that every version reads.
+        echo 'console.log("installed", 1 + 1);' > installed.gs
+        test "$(~/.ghost/bin/ghost installed.gs)" = "installed 2"
 
   # The release workflow is only exercised when a release is published, by
   # which point the tag is already cut and a broken .goreleaser.yml is

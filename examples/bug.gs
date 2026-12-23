@@ -1,8 +1,8 @@
 function returnFromWhile() {
     while (true) {
-        console.log("loop")
-        break
+        console.log("loop");
+        break;
     }
 }
 
-returnFromWhile()
+returnFromWhile();

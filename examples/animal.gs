@@ -1,5 +1,5 @@
-class Animal {
+export class Animal {
     speak() {
-        console.log("> The animal speaks.")
+        console.log("> The animal speaks.");
     }
 }

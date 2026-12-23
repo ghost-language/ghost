@@ -64,9 +64,18 @@ fn failed(args: Args, what: &str, path: &Path, why: &io::Error) -> Box<Fault> {
     fault(Kind::System, format!("`{name}` failed: {what} {path}: {why}"))
 }
 
+/// Why a file did not open. Windows says of a folder that access is denied.
+#[cold]
+fn unopened(args: Args, what: &str, path: &Path, why: io::Error) -> Box<Fault> {
+    if cfg!(windows) && why.kind() == io::ErrorKind::PermissionDenied && path.is_dir() {
+        return failed(args, what, path, &io::ErrorKind::IsADirectory.into());
+    }
+    failed(args, "open", path, &why)
+}
+
 fn read(machine: &mut Machine, args: Args) -> Outcome {
     let path = machine.path(args, 0)?;
-    let file = File::open(&path).map_err(|why| failed(args, "open", &path, &why))?;
+    let file = File::open(&path).map_err(|why| unopened(args, "read", &path, why))?;
     let mut bytes = Vec::new();
     // One byte too many is enough to know that it is too long.
     let length = file.metadata().map_or(0, |about| about.len().min(MAX_TEXT as u64));
@@ -92,7 +101,7 @@ fn write(machine: &mut Machine, args: Args) -> Outcome {
         Box::new(failed(args, "stat", &path, &why).with_help(help))
     })?;
     let file = OpenOptions::new().write(true).truncate(true).open(&path);
-    let mut file = file.map_err(|why| failed(args, "open", &path, &why))?;
+    let mut file = file.map_err(|why| unopened(args, "open", &path, why))?;
     let written = file.write_all(text.as_bytes());
     written.map_err(|why| failed(args, "write", &path, &why)).map(|()| Value::Null)
 }
@@ -101,7 +110,7 @@ fn write(machine: &mut Machine, args: Args) -> Outcome {
 fn append(machine: &mut Machine, args: Args) -> Outcome {
     let (path, text) = (machine.path(args, 0)?, machine.string(args, 1)?);
     let file = OpenOptions::new().append(true).create(true).open(&path);
-    let mut file = file.map_err(|why| failed(args, "open", &path, &why))?;
+    let mut file = file.map_err(|why| unopened(args, "open", &path, why))?;
     // In one go, so that lines from two programs do not mix.
     let line = [text.as_bytes(), b"\n"].concat();
     let written = file.write_all(&line);

@@ -30,6 +30,11 @@ fn join(machine: &mut Machine, args: Args) -> Outcome {
     let mut joined = String::new();
     for index in 0..args.count {
         let part = machine.string(args, index)?;
+        if joined.ends_with(is_separator) {
+            // Two separators at the start would name another computer on Windows.
+            joined.push_str(part.trim_start_matches(is_separator));
+            continue;
+        }
         if !joined.is_empty() && !part.is_empty() {
             joined.push(MAIN_SEPARATOR);
         }
@@ -50,6 +55,7 @@ fn drive(path: &str) -> (&str, &str) {
 /// and with each `..` applied where it can be.
 pub(super) fn clean(path: &str) -> String {
     let (drive, path) = drive(path);
+    let drive = drive.replace('/', MAIN_SEPARATOR_STR);
     let rooted = path.starts_with(is_separator);
     let mut parts: Vec<&str> = Vec::new();
     for part in path.split(is_separator) {
@@ -66,6 +72,8 @@ pub(super) fn clean(path: &str) -> String {
     let root = if rooted { MAIN_SEPARATOR_STR } else { "" };
     let rest = parts.join(MAIN_SEPARATOR_STR);
     match rest.as_str() {
+        // A shared folder on another computer is a whole path by itself.
+        "" if drive.starts_with(is_separator) => format!("{drive}{root}"),
         "" if !rooted => format!("{drive}."),
         _ => format!("{drive}{root}{rest}"),
     }
@@ -132,5 +140,8 @@ mod tests {
         assert_eq!(basename("C:\\a/b.txt"), "b.txt");
         assert_eq!(dirname("C:\\a/b.txt"), "C:\\a");
         assert_eq!(basename("C:\\"), "\\");
+        assert_eq!(clean("//server/share/a/.."), "\\\\server\\share\\");
+        assert_eq!(clean("//server/share"), "\\\\server\\share");
+        assert_eq!(clean("C:"), "C:.");
     }
 }

@@ -16,20 +16,21 @@ go test -v ./evaluator/...  # Run tests for a specific package
 Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
 what Go gets wrong. `crates/ghost-lang` is the Rust implementation: so far the
 scanner, parser, compiler, bytecode machine, error reports, colour, classes,
-imports, the methods of values, every module, and a collector.
-`crates/ghost-cli` is the `ghost` command, its prompt and line editor. `conformance/` holds the programs
-both implementations are checked against, `benchmarks/` the ones they are timed
-with.
+imports, the methods of values, every module, and a collector. `let`, `const`,
+`;` and `export` are only in Rust: Go stays as it was, and the two no longer read
+the same programs.
+`crates/ghost-cli` is the `ghost` command, its prompt and line editor.
+`conformance/` holds the programs it is checked against, `benchmarks/` the ones it
+is timed with. All of them, `examples/` and the documents are written for the Rust
+implementation.
 
 ```bash
-go build -o target/ghost ./cmd
-cargo run --release -p ghost-conformance -- --go target/ghost
 cargo build --release
-cargo run --release -p ghost-conformance -- --rust target/release/ghost
+cargo run --release -p ghost-conformance -- target/release/ghost
 cargo test      # the Rust front end against every case, and its own tests
 # after changing what holds values: a collector that never rests
 cargo build --release -p ghost-cli --features ghost-lang/stress --target-dir target/stress
-cargo run --release -p ghost-conformance -- --rust target/stress/release/ghost
+cargo run --release -p ghost-conformance -- target/stress/release/ghost
 # after changing `unsafe` code
 MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-deterministic-floats" cargo +nightly miri test -p ghost-lang
 ```
@@ -44,9 +45,11 @@ back into the program keeps what it needs in `Machine::hold`.
 `machine/import.rs` finds and runs the files a program
 imports, and `machine/execute.rs` the text it gives to `ghost.execute()`.
 Everything that is true of an operator, whoever applies it, is in `ops.rs`.
-Something the Rust implementation does not have yet reports that it "is not in
-the Rust implementation yet", which the suite counts as waiting. When that
-number changes, change it in `.github/workflows/test.yml`. It is 0 now.
+`convert.rs` is `ghost convert`, which turns programs from before 1.0 into ones
+with `let` and `;`. The parser reads those in its `older` mode.
+
+A statement ends with `;`, `let` and `const` make variables, and `=` only changes
+one that exists. New reports go through `Fault`, one for each mistake.
 
 ## Architecture Overview
 
@@ -103,30 +106,30 @@ method.
 
 ```ghost
 trait Loud {
-    shout() { return this.speak().toUpperCase() }
+    shout() { return this.speak().toUpperCase(); }
 }
 
 class Animal {
-    legs = 4                       // per-instance field
+    legs = 4;                       // per-instance field
 
     constructor(name) {
-        this.name = name
+        this.name = name;
     }
 
-    speak() { return "..." }
+    speak() { return "..."; }
 }
 
 class Dog extends Animal {
-    use Loud
+    use Loud;
 
     constructor(name) {
-        super.constructor(name)
+        super.constructor(name);
     }
 
-    speak() { return super.speak() + " woof" }
+    speak() { return super.speak() + " woof"; }
 }
 
-new Dog("Fido").shout()
+new Dog("Fido").shout();
 ```
 
 Field declarations in a class or trait body are initializers, not shared class

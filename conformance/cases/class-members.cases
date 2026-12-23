@@ -1,390 +1,366 @@
 === member-collision-is-rejected-1
 class Thing {
-	thing = 7
-	thing() { return 1 }
+	thing = 7;
+	thing() { return 1; }
 }
 --- err
 syntax error: `thing` is already declared as a field in this body
  --> main.gs:3:2
   |
-3 |     thing() { return 1 }
+3 |     thing() { return 1; }
   |     ^^^^^
   |
   = help: rename one of them; otherwise `thing` reads the field and `thing()` calls the method, which is not a difference a reader will predict
 
 === member-collision-is-rejected-2
 class Thing {
-	thing() { return 1 }
-	thing = 7
+	thing() { return 1; }
+	thing = 7;
 }
 --- err
 syntax error: `thing` is already declared as a method in this body
  --> main.gs:3:2
   |
-3 |     thing = 7
+3 |     thing = 7;
   |     ^^^^^
   |
   = help: rename one of them; otherwise `thing` reads the field and `thing()` calls the method, which is not a difference a reader will predict
 
 === member-collision-is-rejected-3
 trait Loud {
-	volume = 3
-	volume() { return 4 }
+	volume = 3;
+	volume() { return 4; }
 }
 --- err
 syntax error: `volume` is already declared as a field in this body
  --> main.gs:3:2
   |
-3 |     volume() { return 4 }
+3 |     volume() { return 4; }
   |     ^^^^^^
   |
   = help: rename one of them; otherwise `volume` reads the field and `volume()` calls the method, which is not a difference a reader will predict
 
 === member-collision-allows-what-is-not-one-1
-class A { speak() { return 1 } }
-class B extends A { speak() { return 2 } }
-result = (new B().speak())
-console.log(type(result), result)
+class A { speak() { return 1; } }
+class B extends A { speak() { return 2; } }
+let result = (new B().speak());
+console.log(type(result), result);
 --- out
 number 2
 
 === member-collision-allows-what-is-not-one-2
-class A { size = 1 }
-class B extends A { size = 2 }
-result = (new B().size)
-console.log(type(result), result)
+class A { size = 1; }
+class B extends A { size = 2; }
+let result = (new B().size);
+console.log(type(result), result);
 --- out
 number 2
 
 === member-collision-allows-what-is-not-one-3
-class A { size = 1
-	double() { return this.size * 2 } }
-result = (new A().double())
-console.log(type(result), result)
+class A { size = 1;
+	double() { return this.size * 2; } }
+let result = (new A().double());
+console.log(type(result), result);
 --- out
 number 2
 
 === member-collision-allows-what-is-not-one-4
-class A { thing = 1 }
-class B { thing() { return 2 } }
-result = (new B().thing())
-console.log(type(result), result)
+class A { thing = 1; }
+class B { thing() { return 2; } }
+let result = (new B().thing());
+console.log(type(result), result);
 --- out
 number 2
 
 === inherited-member-collision-is-rejected-1
 class P {
-	label() { return 1 }
+	label() { return 1; }
 }
 class C extends P {
-	label = 7
+	label = 7;
 }
 --- err
 syntax error: `label` is declared as a field here and as a method on `P`
  --> main.gs:5:2
   |
-5 |     label = 7
+5 |     label = 7;
   |     ^^^^^
   |
   = help: rename one of them; otherwise `label` reads the field and `label()` calls the method, which is not a difference a reader will predict
 
 === inherited-member-collision-is-rejected-2
 trait T {
-	label() { return 1 }
+	label() { return 1; }
 }
 class A {
-	use T
-	label = 7
+	use T;
+	label = 7;
 }
 --- err
 syntax error: `label` is declared as a field here and as a method on `T`
  --> main.gs:6:2
   |
-6 |     label = 7
+6 |     label = 7;
   |     ^^^^^
   |
   = help: rename one of them; otherwise `label` reads the field and `label()` calls the method, which is not a difference a reader will predict
 
 === inherited-member-collision-is-rejected-3
 class P {
-	label = 7
+	label = 7;
 }
 class C extends P {
-	label() { return 1 }
+	label() { return 1; }
 }
 --- err
 syntax error: `label` is declared as a method here and as a field on `P`
  --> main.gs:5:2
   |
-5 |     label() { return 1 }
+5 |     label() { return 1; }
   |     ^^^^^
   |
   = help: rename one of them; otherwise `label` reads the field and `label()` calls the method, which is not a difference a reader will predict
 
 === inherited-member-collision-is-rejected-4
 trait T {
-	label = 7
+	label = 7;
 }
 class A {
-	use T
-	label() { return 1 }
+	use T;
+	label() { return 1; }
 }
 --- err
 syntax error: `label` is declared as a method here and as a field on `T`
  --> main.gs:6:2
   |
-6 |     label() { return 1 }
+6 |     label() { return 1; }
   |     ^^^^^
   |
   = help: rename one of them; otherwise `label` reads the field and `label()` calls the method, which is not a difference a reader will predict
 
 === inherited-member-collision-is-rejected-5
 class A {
-	label() { return 1 }
+	label() { return 1; }
 }
 class B extends A { }
 class C extends B {
-	label = 7
+	label = 7;
 }
 --- err
 syntax error: `label` is declared as a field here and as a method on `A`
  --> main.gs:6:2
   |
-6 |     label = 7
+6 |     label = 7;
   |     ^^^^^
   |
   = help: rename one of them; otherwise `label` reads the field and `label()` calls the method, which is not a difference a reader will predict
 
 === inherited-overriding-is-still-allowed-1
-class P { speak() { return 1 } }
-class C extends P { speak() { return 2 } }
-result = (new C().speak())
-console.log(type(result), result)
+class P { speak() { return 1; } }
+class C extends P { speak() { return 2; } }
+let result = (new C().speak());
+console.log(type(result), result);
 --- out
 number 2
 
 === inherited-overriding-is-still-allowed-2
-class P { size = 1 }
-class C extends P { size = 2 }
-result = (new C().size)
-console.log(type(result), result)
+class P { size = 1; }
+class C extends P { size = 2; }
+let result = (new C().size);
+console.log(type(result), result);
 --- out
 number 2
 
 === inherited-overriding-is-still-allowed-3
-trait T { speak() { return 1 } }
-class A { use T
-	speak() { return 2 } }
-result = (new A().speak())
-console.log(type(result), result)
+trait T { speak() { return 1; } }
+class A { use T;
+	speak() { return 2; } }
+let result = (new A().speak());
+console.log(type(result), result);
 --- out
 number 2
 
 === inherited-overriding-is-still-allowed-4
-trait T { size = 1 }
-class A { use T
-	size = 2 }
-result = (new A().size)
-console.log(type(result), result)
+trait T { size = 1; }
+class A { use T;
+	size = 2; }
+let result = (new A().size);
+console.log(type(result), result);
 --- out
 number 2
 
 === inherited-overriding-is-still-allowed-5
-class P { label() { return 1 } }
-class Q { label = 2 }
-result = (new Q().label)
-console.log(type(result), result)
+class P { label() { return 1; } }
+class Q { label = 2; }
+let result = (new Q().label);
+console.log(type(result), result);
 --- out
 number 2
 
 === a-method-does-not-shadow-an-import-1
-import "ghost:math" as math
+import "ghost:math" as math;
 class Theme {
-	load() { return math.floor(3.7) }
-	math(role) { return role }
+	load() { return math.floor(3.7); }
+	math(role) { return role; }
 }
-result = (new Theme().load())
-console.log(type(result), result)
+let result = (new Theme().load());
+console.log(type(result), result);
 --- out
 number 3
 
 === a-method-does-not-shadow-an-import-2
-import "ghost:math" as math
+import "ghost:math" as math;
 class Theme {
-	load() { return math.floor(3.7) }
-	math(role) { return role }
+	load() { return math.floor(3.7); }
+	math(role) { return role; }
 }
-result = (new Theme().math("accent"))
-console.log(type(result), result)
+let result = (new Theme().math("accent"));
+console.log(type(result), result);
 --- out
 string accent
 
 === a-method-does-not-shadow-an-import-3
-import "ghost:math" as math
+import "ghost:math" as math;
 trait Sums {
-	math() { return 1 }
-	total() { return math.floor(2.5) }
+	math() { return 1; }
+	total() { return math.floor(2.5); }
 }
-class Adder { use Sums }
-result = (new Adder().total())
-console.log(type(result), result)
+class Adder { use Sums; }
+let result = (new Adder().total());
+console.log(type(result), result);
 --- out
 number 2
 
 === a-method-does-not-shadow-an-import-4
-import "ghost:math" as math
+import "ghost:math" as math;
 class A {
-	size = math.floor(2.7)
-	math() { return 1 }
+	size = math.floor(2.7);
+	math() { return 1; }
 }
-result = (new A().size)
-console.log(type(result), result)
+let result = (new A().size);
+console.log(type(result), result);
 --- out
 number 2
 
 === a-method-does-not-shadow-an-import-5
-import "geometry" as geometry
+import "geometry" as geometry;
 class A {
-	geometry() { return 1 }
-	read() { return geometry.origin }
+	geometry() { return 1; }
+	read() { return geometry.origin; }
 }
-new A().read()
+new A().read();
 --- err
 import error: no module found at `geometry.gs`
  --> main.gs:1:1
   |
-1 | import "geometry" as geometry
+1 | import "geometry" as geometry;
   | ^^^^^^
   |
   = help: modules are looked for next to the file importing them
 
 === a-method-does-not-shadow-an-import-6
-origin = 7
+let origin = 7;
 
 === bare-sibling-calls-are-not-defined-1 [L38]
 class W {
-	constructor(n) { this.n = n }
-	describe() { return this.n }
-	show() { return describe() }
+	constructor(n) { this.n = n; }
+	describe() { return this.n; }
+	show() { return describe(); }
 }
-new W(5).show()
+new W(5).show();
 --- err
 name error: `describe` is not defined
  --> main.gs:4:18
   |
-4 |     show() { return describe() }
+4 |     show() { return describe(); }
   |                     ^^^^^^^^
   |
   = in W.show(), called at main.gs:6:10
   = help: `describe` is a member of `W`; reach it through `this.describe`
---- go err
-name error: `describe` is not defined
- --> main.gs:4:18
-  |
-4 |     show() { return describe() }
-  |                     ^^^^^^^^
-  |
-  = help: `describe` is a member of `W`; reach it through `this.describe`
 
 === bare-sibling-calls-are-not-defined-2 [L38]
 class W {
-	helper() { return 42 }
-	show() { return helper() }
+	helper() { return 42; }
+	show() { return helper(); }
 }
-new W().show()
+new W().show();
 --- err
 name error: `helper` is not defined
  --> main.gs:3:18
   |
-3 |     show() { return helper() }
+3 |     show() { return helper(); }
   |                     ^^^^^^
   |
   = in W.show(), called at main.gs:5:9
-  = help: `helper` is a member of `W`; reach it through `this.helper`
---- go err
-name error: `helper` is not defined
- --> main.gs:3:18
-  |
-3 |     show() { return helper() }
-  |                     ^^^^^^
-  |
   = help: `helper` is a member of `W`; reach it through `this.helper`
 
 === bare-sibling-call-help-names-the-receiver [L38]
 class W {
-	describe() { return 1 }
-	show() { return describe() }
+	describe() { return 1; }
+	show() { return describe(); }
 }
-new W().show()
+new W().show();
 --- err
 name error: `describe` is not defined
  --> main.gs:3:18
   |
-3 |     show() { return describe() }
+3 |     show() { return describe(); }
   |                     ^^^^^^^^
   |
   = in W.show(), called at main.gs:5:9
   = help: `describe` is a member of `W`; reach it through `this.describe`
---- go err
-name error: `describe` is not defined
- --> main.gs:3:18
-  |
-3 |     show() { return describe() }
-  |                     ^^^^^^^^
-  |
-  = help: `describe` is a member of `W`; reach it through `this.describe`
 
 === methods-may-share-a-name-with-any-outer-binding-1
-function helper() { return 1 }
-class A { helper() { return 2 } }
-result = (new A().helper())
-console.log(type(result), result)
+function helper() { return 1; }
+class A { helper() { return 2; } }
+let result = (new A().helper());
+console.log(type(result), result);
 --- out
 number 2
 
 === methods-may-share-a-name-with-any-outer-binding-2
-label = 1
-class A { label() { return 2 } }
-result = (new A().label())
-console.log(type(result), result)
+let label = 1;
+class A { label() { return 2; } }
+let result = (new A().label());
+console.log(type(result), result);
 --- out
 number 2
 
 === methods-may-share-a-name-with-any-outer-binding-3
-config = {a: 1}
-class A { config() { return 2 } }
-result = (new A().config())
-console.log(type(result), result)
+let config = {a: 1};
+class A { config() { return 2; } }
+let result = (new A().config());
+console.log(type(result), result);
 --- out
 number 2
 
 === methods-may-share-a-name-with-any-outer-binding-4
-label = 9
+let label = 9;
 class A {
-	label() { return 2 }
-	read() { return label }
+	label() { return 2; }
+	read() { return label; }
 }
-result = (new A().read())
-console.log(type(result), result)
+let result = (new A().read());
+console.log(type(result), result);
 --- out
 number 9
 
 === a-method-local-cannot-clobber-a-sibling-method
 class A {
-	scale() { return 1 }
-	run() { scale = 5 return this.scale() }
+	scale() { return 1; }
+	run() { let scale = 5; return this.scale(); }
 }
-result = (new A().run())
-console.log(type(result), result)
+let result = (new A().run());
+console.log(type(result), result);
 --- out
 number 1
 
 === global-modules-are-not-shadowed-by-methods
 class A {
-	console() { return 1 }
-	probe() { return console.log }
+	console() { return 1; }
+	probe() { return console.log; }
 }
-result = (new A().console())
-console.log(type(result), result)
+let result = (new A().console());
+console.log(type(result), result);
 --- out
 number 1

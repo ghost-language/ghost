@@ -1,8 +1,8 @@
 class Beverage {
     serve() {
-        console.log("serving beverage...")
+        console.log("serving beverage...");
     }
 }
 
-beverage = new Beverage()
-beverage.serve()
+let beverage = new Beverage();
+beverage.serve();

@@ -1,9 +1,9 @@
-class Animal {
+export class Animal {
     function constructor(breed = "bear") {
-        this.breed = breed
+        this.breed = breed;
     }
 
     function speak() {
-        console.log("> %s roars.".format(this.breed))
+        console.log("> %s roars.".format(this.breed));
     }
 }

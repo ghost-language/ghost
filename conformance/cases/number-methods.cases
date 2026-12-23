@@ -1,267 +1,267 @@
 === number-methods-1
-result = (2.4.ceil())
-console.log(type(result), result)
+let result = (2.4.ceil());
+console.log(type(result), result);
 --- out
 number 3
 
 === number-methods-2
-result = (2.6.ceil())
-console.log(type(result), result)
+let result = (2.6.ceil());
+console.log(type(result), result);
 --- out
 number 3
 
 === number-methods-3
-result = ((-2.4).ceil())
-console.log(type(result), result)
+let result = ((-2.4).ceil());
+console.log(type(result), result);
 --- out
 number -2
 
 === number-methods-4
-result = (3.ceil())
-console.log(type(result), result)
+let result = (3.ceil());
+console.log(type(result), result);
 --- out
 number 3
 
 === number-methods-5
-result = (5.abs())
-console.log(type(result), result)
+let result = (5.abs());
+console.log(type(result), result);
 --- out
 number 5
 
 === number-methods-6
-result = ((-5).abs())
-console.log(type(result), result)
+let result = ((-5).abs());
+console.log(type(result), result);
 --- out
 number 5
 
 === number-methods-7
-result = (0.abs())
-console.log(type(result), result)
+let result = (0.abs());
+console.log(type(result), result);
 --- out
 number 0
 
 === number-methods-8
-result = (2.pow(10))
-console.log(type(result), result)
+let result = (2.pow(10));
+console.log(type(result), result);
 --- out
 number 1024
 
 === number-methods-9
-result = (3.pow(0))
-console.log(type(result), result)
+let result = (3.pow(0));
+console.log(type(result), result);
 --- out
 number 1
 
 === number-methods-10
-result = ((-2).pow(3))
-console.log(type(result), result)
+let result = ((-2).pow(3));
+console.log(type(result), result);
 --- out
 number -8
 
 === number-methods-11
-result = (5.clamp(1, 10))
-console.log(type(result), result)
+let result = (5.clamp(1, 10));
+console.log(type(result), result);
 --- out
 number 5
 
 === number-methods-12
-result = ((-5).clamp(1, 10))
-console.log(type(result), result)
+let result = ((-5).clamp(1, 10));
+console.log(type(result), result);
 --- out
 number 1
 
 === number-methods-13
-result = (50.clamp(1, 10))
-console.log(type(result), result)
+let result = (50.clamp(1, 10));
+console.log(type(result), result);
 --- out
 number 10
 
 === number-method-floats-1
-result = (2.5.pow(2))
-console.log(type(result), result)
+let result = (2.5.pow(2));
+console.log(type(result), result);
 --- out
 number 6.25
 
 === number-method-floats-2
-result = (2.5.abs())
-console.log(type(result), result)
+let result = (2.5.abs());
+console.log(type(result), result);
 --- out
 number 2.5
 
 === number-method-floats-3
-result = ((-2.5).abs())
-console.log(type(result), result)
+let result = ((-2.5).abs());
+console.log(type(result), result);
 --- out
 number 2.5
 
 === number-method-floats-4
-result = (2.5.clamp(0, 2))
-console.log(type(result), result)
+let result = (2.5.clamp(0, 2));
+console.log(type(result), result);
 --- out
 number 2
 
 === number-method-floats-5
-result = (0.5.clamp(1.5, 3.5))
-console.log(type(result), result)
+let result = (0.5.clamp(1.5, 3.5));
+console.log(type(result), result);
 --- out
 number 1.5
 
 === number-method-booleans-1
-import "ghost:math"
-result = (math.nan.isNaN())
-console.log(type(result), result)
+import "ghost:math";
+let result = (math.nan.isNaN());
+console.log(type(result), result);
 --- out
 boolean true
 
 === number-method-booleans-2
-result = (1.isNaN())
-console.log(type(result), result)
+let result = (1.isNaN());
+console.log(type(result), result);
 --- out
 boolean false
 
 === number-method-booleans-3
-import "ghost:math"
-result = (math.infinity.isInfinite())
-console.log(type(result), result)
+import "ghost:math";
+let result = (math.infinity.isInfinite());
+console.log(type(result), result);
 --- out
 boolean true
 
 === number-method-booleans-4
-result = (1.isInfinite())
-console.log(type(result), result)
+let result = (1.isInfinite());
+console.log(type(result), result);
 --- out
 boolean false
 
 === number-method-booleans-5
-result = (1.isFinite())
-console.log(type(result), result)
+let result = (1.isFinite());
+console.log(type(result), result);
 --- out
 boolean true
 
 === number-method-booleans-6
-import "ghost:math"
-result = (math.infinity.isFinite())
-console.log(type(result), result)
+import "ghost:math";
+let result = (math.infinity.isFinite());
+console.log(type(result), result);
 --- out
 boolean false
 
 === number-method-booleans-7
-import "ghost:math"
-result = (math.nan.isFinite())
-console.log(type(result), result)
+import "ghost:math";
+let result = (math.nan.isFinite());
+console.log(type(result), result);
 --- out
 boolean false
 
 === number-method-booleans-8
-result = (1.isInteger())
-console.log(type(result), result)
+let result = (1.isInteger());
+console.log(type(result), result);
 --- out
 boolean true
 
 === number-method-booleans-9
-result = (1.5.isInteger())
-console.log(type(result), result)
+let result = (1.5.isInteger());
+console.log(type(result), result);
 --- out
 boolean false
 
 === number-method-booleans-10
-result = (2.0.isInteger())
-console.log(type(result), result)
+let result = (2.0.isInteger());
+console.log(type(result), result);
 --- out
 boolean true
 
 === number-method-booleans-11
-result = (2.isEven())
-console.log(type(result), result)
+let result = (2.isEven());
+console.log(type(result), result);
 --- out
 boolean true
 
 === number-method-booleans-12
-result = (3.isEven())
-console.log(type(result), result)
+let result = (3.isEven());
+console.log(type(result), result);
 --- out
 boolean false
 
 === number-method-booleans-13
-result = (3.isOdd())
-console.log(type(result), result)
+let result = (3.isOdd());
+console.log(type(result), result);
 --- out
 boolean true
 
 === number-method-booleans-14
-result = (2.isOdd())
-console.log(type(result), result)
+let result = (2.isOdd());
+console.log(type(result), result);
 --- out
 boolean false
 
 === number-method-booleans-15
-result = ((-1).isNegative())
-console.log(type(result), result)
+let result = ((-1).isNegative());
+console.log(type(result), result);
 --- out
 boolean true
 
 === number-method-booleans-16
-result = (1.isNegative())
-console.log(type(result), result)
+let result = (1.isNegative());
+console.log(type(result), result);
 --- out
 boolean false
 
 === number-method-booleans-17
-result = (1.isPositive())
-console.log(type(result), result)
+let result = (1.isPositive());
+console.log(type(result), result);
 --- out
 boolean true
 
 === number-method-booleans-18
-result = ((-1).isPositive())
-console.log(type(result), result)
+let result = ((-1).isPositive());
+console.log(type(result), result);
 --- out
 boolean false
 
 === number-method-booleans-19
-result = (0.isZero())
-console.log(type(result), result)
+let result = (0.isZero());
+console.log(type(result), result);
 --- out
 boolean true
 
 === number-method-booleans-20
-result = (1.isZero())
-console.log(type(result), result)
+let result = (1.isZero());
+console.log(type(result), result);
 --- out
 boolean false
 
 === number-method-errors-1
-1.pow()
+1.pow();
 --- err
 argument error: `number.pow()` expects 1 argument, got 0
  --> main.gs:1:3
   |
-1 | 1.pow()
+1 | 1.pow();
   |   ^^^
 
 === number-method-errors-2
-1.clamp(1)
+1.clamp(1);
 --- err
 argument error: `number.clamp()` expects 2 arguments, got 1
  --> main.gs:1:3
   |
-1 | 1.clamp(1)
+1 | 1.clamp(1);
   |   ^^^^^
 
 === number-method-errors-3
-5.clamp(10, 1)
+5.clamp(10, 1);
 --- err
 value error: `number.clamp()` expects the lower bound to be no greater than the upper bound
  --> main.gs:1:3
   |
-1 | 5.clamp(10, 1)
+1 | 5.clamp(10, 1);
   |   ^^^^^
 
 === number-method-errors-4
-1.ceil(1)
+1.ceil(1);
 --- err
 argument error: `number.ceil()` expects 0 arguments, got 1
  --> main.gs:1:3
   |
-1 | 1.ceil(1)
+1 | 1.ceil(1);
   |   ^^^^

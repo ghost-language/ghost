@@ -1,31 +1,32 @@
 The `ghost` program itself.
 
 === a-script
-console.log("ran")
+console.log("ran");
 --- args main.gs
 --- out
 ran
 
 === timing-a-script
-console.log("ran")
+console.log("ran");
 --- args -t main.gs
 --- out
 ran
 (executed in: <time>)
 
 === version
-console.log("ran")
+console.log("ran");
 --- args -v
 --- out
 ghost <version>
 
 === help
-console.log("ran")
+console.log("ran");
 --- args -h
 --- out
 Usage:
 
     ghost [flags] {file}
+    ghost convert {files or folders}
 
 Flags:
 
@@ -50,46 +51,43 @@ Examples:
             and enter interactive mode (REPL)
             with the scripts environment intact
 
+    ghost convert src
+
+            Rewrite every program in src that is older
+            than Ghost 1.0, with let and semicolons
+
 
 
 === an-unknown-flag [T7]
-console.log("ran")
+console.log("ran");
 --- args --nope
 --- err
 error: unknown flag --nope
   = help: `ghost -h` lists the flags
 --- exit 2
---- go err
-flag provided but not defined: -nope
-Usage: ghost [options] [<filename>]
-  -h	display help information
-  -i	enter interactive mode after executing file
-  -t	display how long the program ran for
-  -v	display version information
---- go exit 0
 
 === a-missing-script
-console.log("ran")
+console.log("ran");
 --- args missing.gs
 --- err
 error: could not read missing.gs: open missing.gs: no such file or directory
 
 === a-directory
-console.log("ran")
+console.log("ran");
 --- args .
 --- err
 error: could not read .: read .: is a directory
 
 === arguments-for-the-script
-import "ghost:os"
-console.log(os.args().length())
+import "ghost:os";
+console.log(os.args().length());
 --- args main.gs one --two
 --- out
 3
 
 === a-failing-script [L37]
-console.log("before")
-nope()
+console.log("before");
+nope();
 --- args main.gs
 --- out
 before
@@ -97,21 +95,11 @@ before
 name error: `nope` is not defined
  --> main.gs:2:1
   |
-2 | nope()
+2 | nope();
   | ^^^^
---- go out
-before
---- go err
-name error: `nope` is not defined
- --> main.gs:2:1
-  |
-2 | nope()
-  | ^^^^
-  |
-  = help: did you mean `type`?
 
 === interactive-after-a-script
-x = 41
+let x = 41;
 --- args -i main.gs
 --- stdin
 x + 1
@@ -122,12 +110,12 @@ x + 1
 === the-prompt [L27]
 --- args
 --- stdin
-x = 40
-x + 2
+let x = 40;
+x + 2;
 x +
 "text"
 nope
-function f() { return 1 }
+function f() { return 1; }
 f()
 console.log("printed")
 --- out (no newline)
@@ -152,38 +140,14 @@ name error: `nope` is not defined
 1 | nope
   | ^^^^
 --- exit 0
---- go out (no newline)
-Ghost (<version>)
-Press Ctrl + C to exit
-
->> >> 42
->> >> text
->> >> function
->> 1
->> printed
->> 
---- go err
-syntax error: The end of the file cannot start an expression
- --> repl.gs:1:4
-  |
-1 | x +
-  |    ^
-name error: `nope` is not defined
- --> repl.gs:1:1
-  |
-1 | nope
-  | ^^^^
-  |
-  = help: did you mean `type`?
---- go exit 0
 
 === an-empty-script
 // nothing
 --- args main.gs
 
 === timing-a-script-that-fails
-console.log("before")
-missing()
+console.log("before");
+missing();
 --- args -t main.gs
 --- out
 before
@@ -192,13 +156,13 @@ before
 name error: `missing` is not defined
  --> main.gs:2:1
   |
-2 | missing()
+2 | missing();
   | ^^^^^^^
 
 === a-script-that-exits-is-not-timed
-import "ghost:os"
-console.log("before")
-os.exit(4)
+import "ghost:os";
+console.log("before");
+os.exit(4);
 --- args -t -i main.gs
 --- stdin
 1
@@ -207,33 +171,34 @@ before
 --- exit 4
 
 === the-script-comes-after-the-options
-import "ghost:os"
-args = os.args()
-console.log(args[args.length() - 1])
+import "ghost:os";
+let args = os.args();
+console.log(args[args.length() - 1]);
 --- args -- main.gs -v
 --- out
 -v
 
 === version-comes-before-help
-console.log("ran")
+console.log("ran");
 --- args -h -v main.gs
 --- out
 ghost <version>
 
 === options-with-two-dashes
-console.log("ran")
+console.log("ran");
 --- args --t main.gs
 --- out
 ran
 (executed in: <time>)
 
 === help-as-a-word [T7]
-console.log("ran")
+console.log("ran");
 --- args --help
 --- out
 Usage:
 
     ghost [flags] {file}
+    ghost convert {files or folders}
 
 Flags:
 
@@ -258,19 +223,17 @@ Examples:
             and enter interactive mode (REPL)
             with the scripts environment intact
 
+    ghost convert src
 
---- go err
-Usage: ghost [options] [<filename>]
-  -h	display help information
-  -i	enter interactive mode after executing file
-  -t	display how long the program ran for
-  -v	display version information
---- go exit 0
+            Rewrite every program in src that is older
+            than Ghost 1.0, with let and semicolons
+
+
 
 === interactive-after-a-failure
-x = 1
-missing()
-x = 2
+let x = 1;
+missing();
+x = 2;
 --- args -i main.gs
 --- stdin
 x
@@ -281,20 +244,20 @@ x
 name error: `missing` is not defined
  --> main.gs:2:1
   |
-2 | missing()
+2 | missing();
   | ^^^^^^^
 --- exit 0
 
 === interactive-with-what-a-script-imported
-import "ghost:math"
+import "ghost:math";
 class Point {
-	constructor(x) { this.x = x }
-	twice() { return this.x * 2 }
+	constructor(x) { this.x = x; }
+	twice() { return this.x * 2; }
 }
-count = 0
+let count = 0;
 function next() {
-	count += 1
-	return count
+	count += 1;
+	return count;
 }
 --- args -i main.gs
 --- stdin
@@ -318,19 +281,19 @@ next()
 === the-prompt-goes-on-across-lines
 --- args
 --- stdin
-class Animal { speak() { return "..." } }
-class Dog extends Animal { speak() { return super.speak() + " woof" } }
-d = new Dog()
+class Animal { speak() { return "..."; } }
+class Dog extends Animal { speak() { return super.speak() + " woof"; } }
+let d = new Dog();
 d.speak()
-function later() { return defined }
-defined = 7
+function later() { return defined; }
+let defined = 7;
 later()
 
    
-[1, 2].map(function(n) { return n * defined })
-import { max } from "ghost:math"
+[1, 2].map(function(n) { return n * defined; })
+import { max } from "ghost:math";
 max(3, 4)
-return 5
+return 5;
 if (defined == 7) { "yes" }
 --- out (no newline)
 Ghost (<version>)
@@ -350,9 +313,9 @@ Press Ctrl + C to exit
 === the-prompt-can-end-the-process
 --- args
 --- stdin
-import "ghost:os"
-os.exit(3)
-console.log("not reached")
+import "ghost:os";
+os.exit(3);
+console.log("not reached");
 --- out (no newline)
 Ghost (<version>)
 Press Ctrl + C to exit
@@ -363,8 +326,8 @@ Press Ctrl + C to exit
 === a-failure-does-not-lose-what-was-there
 --- args
 --- stdin
-x = 5
-x = missing
+let x = 5;
+x = missing;
 x + 1
 --- out (no newline)
 Ghost (<version>)
@@ -376,14 +339,14 @@ Press Ctrl + C to exit
 name error: `missing` is not defined
  --> repl.gs:1:5
   |
-1 | x = missing
+1 | x = missing;
   |     ^^^^^^^
 --- exit 0
 
 === a-failure-in-an-earlier-line [T12]
 --- args
 --- stdin
-function f() { return missing() }
+function f() { return missing(); }
 f()
 --- out (no newline)
 Ghost (<version>)
@@ -395,26 +358,11 @@ Press Ctrl + C to exit
 name error: `missing` is not defined
  --> repl.gs:1:23
   |
-1 | function f() { return missing() }
+1 | function f() { return missing(); }
   |                       ^^^^^^^
   |
   = in f(), called at repl.gs:1:1
 --- exit 0
---- go out (no newline)
-Ghost (<version>)
-Press Ctrl + C to exit
-
->> function
->> >> 
---- go err
-name error: `missing` is not defined
- --> repl.gs:1:23
-  |
-1 | f()
-  |    ^
-  |
-  = in f(), called at repl.gs:1:1
---- go exit 0
 
 === null-at-the-prompt [T11]
 --- args
@@ -424,23 +372,12 @@ nothing()
 null
 if (false) { 1 }
 [null]
-console.log(null)
+console.log(null);
 --- out (no newline)
 Ghost (<version>)
 Press Ctrl + C to exit
 
 >> function
 >> >> >> >> [null]
->> null
->> 
---- go out (no newline)
-Ghost (<version>)
-Press Ctrl + C to exit
-
->> function
->> null
->> null
->> null
->> [null]
 >> null
 >> 

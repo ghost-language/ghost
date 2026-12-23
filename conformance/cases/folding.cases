@@ -1,64 +1,48 @@
 === folds-integer-arithmetic
-result = (1 + 2 + 3 + 4 + 5)
-console.log(type(result), result)
+let result = (1 + 2 + 3 + 4 + 5);
+console.log(type(result), result);
 --- out
 number 15
 
 === folds-float-arithmetic
-result = (3.0 * 2.0)
-console.log(type(result), result)
+let result = (3.0 * 2.0);
+console.log(type(result), result);
 --- out
 number 6
 
 === leaves-unfoldable-expressions-1 [L37]
-a + 1
+a + 1;
 --- err
 name error: `a` is not defined
  --> main.gs:1:1
   |
-1 | a + 1
+1 | a + 1;
   | ^
---- go err
-name error: `a` is not defined
- --> main.gs:1:1
-  |
-1 | a + 1
-  | ^
-  |
-  = help: did you mean `os`? import it: `import "ghost:os"`
 
 === leaves-unfoldable-expressions-2 [L37]
-foo() + 1
+foo() + 1;
 --- err
 name error: `foo` is not defined
  --> main.gs:1:1
   |
-1 | foo() + 1
+1 | foo() + 1;
   | ^^^
---- go err
-name error: `foo` is not defined
- --> main.gs:1:1
-  |
-1 | foo() + 1
-  | ^^^
-  |
-  = help: did you mean `os`? import it: `import "ghost:os"`
 
 === leaves-unfoldable-expressions-3
-result = ([1, 2] + [3])
-console.log(type(result), result)
+let result = ([1, 2] + [3]);
+console.log(type(result), result);
 --- out
 list [4, 5]
 
 === folds-inside-nested-constructs
-result = (function outer() {
+let result = (function outer() {
 		if (1 + 1 == 2) {
-			for (i = 0; i < 2 * 5; i = i + 1) {
-				total = total + (3 * 4)
+			for (let i = 0; i < 2 * 5; i = i + 1) {
+				let total = i + (3 * 4);
 			}
 		}
-		return 8 - 3
-	})
-console.log(type(result), result)
+		return 8 - 3;
+	});
+console.log(type(result), result);
 --- out
 function function

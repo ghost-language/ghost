@@ -1,9 +1,9 @@
-import "nested/greeting"
-import Animal from "animal"
-import * from "helpers"
+import "nested/greeting";
+import Animal from "animal";
+import * from "helpers";
 
-dog = Animal()
-dog.speak()
+let dog = Animal();
+dog.speak();
 
-strUpper()
-strLower()
+strUpper();
+strLower();

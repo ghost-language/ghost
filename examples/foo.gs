@@ -1,7 +1,7 @@
-trait Foo {
-  message = 'Hello World!!!!'
+export trait Foo {
+  message = 'Hello World!!!!';
 
   function bar() {
-    console.log(this.message)
+    console.log(this.message);
   }
 }

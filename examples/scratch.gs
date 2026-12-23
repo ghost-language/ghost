@@ -1,16 +1,16 @@
-import Foo from 'foo'
+import Foo from 'foo';
 
 class Lorem {
-  use Foo
+  use Foo;
 
   hello() {
-    console.log('hello')
+    console.log('hello');
   }
 }
 
-lorem = new Lorem()
+let lorem = new Lorem();
 
-lorem.hello()
-lorem.bar()
+lorem.hello();
+lorem.bar();
 
-console.log('done.')
+console.log('done.');

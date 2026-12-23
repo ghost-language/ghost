@@ -1,6 +1,6 @@
-import "animal"
-import Zoo from "zoo"
+import "animal";
+import Zoo from "zoo";
 
-zoo = Zoo()
+let zoo = Zoo();
 
-zoo.visit()
+zoo.visit();

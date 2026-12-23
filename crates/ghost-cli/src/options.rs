@@ -5,6 +5,7 @@ pub const HELP: &str = "\
 Usage:
 
     ghost [flags] {file}
+    ghost convert {files or folders}
 
 Flags:
 
@@ -28,6 +29,11 @@ Examples:
             Execute source file (example.gs)
             and enter interactive mode (REPL)
             with the scripts environment intact
+
+    ghost convert src
+
+            Rewrite every program in src that is older
+            than Ghost 1.0, with let and semicolons
 
 
 ";

@@ -1,0 +1,3 @@
+# The suite compares text exactly.
+*.cases text eol=lf
+*.gs text eol=lf

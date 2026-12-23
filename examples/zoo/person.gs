@@ -1,5 +1,5 @@
-class Person {
+export class Person {
     function speak() {
-        console.log("> Person says hello.")
+        console.log("> Person says hello.");
     }
 }

@@ -1,63 +1,63 @@
 === switch-matches-cases-1
-result = (switch (1) { case 1 { "one" } case 2 { "two" } })
-console.log(type(result), result)
+let result = (switch (1) { case 1 { "one" } case 2 { "two" } });
+console.log(type(result), result);
 --- out
 string one
 
 === switch-matches-cases-2
-result = (switch (2) { case 1 { "one" } case 2 { "two" } })
-console.log(type(result), result)
+let result = (switch (2) { case 1 { "one" } case 2 { "two" } });
+console.log(type(result), result);
 --- out
 string two
 
 === switch-matches-cases-3
-result = (switch (9) { case 1 { "one" } case 2 { "two" } default { "other" } })
-console.log(type(result), result)
+let result = (switch (9) { case 1 { "one" } case 2 { "two" } default { "other" } });
+console.log(type(result), result);
 --- out
 string other
 
 === switch-matches-cases-4
-result = (switch (3) { case 1, 2, 3 { "small" } default { "other" } })
-console.log(type(result), result)
+let result = (switch (3) { case 1, 2, 3 { "small" } default { "other" } });
+console.log(type(result), result);
 --- out
 string small
 
 === switch-matches-cases-5
-result = (switch (9) { case 1, 2, 3 { "small" } default { "other" } })
-console.log(type(result), result)
+let result = (switch (9) { case 1, 2, 3 { "small" } default { "other" } });
+console.log(type(result), result);
 --- out
 string other
 
 === switch-compares-by-value-not-string-1
-f = function() { return 1 }
-g = function() { return 2 }
-result = (switch (f) { case g { "wrong" } default { "correct" } })
-console.log(type(result), result)
+let f = function() { return 1; };
+let g = function() { return 2; };
+let result = (switch (f) { case g { "wrong" } default { "correct" } });
+console.log(type(result), result);
 --- out
 string correct
 
 === switch-compares-by-value-not-string-2
-f = function() { return 1 }
-result = (switch (f) { case f { "correct" } default { "wrong" } })
-console.log(type(result), result)
+let f = function() { return 1; };
+let result = (switch (f) { case f { "correct" } default { "wrong" } });
+console.log(type(result), result);
 --- out
 string correct
 
 === switch-compares-by-value-not-string-3
-result = (switch ({x: 1}) { case {x: 1} { "matched by contents" } default { "wrong" } })
-console.log(type(result), result)
+let result = (switch ({x: 1}) { case {x: 1} { "matched by contents" } default { "wrong" } });
+console.log(type(result), result);
 --- out
 string matched by contents
 
 === switch-compares-by-value-not-string-4
-result = (switch ({x: 1}) { case {x: 2} { "wrong" } default { "correctly unmatched" } })
-console.log(type(result), result)
+let result = (switch ({x: 1}) { case {x: 2} { "wrong" } default { "correctly unmatched" } });
+console.log(type(result), result);
 --- out
 string correctly unmatched
 
 === switch-compares-by-value-not-string-5
-result = (switch ([1, 2]) { case [1, 2] { "matched by contents" } default { "wrong" } })
-console.log(type(result), result)
+let result = (switch ([1, 2]) { case [1, 2] { "matched by contents" } default { "wrong" } });
+console.log(type(result), result);
 --- out
 string matched by contents
 

@@ -18,9 +18,9 @@ use std::time::Duration;
 ///
 /// ```
 /// let mut ghost = ghost_lang::Interpreter::new(std::io::stdout());
-/// ghost.run("main.gs", "console.log(`1 + 1 is ${1 + 1}`)").unwrap();
+/// ghost.run("main.gs", "console.log(`1 + 1 is ${1 + 1}`);").unwrap();
 ///
-/// let faults = ghost.run("main.gs", "x = 1 + null").unwrap_err();
+/// let faults = ghost.run("main.gs", "let x = 1 + null;").unwrap_err();
 /// assert_eq!(faults[0].message, "cannot use `+` between number and null");
 /// ```
 pub struct Interpreter {
@@ -103,8 +103,8 @@ impl Interpreter {
     ///
     /// ```
     /// let mut ghost = ghost_lang::Interpreter::new(std::io::stdout());
-    /// ghost.run("main.gs", "x = 41").unwrap();
-    /// assert_eq!(ghost.evaluate("prompt", "x += 1"), Ok(None));
+    /// ghost.run("main.gs", "let x = 41;").unwrap();
+    /// assert_eq!(ghost.evaluate("prompt", "x += 1;"), Ok(None));
     /// assert_eq!(ghost.evaluate("prompt", "x"), Ok(Some("42".to_owned())));
     /// ```
     pub fn evaluate(&mut self, name: &str, text: &str) -> Result<Option<String>, Vec<Fault>> {

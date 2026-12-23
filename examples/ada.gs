@@ -1,10 +1,10 @@
 // WIP: not complete
 
-import "ghost:random"
-import "ghost:ghost"
+import "ghost:random";
+import "ghost:ghost";
 
 class Ada {
-    knowledge = []
+    knowledge = [];
 
     reflections = {
         "am": "are",
@@ -22,17 +22,17 @@ class Ada {
         "yours": "mine",
         "you": "I",
         "me": "you"
-    }
+    };
 
     function load(knowledge) {
-        this.knowledge = knowledge
+        this.knowledge = knowledge;
 
-        return this
+        return this;
     }
 
     function respond(text = "") {
-        console.log("responding to: " + text + "...")
-        foundMatch = false
+        console.log("responding to: " + text + "...");
+        let foundMatch = false;
 
         // Loop through our collected knowledge base.
         //
@@ -41,51 +41,51 @@ class Ada {
         // capture groups Ghost's string API no longer exposes any way to
         // read, so reflection substitution here is a known gap pending a
         // capture-group-aware method.
-        for (knowledge in this.knowledge) {
+        for (let knowledge in this.knowledge) {
             if (text.toLowerCase().matches(knowledge.pattern) and foundMatch == false) {
-                foundMatch = true
-                matches    = text.toLowerCase().findAll(knowledge.pattern)
-                response   = knowledge.responses[random.range(knowledge.responses.length())]
+                foundMatch = true;
+                let matches    = text.toLowerCase().findAll(knowledge.pattern);
+                let response   = knowledge.responses[random.range(knowledge.responses.length())];
 
-                for (index, match in matches) {
-                    response = response.replace("{" + index + "}", this.reflect(match))
+                for (let index, match in matches) {
+                    response = response.replace("{" + index + "}", this.reflect(match));
                 }
 
-                console.log("== " + response)
+                console.log("== " + response);
             }
         }
     }
 
     function reflect(text) {
-        words = text.split(" ")
+        let words = text.split(" ");
 
-        for (index, word in words) {
+        for (let index, word in words) {
             if (this.reflections[word]) {
-                words[index] = this.reflections[word]
+                words[index] = this.reflections[word];
             }
         }
 
-        return words.join(" ")
+        return words.join(" ");
     }
 }
 
-version = "0.3"
+let version = "0.3";
 
-console.log("=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=")
-console.log("  Ada:   v" + version)
-console.log("  Ghost: v" + ghost.version)
-console.log()
-console.log("  Ada is a rudimentary AI based on ELIZA.")
-console.log("  Speak with Ada in plain English, and they will reply.")
-console.log("=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=")
-console.log()
+console.log("=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=");
+console.log("  Ada:   v" + version);
+console.log("  Ghost: v" + ghost.version);
+console.log();
+console.log("  Ada is a rudimentary AI based on ELIZA.");
+console.log("  Speak with Ada in plain English, and they will reply.");
+console.log("=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=");
+console.log();
 
-ada = Ada()
+let ada = Ada();
 
 ada.load([
     "one",
     "two",
     "three"
-]).respond()
+]).respond();
 
 // ada.respond()

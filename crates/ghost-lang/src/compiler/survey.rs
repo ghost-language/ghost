@@ -1,14 +1,15 @@
 //! What each block declares, found before any code is generated.
 //!
-//! A variable belongs to the block that first assigns to it, and one that a
-//! closure uses has to be kept where both can reach it. Neither can be known
+//! A name means the same in the whole of the block that declares it, and one that
+//! a closure uses has to be kept where both can reach it. Neither can be known
 //! while reading the block from the top, so this looks through the whole tree
 //! once. Blocks are numbered in the order they are met, and the compiler has to
 //! meet them in the same order.
 
 use super::Stars;
 use crate::names::Symbol;
-use crate::tree::{Block, ExprId, ExprKind, Function, Member, Place, Stmt, Target, Tree};
+use crate::source::Span;
+use crate::tree::{Block, ExprId, ExprKind, Function, Member, Name, Place, Stmt, Target, Tree};
 use std::collections::HashMap;
 
 /// Whether a variable has a value when its block begins.
@@ -30,8 +31,10 @@ pub(super) struct Declared {
     pub uncertain: bool,
     /// Used by a function inside this one.
     pub shared: bool,
-    /// Whether only imports declare it.
-    pub imported: bool,
+    /// Made with `const`.
+    pub constant: bool,
+    /// Made with `let` or `const`, so that nothing else can be.
+    once: bool,
 }
 
 #[derive(Debug, Default)]
@@ -52,6 +55,8 @@ pub(super) struct Survey {
     /// Whether anything in the program seems to run text, which can use names that
     /// are nowhere in the program.
     pub runs_text: bool,
+    /// What is declared twice in one block and may not be.
+    pub twice: Vec<(Symbol, Span)>,
     /// For each expression, whether working it out may assign to a variable.
     assigns: Vec<bool>,
 }
@@ -65,6 +70,7 @@ impl Survey {
             survey: Survey {
                 scopes: Vec::new(),
                 runs_text: false,
+                twice: Vec::new(),
                 assigns: vec![false; tree.expressions.len()],
             },
             looks_around: Vec::new(),
@@ -120,24 +126,46 @@ impl Surveyor<'_> {
         (self.scope, self.uncertain) = before;
     }
 
+    /// Declares what `let` or `const` makes.
+    fn make(&mut self, name: Name, constant: bool) {
+        if self.declared.contains_key(&(self.scope, name.symbol)) {
+            self.survey.twice.push((name.symbol, name.span));
+        }
+        self.declare(name.symbol, Given::No);
+        let index = self.declared[&(self.scope, name.symbol)];
+        let made = &mut self.survey.scopes[self.scope].names[index];
+        (made.constant, made.once) = (constant, true);
+    }
+
+    /// Declares a function, a class, a trait or something imported.
+    fn define(&mut self, name: Symbol, span: Span) {
+        let known = self.declared.get(&(self.scope, name));
+        if known.is_some_and(|index| self.survey.scopes[self.scope].names[*index].once) {
+            self.survey.twice.push((name, span));
+        }
+        self.declare(name, Given::No);
+    }
+
     fn declare(&mut self, name: Symbol, given: Given) {
         let names = &mut self.survey.scopes[self.scope].names;
         let index = *self.declared.entry((self.scope, name)).or_insert_with(|| {
-            names.push(Declared { name, given, uncertain: false, shared: false, imported: false });
+            names.push(Declared {
+                name,
+                given,
+                uncertain: false,
+                shared: false,
+                constant: false,
+                once: false,
+            });
             names.len() - 1
         });
         names[index].uncertain |= self.uncertain;
-        names[index].imported = false;
     }
 
-    /// Declares what an import brings in.
-    fn import(&mut self, name: Symbol) {
-        let known = self.declared.get(&(self.scope, name)).copied();
-        let names = &self.survey.scopes[self.scope].names;
-        let imported = known.is_none_or(|index| names[index].imported);
-        self.declare(name, Given::No);
-        let index = self.declared[&(self.scope, name)];
-        self.survey.scopes[self.scope].names[index].imported = imported;
+    fn declare_loop(&mut self, name: Name, constant: bool) {
+        self.declare(name.symbol, Given::Always);
+        let index = self.declared[&(self.scope, name.symbol)];
+        self.survey.scopes[self.scope].names[index].constant = constant;
     }
 
     fn refer(&mut self, name: Symbol) {
@@ -166,9 +194,7 @@ impl Surveyor<'_> {
                 if let Some(&index) = self.declared.get(&(scope, name)) {
                     let found = &mut self.survey.scopes[scope].names[index];
                     found.shared |= crossed;
-                    if found.given == Given::Always {
-                        break;
-                    }
+                    break;
                 }
                 crossed |= is_function;
                 inside = self.survey.scopes[scope].outer;
@@ -201,25 +227,33 @@ impl Surveyor<'_> {
     fn statement(&mut self, statement: &Stmt) -> bool {
         match statement {
             Stmt::Expression(id) => self.expression(*id),
-            Stmt::Assign { target, value, .. } => {
-                if let Target::Place(place) = target {
-                    self.place(place);
+            Stmt::Declare { target, value, constant } => {
+                if let Some(value) = value {
+                    self.expression(*value);
                 }
-                self.expression(*value);
                 match target {
-                    Target::Place(Place::Name(name)) => self.declare(name.symbol, Given::No),
+                    Target::Place(Place::Name(name)) => self.make(*name, *constant),
                     Target::Place(_) => {}
                     Target::List { names, .. } => {
-                        for name in names {
-                            self.refer(name.symbol);
-                            self.declare(name.symbol, Given::No);
-                        }
+                        names.iter().for_each(|name| self.make(*name, *constant));
                     }
                     Target::Map { names, .. } => {
-                        for (_, name) in names {
-                            self.refer(name.symbol);
-                            self.declare(name.symbol, Given::No);
-                        }
+                        names.iter().for_each(|(_, name)| self.make(*name, *constant));
+                    }
+                }
+                true
+            }
+            Stmt::Assign { target, value, .. } => {
+                self.expression(*value);
+                match target {
+                    Target::Place(place) => {
+                        self.place(place);
+                    }
+                    Target::List { names, .. } => {
+                        names.iter().for_each(|name| self.refer(name.symbol));
+                    }
+                    Target::Map { names, .. } => {
+                        names.iter().for_each(|(_, name)| self.refer(name.symbol));
                     }
                 }
                 true
@@ -415,7 +449,7 @@ impl Surveyor<'_> {
                 }
                 let before = self.open(false);
                 if let Some((name, _)) = parts.start {
-                    self.declare(name.symbol, Given::Always);
+                    self.declare_loop(name, parts.constant);
                 }
                 self.block(&parts.body);
                 self.uncertain = true;
@@ -432,7 +466,7 @@ impl Surveyor<'_> {
                 self.expression(parts.items);
                 let before = self.open(false);
                 for name in parts.key.iter().chain([&parts.value]) {
-                    self.declare(name.symbol, Given::Always);
+                    self.declare_loop(*name, parts.constant);
                 }
                 self.block(&parts.body);
                 self.close(before);
@@ -454,7 +488,7 @@ impl Surveyor<'_> {
             }
             ExprKind::Function(function) => {
                 if let Some(name) = function.name {
-                    self.declare(name.symbol, Given::No);
+                    self.define(name.symbol, name.span);
                 }
                 self.function(function, false);
                 function.name.is_some()
@@ -468,24 +502,25 @@ impl Surveyor<'_> {
                     self.refer(name.symbol);
                 }
                 self.members(&class.members);
-                self.declare(class.name.symbol, Given::No);
+                self.define(class.name.symbol, class.name.span);
                 true
             }
             ExprKind::Trait(declared) => {
                 self.members(&declared.members);
-                self.declare(declared.name.symbol, Given::No);
+                self.define(declared.name.symbol, declared.name.span);
                 true
             }
             ExprKind::Import(import) => {
                 let runs_text = import.names.iter().filter(|name| looks_around(name.0.symbol));
                 self.looks_around.extend(runs_text.map(|name| name.1.symbol));
-                let taken = import.names.iter().map(|(_, name)| name.symbol);
-                import.module_name().into_iter().chain(taken).for_each(|name| self.import(name));
+                let taken = import.names.iter().map(|(_, name)| (name.symbol, name.span));
+                let module = import.module_name().map(|name| (name, import.path_span));
+                module.into_iter().chain(taken).for_each(|(name, span)| self.define(name, span));
                 if import.everything {
                     // A module may stop before it has given every name a value.
                     let before = std::mem::replace(&mut self.uncertain, true);
                     let names = self.stars.get(&import.path);
-                    names.into_iter().flatten().for_each(|name| self.import(*name));
+                    names.into_iter().flatten().for_each(|name| self.declare(*name, Given::No));
                     self.uncertain = before;
                 }
                 true

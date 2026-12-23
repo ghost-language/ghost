@@ -1,5 +1,6 @@
 //! The `ghost` command: it runs a file, or what is typed at a prompt.
 
+mod convert;
 mod editor;
 mod history;
 mod interrupt;
@@ -39,6 +40,13 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    if let Some((command, files)) = options.rest.split_first()
+        && command == "convert"
+        && !Path::new(command).is_file()
+    {
+        return convert::convert(files);
+    }
+
     // A bug in Ghost is reported like any other fault. The details are for
     // whoever is looking for it.
     if env::var_os("GHOST_DEBUG").is_none() {
@@ -62,6 +70,10 @@ fn main() -> ExitCode {
             let why = match why.kind() {
                 io::ErrorKind::NotFound => format!("open {path}: no such file or directory"),
                 io::ErrorKind::IsADirectory => format!("read {path}: is a directory"),
+                // What Windows says of a folder.
+                io::ErrorKind::PermissionDenied if cfg!(windows) && Path::new(path).is_dir() => {
+                    format!("read {path}: is a directory")
+                }
                 _ => why.to_string(),
             };
             complain(&format!("could not read {path}: {why}"));

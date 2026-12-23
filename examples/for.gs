@@ -1,20 +1,20 @@
-for (x = 0; x < 10; x = x + 1) {
-    console.log(x)
+for (let x = 0; x < 10; x = x + 1) {
+    console.log(x);
 }
 
-bob = ["b", "o", "b"]
+let bob = ["b", "o", "b"];
 
-for (key, value in bob) {
-    console.log(key)
-    console.log(value)
+for (let key, value in bob) {
+    console.log(key);
+    console.log(value);
 }
 
-foobar = {
+let foobar = {
     "name": "Ghost",
     "type": "Language"
-}
+};
 
-for (key, value in foobar) {
-    console.log(key)
-    console.log(value)
+for (let key, value in foobar) {
+    console.log(key);
+    console.log(value);
 }
