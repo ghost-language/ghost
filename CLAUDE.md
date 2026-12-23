@@ -14,19 +14,31 @@ go test -v ./evaluator/...  # Run tests for a specific package
 ## The move to Rust
 
 Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
-what Go gets wrong. `crates/ghost-lang` is the Rust implementation, so far the
-scanner, parser, error reports and colour. `conformance/` holds the programs both implementations are
-checked against, `benchmarks/` the ones they are timed with.
+what Go gets wrong. `crates/ghost-lang` is the Rust implementation: so far the
+scanner, parser, compiler, bytecode machine, error reports and colour, but no
+classes, no imports and little of the library. `crates/ghost-cli` is the `ghost`
+command. `conformance/` holds the programs both implementations are checked
+against, `benchmarks/` the ones they are timed with.
 
 ```bash
 go build -o target/ghost ./cmd
 cargo run --release -p ghost-conformance -- --go target/ghost
+cargo build --release
+cargo run --release -p ghost-conformance -- --rust target/release/ghost
 cargo test      # the Rust front end against every case, and its own tests
+cargo +nightly miri test -p ghost-lang      # after changing `unsafe` code
 ```
+
+A program goes from `scanner.rs` through `parser/` to a `tree.rs`, from there
+through `compiler/` to `bytecode.rs`, and is run by `machine.rs`. Everything that
+is true of an operator, whoever applies it, is in `ops.rs`. Something the Rust
+implementation does not have yet reports that it "is not in the Rust
+implementation yet", which the suite counts as waiting. When that number falls,
+lower it in `.github/workflows/test.yml`.
 
 ## Architecture Overview
 
-Ghost is a tree-walking interpreter written in Go. The execution pipeline follows this flow:
+The Go implementation is a tree-walking interpreter. The execution pipeline follows this flow:
 
 **Source Code → Scanner → Parser → AST → Evaluator → Object**
 

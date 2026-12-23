@@ -47,7 +47,6 @@ name error: `nope` is not defined
   | ^^^^
   |
   = in import of `broken`, called at repl.gs:1:1
-  = help: did you mean `type`?
 name error: `nope` is not defined
  --> broken.gs:1:1
   |
@@ -55,7 +54,6 @@ name error: `nope` is not defined
   | ^^^^
   |
   = in import of `broken`, called at repl.gs:1:1
-  = help: did you mean `type`?
 --- exit 0
 --- go out (no newline)
 Ghost (<version>)
@@ -113,8 +111,6 @@ name error: `nope` is not defined
   |
 3 | nope()
   | ^^^^
-  |
-  = help: did you mean `type`?
 --- go err
 name error: `nope` is not defined
  --> main.gs:3:1

@@ -9,6 +9,9 @@ go build -o target/ghost ./cmd
 cargo run --release -p ghost-conformance -- --go target/ghost
 cargo run --release -p ghost-conformance -- --go target/ghost ledger-values
 cargo run --release -p ghost-conformance -- --go target/ghost --light
+
+cargo build --release
+cargo run --release -p ghost-conformance -- --rust target/release/ghost
 ```
 
 The binary has to be called `ghost`, because Go's usage text prints the name it
@@ -18,7 +21,10 @@ the cases that exhaust memory or time on purpose.
 - With `--go`, a case has to match what Go does, **including where Go is known
   to be wrong**. That keeps the record honest: if Go does not misbehave the way
   the ledger says, the run fails.
-- With `--rust`, every case has to match the intended behaviour.
+- With `--rust`, every case has to match the intended behaviour. A case that
+  stops at something the Rust implementation does not have yet is counted as
+  waiting instead of failing. `--waiting 100` makes the run fail unless exactly
+  that many are, which is how CI notices a case that used to pass.
 
 ## A case
 

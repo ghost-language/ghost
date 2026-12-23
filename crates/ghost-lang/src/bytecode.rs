@@ -1,0 +1,586 @@
+//! The instructions the machine runs.
+//!
+//! A function compiles to a [`Chunk`]. Its variables and working values live in
+//! numbered registers, and an instruction names the registers it reads and
+//! writes. The format is private: nothing saves or loads it.
+//!
+//! Between any two instructions a function's whole state is in its registers.
+//! Code that takes over at an instruction, or gives up at one, needs nothing
+//! else, and that is what will let machine code be added under the interpreter
+//! without changing it.
+
+use crate::names::Symbol;
+use crate::source::{SourceId, Span};
+use crate::tree::{BinaryOp, LogicalOp};
+use crate::value::Value;
+use std::rc::Rc;
+
+/// The number of a register.
+pub(crate) type Reg = u16;
+
+/// The most registers a function can use, which leaves room to count them.
+pub(crate) const MAX_REGISTERS: usize = Reg::MAX as usize - 1;
+
+/// Stands where an instruction could name a register and does not.
+pub(crate) const NO_REGISTER: Reg = Reg::MAX;
+
+/// Which side of an operator a value is on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Side {
+    Left,
+    Right,
+}
+
+/// An instruction. Where it writes comes first.
+///
+/// Distances are counted from the instruction after the one that jumps. An
+/// instruction whose operands do not fit is followed by a [`Op::Jump`] or an
+/// [`Op::Name`] that completes it and is never run by itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Op {
+    // Values
+    Constant(Reg, u32),
+    Integer(Reg, i32),
+    Null(Reg),
+    Bool(Reg, bool),
+    Move(Reg, Reg),
+    Function(Reg, u32),
+    /// Text from a run of registers, joined.
+    Template(Reg, Reg, u16),
+
+    // Variables
+    /// Marks a variable as not assigned yet.
+    Unset(Reg),
+    /// Faults when the name has no value yet.
+    GetGlobal(Reg, u32),
+    /// Gets the marker when the name has no value yet.
+    PeekGlobal(Reg, u32),
+    SetGlobal(Reg, u32),
+    /// Assigns and takes the jump that follows, if the name has a value already.
+    TrySetGlobal(Reg, u32),
+    /// Makes a shared variable with nothing assigned to it.
+    NewCell(Reg),
+    /// Moves a register's value into a shared variable that takes its place.
+    Share(Reg),
+    /// Gives a shared variable a fresh copy of itself, for the next iteration.
+    Renew(Reg),
+    GetCell(Reg, Reg),
+    /// The shared variable, then the value.
+    SetCell(Reg, Reg),
+    GetUpvalue(Reg, u16),
+    /// The number of the shared variable, then the value.
+    SetUpvalue(u16, Reg),
+    /// Faults: a name is not defined.
+    Undefined(Symbol),
+    /// Faults with one of the chunk's own messages.
+    Fail(u32),
+
+    // Arithmetic. The forms ending in `K` take the right side from a constant.
+    Add(Reg, Reg, Reg),
+    Subtract(Reg, Reg, Reg),
+    Multiply(Reg, Reg, Reg),
+    Divide(Reg, Reg, Reg),
+    Remainder(Reg, Reg, Reg),
+    AddK(Reg, Reg, u16),
+    SubtractK(Reg, Reg, u16),
+    MultiplyK(Reg, Reg, u16),
+    DivideK(Reg, Reg, u16),
+    RemainderK(Reg, Reg, u16),
+    Range(Reg, Reg, Reg),
+    Negate(Reg, Reg),
+    /// Adds or takes away one, in place.
+    Step(Reg, bool),
+    /// Faults unless the operand of `and` or `or` is a boolean.
+    Logical(Reg, LogicalOp, Side),
+
+    // Jumps
+    Jump(i32),
+    JumpTrue(Reg, i32),
+    JumpFalse(Reg, i32),
+    /// Jumps if the register does not hold the marker.
+    JumpSet(Reg, i32),
+    // Comparisons take the jump that follows when their answer is the one given.
+    JumpEqual(Reg, Reg, bool),
+    JumpLess(Reg, Reg, bool),
+    JumpLessEqual(Reg, Reg, bool),
+    JumpGreater(Reg, Reg, bool),
+    JumpGreaterEqual(Reg, Reg, bool),
+    JumpEqualK(Reg, u16, bool),
+    JumpLessK(Reg, u16, bool),
+    JumpLessEqualK(Reg, u16, bool),
+    JumpGreaterK(Reg, u16, bool),
+    JumpGreaterEqualK(Reg, u16, bool),
+    /// As `JumpEqual`, for `!=`, which has its own message.
+    JumpNotEqual(Reg, Reg, bool),
+    /// Takes the jump that follows if a `case` matches. Any two values compare.
+    JumpSame(Reg, Reg),
+
+    // Collections
+    /// From a run of registers.
+    List(Reg, Reg, u16),
+    /// Adds a run of registers to a list being written out.
+    Append(Reg, Reg, u16),
+    /// Adds the elements of the second list to the first.
+    Spread(Reg, Reg),
+    Map(Reg),
+    /// Map, key, value.
+    SetEntry(Reg, Reg, Reg),
+    GetIndex(Reg, Reg, Reg),
+    /// Object, index, value.
+    SetIndex(Reg, Reg, Reg),
+    /// Followed by the property's name.
+    GetProperty(Reg, Reg),
+    /// Object, value. Followed by the property's name.
+    SetProperty(Reg, Reg),
+    /// The start of a run, the list, and how many of its elements to put there.
+    Unpack(Reg, Reg, u16),
+    /// Faults unless the value is a map, for a pattern that expects one.
+    ExpectMap(Reg),
+
+    // Loops over items, which keep their place in three registers
+    /// The first of the three, and what to walk.
+    Walk(Reg, Reg),
+    /// The same for `first .. last`, without making a list of it.
+    WalkRange(Reg, Reg, Reg),
+    /// The first of the three, then where the value and the key go. Takes the
+    /// jump that follows, back into the loop, unless there are no more.
+    Next(Reg, Reg, Reg),
+
+    // Calls. What is called is in the first register, its arguments in the ones
+    // after, and the answer replaces the first.
+    Call(Reg, u16),
+    /// The arguments are a list in the next register.
+    CallSpread(Reg),
+    /// The register holds the object. Followed by the method's name.
+    CallMethod(Reg, u16),
+    CallMethodSpread(Reg),
+    Return(Reg),
+    ReturnNull,
+
+    /// Completes the instruction before it.
+    Name(Symbol),
+}
+
+const _: () = assert!(size_of::<Op>() == 8);
+
+/// Where a name's value is while a function runs, for suggesting it when
+/// another is misspelled.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Location {
+    Register(Reg),
+    Cell(Reg),
+    /// In a function around this one, which may or may not have set it.
+    Outside,
+}
+
+/// The names one block declares.
+#[derive(Debug, Default)]
+pub(crate) struct Scope {
+    pub outer: Option<u32>,
+    /// Each name, where it is, and the first instruction that could see it.
+    pub names: Vec<(Symbol, Location, u32)>,
+}
+
+/// A compiled function.
+#[derive(Default)]
+pub(crate) struct Chunk {
+    pub source: Option<SourceId>,
+    pub code: Vec<Op>,
+    /// What a fault at each instruction points at.
+    pub spans: Vec<Span>,
+    pub constants: Vec<Value>,
+    /// The functions written inside this one.
+    pub functions: Vec<Rc<Chunk>>,
+    /// How many registers it uses, the function itself being in the first.
+    pub registers: usize,
+    /// How many parameters it has, not counting `...rest`.
+    pub parameters: usize,
+    /// How many arguments it has to be given.
+    pub required: usize,
+    pub rest: bool,
+    /// Where each shared variable comes from when the function is made: a
+    /// register of the function around it, or one of that function's own.
+    pub shared: Vec<Shared>,
+    /// Problems known when compiling that only matter if they are reached.
+    pub failures: Vec<&'static str>,
+    pub scopes: Vec<Scope>,
+    /// The scope in force from each instruction on.
+    pub scope_starts: Vec<(u32, Option<u32>)>,
+}
+
+/// Where a function finds a variable it shares.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Shared {
+    Register(Reg),
+    Upvalue(u16),
+}
+
+impl Chunk {
+    /// Checks everything the machine takes for granted: that every register,
+    /// constant and name is there, that jumps land on instructions, and that
+    /// the code cannot run off its end. `globals` is how many names the file has.
+    pub fn verify(&self, globals: usize) -> Result<(), String> {
+        let wrong = |at: usize, what: &str| Err(format!("instruction {at}: {what}"));
+        if self.spans.len() != self.code.len() {
+            return Err("spans and instructions do not match".into());
+        }
+        if self.registers > MAX_REGISTERS
+            || self.registers < 1 + self.parameters + usize::from(self.rest)
+            || self.required > self.parameters
+        {
+            return Err("the registers do not add up".into());
+        }
+        let mut follows = false;
+        for (at, op) in self.code.iter().enumerate() {
+            let completed = std::mem::replace(&mut follows, false);
+            if matches!(op, Op::Name(_)) && !completed {
+                return wrong(at, "a name completes nothing");
+            }
+            let operands = op.operands();
+            for (first, count) in operands.registers {
+                if first as usize + count as usize > self.registers {
+                    return wrong(at, "no such register");
+                }
+            }
+            if operands.constant.is_some_and(|index| index as usize >= self.constants.len()) {
+                return wrong(at, "no such constant");
+            }
+            if operands.global.is_some_and(|index| index as usize >= globals) {
+                return wrong(at, "no such name");
+            }
+            if operands.upvalue.is_some_and(|index| index as usize >= self.shared.len()) {
+                return wrong(at, "no such shared variable");
+            }
+            if let Some(distance) = operands.jump {
+                let target = at as i64 + 1 + i64::from(distance);
+                if !(0..self.code.len() as i64).contains(&target) {
+                    return wrong(at, "a jump leaves the function");
+                }
+                let completes = target > 0
+                    && matches!(
+                        self.code[target as usize - 1].operands().next,
+                        Follow::Jump | Follow::Name
+                    );
+                if completes {
+                    return wrong(at, "a jump lands inside an instruction");
+                }
+            }
+            match *op {
+                Op::Function(_, index) if index as usize >= self.functions.len() => {
+                    return wrong(at, "no such function");
+                }
+                Op::Fail(index) if index as usize >= self.failures.len() => {
+                    return wrong(at, "no such failure");
+                }
+                _ => {}
+            }
+            let next = self.code.get(at + 1);
+            let fine = match operands.next {
+                Follow::Anything => next.is_some(),
+                Follow::Nothing => true,
+                Follow::Jump => matches!(next, Some(Op::Jump(_))),
+                Follow::Name => matches!(next, Some(Op::Name(_))),
+            };
+            if !fine {
+                return wrong(at, "what has to follow does not");
+            }
+            follows = operands.next == Follow::Name;
+        }
+        if self.code.is_empty() {
+            return Err("there is no code".into());
+        }
+        for function in &self.functions {
+            for shared in &function.shared {
+                let fine = match *shared {
+                    Shared::Register(register) => (register as usize) < self.registers,
+                    Shared::Upvalue(index) => (index as usize) < self.shared.len(),
+                };
+                if !fine {
+                    return Err("a function shares a variable that is not there".into());
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What may come after an instruction.
+#[derive(Clone, Copy, PartialEq)]
+enum Follow {
+    Anything,
+    /// It never carries on to the next one.
+    Nothing,
+    Jump,
+    Name,
+}
+
+/// What an instruction refers to, for checking it.
+struct Operands {
+    /// Runs of registers.
+    registers: [(Reg, u16); 3],
+    constant: Option<u32>,
+    global: Option<u32>,
+    upvalue: Option<u16>,
+    jump: Option<i32>,
+    next: Follow,
+}
+
+impl Op {
+    fn operands(&self) -> Operands {
+        let mut operands = Operands {
+            registers: [(0, 1); 3],
+            constant: None,
+            global: None,
+            upvalue: None,
+            jump: None,
+            next: Follow::Anything,
+        };
+        let registers = &mut operands.registers;
+        match *self {
+            Op::Null(a)
+            | Op::Bool(a, _)
+            | Op::Integer(a, _)
+            | Op::Unset(a)
+            | Op::NewCell(a)
+            | Op::Share(a)
+            | Op::Renew(a)
+            | Op::Step(a, _)
+            | Op::Logical(a, ..)
+            | Op::Map(a)
+            | Op::ExpectMap(a)
+            | Op::Function(a, _) => registers[0].0 = a,
+            Op::Constant(a, index) => {
+                registers[0].0 = a;
+                operands.constant = Some(index);
+            }
+            Op::GetGlobal(a, index) | Op::PeekGlobal(a, index) | Op::SetGlobal(a, index) => {
+                registers[0].0 = a;
+                operands.global = Some(index);
+            }
+            Op::TrySetGlobal(a, index) => {
+                registers[0].0 = a;
+                operands.global = Some(index);
+                operands.next = Follow::Jump;
+            }
+            Op::GetUpvalue(a, index) | Op::SetUpvalue(index, a) => {
+                registers[0].0 = a;
+                operands.upvalue = Some(index);
+            }
+            Op::Move(a, b)
+            | Op::GetCell(a, b)
+            | Op::SetCell(a, b)
+            | Op::Negate(a, b)
+            | Op::Spread(a, b) => {
+                registers[0].0 = a;
+                registers[1].0 = b;
+            }
+            Op::Add(a, b, c)
+            | Op::Subtract(a, b, c)
+            | Op::Multiply(a, b, c)
+            | Op::Divide(a, b, c)
+            | Op::Remainder(a, b, c)
+            | Op::Range(a, b, c)
+            | Op::SetEntry(a, b, c)
+            | Op::GetIndex(a, b, c)
+            | Op::SetIndex(a, b, c) => {
+                registers[0].0 = a;
+                registers[1].0 = b;
+                registers[2].0 = c;
+            }
+            Op::AddK(a, b, index)
+            | Op::SubtractK(a, b, index)
+            | Op::MultiplyK(a, b, index)
+            | Op::DivideK(a, b, index)
+            | Op::RemainderK(a, b, index) => {
+                registers[0].0 = a;
+                registers[1].0 = b;
+                operands.constant = Some(index.into());
+            }
+            Op::JumpEqualK(a, index, _)
+            | Op::JumpLessK(a, index, _)
+            | Op::JumpLessEqualK(a, index, _)
+            | Op::JumpGreaterK(a, index, _)
+            | Op::JumpGreaterEqualK(a, index, _) => {
+                registers[0].0 = a;
+                operands.constant = Some(index.into());
+                operands.next = Follow::Jump;
+            }
+            Op::JumpEqual(a, b, _)
+            | Op::JumpNotEqual(a, b, _)
+            | Op::JumpLess(a, b, _)
+            | Op::JumpLessEqual(a, b, _)
+            | Op::JumpGreater(a, b, _)
+            | Op::JumpGreaterEqual(a, b, _)
+            | Op::JumpSame(a, b) => {
+                registers[0].0 = a;
+                registers[1].0 = b;
+                operands.next = Follow::Jump;
+            }
+            Op::Jump(distance) => {
+                operands.jump = Some(distance);
+                operands.next = Follow::Nothing;
+            }
+            Op::JumpTrue(a, distance) | Op::JumpFalse(a, distance) | Op::JumpSet(a, distance) => {
+                registers[0].0 = a;
+                operands.jump = Some(distance);
+            }
+            Op::Template(a, first, count)
+            | Op::List(a, first, count)
+            | Op::Append(a, first, count) => {
+                registers[0].0 = a;
+                registers[1] = (first, count);
+            }
+            Op::Unpack(first, list, count) => {
+                registers[0] = (first, count);
+                registers[1].0 = list;
+            }
+            Op::GetProperty(a, b) | Op::SetProperty(a, b) => {
+                registers[0].0 = a;
+                registers[1].0 = b;
+                operands.next = Follow::Name;
+            }
+            Op::Walk(first, items) => {
+                registers[0] = (first, 3);
+                registers[1].0 = items;
+            }
+            Op::WalkRange(first, a, b) => {
+                registers[0] = (first, 3);
+                registers[1].0 = a;
+                registers[2].0 = b;
+            }
+            Op::Next(first, value, key) => {
+                registers[0] = (first, 3);
+                registers[1].0 = value;
+                if key != NO_REGISTER {
+                    registers[2].0 = key;
+                }
+                operands.next = Follow::Jump;
+            }
+            // One register more than the arguments, for what is called.
+            Op::Call(first, count) => registers[0] = (first, count.saturating_add(1)),
+            Op::CallSpread(first) => registers[0] = (first, 2),
+            Op::CallMethod(first, count) => {
+                registers[0] = (first, count.saturating_add(1));
+                operands.next = Follow::Name;
+            }
+            Op::CallMethodSpread(first) => {
+                registers[0] = (first, 2);
+                operands.next = Follow::Name;
+            }
+            Op::Return(a) => {
+                registers[0].0 = a;
+                operands.next = Follow::Nothing;
+            }
+            Op::ReturnNull | Op::Undefined(_) | Op::Fail(_) => operands.next = Follow::Nothing,
+            Op::Name(_) => {}
+        }
+        operands
+    }
+
+    /// The comparison that takes its jump when an operator's answer is `wanted`.
+    pub fn compare(operator: BinaryOp, left: Reg, right: Reg, wanted: bool) -> Option<Op> {
+        Some(match operator {
+            BinaryOp::Equal => Op::JumpEqual(left, right, wanted),
+            BinaryOp::NotEqual => Op::JumpNotEqual(left, right, wanted),
+            BinaryOp::Less => Op::JumpLess(left, right, wanted),
+            BinaryOp::LessEqual => Op::JumpLessEqual(left, right, wanted),
+            BinaryOp::Greater => Op::JumpGreater(left, right, wanted),
+            BinaryOp::GreaterEqual => Op::JumpGreaterEqual(left, right, wanted),
+            _ => return None,
+        })
+    }
+
+    /// The same against a constant number, where there is such a form.
+    pub fn compare_constant(operator: BinaryOp, left: Reg, index: u16, wanted: bool) -> Option<Op> {
+        Some(match operator {
+            BinaryOp::Equal => Op::JumpEqualK(left, index, wanted),
+            BinaryOp::Less => Op::JumpLessK(left, index, wanted),
+            BinaryOp::LessEqual => Op::JumpLessEqualK(left, index, wanted),
+            BinaryOp::Greater => Op::JumpGreaterK(left, index, wanted),
+            BinaryOp::GreaterEqual => Op::JumpGreaterEqualK(left, index, wanted),
+            _ => return None,
+        })
+    }
+
+    pub fn arithmetic(operator: BinaryOp, to: Reg, left: Reg, right: Reg) -> Option<Op> {
+        Some(match operator {
+            BinaryOp::Add => Op::Add(to, left, right),
+            BinaryOp::Subtract => Op::Subtract(to, left, right),
+            BinaryOp::Multiply => Op::Multiply(to, left, right),
+            BinaryOp::Divide => Op::Divide(to, left, right),
+            BinaryOp::Remainder => Op::Remainder(to, left, right),
+            BinaryOp::Range => Op::Range(to, left, right),
+            _ => return None,
+        })
+    }
+
+    pub fn arithmetic_constant(operator: BinaryOp, to: Reg, left: Reg, index: u16) -> Option<Op> {
+        Some(match operator {
+            BinaryOp::Add => Op::AddK(to, left, index),
+            BinaryOp::Subtract => Op::SubtractK(to, left, index),
+            BinaryOp::Multiply => Op::MultiplyK(to, left, index),
+            BinaryOp::Divide => Op::DivideK(to, left, index),
+            BinaryOp::Remainder => Op::RemainderK(to, left, index),
+            _ => return None,
+        })
+    }
+
+    /// Fills in how far a jump goes, once that is known.
+    pub fn aim(&mut self, distance: i32) {
+        match self {
+            Op::Jump(to) | Op::JumpTrue(_, to) | Op::JumpFalse(_, to) | Op::JumpSet(_, to) => {
+                *to = distance;
+            }
+            _ => unreachable!("only jumps are aimed"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chunk(code: Vec<Op>) -> Chunk {
+        Chunk { spans: vec![Span::default(); code.len()], code, registers: 4, ..Chunk::default() }
+    }
+
+    #[test]
+    fn sound_code_is_accepted() {
+        let code = vec![
+            Op::Integer(1, 5),
+            Op::JumpLess(1, 2, true),
+            Op::Jump(1),
+            Op::ReturnNull,
+            Op::CallMethod(1, 2),
+            Op::Name(Symbol::default()),
+            Op::Jump(-7),
+        ];
+        assert_eq!(chunk(code).verify(0), Ok(()));
+    }
+
+    #[test]
+    fn unsound_code_is_refused() {
+        let name = Op::Name(Symbol::default());
+        for (what, code) in [
+            ("no code", vec![]),
+            ("a register too many", vec![Op::Null(4), Op::ReturnNull]),
+            ("a run that is too long", vec![Op::Call(2, 2), Op::ReturnNull]),
+            ("a missing constant", vec![Op::Constant(0, 0), Op::ReturnNull]),
+            ("a missing global", vec![Op::GetGlobal(0, 0), Op::ReturnNull]),
+            ("a missing function", vec![Op::Function(0, 0), Op::ReturnNull]),
+            ("a missing shared variable", vec![Op::GetUpvalue(0, 0), Op::ReturnNull]),
+            ("running off the end", vec![Op::Null(0)]),
+            ("a comparison without a jump", vec![Op::JumpLess(0, 1, true), Op::ReturnNull]),
+            ("a name for nothing", vec![name, Op::ReturnNull]),
+            ("a jump before the start", vec![Op::Jump(-2)]),
+            ("a jump past the end", vec![Op::Jump(0)]),
+            ("a jump onto a name", vec![Op::Jump(1), Op::GetProperty(0, 1), name, Op::ReturnNull]),
+            (
+                "a jump onto the jump of a comparison",
+                vec![Op::Jump(1), Op::JumpLess(0, 1, true), Op::Jump(0), Op::ReturnNull],
+            ),
+        ] {
+            assert!(chunk(code).verify(0).is_err(), "{what} was accepted");
+        }
+    }
+}

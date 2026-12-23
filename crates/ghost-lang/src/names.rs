@@ -7,6 +7,13 @@ use std::rc::Rc;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Symbol(u32);
 
+impl Symbol {
+    /// Its number, counting from nought, for a table kept beside the names.
+    pub(crate) fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
 /// The table behind every [`Symbol`].
 #[derive(Debug, Default)]
 pub struct Names {

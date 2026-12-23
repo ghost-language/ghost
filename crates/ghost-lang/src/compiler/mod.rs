@@ -1,0 +1,450 @@
+//! A syntax tree to the machine's instructions.
+//!
+//! Local variables live in registers. Which variable a name means can depend on
+//! what has run: `x = 5` in a function changes the file's `x` if there is one by
+//! then, and makes a local one otherwise. The compiler follows each variable
+//! through its block and knows, at every use, whether it is certainly set,
+//! certainly not, or either. Only the last needs a check in the program.
+
+mod control;
+mod expression;
+mod survey;
+mod variables;
+
+use crate::bytecode::{Chunk, MAX_REGISTERS, Op, Reg, Scope, Shared};
+use crate::fault::{Fault, Kind};
+use crate::names::{Names, Symbol};
+use crate::source::{Position, Span};
+use crate::tree::{Block, ExprId, Function, Place, Stmt, Target, Tree};
+use crate::value::{Globals, Heap, Outcome, Value};
+use std::collections::HashMap;
+use std::rc::Rc;
+use survey::Survey;
+use variables::{OpenScope, State};
+
+/// Ends the message for something the plan has for a later phase, so that the
+/// conformance suite can tell a gap from a mistake.
+pub(crate) const NOT_YET: &str = "is not in the Rust implementation yet";
+
+/// What a program is compiled against.
+pub(crate) struct Surroundings<'a> {
+    pub names: &'a Names,
+    pub heap: &'a mut Heap,
+    /// The names that need no import, such as `console`.
+    pub builtins: &'a HashMap<Symbol, Value>,
+    /// One string object for each name or string a program spells out.
+    pub strings: &'a mut Strings,
+}
+
+/// The string object for each name or string a program spells out, made when it
+/// is first wanted.
+#[derive(Default)]
+pub(crate) struct Strings(Vec<Value>);
+
+impl Strings {
+    pub fn get(&mut self, symbol: Symbol, names: &Names, heap: &mut Heap) -> Value {
+        let index = symbol.index();
+        if index >= self.0.len() {
+            self.0.resize(index + 1, Value::Unset);
+        }
+        let place = &mut self.0[index];
+        if place.is_unset() {
+            *place = heap.string(names.text(symbol));
+        }
+        *place
+    }
+}
+
+/// Compiles a file, adding the names it declares to `globals`.
+pub(crate) fn compile(
+    tree: &Tree,
+    globals: &Globals,
+    around: Surroundings<'_>,
+) -> Outcome<Rc<Chunk>> {
+    let survey = Survey::of(tree);
+    // A name that has a value already never loses it.
+    let mut states: Vec<State> = (0..globals.len() as u32)
+        .map(|place| if globals.is_set(place) { State::Set } else { State::Unset })
+        .collect();
+    for declared in &survey.scopes[0].names {
+        let place = globals.place(declared.name) as usize;
+        if place >= states.len() {
+            states.push(State::Unset);
+        }
+        if declared.uncertain && states[place] == State::Unset {
+            states[place] = State::Maybe;
+        }
+    }
+
+    let mut compiler = Compiler {
+        tree,
+        around,
+        globals,
+        global_states: states,
+        survey,
+        next_scope: 0,
+        functions: Vec::new(),
+        chain: Vec::new(),
+        problem: None,
+    };
+    compiler.functions.push(Building::new());
+    compiler.open_file();
+    compiler.statements(&tree.body, None);
+    compiler.close_scope(1);
+    let chunk = compiler.finish_function();
+    match compiler.problem {
+        Some(problem) => Err(problem),
+        None => Ok(chunk),
+    }
+}
+
+struct Compiler<'a> {
+    tree: &'a Tree,
+    around: Surroundings<'a>,
+    globals: &'a Globals,
+    global_states: Vec<State>,
+    survey: Survey,
+    /// The number of the next block in the survey.
+    next_scope: usize,
+    /// The functions being compiled, the innermost last.
+    functions: Vec<Building>,
+    /// Chains of expressions being compiled. See [`Tree::first_part`].
+    chain: Vec<ExprId>,
+    /// The first thing that could not be compiled.
+    problem: Option<Box<Fault>>,
+}
+
+/// A function being compiled.
+struct Building {
+    chunk: Chunk,
+    /// Where each constant is, by its bits. Strings are found by address.
+    constants: HashMap<(u8, u64), u32>,
+    scopes: Vec<OpenScope>,
+    /// The first register not in use.
+    next: usize,
+    loops: Vec<Loop>,
+}
+
+/// The jumps out of a loop, waiting to learn where they go.
+#[derive(Default)]
+struct Loop {
+    breaks: Vec<usize>,
+    continues: Vec<usize>,
+}
+
+impl Building {
+    fn new() -> Self {
+        Building {
+            chunk: Chunk::default(),
+            constants: HashMap::new(),
+            scopes: Vec::new(),
+            // The first holds the function itself.
+            next: 1,
+            loops: Vec::new(),
+        }
+    }
+}
+
+impl Compiler<'_> {
+    // Writing instructions
+
+    fn building(&mut self) -> &mut Building {
+        self.functions.last_mut().expect("something is being compiled")
+    }
+
+    fn emit(&mut self, op: Op, span: Span) -> usize {
+        let chunk = &mut self.building().chunk;
+        chunk.code.push(op);
+        chunk.spans.push(span);
+        chunk.code.len() - 1
+    }
+
+    /// Writes an instruction that is completed by a name.
+    fn emit_named(&mut self, op: Op, span: Span, name: Symbol, name_span: Span) {
+        self.emit(op, span);
+        self.emit(Op::Name(name), name_span);
+    }
+
+    /// Where the next instruction will be.
+    fn here(&mut self) -> usize {
+        self.building().chunk.code.len()
+    }
+
+    /// Writes a jump to be aimed later.
+    fn emit_jump(&mut self) -> usize {
+        self.emit(Op::Jump(0), Span::default())
+    }
+
+    fn emit_jump_to(&mut self, target: usize) {
+        let jump = self.emit_jump();
+        self.aim(jump, target);
+    }
+
+    fn aim(&mut self, jump: usize, target: usize) {
+        let distance = target as i64 - (jump as i64 + 1);
+        match i32::try_from(distance) {
+            Ok(distance) => self.building().chunk.code[jump].aim(distance),
+            Err(_) => self.too_big(Span::default(), "this function is too long"),
+        }
+    }
+
+    fn aim_all(&mut self, jumps: Vec<usize>, target: usize) {
+        for jump in jumps {
+            self.aim(jump, target);
+        }
+    }
+
+    fn aim_here(&mut self, jumps: Vec<usize>) {
+        let here = self.here();
+        self.aim_all(jumps, here);
+    }
+
+    // Registers
+
+    fn temporary(&mut self) -> Reg {
+        self.reserve(1)
+    }
+
+    /// Takes the next registers and answers the first.
+    fn reserve(&mut self, count: usize) -> Reg {
+        let building = self.building();
+        let first = building.next;
+        let after = first.saturating_add(count);
+        if after > MAX_REGISTERS {
+            self.too_big(Span::default(), "this function has too many variables or values");
+            return 0;
+        }
+        building.next = after;
+        building.chunk.registers = building.chunk.registers.max(after);
+        first as Reg
+    }
+
+    /// Copies a register that is about to change.
+    fn copy(&mut self, register: Reg) -> Reg {
+        let copy = self.temporary();
+        self.emit(Op::Move(copy, register), Span::default());
+        copy
+    }
+
+    fn mark(&mut self) -> usize {
+        self.building().next
+    }
+
+    fn release(&mut self, mark: usize) {
+        self.building().next = mark;
+    }
+
+    // Problems
+
+    fn report(&mut self, kind: Kind, span: Span, message: String, help: Option<&str>) {
+        if self.problem.is_none() {
+            let position = Position { source: self.tree.source, span };
+            let mut fault = Fault::at(kind, position, message);
+            fault.help = help.map(str::to_string);
+            self.problem = Some(Box::new(fault));
+        }
+    }
+
+    fn too_big(&mut self, span: Span, message: &str) {
+        self.report(Kind::Value, span, message.into(), Some("split it into several functions"));
+    }
+
+    fn not_yet(&mut self, what: &str, span: Span) {
+        self.report(Kind::Internal, span, format!("{what} {NOT_YET}"), None);
+    }
+
+    // Constants
+
+    fn constant(&mut self, value: Value) -> u32 {
+        let key = match value {
+            Value::Integer(value) => (0, value as u64),
+            Value::Decimal(value) => (1, value.to_bits()),
+            Value::String(text) => (2, text.address() as u64),
+            Value::Native(native) => (3, native.address() as u64),
+            Value::Module(module) => (3, module.address() as u64),
+            _ => unreachable!("only these are kept as constants"),
+        };
+        let building = self.building();
+        *building.constants.entry(key).or_insert_with(|| {
+            building.chunk.constants.push(value);
+            building.chunk.constants.len() as u32 - 1
+        })
+    }
+
+    fn string(&mut self, symbol: Symbol) -> Value {
+        let Surroundings { names, heap, strings, .. } = &mut self.around;
+        strings.get(symbol, names, heap)
+    }
+
+    /// Puts a value known now into a register.
+    fn load(&mut self, value: Value, to: Reg, span: Span) {
+        let op = match value {
+            Value::Null => Op::Null(to),
+            Value::Bool(value) => Op::Bool(to, value),
+            Value::Integer(value) if i32::try_from(value).is_ok() => Op::Integer(to, value as i32),
+            _ => Op::Constant(to, self.constant(value)),
+        };
+        self.emit(op, span);
+    }
+
+    // Statements
+
+    /// Compiles statements. With somewhere to put it, the value of the last one
+    /// is kept, and one that has none gives null.
+    fn statements(&mut self, block: &Block, to: Option<Reg>) {
+        let last = block.statements.len().saturating_sub(1);
+        for (index, statement) in block.statements.iter().enumerate() {
+            match (statement, to) {
+                (Stmt::Expression(id), Some(to)) if index == last => {
+                    self.value(*id, Some(to));
+                    return;
+                }
+                _ => self.statement(statement),
+            }
+        }
+        if let Some(to) = to {
+            self.emit(Op::Null(to), Span::default());
+        }
+    }
+
+    fn statement(&mut self, statement: &Stmt) {
+        let mark = self.mark();
+        match statement {
+            Stmt::Expression(id) => self.effect(*id),
+            Stmt::Assign { target, value, .. } => self.assign(target, *value),
+            Stmt::Compound { target, operator, value, span } => {
+                self.compound(target, *operator, *value, *span);
+            }
+            Stmt::Return { value, span } => {
+                let op = match value {
+                    Some(value) => Op::Return(self.value(*value, None)),
+                    None => Op::ReturnNull,
+                };
+                self.emit(op, *span);
+            }
+        }
+        self.release(mark);
+    }
+
+    fn assign(&mut self, target: &Target, value: ExprId) {
+        match target {
+            Target::Place(Place::Name(name)) => {
+                if let Some(register) = self.plain_target(name.symbol) {
+                    self.value(value, Some(register));
+                    self.became_set(name.symbol);
+                } else {
+                    let value = self.value(value, None);
+                    self.assign_name(name.symbol, value, name.span);
+                }
+            }
+            Target::Place(Place::Property { object, name, span }) => {
+                let object = self.held(*object, &[value]);
+                let value = self.value(value, None);
+                let op = Op::SetProperty(object, value);
+                self.emit_named(op, *span, name.symbol, name.span);
+            }
+            Target::Place(Place::Index { object, index, span }) => {
+                let object = self.held(*object, &[*index, value]);
+                let index = self.held(*index, &[value]);
+                let value = self.value(value, None);
+                self.emit(Op::SetIndex(object, index, value), *span);
+            }
+            Target::List { names, span } => {
+                let list = self.value(value, None);
+                let first = self.reserve(names.len());
+                self.emit(Op::Unpack(first, list, names.len() as u16), *span);
+                for (index, name) in names.iter().enumerate() {
+                    self.assign_name(name.symbol, first + index as Reg, name.span);
+                }
+            }
+            Target::Map { names, span } => {
+                // One of the names may be the variable the map is in.
+                let map = self.temporary();
+                self.value(value, Some(map));
+                self.emit(Op::ExpectMap(map), *span);
+                let entry = self.temporary();
+                for (key, name) in names {
+                    self.emit_named(Op::GetProperty(entry, map), key.span, key.symbol, key.span);
+                    self.assign_name(name.symbol, entry, name.span);
+                }
+            }
+        }
+    }
+
+    // Functions
+
+    /// Compiles a function and puts it in a register.
+    fn function(&mut self, function: &Function, to: Reg, span: Span) {
+        self.functions.push(Building::new());
+        self.open_scope(None);
+
+        let count = function.parameters.len();
+        let fixed = count - usize::from(function.rest);
+        let required = function.parameters[..fixed].iter().rposition(|p| p.default.is_none());
+        let chunk = &mut self.building().chunk;
+        chunk.parameters = fixed;
+        chunk.rest = function.rest;
+        chunk.required = required.map_or(0, |last| last + 1);
+
+        // Each default can use the parameters before it.
+        for parameter in &function.parameters {
+            let Some(value) = parameter.default else { continue };
+            self.default_value(parameter.name.symbol, value);
+        }
+        self.statements(&function.body, None);
+        self.close_scope(1);
+
+        let chunk = self.finish_function();
+        let functions = &mut self.building().chunk.functions;
+        functions.push(chunk);
+        let index = functions.len() as u32 - 1;
+        self.emit(Op::Function(to, index), span);
+    }
+
+    fn finish_function(&mut self) -> Rc<Chunk> {
+        self.emit(Op::ReturnNull, Span::default());
+        let mut chunk = self.functions.pop().expect("a function was being compiled").chunk;
+        chunk.source = Some(self.tree.source);
+        chunk.registers = chunk.registers.max(1);
+        if self.problem.is_none()
+            && let Err(why) = chunk.verify(self.globals.len())
+        {
+            debug_assert!(false, "the compiler made unsound code: {why}");
+            self.report(Kind::Internal, Span::default(), format!("unsound bytecode: {why}"), None);
+        }
+        Rc::new(chunk)
+    }
+
+    /// The number of a variable of a function further out, sharing it with every
+    /// function on the way in.
+    fn upvalue(&mut self, outer: usize, register: Reg) -> u16 {
+        let mut shared = Shared::Register(register);
+        let mut number = 0;
+        for level in outer + 1..self.functions.len() {
+            let list = &mut self.functions[level].chunk.shared;
+            let index = list.iter().position(|known| *known == shared).unwrap_or_else(|| {
+                list.push(shared);
+                list.len() - 1
+            });
+            if index >= u16::MAX as usize {
+                self.too_big(Span::default(), "this function uses too many outside variables");
+                return 0;
+            }
+            number = index as u16;
+            shared = Shared::Upvalue(number);
+        }
+        number
+    }
+
+    /// The names of the functions around the one just begun, for suggestions.
+    fn outside_names(&self) -> Scope {
+        let around = &self.functions[..self.functions.len() - 1];
+        let names = around
+            .iter()
+            .flat_map(|function| &function.scopes)
+            .flat_map(|scope| &scope.variables)
+            .map(|variable| (variable.name, crate::bytecode::Location::Outside, 0))
+            .collect();
+        Scope { outer: None, names }
+    }
+}

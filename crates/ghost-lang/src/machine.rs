@@ -1,0 +1,1217 @@
+//! Runs bytecode.
+//!
+//! This is one of the few modules allowed `unsafe`, for speed: instructions are
+//! read and registers reached without checking bounds. What makes that sound is
+//! that [`Chunk::verify`] has checked every operand of every function, that
+//! [`Machine::enter`] makes room for a function's registers before it starts,
+//! and that `enter` is the only way to start one.
+//!
+//! Calls between Ghost functions do not use the machine's own stack, so how
+//! deep they can go does not depend on where Ghost runs.
+#![allow(unsafe_code)]
+
+use crate::bytecode::{Chunk, Location, NO_REGISTER, Op, Reg, Shared, Side};
+use crate::color::Profile;
+use crate::compiler::{NOT_YET, Strings};
+use crate::display;
+use crate::fault::{Fault, Frame as TraceFrame, Kind};
+use crate::library::{self, Methods};
+use crate::names::{Names, Symbol};
+use crate::ops::{self, fault};
+use crate::source::{Position, Sources, Span};
+use crate::suggest::nearest;
+use crate::tree::{BinaryOp, LogicalOp};
+use crate::value::{Function, Gc, Globals, Heap, Key, List, Map, Outcome, Value, whole};
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::io::Write;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{self, AtomicBool};
+
+/// How deeply calls can nest.
+const MAX_CALLS: usize = 4096;
+
+/// A call in progress.
+struct Frame {
+    function: Gc<Function>,
+    /// The instruction to carry on with.
+    pc: *const Op,
+    /// Where its registers begin.
+    base: usize,
+}
+
+/// The arguments of a call to a function written in Rust.
+#[derive(Clone, Copy)]
+pub(crate) struct Args {
+    start: usize,
+    pub count: usize,
+}
+
+/// Everything a running program needs.
+pub(crate) struct Machine {
+    pub heap: Heap,
+    pub names: Names,
+    pub sources: Sources,
+    pub strings: Strings,
+    pub builtins: HashMap<Symbol, Value>,
+    pub out: Box<dyn Write>,
+    /// How to style what is written there.
+    pub profile: Profile,
+    /// Whether that is a terminal, which can be cleared.
+    pub on_terminal: bool,
+    /// Set from anywhere to stop the program.
+    pub interrupt: Arc<AtomicBool>,
+    methods: Methods,
+    /// The registers of every call in progress.
+    stack: Vec<Value>,
+    frames: Vec<Frame>,
+}
+
+impl Machine {
+    pub fn new(out: Box<dyn Write>) -> Machine {
+        let mut heap = Heap::default();
+        let mut names = Names::default();
+        Machine {
+            builtins: library::builtins(&mut heap, &mut names),
+            methods: Methods::new(&mut names),
+            heap,
+            names,
+            sources: Sources::default(),
+            strings: Strings::default(),
+            out,
+            profile: Profile::Plain,
+            on_terminal: false,
+            interrupt: Arc::default(),
+            stack: Vec::new(),
+            frames: Vec::new(),
+        }
+    }
+
+    /// Runs a file from its first statement to its last.
+    pub fn execute(&mut self, chunk: Rc<Chunk>, globals: Gc<Globals>) -> Outcome<()> {
+        let file = self.heap.add(Function { chunk, cells: Box::default(), globals });
+        self.frames.clear();
+        self.enter(file, 0, 0)?;
+        self.run(0).map(drop)
+    }
+
+    /// An argument, or null if there are not that many.
+    pub fn argument(&self, args: Args, index: usize) -> Value {
+        if index < args.count { self.stack[args.start + index] } else { Value::Null }
+    }
+
+    /// Starts a call. Its arguments are already in the registers after `base`.
+    #[inline(always)]
+    fn enter(&mut self, function: Gc<Function>, base: usize, count: usize) -> Outcome<()> {
+        let chunk = &*function.chunk;
+        if self.frames.len() > MAX_CALLS {
+            return Err(too_deep());
+        }
+        let end = base + chunk.registers;
+        if end > self.stack.len() {
+            self.grow(end);
+        }
+        if count != chunk.parameters || chunk.rest {
+            self.fit_arguments(chunk, base, count)?;
+        }
+        // SAFETY: the stack was just made long enough.
+        let registers = unsafe { self.stack.as_mut_ptr().add(base) };
+        for register in 1 + chunk.parameters + usize::from(chunk.rest)..chunk.registers {
+            // SAFETY: as above.
+            unsafe { *registers.add(register) = Value::Unset };
+        }
+        self.frames.push(Frame { function, pc: chunk.code.as_ptr(), base });
+        Ok(())
+    }
+
+    #[cold]
+    fn grow(&mut self, length: usize) {
+        self.stack.resize(length.next_power_of_two().max(256), Value::Unset);
+    }
+
+    /// Makes a call's arguments match the parameters: too many are dropped or
+    /// gathered into `...rest`, and too few are left for the defaults.
+    #[cold]
+    fn fit_arguments(&mut self, chunk: &Chunk, base: usize, count: usize) -> Outcome<()> {
+        if count < chunk.required {
+            return Err(library::too_few(&self.call_name(), count, chunk.required));
+        }
+        let first = base + 1;
+        let end = first + chunk.parameters;
+        let given = first + count;
+        let rest = if given > end { self.stack[end..given].to_vec() } else { Vec::new() };
+        if given < end {
+            self.stack[given..end].fill(Value::Unset);
+        }
+        if chunk.rest {
+            self.stack[end] = self.heap.list(rest);
+        }
+        Ok(())
+    }
+
+    /// Runs until the call that is now on top has returned, and answers its value.
+    ///
+    /// Only what programs do most is written out here. Everything else is a call
+    /// to a function that is never inlined, because what this loop keeps in the
+    /// processor's registers is what decides how fast it is.
+    #[inline(never)]
+    fn run(&mut self, floor: usize) -> Outcome {
+        // The state of the call on top, kept out of its frame while it runs.
+        let mut pc: *const Op;
+        let mut base: *mut Value;
+        let mut constants: *const Value;
+        // The instruction being run.
+        let mut at: *const Op;
+
+        // SAFETY, for every `unsafe` below: see the top of this file. `pc` is
+        // inside verified code, which never runs off its end, and `base` is
+        // renewed whenever the stack may have moved.
+        macro_rules! frame {
+            () => {
+                unsafe { self.frames.last_mut().unwrap_unchecked() }
+            };
+        }
+        // Finds the registers again after something that may have moved them.
+        macro_rules! rebase {
+            () => {{
+                let start = frame!().base;
+                base = unsafe { self.stack.as_mut_ptr().add(start) };
+            }};
+        }
+        macro_rules! load {
+            () => {{
+                rebase!();
+                pc = frame!().pc;
+                constants = frame!().function.chunk.constants.as_ptr();
+            }};
+        }
+        load!();
+
+        let fault = loop {
+            at = pc;
+            pc = unsafe { at.add(1) };
+
+            macro_rules! at {
+                ($register:expr) => {
+                    base.wrapping_add($register as usize)
+                };
+            }
+            macro_rules! get {
+                ($register:expr) => {
+                    unsafe { *base.add($register as usize) }
+                };
+            }
+            macro_rules! set {
+                ($register:expr, $value:expr) => {{
+                    let value = $value;
+                    unsafe { base.add($register as usize).write(value) }
+                }};
+            }
+            // `set!(to, get!(from))`, quicker.
+            macro_rules! copy {
+                ($to:expr, $from:expr) => {{
+                    let from: *const Value = $from;
+                    unsafe { Value::copy(from, base.add($to as usize)) }
+                }};
+            }
+            macro_rules! constant {
+                ($index:expr) => {
+                    constants.wrapping_add($index as usize)
+                };
+            }
+            macro_rules! attempt {
+                ($outcome:expr) => {
+                    match $outcome {
+                        Ok(value) => value,
+                        Err(fault) => break fault,
+                    }
+                };
+            }
+            macro_rules! jump {
+                ($distance:expr) => {{
+                    let distance = $distance;
+                    pc = unsafe { pc.offset(distance as isize) };
+                    // Whatever runs for long goes backwards.
+                    if distance < 0 && self.is_interrupted() {
+                        break stopped();
+                    }
+                }};
+            }
+            // Takes or passes over the jump that completes an instruction.
+            macro_rules! jump_when {
+                ($condition:expr) => {{
+                    if $condition {
+                        let Op::Jump(distance) = (unsafe { *pc }) else { unreachable!() };
+                        jump!(distance + 1);
+                    } else {
+                        pc = unsafe { pc.add(1) };
+                    }
+                }};
+            }
+            macro_rules! name {
+                () => {{
+                    let Op::Name(name) = (unsafe { *pc }) else { unreachable!() };
+                    pc = unsafe { pc.add(1) };
+                    name
+                }};
+            }
+            macro_rules! arithmetic {
+                ($to:expr, $left:expr, $right:expr, $checked:ident, $symbol:tt, $operator:expr) => {{
+                    let (left, right): (*const Value, *const Value) = ($left, $right);
+                    match unsafe { (*left, *right) } {
+                        (Value::Integer(a), Value::Integer(b)) if let Some(c) = a.$checked(b) => {
+                            set!($to, Value::Integer(c));
+                        }
+                        (Value::Decimal(a), Value::Decimal(b)) => {
+                            set!($to, Value::Decimal(a $symbol b));
+                        }
+                        (Value::Decimal(a), Value::Integer(b)) => {
+                            set!($to, Value::Decimal(a $symbol b as f64));
+                        }
+                        (Value::Integer(a), Value::Decimal(b)) => {
+                            set!($to, Value::Decimal(a as f64 $symbol b));
+                        }
+                        _ => attempt!(unsafe { self.operate($operator, $to, left, right) }),
+                    }
+                }};
+            }
+            macro_rules! divide {
+                ($to:expr, $left:expr, $right:expr) => {{
+                    let (left, right): (*const Value, *const Value) = ($left, $right);
+                    match unsafe { (*left, *right) } {
+                        (Value::Integer(a), Value::Integer(b)) if b != 0 => {
+                            set!($to, Value::Decimal(a as f64 / b as f64));
+                        }
+                        (Value::Decimal(a), Value::Decimal(b)) if b != 0.0 => {
+                            set!($to, Value::Decimal(a / b));
+                        }
+                        _ => attempt!(unsafe { self.operate(BinaryOp::Divide, $to, left, right) }),
+                    }
+                }};
+            }
+            macro_rules! remainder {
+                ($to:expr, $left:expr, $right:expr) => {{
+                    let (left, right): (*const Value, *const Value) = ($left, $right);
+                    match unsafe { (*left, *right) } {
+                        (Value::Integer(a), Value::Integer(b)) if b > 0 => {
+                            set!($to, Value::Integer(a % b));
+                        }
+                        _ => {
+                            attempt!(unsafe { self.operate(BinaryOp::Remainder, $to, left, right) })
+                        }
+                    }
+                }};
+            }
+            macro_rules! compare {
+                ($left:expr, $right:expr, $wanted:expr, $symbol:tt, $operator:expr) => {{
+                    let (left, right): (*const Value, *const Value) = ($left, $right);
+                    let holds = match unsafe { (*left, *right) } {
+                        (Value::Integer(a), Value::Integer(b)) => a $symbol b,
+                        (Value::Decimal(a), Value::Decimal(b)) => a $symbol b,
+                        _ => attempt!(unsafe { compare($operator, left, right) }),
+                    };
+                    jump_when!(holds == $wanted);
+                }};
+            }
+            macro_rules! equal {
+                ($left:expr, $right:expr, $wanted:expr, $operator:expr) => {{
+                    let (left, right): (*const Value, *const Value) = ($left, $right);
+                    let holds = match unsafe { (*left, *right) } {
+                        (Value::Integer(a), Value::Integer(b)) => a == b,
+                        _ => attempt!(unsafe { compare($operator, left, right) }),
+                    };
+                    jump_when!(holds == $wanted);
+                }};
+            }
+            // Runs whatever is in a register, with the arguments after it. The
+            // call is over at once if it is written in Rust.
+            macro_rules! call {
+                ($first:expr, $count:expr) => {{
+                    let first = $first;
+                    frame!().pc = pc;
+                    if let Value::Function(callee) = get!(first) {
+                        if self.is_interrupted() {
+                            break stopped();
+                        }
+                        let start = frame!().base + first as usize;
+                        attempt!(self.enter(callee, start, $count as usize));
+                        let chunk = &*callee.chunk;
+                        pc = chunk.code.as_ptr();
+                        constants = chunk.constants.as_ptr();
+                        base = unsafe { self.stack.as_mut_ptr().add(start) };
+                    } else {
+                        attempt!(self.call_native(first, $count as usize));
+                        rebase!();
+                    }
+                }};
+            }
+            // Leaves the answer where the function was and carries on with the
+            // call below.
+            macro_rules! finish {
+                () => {{
+                    self.frames.pop();
+                    if self.frames.len() == floor {
+                        return Ok(get!(0));
+                    }
+                    load!();
+                }};
+            }
+
+            match unsafe { *at } {
+                Op::Constant(to, index) => copy!(to, constant!(index)),
+                Op::Integer(to, value) => set!(to, Value::Integer(value.into())),
+                Op::Null(to) => set!(to, Value::Null),
+                Op::Bool(to, value) => set!(to, Value::Bool(value)),
+                Op::Move(to, from) => copy!(to, at!(from)),
+                Op::Function(to, index) => self.close_over(to, index),
+                Op::Template(to, first, count) => attempt!(self.template(to, first, count)),
+
+                Op::Unset(to) => set!(to, Value::Unset),
+                Op::GetGlobal(to, place) => {
+                    let globals = frame!().function.globals;
+                    let value = unsafe { globals.at(place) };
+                    if unsafe { *value }.is_unset() {
+                        break self.undefined(globals.name(place), at);
+                    }
+                    copy!(to, value);
+                }
+                Op::PeekGlobal(to, place) => {
+                    let globals = frame!().function.globals;
+                    copy!(to, unsafe { globals.at(place) });
+                }
+                Op::SetGlobal(from, place) => {
+                    let globals = frame!().function.globals;
+                    unsafe { Value::copy(at!(from), globals.at(place)) };
+                }
+                Op::TrySetGlobal(from, place) => {
+                    let globals = frame!().function.globals;
+                    let place = unsafe { globals.at(place) };
+                    let is_set = !unsafe { *place }.is_unset();
+                    if is_set {
+                        unsafe { Value::copy(at!(from), place) };
+                    }
+                    jump_when!(is_set);
+                }
+                Op::NewCell(to) => self.share(to, Value::Unset),
+                Op::Share(register) => self.share(register, get!(register)),
+                Op::Renew(register) => self.share(register, cell(get!(register)).get()),
+                Op::GetCell(to, from) => set!(to, cell(get!(from)).get()),
+                Op::SetCell(to, from) => cell(get!(to)).set(get!(from)),
+                Op::GetUpvalue(to, index) => {
+                    let cells = &frame!().function.cells;
+                    let value = unsafe { cells.get_unchecked(index as usize) }.get();
+                    set!(to, value);
+                }
+                Op::SetUpvalue(index, from) => {
+                    let value = get!(from);
+                    let cells = &frame!().function.cells;
+                    unsafe { cells.get_unchecked(index as usize) }.set(value);
+                }
+                Op::Undefined(name) => break self.undefined(name, at),
+                Op::Fail(index) => {
+                    break fault(Kind::Name, frame!().function.chunk.failures[index as usize]);
+                }
+
+                Op::Add(to, a, b) => arithmetic!(to, at!(a), at!(b), checked_add, +, BinaryOp::Add),
+                Op::Subtract(to, a, b) => {
+                    arithmetic!(to, at!(a), at!(b), checked_sub, -, BinaryOp::Subtract);
+                }
+                Op::Multiply(to, a, b) => {
+                    arithmetic!(to, at!(a), at!(b), checked_mul, *, BinaryOp::Multiply);
+                }
+                Op::AddK(to, a, b) => {
+                    arithmetic!(to, at!(a), constant!(b), checked_add, +, BinaryOp::Add);
+                }
+                Op::SubtractK(to, a, b) => {
+                    arithmetic!(to, at!(a), constant!(b), checked_sub, -, BinaryOp::Subtract);
+                }
+                Op::MultiplyK(to, a, b) => {
+                    arithmetic!(to, at!(a), constant!(b), checked_mul, *, BinaryOp::Multiply);
+                }
+                Op::Divide(to, a, b) => divide!(to, at!(a), at!(b)),
+                Op::DivideK(to, a, b) => divide!(to, at!(a), constant!(b)),
+                Op::Remainder(to, a, b) => remainder!(to, at!(a), at!(b)),
+                Op::RemainderK(to, a, b) => remainder!(to, at!(a), constant!(b)),
+                Op::Range(to, a, b) => attempt!(self.range(to, a, b)),
+                Op::Negate(to, from) => attempt!(self.negate(to, from)),
+                Op::Step(register, increase) => {
+                    let change = if increase { 1 } else { -1 };
+                    match get!(register) {
+                        Value::Integer(value) if let Some(value) = value.checked_add(change) => {
+                            set!(register, Value::Integer(value));
+                        }
+                        _ => attempt!(self.step(register, increase)),
+                    }
+                }
+                Op::Logical(operand, operator, side) => {
+                    if !matches!(get!(operand), Value::Bool(_)) {
+                        break not_a_boolean(get!(operand), operator, side);
+                    }
+                }
+
+                Op::Jump(distance) => jump!(distance),
+                Op::JumpTrue(register, distance) => {
+                    if get!(register).is_true() {
+                        jump!(distance);
+                    }
+                }
+                Op::JumpFalse(register, distance) => {
+                    if !get!(register).is_true() {
+                        jump!(distance);
+                    }
+                }
+                Op::JumpSet(register, distance) => {
+                    if !get!(register).is_unset() {
+                        jump!(distance);
+                    }
+                }
+                Op::JumpEqual(a, b, wanted) => equal!(at!(a), at!(b), wanted, BinaryOp::Equal),
+                Op::JumpEqualK(a, b, wanted) => {
+                    equal!(at!(a), constant!(b), wanted, BinaryOp::Equal);
+                }
+                Op::JumpNotEqual(a, b, wanted) => {
+                    equal!(at!(a), at!(b), !wanted, BinaryOp::NotEqual);
+                }
+                Op::JumpLess(a, b, wanted) => {
+                    compare!(at!(a), at!(b), wanted, <, BinaryOp::Less);
+                }
+                Op::JumpLessK(a, b, wanted) => {
+                    compare!(at!(a), constant!(b), wanted, <, BinaryOp::Less);
+                }
+                Op::JumpLessEqual(a, b, wanted) => {
+                    compare!(at!(a), at!(b), wanted, <=, BinaryOp::LessEqual);
+                }
+                Op::JumpLessEqualK(a, b, wanted) => {
+                    compare!(at!(a), constant!(b), wanted, <=, BinaryOp::LessEqual);
+                }
+                Op::JumpGreater(a, b, wanted) => {
+                    compare!(at!(a), at!(b), wanted, >, BinaryOp::Greater);
+                }
+                Op::JumpGreaterK(a, b, wanted) => {
+                    compare!(at!(a), constant!(b), wanted, >, BinaryOp::Greater);
+                }
+                Op::JumpGreaterEqual(a, b, wanted) => {
+                    compare!(at!(a), at!(b), wanted, >=, BinaryOp::GreaterEqual);
+                }
+                Op::JumpGreaterEqualK(a, b, wanted) => {
+                    compare!(at!(a), constant!(b), wanted, >=, BinaryOp::GreaterEqual);
+                }
+                Op::JumpSame(a, b) => jump_when!(ops::same(get!(a), get!(b))),
+
+                Op::List(to, first, count) => self.make_list(to, first, count),
+                Op::Append(to, first, count) => self.append(to, first, count),
+                Op::Spread(to, from) => attempt!(self.spread(to, from)),
+                Op::Map(to) => self.make_map(to),
+                Op::SetEntry(to, key, value) => attempt!(self.set_entry(to, key, value)),
+                Op::GetIndex(to, object, index) => match (get!(object), get!(index)) {
+                    (Value::List(list), Value::Integer(index)) => {
+                        // A negative index becomes one far past the end.
+                        if !unsafe { list.copy(index as usize, at!(to)) } {
+                            set!(to, Value::Null);
+                        }
+                    }
+                    _ => attempt!(self.get_index(to, object, index)),
+                },
+                Op::SetIndex(object, index, value) => match (get!(object), get!(index)) {
+                    (Value::List(list), Value::Integer(index))
+                        if list.set(index as usize, get!(value)) => {}
+                    _ => attempt!(self.set_index(object, index, value)),
+                },
+                Op::GetProperty(to, object) => {
+                    let name = name!();
+                    frame!().pc = pc;
+                    attempt!(self.get_property(to, object, name));
+                }
+                Op::SetProperty(object, value) => {
+                    let name = name!();
+                    attempt!(self.set_property(object, value, name));
+                }
+                Op::Unpack(first, from, count) => attempt!(self.unpack(first, from, count)),
+                Op::ExpectMap(register) => attempt!(self.expect_map(register)),
+
+                Op::Walk(place, from) => attempt!(self.walk(place, from)),
+                Op::WalkRange(place, first, last) => {
+                    attempt!(self.walk_range(place, first, last));
+                }
+                Op::Next(place, value, key) => jump_when!(self.next(place, value, key)),
+
+                Op::Call(first, count) => call!(first, count),
+                Op::CallSpread(first) => {
+                    let count = self.spread_arguments(first);
+                    rebase!();
+                    call!(first, count);
+                }
+                Op::CallMethod(first, count) => {
+                    let name = name!();
+                    frame!().pc = pc;
+                    let is_done = attempt!(self.call_method(first, count as usize, name));
+                    rebase!();
+                    if !is_done {
+                        call!(first, count);
+                    }
+                }
+                Op::CallMethodSpread(first) => {
+                    let name = name!();
+                    let count = self.spread_arguments(first);
+                    frame!().pc = pc;
+                    let is_done = attempt!(self.call_method(first, count, name));
+                    rebase!();
+                    if !is_done {
+                        call!(first, count);
+                    }
+                }
+                Op::Return(from) => {
+                    copy!(0, at!(from));
+                    finish!();
+                }
+                Op::ReturnNull => {
+                    set!(0, Value::Null);
+                    finish!();
+                }
+
+                Op::Name(_) => unreachable!("the verifier checked"),
+            }
+        };
+
+        frame!().pc = unsafe { at.add(1) };
+        Err(self.unwind(fault, floor))
+    }
+
+    #[inline(always)]
+    fn is_interrupted(&self) -> bool {
+        self.interrupt.load(atomic::Ordering::Relaxed)
+    }
+
+    // The rest of the instructions, in the order of `Op`. Where one writes comes
+    // first here too.
+
+    /// A register of the call on top.
+    fn get(&self, register: Reg) -> Value {
+        self.stack[self.base() + register as usize]
+    }
+
+    fn set(&mut self, register: Reg, value: Value) {
+        let place = self.base() + register as usize;
+        self.stack[place] = value;
+    }
+
+    fn base(&self) -> usize {
+        self.frames[self.frames.len() - 1].base
+    }
+
+    #[inline(never)]
+    fn close_over(&mut self, to: Reg, index: u32) {
+        let around = self.frames[self.frames.len() - 1].function;
+        let chunk = around.chunk.functions[index as usize].clone();
+        let cells = chunk
+            .shared
+            .iter()
+            .map(|shared| match *shared {
+                Shared::Register(register) => cell(self.get(register)),
+                Shared::Upvalue(index) => around.cells[index as usize],
+            })
+            .collect();
+        let made = self.heap.add(Function { chunk, cells, globals: around.globals });
+        self.set(to, Value::Function(made));
+    }
+
+    #[inline(never)]
+    fn template(&mut self, to: Reg, first: Reg, count: u16) -> Outcome<()> {
+        let mut text = String::new();
+        for register in first..first + count {
+            display::write(&mut text, self.get(register));
+        }
+        let text = self.text(text)?;
+        self.set(to, text);
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn share(&mut self, to: Reg, value: Value) {
+        let cell = Value::Cell(self.heap.add(Cell::new(value)));
+        self.set(to, cell);
+    }
+
+    /// Arithmetic that the quick paths leave: overflow, division by zero, and
+    /// anything but numbers.
+    ///
+    /// # Safety
+    ///
+    /// The operands have to be a register or a constant.
+    #[inline(never)]
+    unsafe fn operate(
+        &mut self,
+        operator: BinaryOp,
+        to: Reg,
+        left: *const Value,
+        right: *const Value,
+    ) -> Outcome<()> {
+        // SAFETY: up to the caller.
+        let (left, right) = unsafe { (*left, *right) };
+        let answer = if let Some(answer) = ops::arithmetic(operator, left, right) {
+            answer?
+        } else {
+            match (operator, left, right) {
+                (BinaryOp::Add, Value::String(a), Value::String(b)) => {
+                    let mut text = String::with_capacity(a.len() + b.len());
+                    text.push_str(&a);
+                    text.push_str(&b);
+                    self.text(text)?
+                }
+                (_, Value::List(_), Value::List(_) | Value::Integer(_) | Value::Decimal(_))
+                | (_, Value::Integer(_) | Value::Decimal(_), Value::List(_)) => {
+                    return Err(fault(Kind::Internal, format!("arithmetic on lists {NOT_YET}")));
+                }
+                _ => return Err(ops::unsuited(operator, left, right)),
+            }
+        };
+        self.set(to, answer);
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn range(&mut self, to: Reg, first: Reg, last: Reg) -> Outcome<()> {
+        let (first, count) = ops::range(self.get(first), self.get(last))?;
+        if count > ops::MAX_ITEMS as i64 {
+            return Err(library::too_long());
+        }
+        let numbers = (first..).take(count as usize).map(Value::Integer).collect();
+        let numbers = self.heap.list(numbers);
+        self.set(to, numbers);
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn negate(&mut self, to: Reg, from: Reg) -> Outcome<()> {
+        self.set(to, ops::negate(self.get(from))?);
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn step(&mut self, register: Reg, increase: bool) -> Outcome<()> {
+        self.set(register, ops::step(self.get(register), increase)?);
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn make_list(&mut self, to: Reg, first: Reg, count: u16) {
+        let first = self.base() + first as usize;
+        let items = self.stack[first..first + count as usize].to_vec();
+        let made = self.heap.list(items);
+        self.set(to, made);
+    }
+
+    #[inline(never)]
+    fn append(&mut self, to: Reg, first: Reg, count: u16) {
+        let list = list(self.get(to));
+        for register in first..first + count {
+            list.push(self.get(register));
+        }
+    }
+
+    #[inline(never)]
+    fn spread(&mut self, to: Reg, from: Reg) -> Outcome<()> {
+        let value = self.get(from);
+        let Value::List(items) = value else {
+            let message = format!("cannot spread {}, only a list", value.type_name());
+            let help =
+                "`...` expands a list's elements in place, as in `f(...list)` or `[...list, 1]`";
+            return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
+        };
+        let to = list(self.get(to));
+        if to.len() + items.len() > ops::MAX_ITEMS {
+            return Err(library::too_long());
+        }
+        items.snapshot().into_iter().for_each(|item| to.push(item));
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn make_map(&mut self, to: Reg) {
+        let made = Value::Map(self.heap.add(Map::default()));
+        self.set(to, made);
+    }
+
+    #[inline(never)]
+    fn set_entry(&mut self, to: Reg, key: Reg, value: Reg) -> Outcome<()> {
+        let Value::Map(map) = self.get(to) else { unreachable!("the register holds a map") };
+        let as_written = self.get(key);
+        map.set(map_key(as_written)?, as_written, self.get(value));
+        Ok(())
+    }
+
+    /// `object[index]`, for what the quick path leaves.
+    #[inline(never)]
+    fn get_index(&mut self, to: Reg, object: Reg, index: Reg) -> Outcome<()> {
+        let (object, index) = (self.get(object), self.get(index));
+        let found = match object {
+            Value::List(list) => position(object, index)?.and_then(|index| list.get(index)),
+            Value::String(text) => position(object, index)?
+                .and_then(|index| text.chars().nth(index))
+                .map(|character| self.heap.string(character.to_string())),
+            Value::Map(map) => map.get(map_key(index)?),
+            _ => {
+                let message = format!("cannot index {}", object.type_name());
+                let help = "indexing works on lists, maps, and strings";
+                return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
+            }
+        };
+        self.set(to, found.unwrap_or(Value::Null));
+        Ok(())
+    }
+
+    /// `object[index] = value`, for what the quick path leaves.
+    #[inline(never)]
+    fn set_index(&mut self, object: Reg, index: Reg, value: Reg) -> Outcome<()> {
+        let (object, index, value) = (self.get(object), self.get(index), self.get(value));
+        match object {
+            Value::List(list) => {
+                let Some(place) = position(object, index)? else {
+                    let mut message = String::from("cannot assign to index ");
+                    display::write(&mut message, index);
+                    message.push_str(", which is before the start of the list");
+                    return Err(fault(Kind::Index, message));
+                };
+                if place >= ops::MAX_ITEMS {
+                    return Err(library::too_long());
+                }
+                if place >= list.len() {
+                    list.grow(place + 1);
+                }
+                list.set(place, value);
+                Ok(())
+            }
+            Value::Map(map) => {
+                map.set(map_key(index)?, index, value);
+                Ok(())
+            }
+            _ => {
+                let message = format!("cannot assign into {}", object.type_name());
+                let help = "only lists and maps can be assigned into by index";
+                Err(Box::new(Fault::new(Kind::Type, message).with_help(help)))
+            }
+        }
+    }
+
+    #[inline(never)]
+    fn get_property(&mut self, to: Reg, object: Reg, name: Symbol) -> Outcome<()> {
+        let object = self.get(object);
+        match object {
+            Value::Map(map) => {
+                let value = self.entry(map, name).unwrap_or(Value::Null);
+                self.set(to, value);
+                Ok(())
+            }
+            Value::Module(module) => {
+                let name = self.names.text(name);
+                let message = format!("module `{}` has no property `{name}`", module.name);
+                let mut fault = Fault::new(Kind::Property, message);
+                // This one is about the name, which the machine has just read, and
+                // not about the dot.
+                fault.position = self.position();
+                Err(Box::new(fault))
+            }
+            _ => {
+                let name = self.names.text(name);
+                let message = format!("cannot read property `{name}` of {}", object.type_name());
+                Err(fault(Kind::Property, message))
+            }
+        }
+    }
+
+    #[inline(never)]
+    fn set_property(&mut self, object: Reg, value: Reg, name: Symbol) -> Outcome<()> {
+        let object = self.get(object);
+        let Value::Map(map) = object else {
+            let message = format!("cannot set a property on {}", object.type_name());
+            let help = "properties can be set on class instances and on maps";
+            return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
+        };
+        let key = self.strings.get(name, &self.names, &mut self.heap);
+        map.set(map_key(key)?, key, self.get(value));
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn unpack(&mut self, first: Reg, from: Reg, count: u16) -> Outcome<()> {
+        let value = self.get(from);
+        let Value::List(list) = value else { return Err(wrong_pattern(value, "list")) };
+        for index in 0..count {
+            self.set(first + index, list.get(index as usize).unwrap_or(Value::Null));
+        }
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn expect_map(&mut self, register: Reg) -> Outcome<()> {
+        match self.get(register) {
+            Value::Map(_) => Ok(()),
+            value => Err(wrong_pattern(value, "map")),
+        }
+    }
+
+    /// Begins a loop. The three registers hold a copy of the items, the place of
+    /// the next, and how far apart they are: a map's are two apart, each key
+    /// before its value.
+    #[inline(never)]
+    fn walk(&mut self, place: Reg, from: Reg) -> Outcome<()> {
+        let (items, stride) = match self.get(from) {
+            Value::List(list) => (list.snapshot(), 1),
+            Value::Map(map) => {
+                let pairs = (0..map.len()).filter_map(|index| map.pair(index));
+                (pairs.flat_map(|(key, value)| [key, value]).collect(), 2)
+            }
+            other => {
+                let message = format!("cannot loop over {}", other.type_name());
+                let help = "`for ... in` walks a list or a map";
+                return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
+            }
+        };
+        let items = self.heap.list(items);
+        self.set(place, items);
+        self.set(place + 1, Value::Integer(0));
+        self.set(place + 2, Value::Integer(stride));
+        Ok(())
+    }
+
+    /// Begins a loop over numbers. The three registers hold the next one, its
+    /// place, and how many are left.
+    #[inline(never)]
+    fn walk_range(&mut self, place: Reg, first: Reg, last: Reg) -> Outcome<()> {
+        let (first, count) = ops::range(self.get(first), self.get(last))?;
+        self.set(place, Value::Integer(first));
+        self.set(place + 1, Value::Integer(0));
+        self.set(place + 2, Value::Integer(count));
+        Ok(())
+    }
+
+    /// Takes the next item, answering false when there are no more.
+    #[inline(never)]
+    fn next(&mut self, place: Reg, value: Reg, key: Reg) -> bool {
+        let (Value::Integer(index), Value::Integer(count)) =
+            (self.get(place + 1), self.get(place + 2))
+        else {
+            unreachable!("only `Walk` and `WalkRange` write these")
+        };
+        let found = match self.get(place) {
+            Value::Integer(next) if count > 0 => {
+                self.set(place, Value::Integer(next.wrapping_add(1)));
+                self.set(place + 1, Value::Integer(index + 1));
+                self.set(place + 2, Value::Integer(count - 1));
+                Some((Value::Integer(index), Value::Integer(next)))
+            }
+            Value::List(items) => {
+                self.set(place + 1, Value::Integer(index + count));
+                let index = index as usize;
+                match (count, items.get(index)) {
+                    (2, Some(key)) => items.get(index + 1).map(|value| (key, value)),
+                    (_, item) => item.map(|value| (Value::Integer(index as i64), value)),
+                }
+            }
+            _ => None,
+        };
+        let Some(found) = found else { return false };
+        if key != NO_REGISTER {
+            self.set(key, found.0);
+        }
+        self.set(value, found.1);
+        true
+    }
+
+    /// Calls something that is not a Ghost function, leaving its answer where
+    /// the callee was.
+    #[inline(never)]
+    fn call_native(&mut self, first: Reg, count: usize) -> Outcome<()> {
+        match self.get(first) {
+            Value::Native(callee) => {
+                let args = Args { start: self.base() + first as usize + 1, count };
+                let answer = (callee.run)(self, args)?;
+                self.set(first, answer);
+                Ok(())
+            }
+            other => {
+                let other = other.type_name();
+                let message = format!("cannot call {other}, which is not a function");
+                Err(fault(Kind::Type, message))
+            }
+        }
+    }
+
+    /// Puts the arguments of a spread call where a call expects them, which can
+    /// be past the caller's own registers, and answers how many there are.
+    #[inline(never)]
+    fn spread_arguments(&mut self, first: Reg) -> usize {
+        let args = list(self.get(first + 1)).snapshot();
+        let start = self.base() + first as usize + 1;
+        let end = start + args.len();
+        if end > self.stack.len() {
+            self.grow(end);
+        }
+        self.stack[start..end].copy_from_slice(&args);
+        args.len()
+    }
+
+    /// Calls a method written in Rust, leaving its answer where the object was.
+    /// Answers false if the method is a function the object holds, having put
+    /// that function there instead for the machine to call.
+    #[inline(never)]
+    fn call_method(&mut self, first: Reg, count: usize, name: Symbol) -> Outcome<bool> {
+        let object = self.get(first);
+        let args = Args { start: self.base() + first as usize + 1, count };
+        let answer = match object {
+            Value::List(list) if let Some(run) = self.methods.list.get(&name).copied() => {
+                run(self, list, args)?
+            }
+            Value::String(text) if let Some(run) = self.methods.string.get(&name).copied() => {
+                run(self, text, args)?
+            }
+            Value::Module(module) if let Some(native) = module.method(name) => {
+                (native.run)(self, args)?
+            }
+            Value::Map(map) if let Some(value) = self.entry(map, name) => {
+                self.set(first, value);
+                return Ok(false);
+            }
+            _ => return Err(self.no_method(object, name)),
+        };
+        self.set(first, answer);
+        Ok(true)
+    }
+
+    #[cold]
+    fn no_method(&self, object: Value, name: Symbol) -> Box<Fault> {
+        let name = self.names.text(name);
+        let kind = object.type_name();
+        if let Value::Module(module) = object {
+            let message = format!("module `{}` has no method `{name}`", module.name);
+            let fault = Fault::new(Kind::Property, message);
+            let known = module.methods.iter().map(|method| self.names.text(method.0));
+            return Box::new(match nearest(name, known) {
+                Some(meant) => {
+                    fault.with_help(format!("did you mean `{}.{meant}()`?", module.name))
+                }
+                None => fault,
+            });
+        }
+        if library::is_planned(object, name) {
+            return fault(Kind::Internal, format!("`{kind}.{name}()` {NOT_YET}"));
+        }
+        let article = if matches!(object, Value::Map(_)) { "a " } else { "" };
+        fault(Kind::Property, format!("{article}{kind} has no method `{name}`"))
+    }
+
+    /// A map's value under a name.
+    fn entry(&mut self, map: Gc<Map>, name: Symbol) -> Option<Value> {
+        let key = self.strings.get(name, &self.names, &mut self.heap);
+        Key::new(key).and_then(|key| map.get(key))
+    }
+
+    /// A string made by the program, if it is not absurdly long.
+    fn text(&mut self, text: String) -> Outcome {
+        if text.len() > ops::MAX_TEXT {
+            let message = format!("a string cannot be longer than {} bytes", ops::MAX_TEXT);
+            return Err(fault(Kind::Value, message));
+        }
+        Ok(self.heap.string(text))
+    }
+
+    // Faults
+
+    /// Gives up every call down to a number of them, noting each in the fault.
+    #[cold]
+    fn unwind(&mut self, mut fault: Box<Fault>, floor: usize) -> Box<Fault> {
+        if fault.position.is_none() {
+            fault.position = self.position();
+        }
+        while self.frames.len() > floor {
+            self.frames.pop();
+            if self.frames.len() > floor {
+                let frame = TraceFrame { name: Some(self.call_name()), position: self.position() };
+                *fault = fault.with_frame(frame);
+            }
+        }
+        fault
+    }
+
+    /// Where the call on top has got to.
+    fn position(&self) -> Option<Position> {
+        let frame = self.frames.last()?;
+        let chunk = &frame.function.chunk;
+        // SAFETY: `pc` is inside the code of its own function, or just past it.
+        let next = unsafe { frame.pc.offset_from(chunk.code.as_ptr()) } as usize;
+        let span = *chunk.spans.get(next.checked_sub(1)?)?;
+        (span != Span::default()).then_some(Position { source: chunk.source?, span })
+    }
+
+    /// The name of the function being called, as the call is written.
+    fn call_name(&self) -> String {
+        let written = self
+            .position()
+            .map(|position| position.span.of(self.sources.text(position.source)))
+            .filter(|text| display::is_name(text));
+        format!("{}()", written.unwrap_or("function"))
+    }
+
+    #[cold]
+    fn undefined(&self, name: Symbol, at: *const Op) -> Box<Fault> {
+        let name = self.names.text(name);
+        let fault = Fault::new(Kind::Name, format!("`{name}` is not defined"));
+        let import = |module: &str| format!("import it: `import \"ghost:{module}\"`");
+        if library::MODULES.contains(&name) {
+            let help = format!("`{name}` is not a global — {}", import(name));
+            return Box::new(fault.with_help(help));
+        }
+        let visible = self.visible_names(at);
+        let known = visible.iter().map(|name| self.names.text(*name));
+        let help = if let Some(meant) = nearest(name, known) {
+            format!("did you mean `{meant}`?")
+        } else if let Some(meant) = nearest(name, library::MODULES) {
+            format!("did you mean `{meant}`? {}", import(meant))
+        } else {
+            return Box::new(fault);
+        };
+        Box::new(fault.with_help(help))
+    }
+
+    /// Every name an instruction of the call on top could have used.
+    fn visible_names(&self, at: *const Op) -> Vec<Symbol> {
+        let frame = &self.frames[self.frames.len() - 1];
+        let chunk = &frame.function.chunk;
+        // SAFETY: `at` is the instruction the call has got to.
+        let at = unsafe { at.offset_from(chunk.code.as_ptr()) } as u32;
+        let mut visible = Vec::new();
+
+        let starts = &chunk.scope_starts;
+        let last = starts.partition_point(|start| start.0 <= at);
+        let mut scope = last.checked_sub(1).and_then(|index| starts[index].1);
+        while let Some(index) = scope {
+            let found = &chunk.scopes[index as usize];
+            for &(name, location, since) in &found.names {
+                let is_set = match location {
+                    Location::Outside => true,
+                    _ if since > at => false,
+                    Location::Register(register) => {
+                        !self.stack[frame.base + register as usize].is_unset()
+                    }
+                    Location::Cell(register) => match self.stack[frame.base + register as usize] {
+                        Value::Cell(cell) => !cell.get().is_unset(),
+                        _ => false,
+                    },
+                };
+                if is_set {
+                    visible.push(name);
+                }
+            }
+            scope = found.outer;
+        }
+
+        let globals = frame.function.globals;
+        let set = (0..globals.len() as u32).filter(|place| globals.is_set(*place));
+        visible.extend(set.map(|place| globals.name(place)));
+        visible.extend(self.builtins.keys());
+        visible
+    }
+}
+
+/// Compares two values that are not both whole numbers or both decimals.
+///
+/// # Safety
+///
+/// Each has to be a register or a constant.
+#[inline(never)]
+unsafe fn compare(operator: BinaryOp, left: *const Value, right: *const Value) -> Outcome<bool> {
+    // SAFETY: up to the caller.
+    let (left, right) = unsafe { (*left, *right) };
+    if matches!(operator, BinaryOp::Equal | BinaryOp::NotEqual) {
+        return ops::equal(operator, left, right);
+    }
+    let order = ops::order(operator, left, right)?;
+    Ok(order.is_some_and(|order| match operator {
+        BinaryOp::Less => order.is_lt(),
+        BinaryOp::LessEqual => order.is_le(),
+        BinaryOp::Greater => order.is_gt(),
+        _ => order.is_ge(),
+    }))
+}
+
+// What the compiler puts in a register, it can be relied on to be there.
+
+fn cell(value: Value) -> Gc<Cell<Value>> {
+    let Value::Cell(cell) = value else { unreachable!("the register holds a shared variable") };
+    cell
+}
+
+fn list(value: Value) -> Gc<List> {
+    let Value::List(list) = value else { unreachable!("the register holds a list") };
+    list
+}
+
+/// An index into a list or string. One before the start is no index at all.
+fn position(object: Value, index: Value) -> Outcome<Option<usize>> {
+    let index = match index {
+        Value::Integer(index) => index,
+        Value::Decimal(number) => match whole(number) {
+            Some(index) => index,
+            // Past either end, whichever way it is looked at.
+            None if number.trunc() == number => return Ok(None),
+            None => {
+                let message = format!("a {} index has to be a whole number", object.type_name());
+                return Err(fault(Kind::Index, message));
+            }
+        },
+        _ => {
+            let (object, index) = (object.type_name(), index.type_name());
+            let message = format!("a {object} index has to be a number, got {index}");
+            return Err(fault(Kind::Type, message));
+        }
+    };
+    Ok(usize::try_from(index).ok())
+}
+
+/// A value as a map's key.
+fn map_key(value: Value) -> Outcome<Key> {
+    if let Some(key) = Key::new(value) {
+        return Ok(key);
+    }
+    Err(match value {
+        Value::Decimal(_) => fault(Kind::Value, "NaN cannot be used as a map key"),
+        _ => {
+            let message = format!("{} cannot be used as a map key", value.type_name());
+            let help = "a map key has to be a string, a number, or a boolean";
+            Box::new(Fault::new(Kind::Type, message).with_help(help))
+        }
+    })
+}
+
+#[cold]
+fn too_deep() -> Box<Fault> {
+    let message = format!("call depth of {MAX_CALLS} exceeded");
+    let help =
+        "a function is almost certainly calling itself without ever stopping; check its base case";
+    Box::new(Fault::new(Kind::Value, message).with_help(help))
+}
+
+#[cold]
+fn stopped() -> Box<Fault> {
+    fault(Kind::System, "the program was stopped")
+}
+
+#[cold]
+fn not_a_boolean(value: Value, operator: LogicalOp, side: Side) -> Box<Fault> {
+    let operator = if operator == LogicalOp::And { "and" } else { "or" };
+    let side = if side == Side::Left { "left" } else { "right" };
+    let message = format!("cannot use `{operator}` with {} on the {side}", value.type_name());
+    let mut fault = Fault::new(Kind::Type, message);
+    if matches!(value, Value::Null) {
+        fault = fault.with_help("compare it first, as in `x != null`");
+    }
+    Box::new(fault)
+}
+
+#[cold]
+fn wrong_pattern(value: Value, wanted: &str) -> Box<Fault> {
+    let message = format!("cannot destructure {} as a {wanted}", value.type_name());
+    let help = format!("a {wanted} pattern needs a {wanted} on the right of `=`");
+    Box::new(Fault::new(Kind::Type, message).with_help(help))
+}

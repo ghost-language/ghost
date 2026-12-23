@@ -81,7 +81,7 @@ type error: function cannot be used as a map key
   |
   = help: a map key has to be a string, a number, or a boolean
 
-=== error-handling-10
+=== error-handling-10 [L37]
 function foo() { a } foo()
 --- err
 name error: `a` is not defined
@@ -91,11 +91,27 @@ name error: `a` is not defined
   |                  ^
   |
   = in foo(), called at main.gs:1:22
+--- go err
+name error: `a` is not defined
+ --> main.gs:1:18
+  |
+1 | function foo() { a } foo()
+  |                  ^
+  |
+  = in foo(), called at main.gs:1:22
   = help: did you mean `os`? import it: `import "ghost:os"`
 
-=== error-handling-11
+=== error-handling-11 [L37]
 class Test { function foo() { a } } test = new Test() test.foo()
 --- err
+name error: `a` is not defined
+ --> main.gs:1:31
+  |
+1 | class Test { function foo() { a } } test = new Test() test.foo()
+  |                               ^
+  |
+  = in Test.foo(), called at main.gs:1:60
+--- go err
 name error: `a` is not defined
  --> main.gs:1:31
   |

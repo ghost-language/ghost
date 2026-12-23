@@ -7,9 +7,15 @@ console.log(type(result), result)
 --- out
 function function
 
-=== spread-expression-1
+=== spread-expression-1 [L37]
 f(...a)
 --- err
+name error: `f` is not defined
+ --> main.gs:1:1
+  |
+1 | f(...a)
+  | ^
+--- go err
 name error: `f` is not defined
  --> main.gs:1:1
   |
@@ -18,9 +24,15 @@ name error: `f` is not defined
   |
   = help: did you mean `os`? import it: `import "ghost:os"`
 
-=== spread-expression-2
+=== spread-expression-2 [L37]
 f(1, ...a, 2)
 --- err
+name error: `f` is not defined
+ --> main.gs:1:1
+  |
+1 | f(1, ...a, 2)
+  | ^
+--- go err
 name error: `f` is not defined
  --> main.gs:1:1
   |
@@ -29,9 +41,15 @@ name error: `f` is not defined
   |
   = help: did you mean `os`? import it: `import "ghost:os"`
 
-=== spread-expression-3
+=== spread-expression-3 [L37]
 [...a, 1]
 --- err
+name error: `a` is not defined
+ --> main.gs:1:5
+  |
+1 | [...a, 1]
+  |     ^
+--- go err
 name error: `a` is not defined
  --> main.gs:1:5
   |
@@ -97,9 +115,15 @@ name error: `bar` is not defined
 1 | for (x in bar) { true }
   |           ^^^
 
-=== if-expressions
+=== if-expressions [L37]
 if (x < y) { x }
 --- err
+name error: `x` is not defined
+ --> main.gs:1:5
+  |
+1 | if (x < y) { x }
+  |     ^
+--- go err
 name error: `x` is not defined
  --> main.gs:1:5
   |
@@ -108,9 +132,15 @@ name error: `x` is not defined
   |
   = help: did you mean `os`? import it: `import "ghost:os"`
 
-=== if-else-expressions
+=== if-else-expressions [L37]
 if (x < y) { x } else { y }
 --- err
+name error: `x` is not defined
+ --> main.gs:1:5
+  |
+1 | if (x < y) { x } else { y }
+  |     ^
+--- go err
 name error: `x` is not defined
  --> main.gs:1:5
   |
@@ -284,9 +314,15 @@ console.log(type(result), result)
 --- out
 map {foo: 1, bar: 2, baz: 3}
 
-=== map-literals-with-shorthand-keys
+=== map-literals-with-shorthand-keys [L37]
 {foo, bar, baz: 3}
 --- err
+name error: `foo` is not defined
+ --> main.gs:1:2
+  |
+1 | {foo, bar, baz: 3}
+  |  ^^^
+--- go err
 name error: `foo` is not defined
  --> main.gs:1:2
   |
@@ -371,9 +407,15 @@ console.log(type(result), result)
 --- out
 trait trait
 
-=== new-expression-1
+=== new-expression-1 [L37]
 new Person()
 --- err
+name error: `Person` is not defined
+ --> main.gs:1:5
+  |
+1 | new Person()
+  |     ^^^^^^
+--- go err
 name error: `Person` is not defined
  --> main.gs:1:5
   |
@@ -382,9 +424,15 @@ name error: `Person` is not defined
   |
   = help: did you mean `json`? import it: `import "ghost:json"`
 
-=== new-expression-2
+=== new-expression-2 [L37]
 new Person
 --- err
+name error: `Person` is not defined
+ --> main.gs:1:5
+  |
+1 | new Person
+  |     ^^^^^^
+--- go err
 name error: `Person` is not defined
  --> main.gs:1:5
   |
@@ -393,9 +441,15 @@ name error: `Person` is not defined
   |
   = help: did you mean `json`? import it: `import "ghost:json"`
 
-=== new-expression-3
+=== new-expression-3 [L37]
 new Person("kai", 5)
 --- err
+name error: `Person` is not defined
+ --> main.gs:1:5
+  |
+1 | new Person("kai", 5)
+  |     ^^^^^^
+--- go err
 name error: `Person` is not defined
  --> main.gs:1:5
   |
@@ -404,9 +458,15 @@ name error: `Person` is not defined
   |
   = help: did you mean `json`? import it: `import "ghost:json"`
 
-=== new-binds-tighter-than-calls
+=== new-binds-tighter-than-calls [L37]
 new Person().greet()
 --- err
+name error: `Person` is not defined
+ --> main.gs:1:5
+  |
+1 | new Person().greet()
+  |     ^^^^^^
+--- go err
 name error: `Person` is not defined
  --> main.gs:1:5
   |

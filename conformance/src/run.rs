@@ -4,7 +4,7 @@ use crate::case::{Case, Expectation, GoBehaviour, Report};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use std::{fs, io, thread};
@@ -106,7 +106,7 @@ pub fn run(binary: &Path, root: &Path, case: &Case) -> io::Result<Outcome> {
     let mut answers = String::new();
     if !case.requests.is_empty() {
         for request in &case.requests {
-            answers += &ask(&port, request, patience)?;
+            answers += &ask(&mut child, &port, request, patience)?;
         }
         child.kill()?;
     }
@@ -141,13 +141,15 @@ fn listen() -> io::Result<TcpListener> {
 }
 
 /// Sends one request and describes the answer. The server may still be starting,
-/// so a refused connection is tried again until patience runs out.
-fn ask(port: &str, request: &str, patience: Duration) -> io::Result<String> {
+/// so a refused connection is tried again until patience runs out or it exits.
+fn ask(server: &mut Child, port: &str, request: &str, patience: Duration) -> io::Result<String> {
     let started = Instant::now();
     let mut stream = loop {
         match TcpStream::connect(format!("localhost:{port}")) {
             Ok(stream) => break stream,
-            Err(_) if started.elapsed() < patience => thread::sleep(Duration::from_millis(10)),
+            Err(_) if started.elapsed() < patience && server.try_wait()?.is_none() => {
+                thread::sleep(Duration::from_millis(10))
+            }
             Err(why) => return Ok(format!("{request} -> {}\n", why.kind())),
         }
     };
@@ -278,6 +280,14 @@ pub fn judge(case: &Case, outcome: &Outcome, implementation: Implementation) -> 
         "Go already does what Rust should, so this is not a divergence: remove the ledger entry"
             .into()
     })
+}
+
+/// Whether the Rust implementation stopped at something it says it lacks. That is
+/// a gap, which the plan knows about, and not a wrong answer.
+pub fn is_unfinished(outcome: &Outcome) -> bool {
+    outcome.err.starts_with("internal error: ")
+        && outcome.err.lines().next().is_some_and(|line| line.contains(" is not in the Rust "))
+        || outcome.err.starts_with("usage: ghost <file>")
 }
 
 fn compare(expected: &Expectation, outcome: &Outcome) -> Option<String> {
