@@ -149,7 +149,10 @@ jobs:
     - name: Install the latest release
       run: |
         sh < install.sh
-        ~/.ghost/bin/ghost examples/fib.gs
+        # The latest release may be older than the examples, so this is a
+        # program that every version reads.
+        echo 'console.log("installed", 1 + 1);' > installed.gs
+        test "$(~/.ghost/bin/ghost installed.gs)" = "installed 2"
 
   # The release workflow is only exercised when a release is published, by
   # which point the tag is already cut and a broken .goreleaser.yml is
