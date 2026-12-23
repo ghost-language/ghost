@@ -429,7 +429,25 @@ one is used by a function that may run before its `let`.
 
 Reports should be a pleasure to read, and so should everything else `ghost` prints:
 the prompt, `check`, `test`. Charm's Bubble Tea and Lip Gloss are the model. The
-look is being drawn before it is built. What it has to do:
+look was drawn and agreed before being built:
+
+```
+ TYPE ERROR   Can't add a number and a string
+
+  shop.gs:4
+  3 │   let subtotal = price * count;
+  4 │   return subtotal + label;
+    │          ────┬───   ──┬──
+    │              │        ╰ string  "each"
+    │              ╰ number  24
+
+  Try  put both in a template
+     return `${subtotal} ${label}`;
+
+  called from  total()  shop.gs:9
+```
+
+What it has to do:
 
 - **Say what was in the values,** not only their types: `number 24` under one side
   of the `+`, `string "each"` under the other.
@@ -437,11 +455,20 @@ look is being drawn before it is built. What it has to do:
 - **Offer the corrected line** where Ghost knows it, ready to copy.
 - **Speak plainly.** "There is no variable called `totl`", then "Did you mean
   `total`?"
+- **Say where a bad value came from.** For `player.name` when `player` is `null`, the
+  line that gave `player` its value, and what makes that `null`.
 - **Put several mistakes in one list,** with how many there are.
+- **Fold up what repeats:** "the same call 9,997 more times".
+- **Show only what differs** when `test` compares two lists or maps.
 - **Fit a narrow window,** and stay readable without colour. What goes to a file or a
   pipe has no boxes or colour, and `--json` is for programs that read it.
 
-There is one renderer, as now. Our own code draws all of this.
+Two more come after those: a way to look around after a crash, with the calls on one
+side and their variables on the other, and a watch mode that runs a program again
+when a file is saved and says when a mistake is gone.
+
+There is one renderer, as now. It draws with the pieces that *Programs in the
+terminal* gives everybody.
 
 ### Waiting
 
@@ -488,7 +515,7 @@ What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`
 | | `crypto` | Hashes, signatures, passwords, unguessable numbers |
 | | `database` | SQLite first, one set of functions for any other later |
 | **3. Tools** | `process` | Run other programs, read what they print |
-| | `terminal` | Flags, colour, keys, progress, tables |
+| | `terminal` | *Programs in the terminal*, below. It comes first |
 | | `archive` | Zip and gzip |
 | | `test`, `log` | For `ghost test`, and for programs that run for months |
 | **4. Desktop and games** | From Lumen and Rune | Windows, drawing, sound, input |
@@ -502,6 +529,62 @@ What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`
   *Dependencies* when it is reached. The rest is `std` and our own code.
 - **What does not belong here comes from packages,** which need a design of their
   own after 1.0.
+
+### Programs in the terminal
+
+`ghost:terminal` covers what Charm's packages do for Go, in one module with one
+way of doing things. Three sizes of it, each built from the one before:
+
+```ghost
+import { App, box, column, choose, run, style } from "ghost:terminal";
+
+const title = style({ color: "pink", bold: true });
+
+// Something nice to print.
+console.log(box(title("Saved"), { border: "rounded", padding: 1 }));
+
+// A question.
+const level = await choose("How hard?", ["Easy", "Normal", "Hard"]);
+
+// A whole program.
+class Counter extends App {
+    count = 0;
+
+    key(key) {
+        if (key == "up") { this.count++; }
+        if (key == "q") { this.quit(this.count); }
+    }
+
+    view() {
+        return column([title("Counter"), `${this.count}`]);
+    }
+}
+
+const count = await run(new Counter());
+```
+
+| Part | What is in it | Charm's own |
+|---|---|---|
+| **Drawing** | Styles, borders, padding, `row`, `column`, `box`, tables, lists, trees, Markdown, coloured code, small charts | Lip Gloss, Glamour, ntcharts |
+| **Questions** | `ask`, `confirm`, `choose`, `search`, a form of several, `progress` and a spinner around work | Huh, Gum |
+| **Programs** | `App`, keys, mouse, pasting, size changes, timers, the whole screen or a few lines of it | Bubble Tea |
+| **Ready-made parts** | Text field and area, list with search, table, scrolling, tabs, file picker, key help | Bubbles |
+| **Motion** | Values that ease or spring to where they are going | Harmonica |
+| **Flags** | Commands, options and the help page for them | Cobra, Fang |
+
+- **An `App` keeps what it knows in its fields and says how that looks in
+  `view()`.** Nothing else draws. The screen is compared with the last one and only
+  what changed is written, so there is no flicker.
+- **What takes time is `await`ed,** and the program goes on answering keys.
+- **A part is an `App` too,** so parts go inside parts.
+- **Without a terminal** the same program prints plain text, and a question reads a
+  line. Colours are lowered to what the terminal can show, and `NO_COLOR` holds.
+- **A test can press keys and read the screen** without a terminal.
+- **A crash gives the terminal back first,** then prints its report.
+- **Our own code,** on what `ghost-cli` already does to edit a line.
+
+It needs classes and `await`, so it is the first module after them. The drawing part
+is written before that, in Rust, for Ghost's own reports.
 
 ### Classes
 
