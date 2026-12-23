@@ -425,6 +425,24 @@ one is used by a function that may run before its `let`.
   without running, also as JSON for editors and agents, and `ghost test` runs
   tests.
 
+### What the terminal shows
+
+Reports should be a pleasure to read, and so should everything else `ghost` prints:
+the prompt, `check`, `test`. Charm's Bubble Tea and Lip Gloss are the model. The
+look is being drawn before it is built. What it has to do:
+
+- **Say what was in the values,** not only their types: `number 24` under one side
+  of the `+`, `string "each"` under the other.
+- **Show the lines around the mistake,** coloured as code.
+- **Offer the corrected line** where Ghost knows it, ready to copy.
+- **Speak plainly.** "There is no variable called `totl`", then "Did you mean
+  `total`?"
+- **Put several mistakes in one list,** with how many there are.
+- **Fit a narrow window,** and stay readable without colour. What goes to a file or a
+  pipe has no boxes or colour, and `--json` is for programs that read it.
+
+There is one renderer, as now. Our own code draws all of this.
+
 ### Waiting
 
 ```ghost
