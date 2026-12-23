@@ -26,7 +26,8 @@ cargo run --release -p ghost-conformance -- --go target/ghost
 cargo build --release
 cargo run --release -p ghost-conformance -- --rust target/release/ghost
 cargo test      # the Rust front end against every case, and its own tests
-cargo +nightly miri test -p ghost-lang      # after changing `unsafe` code
+# after changing `unsafe` code
+MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-deterministic-floats" cargo +nightly miri test -p ghost-lang
 ```
 
 A program goes from `scanner.rs` through `parser/` to a `tree.rs`, from there

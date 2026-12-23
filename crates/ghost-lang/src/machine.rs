@@ -1474,6 +1474,10 @@ fn too_deep() -> Box<Fault> {
 
 /// Roughly where the machine's own stack has got to.
 fn stack_address() -> usize {
+    // Miri gives every variable an address of its own choosing.
+    if cfg!(miri) {
+        return 0;
+    }
     let here = 0_u8;
     (&raw const here).addr()
 }

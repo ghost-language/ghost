@@ -277,6 +277,7 @@ fn literals() {
 /// Every way of nesting, just within the limit and then far beyond it, on the
 /// smallest stack a host is likely to have.
 #[test]
+#[cfg_attr(miri, ignore = "takes minutes")]
 fn nesting_has_a_limit_and_reaching_it_is_safe() {
     let nested = |open: &str, middle: &str, close: &str, count: usize| {
         open.repeat(count) + middle + &close.repeat(count)
@@ -335,7 +336,7 @@ fn accepts(text: &str) -> bool {
 
 #[test]
 fn a_long_program_is_not_a_deep_one() {
-    let long = 100_000;
+    let long = if cfg!(miri) { 500 } else { 100_000 };
     for text in [
         "/* a */ // b\n# c\n".repeat(long),
         "x = 1\n".repeat(long),
