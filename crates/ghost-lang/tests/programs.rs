@@ -364,3 +364,41 @@ fn a_host_can_set_the_seed() {
     let numbers: Vec<_> = printed.lines().collect();
     assert_eq!(numbers[0], numbers[1]);
 }
+
+#[test]
+fn ending_a_program_does_not_end_the_host() {
+    let output = Output::default();
+    let mut ghost = Interpreter::new(output.clone());
+    let program = "import \"ghost:os\"\nconsole.log(os.args())\nos.exit(3, \"bye\")\nnope()";
+    ghost.set_arguments(["main.gs", "a"]);
+    assert_eq!(ghost.run("main.gs", program), Ok(()));
+    assert_eq!(ghost.exit_status(), Some(3));
+    assert_eq!(output.0.take(), b"[\"main.gs\", \"a\"]\nbye\n");
+    ghost.run("main.gs", "1").unwrap();
+    assert_eq!(ghost.exit_status(), None);
+}
+
+#[test]
+fn a_sleeping_program_can_be_stopped() {
+    let mut ghost = Interpreter::new(io::sink());
+    let stopper = ghost.stopper();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(30));
+        stopper.stop();
+    });
+    let faults = ghost.run("main.gs", "import \"ghost:os\"\nos.sleep(60000)").unwrap_err();
+    assert_eq!(faults[0].kind, Kind::System);
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "uses files")]
+fn a_file_that_is_not_text_is_refused() {
+    let folder = env::temp_dir().join(format!("ghost-bytes-{}", process::id()));
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("data"), b"text\xff").unwrap();
+    let mut ghost = Interpreter::new(io::sink());
+    ghost.set_directory(&folder);
+    let faults = ghost.run("main.gs", "import \"ghost:file\"\nfile.read(\"data\")").unwrap_err();
+    fs::remove_dir_all(&folder).unwrap();
+    assert!(faults[0].message.ends_with("it is not text from byte 4 on"), "{}", faults[0].message);
+}

@@ -170,3 +170,12 @@ value error: `math.percentile()` expects a position between 0 and 100, got NaN
 --- go err
 internal error: Ghost stopped unexpectedly: runtime error: index out of range [-9223372036854775808]
   = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include
+
+=== encoding-a-map-inside-with-number-keys [C7]
+import "ghost:json"
+console.log(json.encode([{1: "a", true: "b"}]))
+--- out
+[{"1":"a","true":"b"}]
+--- go err
+internal error: Ghost stopped unexpectedly: interface conversion: object.Object is *object.Number, not *object.String
+  = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include

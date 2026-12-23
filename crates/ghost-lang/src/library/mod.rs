@@ -6,10 +6,14 @@
 
 pub(crate) mod arguments;
 mod console;
+mod file;
+mod json;
 mod list;
 mod map;
 mod math;
 mod number;
+mod os;
+mod path;
 mod pattern;
 pub(crate) mod random;
 pub(crate) mod string;
@@ -135,9 +139,21 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let console = module("console", &[console::METHODS], &[], heap, names);
     let math = module("math", &math::ALL, math::CONSTANTS, heap, names);
     let random = module("random", &[random::METHODS], random::PROPERTIES, heap, names);
+    let file = module("file", &[file::METHODS], &[], heap, names);
+    let json = module("json", &[json::METHODS], &[], heap, names);
+    let os = module("os", &[os::METHODS], os::PROPERTIES, heap, names);
+    let path = module("path", &[path::METHODS], &[], heap, names);
     let type_of = Value::Native(heap.add(type_of));
     let globals = [("console", console), ("type", type_of)];
-    let entries = globals.into_iter().chain([("math", math), ("random", random)]).collect();
+    let others = [
+        ("file", file),
+        ("json", json),
+        ("math", math),
+        ("os", os),
+        ("path", path),
+        ("random", random),
+    ];
+    let entries = globals.into_iter().chain(others).collect();
     let globals = globals.iter().map(|(name, value)| (names.intern(name), *value)).collect();
     (Scheme { name: SCHEME, entries }, globals)
 }

@@ -198,3 +198,111 @@ POST ghost.test HTTP/1.1 1 1
 9 some text
 GET /missing -> 404
 404 page not found
+
+=== paths-that-need-tidying
+import "ghost:path"
+console.log(path.join("a", "", "b//c/."), path.join("", ""), path.join("/", "../a"), path.join("..", "..", "a"), path.join("a", ".."))
+console.log(path.basename("a/b/"), path.basename("/"), path.dirname("/a"), path.dirname("a//b/"), path.dirname("../a"))
+console.log(path.extname(".hidden"), path.extname("a.b/c"), path.extname("a."), path.isAbsolute(""))
+--- out
+a/b/c  /a ../../a .
+b / / a/b ..
+.hidden  . false
+
+=== json-escapes
+import "ghost:json"
+v = json.decode("[\"\\u0041\\/\\b\\f\\ud83d\\ude00\", \"\\ud83d!\", 1E+2, -0.5e-3, 1e-7]")
+console.log(v[0].length(), v[1].length(), v[2], v[3])
+console.log(json.encode(v))
+--- out
+5 2 100 -0.0005
+["A/\b\f😀","�!",100,-0.0005,1e-7]
+
+=== json-keys-that-are-not-strings
+import "ghost:json"
+console.log(json.encode({1: "a"}), json.encode({true: "b"}), json.encode({2.5: "c"}))
+--- out
+{"1":"a"} {"true":"b"} {"2.5":"c"}
+
+=== json-numbers-that-are-not
+import "ghost:json"
+json.decode("[01]")
+--- fault value error at 2:6
+
+=== json-with-a-bare-line-break
+import "ghost:json"
+json.decode("[\"a\nb\"]")
+--- fault value error at 2:6
+
+=== json-with-no-list-or-map
+import "ghost:json"
+json.decode(" 1 ")
+--- err
+value error: `json.decode()` expects a JSON object or array at the top level
+ --> main.gs:2:6
+  |
+2 | json.decode(" 1 ")
+  |      ^^^^^^
+  |
+  = help: wrap the value in `[` and `]` to decode it as a list
+
+=== json-of-a-number-that-is-not-one
+import "ghost:json"
+import "ghost:math"
+json.encode([math.nan])
+--- fault value error at 3:6
+
+=== json-nested-too-deeply
+import "ghost:json"
+text = "[]"
+for (i = 0; i < 9999; i++) { text = "[" + text + "]" }
+json.decode(text)
+console.log("deep enough")
+json.decode("[" + text + "]")
+--- out
+deep enough
+--- fault value error at 6:6
+
+=== exit-with-a-message
+import "ghost:os"
+numbers = [1, 2, 3]
+numbers.map(function(n) {
+	console.write(n)
+	if (n == 2) { os.exit(0, " done") }
+})
+--- out
+12 done
+--- exit 0
+
+=== sleeping-backwards
+import "ghost:os"
+os.sleep(1)
+os.sleep(-1)
+--- err
+value error: `os.sleep()` expects a duration of zero or greater, got -1
+ --> main.gs:3:4
+  |
+3 | os.sleep(-1)
+  |    ^^^^^
+
+=== folders
+import "ghost:file"
+file.mkdir("a/b/c")
+file.append("a/b/c/x.txt", "x")
+file.append("a/b/a.txt", "")
+console.log(file.list("a/b").length(), file.list("a/./b/../b/c")[0], file.exists("nothing/../a"))
+file.delete("a/b/c")
+--- out
+2 x.txt true
+--- fault system error at 6:6
+
+=== reading-a-folder
+import "ghost:file"
+file.mkdir("d")
+file.read("d")
+--- err
+system error: `file.read()` failed: read <dir>/d: is a directory
+ --> main.gs:3:6
+  |
+3 | file.read("d")
+  |      ^^^^

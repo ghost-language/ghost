@@ -1,7 +1,7 @@
 //! The Ghost scripting language.
 //!
 //! This is the Rust implementation, under construction: see `RUST.md` in the
-//! repository. So far its library is `console`, `math` and `random`.
+//! repository. So far its library lacks `date`, `ghost` and `http`.
 //!
 //! ```
 //! let mut ghost = ghost_lang::Interpreter::new(std::io::stdout());

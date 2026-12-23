@@ -11,7 +11,7 @@
 //! > Cephes Math Library Release 2.8: June, 2000
 //! > Copyright 1984, 1987, 1989, 1992, 2000 by Stephen L. Moshier
 
-use std::f64::consts::PI;
+use std::f64::consts::{EULER_GAMMA, PI};
 
 /// `c[0] + c[1] x + c[2] x² + …`
 fn series<const N: usize>(x: f64, factors: &[f64; N]) -> f64 {
@@ -422,8 +422,7 @@ pub(super) fn gamma(x: f64) -> f64 {
     }
     while x < 2.0 {
         if x.abs() < 1e-9 {
-            const EULER: f64 = 0.577_215_664_901_532_9;
-            return product / ((1.0 + EULER * x) * x);
+            return product / ((1.0 + EULER_GAMMA * x) * x);
         }
         product /= x;
         x += 1.0;

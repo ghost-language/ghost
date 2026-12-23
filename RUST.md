@@ -28,7 +28,7 @@ Go implementation.
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 96 entries. The ones that matter most:
+  §4 lists 98 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -154,7 +154,7 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | C4 | Eight million consecutive comment lines overflow the scanner. | Skip comments in a loop. | run |
 | C5 | `l[99999999999] = 1`, `1..100000000000`, `"ab".repeat(99999999999999)` and `math.zeros(99999999999)`, or as many from `linspace` or `reshape`, exhaust memory. | Check the size first and raise a `Value` error. Hosts can set the limit. | run |
 | C6 | `math.identity(200000)` does the same through its product. | The same check, on the total. | run |
-| C7 | `list.chunk` with a huge size, `math.randomInt` over the full range, `math.percentile` at `NaN`, and registering one HTTP path twice are each reported as an internal error. | Ordinary results or ordinary faults. | run |
+| C7 | `list.chunk` with a huge size, `math.randomInt` over the full range, `math.percentile` at `NaN`, `json.encode([{1: 2}])`, and registering one HTTP path twice are each reported as an internal error. | Ordinary results or ordinary faults. | run |
 | C8 | `math.isPrime(9223372036854775783)` did not finish in 5 seconds; the divisor check overflows, so it cannot. | Deterministic Miller–Rabin. | run |
 | C9 | `class A { c = new A() }` followed by `new A()` overflows the stack: setting a field does not count as a call. | It counts. | run |
 
@@ -189,7 +189,7 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | S5 | `json.decode` passes integers through floating point: `9007199254740993` → `…992`. | Keep integers exact. | | run |
 | S6 | `json.encode({a: []})` → `{"a":null}`. | `{"a":[]}`. | yes | run |
 | S7 | `json.encode` writes dates, durations and functions as `null`. | Dates and durations as ISO strings; anything else a `Type` error. | yes | run |
-| S8 | `json.encode` sorts keys and escapes `<`, `>`, `&`. | Keep insertion order; do not escape. | yes | run |
+| S8 | `json.encode` sorts keys and escapes `<`, `>`, `&`, U+2028 and U+2029. | Keep insertion order; do not escape. | yes | run |
 | S9 | `random.random(-5, -1)` and `random.random(-10)` ignore their bounds. | Honour them. | yes | run |
 | S10 | `math.min(math.nan, 1)` is `NaN` but `math.min(1, math.nan)` is 1. The same goes for `max` and `maximum`; `median`, `percentile` and `mode` answer some other number, and `math.sort` leaves the list out of order. | `NaN` whenever one is present. Sorting puts it last. | yes | run |
 | S11 | `math.transpose` turns integers into decimals and corrupts large ones. | Move values, do not convert them. | | run |
@@ -203,6 +203,8 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | S19 | Printing an `http` request shows its fields in random order. | Declaration order. | | run |
 | S20 | `math.combinations(62, 31)` → `465428353255270850`, wrong from the twelfth digit, though the answer fits. Larger ones and `permutations` are as far out. | Exact while it fits, and right to the last digits of a decimal beyond that. | | run |
 | S21 | A seed gives the numbers of Go's `math/rand`. | D5: xoshiro256++, started by SplitMix64. `library/random.rs` says how its numbers are brought into a range, and none of it changes after 1.0. | yes | run |
+| S22 | `file.copy("a", "a")` empties the file. | Leave it as it is, also when the two names are links to one file. | | run |
+| S23 | `json.encode({1: "a", "1": "b"})` keeps one of the two, and not always the same one. | A `Value` error. | yes | run |
 
 ### 4.5 Modules, tooling and embedding
 
@@ -665,7 +667,7 @@ server are written on `std` alone.
 
 ## 7. Conformance suite
 
-Built, in `conformance/`: 2,355 cases that run in seconds. CI runs all of them
+Built, in `conformance/`: 2,370 cases that run in seconds. CI runs all of them
 against Go and against Rust. `conformance/README.md` describes the format.
 
 The Go tests assert on Go objects, so they do not carry over. Their *programs*

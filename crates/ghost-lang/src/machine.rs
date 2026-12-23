@@ -11,7 +11,7 @@
 #![allow(unsafe_code)]
 
 mod class;
-mod import;
+pub(crate) mod import;
 
 use crate::broadcast::broadcast;
 use crate::bytecode::{Chunk, Location, NO_REGISTER, Op, Reg, Shared, Side};
@@ -80,6 +80,10 @@ pub(crate) struct Machine {
     pub on_terminal: bool,
     /// Set from anywhere to stop the program.
     pub interrupt: Arc<AtomicBool>,
+    /// What the program was started with, the name of its own file first.
+    pub arguments: Vec<String>,
+    /// The status the program ended itself with, if it did.
+    pub exit: Option<i32>,
     /// The regular expressions used so far.
     pub patterns: Patterns,
     methods: Methods,
@@ -116,6 +120,8 @@ impl Machine {
             profile: Profile::Plain,
             on_terminal: false,
             interrupt: Arc::default(),
+            arguments: Vec::new(),
+            exit: None,
             patterns: Patterns::default(),
             stack: Vec::new(),
             frames: Vec::new(),
@@ -775,7 +781,7 @@ impl Machine {
     }
 
     #[inline(always)]
-    fn is_interrupted(&self) -> bool {
+    pub fn is_interrupted(&self) -> bool {
         self.interrupt.load(atomic::Ordering::Relaxed)
     }
 
@@ -1572,7 +1578,7 @@ fn not_callable(value: Value) -> Box<Fault> {
 }
 
 #[cold]
-fn stopped() -> Box<Fault> {
+pub(crate) fn stopped() -> Box<Fault> {
     fault(Kind::System, "the program was stopped")
 }
 

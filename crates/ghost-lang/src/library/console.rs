@@ -78,7 +78,7 @@ fn read(machine: &mut Machine, args: Args) -> Outcome {
 
 impl Machine {
     /// Writes to wherever the program's output goes.
-    fn print(&mut self, text: &str) -> Outcome {
+    pub fn print(&mut self, text: &str) -> Outcome {
         match self.out.write_all(text.as_bytes()) {
             Ok(()) => Ok(Value::Null),
             Err(why) => Err(fault(Kind::System, format!("cannot write the output: {why}"))),

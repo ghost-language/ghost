@@ -40,6 +40,12 @@ impl Interpreter {
         self.machine.files.set_root(directory.as_ref());
     }
 
+    /// Gives programs what `os.args()` answers. By custom the first is the name
+    /// of the program's own file.
+    pub fn set_arguments(&mut self, arguments: impl IntoIterator<Item = impl Into<String>>) {
+        self.machine.arguments = arguments.into_iter().map(Into::into).collect();
+    }
+
     /// Starts the random numbers of `ghost:random` and `ghost:math` from a seed,
     /// so that a program gets the same ones every time.
     pub fn seed_random(&mut self, seed: i64) {
@@ -55,14 +61,25 @@ impl Interpreter {
     /// Runs a program. `name` is what reports call it, usually its path.
     ///
     /// Either every fault is one of syntax and nothing ran, or there is one, and
-    /// it stopped the program.
+    /// it stopped the program. One that ends itself with `os.exit()` has not
+    /// failed: see [`Interpreter::exit_status`].
     pub fn run(&mut self, name: &str, text: &str) -> Result<(), Vec<Fault>> {
         let outcome = self.guarded(|machine| {
+            machine.exit = None;
             let (chunk, globals) = machine.compile_program(name, text)?;
-            machine.execute(chunk, globals).map_err(|fault| vec![*fault])
+            match machine.execute(chunk, globals) {
+                Err(fault) if machine.exit.is_none() => Err(vec![*fault]),
+                _ => Ok(()),
+            }
         });
         self.machine.flush();
         outcome
+    }
+
+    /// The status that the last program run gave to `os.exit()`, if it did. What
+    /// that means for the process is for the host to decide.
+    pub fn exit_status(&self) -> Option<i32> {
+        self.machine.exit
     }
 
     /// Reads a program without running it, answering what [`Interpreter::run`]

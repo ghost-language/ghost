@@ -57,6 +57,14 @@ impl Files {
         self.root = path::absolute(root).unwrap_or_else(|_| root.into());
     }
 
+    /// The folder of the program, which is the current one if nobody said.
+    pub fn root(&mut self) -> &Path {
+        if self.root.as_os_str().is_empty() {
+            self.root = env::current_dir().unwrap_or_default();
+        }
+        &self.root
+    }
+
     /// Forgets the file whose import has just failed, so that it can be tried
     /// again.
     pub fn give_up(&mut self) {
@@ -75,9 +83,7 @@ impl Files {
     /// The file an import means: the one next to the file importing it, or
     /// otherwise the one that would be next to the program.
     fn find(&mut self, from: Option<SourceId>, name: &str) -> Option<usize> {
-        if self.root.as_os_str().is_empty() {
-            self.root = env::current_dir().unwrap_or_default();
-        }
+        self.root();
         let importer = from.and_then(|source| self.by_source.get(&source));
         let importer = importer.map(|file| self.all[*file].path.as_path());
         let folder = importer.and_then(Path::parent).unwrap_or(&self.root);
@@ -438,10 +444,11 @@ fn not_found(name: &str) -> Box<Fault> {
 }
 
 /// Why something could not be read, without the number the system gives it.
-fn reason(why: &io::Error) -> String {
+pub(crate) fn reason(why: &io::Error) -> String {
     let text = why.to_string();
     let text = text.split(" (os error").next().unwrap_or(&text);
-    text[..1].to_lowercase() + &text[1..]
+    let mut rest = text.chars();
+    rest.next().map(|first| first.to_lowercase().chain(rest).collect()).unwrap_or_default()
 }
 
 #[cfg(test)]

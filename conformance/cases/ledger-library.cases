@@ -1,4 +1,4 @@
-Bugs S1 to S19 of RUST.md section 4.4.
+Bugs S1 to S23 of RUST.md section 4.4.
 
 === an-error-in-a-handler-is-reported [S1]
 import "ghost:http"
@@ -284,3 +284,27 @@ console.log(random.random(), random.currentSeed)
 0.3730283610466326 5.33000248396759 0.604093851558642
 6 -92 214237262
 0.3951876009960174 -1
+
+=== copying-a-file-onto-itself [S22]
+import "ghost:file"
+file.copy("a.txt", "./a.txt")
+console.log(file.size("a.txt"))
++++ a.txt
+text
+--- out
+5
+--- go out
+0
+
+=== keys-that-json-cannot-tell-apart [S23]
+import "ghost:json"
+json.encode({1: "a", "1": "b"})
+--- err
+value error: `json.encode()` cannot tell the keys `1` and `"1"` apart
+ --> main.gs:2:6
+  |
+2 | json.encode({1: "a", "1": "b"})
+  |      ^^^^^^
+  |
+  = help: a JSON object has only strings for keys
+--- go varies

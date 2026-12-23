@@ -70,6 +70,11 @@ impl Names {
         symbol
     }
 
+    /// The symbol for a piece of text, if there is one already.
+    pub(crate) fn find(&self, text: &str) -> Option<Symbol> {
+        self.known.get(text).copied()
+    }
+
     /// The text behind a symbol.
     pub fn text(&self, symbol: Symbol) -> &str {
         &self.all[symbol.0 as usize]
