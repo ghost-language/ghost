@@ -28,7 +28,7 @@ Go implementation.
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 84 entries. The ones that matter most:
+  §4 lists 85 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -99,7 +99,7 @@ into the right one.
 | L2 | A callback created in a method loses `this` when a list method calls it. The docs promise it is kept. | A function literal captures `this` with its scope. | | run |
 | L3 | `x > 0 and x < 5 ? "in" : "out"` → type error; `true or false ? "A" : "B"` → `true`. | D3. | yes | run |
 | L4 | `f().x = 1` calls `f` twice, `l[i++] = 9` advances `i` twice, `x[idx()] += 10` calls `idx` twice. | One place node, evaluated once. | yes | run |
-| L5 | Calling a map entry whose name is also a map method runs the built-in first, then the entry. A module exporting `get` cannot be called: `st.get()` → `map.get() expects between 1 and 2 arguments`. | The entry wins and the built-in never runs. | | run |
+| L5 | Calling a map entry whose name is also a map method runs the built-in first, then the entry. A module exporting `get` cannot be called: `st.get()` → `map.get() expects between 1 and 2 arguments`. | A function wins and the built-in never runs. Any other entry leaves the built-in alone, so `{length: 3}.length()` works. | | run |
 | L6 | Defaults are evaluated in the defining scope: `function g(a, b = a)` and `m(x = this.n)` both fail. SPEC §8.7 says otherwise. | Evaluate left to right in the call's own scope. | | run |
 | L7 | A default is evaluated even when the argument is supplied. | Evaluate only when missing. | yes | run |
 | L8 | An error in a default is stored as the parameter's value and surfaces only when the body uses it; if the body never does, the error is lost. | Raise it at the call. | yes | run |
@@ -162,14 +162,15 @@ a stack overflow or an exhausted heap, so C1–C6 end the process, host included
 | V3 | Map keys are compared by a 64-bit hash alone, so a collision merges two keys. | Compare the keys. | | read |
 | V4 | `math.floor(math.nan)` and `math.floor(1e300)` → `-9223372036854775808`. | Leave a value outside the integer range as a decimal. | yes | run |
 | V5 | `isOdd()` on `9007199254740993` is false. | Integer arithmetic for integers. | | run |
-| V6 | `[1, 2][1.9]` reads index 1; `math.gcd(4.5, 1.5)` truncates and answers 1. | Refuse a number that is not whole. | yes | run |
+| V6 | `[1, 2][1.9]` reads index 1; `math.gcd(4.5, 1.5)` truncates and answers 1. So does every position, count and size given to a method. | Refuse a number that is not whole. | yes | run |
 | V7 | `1e300` prints 301 digits; infinity prints as `+Inf`. | Exponent form beyond 21 digits, `Infinity`, `-Infinity`. | yes | run |
 | V8 | `"inf".toNumber()` and `"0x1p4".toNumber()` succeed through Go's parser. | Ghost's own number syntax only. | yes | run |
-| V9 | `"%d".format(5)` → `%!d(string=5)`; a missing argument → `%!s(MISSING)`. | `%s` and `%%`; anything else is an argument error. | yes | run |
+| V9 | `"%d".format(5)` → `%!d(string=5)`; a missing argument → `%!s(MISSING)`, and one too many → `%!(EXTRA …)`. | `%s` and `%%`; anything else is an argument error. | yes | run |
 | V10 | `toString()` is missing on maps, functions, classes and instances. SPEC §7 calls it universal. | Every value has it; an instance's own method wins. | | run |
 | V11 | `["1", 1]` prints `[1, 1]`. | Quote strings inside collections. | yes | run |
 | V12 | `reduce` without a seed passes index 0 for the second element. | Pass 1. | yes | run |
 | V13 | Removing an element while looping over the list repeats later ones: `1 3 4 4`. | Loop over a snapshot, as maps do. | yes | run |
+| V14 | `trimStart()` and `trimEnd()` leave spaces that `trim()` removes, such as a no-break space. | All three agree. | yes | run |
 
 ### 4.4 Standard library
 

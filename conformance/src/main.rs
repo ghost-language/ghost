@@ -22,6 +22,7 @@ Options:
   --light    skip the cases that exhaust memory or time on purpose
   --waiting N  how many cases may stop at something not in Rust yet. Any other
              number fails, so that it can only be changed on purpose
+  --list     name each case that is waiting, and what it stopped at
   --jobs N   how many to run at once";
 
 struct Options {
@@ -29,6 +30,7 @@ struct Options {
     binary: PathBuf,
     bless: bool,
     light: bool,
+    list: bool,
     jobs: usize,
     waiting: Option<usize>,
     filter: String,
@@ -36,7 +38,8 @@ struct Options {
 
 fn options() -> Result<Options, String> {
     let mut chosen = None;
-    let (mut bless, mut light, mut filter) = (false, false, String::new());
+    let (mut bless, mut light, mut list) = (false, false, false);
+    let mut filter = String::new();
     let mut waiting = None;
     let mut jobs = thread::available_parallelism().map_or(1, usize::from);
     let mut args = env::args().skip(1);
@@ -51,6 +54,7 @@ fn options() -> Result<Options, String> {
             }
             "--bless" => bless = true,
             "--light" => light = true,
+            "--list" => list = true,
             "--jobs" => {
                 jobs = args
                     .next()
@@ -71,7 +75,7 @@ fn options() -> Result<Options, String> {
     if bless && implementation == Implementation::Rust {
         return Err("--bless records Go: a Rust difference is a bug or a ledger entry".into());
     }
-    Ok(Options { implementation, binary, bless, light, jobs, waiting, filter })
+    Ok(Options { implementation, binary, bless, light, list, jobs, waiting, filter })
 }
 
 fn main() -> ExitCode {
@@ -149,6 +153,9 @@ fn check(options: &Options) -> Result<bool, String> {
         if let Some(why) = run::judge(&file.cases[index], &outcome, options.implementation) {
             if options.implementation == Implementation::Rust && run::is_unfinished(&outcome) {
                 waiting += 1;
+                if options.list {
+                    println!("waiting {title}: {}", outcome.err.lines().next().unwrap_or_default());
+                }
                 continue;
             }
             failed += 1;
@@ -235,7 +242,7 @@ mod tests {
             .collect();
         let files = load(&here.join("cases")).unwrap();
         let covered = files.values().flat_map(|file| &file.cases).flat_map(|case| &case.ledger);
-        assert_eq!(recorded.len(), 84);
+        assert_eq!(recorded.len(), 85);
         assert_eq!(recorded, covered.cloned().collect());
     }
 }

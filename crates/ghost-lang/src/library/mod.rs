@@ -1,0 +1,154 @@
+//! What a program can use without writing it: modules, `type()`, and the
+//! methods of lists, maps, strings and numbers.
+//!
+//! A function here may allocate as it likes, but one that calls back into the
+//! program has to keep what it is still using with [`Machine::hold`].
+
+pub(crate) mod arguments;
+mod console;
+mod list;
+mod map;
+mod number;
+mod pattern;
+pub(crate) mod string;
+
+pub(crate) use arguments::Args;
+pub(crate) use pattern::Patterns;
+
+use crate::display;
+use crate::fault::{Fault, Kind};
+use crate::machine::Machine;
+use crate::names::{Names, Symbol};
+use crate::ops::{self, fault};
+use crate::value::{Arity, Gc, Heap, List, Map, Module, Native, Outcome, Str, Value};
+use std::collections::HashMap;
+
+/// The modules a program can import as `ghost:name`.
+pub(crate) const MODULES: [&str; 10] =
+    ["console", "date", "file", "ghost", "http", "json", "math", "os", "path", "random"];
+
+pub(crate) const KEY_HELP: &str = "a map key has to be a string, a number, or a boolean";
+
+/// Functions of a module: each one's name, what messages call it, how many
+/// arguments it takes, and what it does.
+type Functions =
+    &'static [(&'static str, &'static str, Arity, fn(&mut Machine, Args) -> Outcome)];
+
+/// A method of a built-in type, given the value it was called on.
+pub(crate) struct Method<T> {
+    pub name: &'static str,
+    pub arity: Arity,
+    pub run: fn(&mut Machine, T, Args) -> Outcome,
+}
+
+impl<T> Clone for Method<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for Method<T> {}
+
+/// Methods as each type lists them, laid out like [`Functions`].
+type Listed<T> =
+    &'static [(&'static str, &'static str, Arity, fn(&mut Machine, T, Args) -> Outcome)];
+
+/// The methods of one type, by the number of their name. Those names are the
+/// first ones made, so there is one short table and nothing to hash.
+pub(crate) struct Table<T>(Vec<Option<Method<T>>>);
+
+impl<T> Table<T> {
+    fn new(methods: Listed<T>, names: &mut Names) -> Self {
+        let mut table = Vec::new();
+        for &(short, name, arity, run) in methods {
+            let index = names.intern(short).index();
+            if index >= table.len() {
+                table.resize_with(index + 1, || None);
+            }
+            table[index] = Some(Method { name, arity, run });
+        }
+        Table(table)
+    }
+
+    #[inline(always)]
+    pub fn get(&self, name: Symbol) -> Option<Method<T>> {
+        self.0.get(name.index()).copied().flatten()
+    }
+}
+
+/// The methods of the built-in types.
+pub(crate) struct Methods {
+    pub list: Table<Gc<List>>,
+    pub map: Table<Gc<Map>>,
+    pub string: Table<Gc<Str>>,
+    pub number: Table<Value>,
+    /// Every value has this one.
+    pub to_string: Symbol,
+}
+
+impl Methods {
+    pub fn new(names: &mut Names) -> Methods {
+        Methods {
+            to_string: names.intern("toString"),
+            list: Table::new(list::METHODS, names),
+            map: Table::new(map::METHODS, names),
+            string: Table::new(string::METHODS, names),
+            number: Table::new(number::METHODS, names),
+        }
+    }
+}
+
+/// `value.toString()`, for a value with no method of its own by that name.
+pub(crate) fn to_string(machine: &mut Machine, value: Value, count: usize) -> Outcome {
+    if count > 0 {
+        let name = format!("{}.toString()", value.type_name());
+        arguments::check_count(&name, Arity(0, 0), count)?;
+    }
+    machine.text(display::text(value))
+}
+
+/// The names that need no import.
+pub(crate) fn builtins(heap: &mut Heap, names: &mut Names) -> HashMap<Symbol, Value> {
+    let console = module("console", console::METHODS, heap, names);
+    let type_of = Native {
+        name: "type()",
+        arity: Arity(1, 1),
+        run: |machine, args| {
+            let name = machine.argument(args, 0).type_name();
+            Ok(machine.heap.string(name))
+        },
+    };
+    HashMap::from([
+        (names.intern("console"), console),
+        (names.intern("type"), Value::Native(heap.add(type_of))),
+    ])
+}
+
+fn module(name: &'static str, methods: Functions, heap: &mut Heap, names: &mut Names) -> Value {
+    let methods = methods
+        .iter()
+        .map(|&(short, name, arity, run)| {
+            (names.intern(short), heap.add(Native { name, arity, run }))
+        })
+        .collect();
+    Value::Module(heap.add(Module { name, methods }))
+}
+
+#[cold]
+pub(crate) fn too_long() -> Box<Fault> {
+    fault(Kind::Value, format!("a list cannot have more than {} elements", ops::MAX_ITEMS))
+}
+
+/// Checks both ends of a run of elements or characters. `what` is what there are
+/// `length` of, with its article.
+fn range(args: Args, from: i64, to: i64, length: usize, what: &str) -> Outcome<(usize, usize)> {
+    let wrong = |end: &str, index: i64| {
+        let name = args.name;
+        let range = format!("is out of range for {what} of length {length}");
+        fault(Kind::Index, format!("`{name}` {end} index {index} {range}"))
+    };
+    let start = usize::try_from(from).ok().filter(|&start| start <= length);
+    let start = start.ok_or_else(|| wrong("start", from))?;
+    let end = usize::try_from(to).ok().filter(|&end| (start..=length).contains(&end));
+    Ok((start, end.ok_or_else(|| wrong("end", to))?))
+}

@@ -24,7 +24,8 @@ the cases that exhaust memory or time on purpose.
 - With `--rust`, every case has to match the intended behaviour. A case that
   stops at something the Rust implementation does not have yet is counted as
   waiting instead of failing. `--waiting 100` makes the run fail unless exactly
-  that many are, which is how CI notices a case that used to pass.
+  that many are, which is how CI notices a case that used to pass. `--list`
+  names them, with what each one stopped at.
 
 ## A case
 

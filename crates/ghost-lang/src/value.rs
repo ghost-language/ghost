@@ -12,15 +12,19 @@
 
 use crate::bytecode::Chunk;
 use crate::fault::Fault;
-use crate::machine::{Args, Machine};
+use crate::library::Args;
+use crate::machine::Machine;
+use crate::map::Entries;
+pub(crate) use crate::map::Key;
 use crate::names::Symbol;
 use std::cell::{Cell, UnsafeCell};
 use std::collections::HashMap;
-use std::hash::{Hash, Hasher};
+use std::hash::{BuildHasher, RandomState};
 use std::mem::MaybeUninit;
 use std::ops::Deref;
 use std::ptr::NonNull;
 use std::rc::Rc;
+use std::sync::OnceLock;
 
 /// How anything that can fail answers. The fault is boxed to keep the answer
 /// small when there is none.
@@ -175,7 +179,7 @@ impl Heap {
     }
 
     pub fn string(&mut self, text: impl Into<Box<str>>) -> Value {
-        Value::String(self.add(Str(text.into())))
+        Value::String(self.add(Str { text: text.into(), hash: Cell::new(0) }))
     }
 
     pub fn list(&mut self, items: Vec<Value>) -> Value {
@@ -198,14 +202,38 @@ impl Drop for Heap {
 }
 
 /// A string.
-pub(crate) struct Str(Box<str>);
+pub(crate) struct Str {
+    text: Box<str>,
+    /// Worked out the first time it is needed. Nought until then.
+    hash: Cell<usize>,
+}
+
+impl Str {
+    #[inline(always)]
+    pub fn hash(&self) -> usize {
+        match self.hash.get() {
+            0 => self.work_out_hash(),
+            hash => hash,
+        }
+    }
+
+    #[cold]
+    fn work_out_hash(&self) -> usize {
+        // Different in every process, so that nobody can send a server a
+        // thousand names that all land in one place.
+        static KEYS: OnceLock<RandomState> = OnceLock::new();
+        let hash = KEYS.get_or_init(RandomState::new).hash_one(&*self.text) as usize;
+        self.hash.set(hash.max(1));
+        self.hash.get()
+    }
+}
 
 impl Deref for Str {
     type Target = str;
 
     #[inline(always)]
     fn deref(&self) -> &str {
-        &self.0
+        &self.text
     }
 }
 
@@ -275,6 +303,26 @@ impl List {
         self.items_mut().push(value);
     }
 
+    /// Puts an element in front of another, or at the end. The place has to be
+    /// inside the list or just past it.
+    pub fn insert(&self, index: usize, value: Value) {
+        self.items_mut().insert(index, value);
+    }
+
+    /// Takes an element out, if there is one there.
+    pub fn remove(&self, index: usize) -> Option<Value> {
+        (index < self.len()).then(|| self.items_mut().remove(index))
+    }
+
+    pub fn pop(&self) -> Option<Value> {
+        self.items_mut().pop()
+    }
+
+    /// Copies a run of elements, which has to be inside the list.
+    pub fn slice(&self, range: std::ops::Range<usize>) -> Vec<Value> {
+        self.items()[range].to_vec()
+    }
+
     /// The elements as they are now.
     pub fn snapshot(&self) -> Vec<Value> {
         self.items().clone()
@@ -285,103 +333,54 @@ impl List {
 #[derive(Default)]
 pub(crate) struct Map(UnsafeCell<Entries>);
 
-#[derive(Default)]
-struct Entries {
-    pairs: Vec<(Value, Value)>,
-    /// Where each key's pair is.
-    places: HashMap<Key, usize>,
-}
-
-/// A value as the key of a map. Equal numbers are one key, however they are
-/// written.
-#[derive(Clone, Copy)]
-pub(crate) enum Key {
-    Bool(bool),
-    Integer(i64),
-    /// The bits of a decimal with no whole equal.
-    Decimal(u64),
-    String(Gc<Str>),
-}
-
 /// The first whole number too large to hold, as a decimal.
 const LIMIT: f64 = 9_223_372_036_854_775_808.0;
-
-impl Key {
-    /// The value as a key, or `None` if it cannot be one.
-    pub fn new(value: Value) -> Option<Key> {
-        Some(match value {
-            Value::Bool(value) => Key::Bool(value),
-            Value::Integer(value) => Key::Integer(value),
-            Value::Decimal(value) => match whole(value) {
-                Some(value) => Key::Integer(value),
-                None if value.is_nan() => return None,
-                None => Key::Decimal(value.to_bits()),
-            },
-            Value::String(text) => Key::String(text),
-            _ => return None,
-        })
-    }
-}
 
 /// The whole number a decimal is equal to, if there is one.
 pub(crate) fn whole(value: f64) -> Option<i64> {
     (value.trunc() == value && (-LIMIT..LIMIT).contains(&value)).then_some(value as i64)
 }
 
-impl PartialEq for Key {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Key::Bool(a), Key::Bool(b)) => a == b,
-            (Key::Integer(a), Key::Integer(b)) => a == b,
-            (Key::Decimal(a), Key::Decimal(b)) => a == b,
-            (Key::String(a), Key::String(b)) => a == b || ***a == ***b,
-            _ => false,
-        }
-    }
-}
-
-impl Eq for Key {}
-
-impl Hash for Key {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        match self {
-            Key::Bool(value) => value.hash(state),
-            Key::Integer(value) => value.hash(state),
-            Key::Decimal(bits) => bits.hash(state),
-            Key::String(text) => text.hash(state),
-        }
-    }
-}
-
 impl Map {
+    #[inline(always)]
     fn entries(&self) -> &Entries {
         // SAFETY: as for `List`. Comparing and hashing keys runs no Ghost code.
         unsafe { &*self.0.get() }
     }
 
-    pub fn len(&self) -> usize {
-        self.entries().pairs.len()
-    }
-
-    pub fn get(&self, key: Key) -> Option<Value> {
-        let entries = self.entries();
-        entries.places.get(&key).map(|&place| entries.pairs[place].1)
-    }
-
-    pub fn set(&self, key: Key, as_written: Value, value: Value) {
+    #[inline(always)]
+    #[allow(clippy::mut_from_ref)]
+    fn entries_mut(&self) -> &mut Entries {
         // SAFETY: as above.
-        let entries = unsafe { &mut *self.0.get() };
-        match entries.places.get(&key) {
-            Some(&place) => entries.pairs[place].1 = value,
-            None => {
-                entries.places.insert(key, entries.pairs.len());
-                entries.pairs.push((as_written, value));
-            }
-        }
+        unsafe { &mut *self.0.get() }
     }
 
-    pub fn pair(&self, index: usize) -> Option<(Value, Value)> {
-        self.entries().pairs.get(index).copied()
+    pub fn len(&self) -> usize {
+        self.entries().len()
+    }
+
+    #[inline(always)]
+    pub fn get(&self, key: Key) -> Option<Value> {
+        self.entries().get(key)
+    }
+
+    pub fn set(&self, key: Key, value: Value) {
+        self.entries_mut().set(key, value);
+    }
+
+    pub fn remove(&self, key: Key) -> Option<Value> {
+        self.entries_mut().remove(key)
+    }
+
+    /// The first pair at or after a place, which moves past it.
+    pub fn next(&self, place: &mut usize) -> Option<(Value, Value)> {
+        self.entries().next(place)
+    }
+
+    /// The pairs as they are now.
+    pub fn snapshot(&self) -> Vec<(Value, Value)> {
+        let mut place = 0;
+        std::iter::from_fn(|| self.next(&mut place)).collect()
     }
 }
 
@@ -395,7 +394,19 @@ pub(crate) struct Function {
 
 /// A function written in Rust.
 pub(crate) struct Native {
+    /// What messages call it, as in `math.sin()`.
+    pub name: &'static str,
+    pub arity: Arity,
     pub run: fn(&mut Machine, Args) -> Outcome,
+}
+
+/// How many arguments something written in Rust takes.
+#[derive(Clone, Copy)]
+pub(crate) struct Arity(pub u8, pub u8);
+
+impl Arity {
+    /// Takes as many as it is given.
+    pub const ANY: Arity = Arity(0, u8::MAX);
 }
 
 /// A module written in Rust.
@@ -469,35 +480,6 @@ impl Globals {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_map_keeps_equal_numbers_together() {
-        let mut heap = Heap::default();
-        let map = heap.add(Map::default());
-        for (key, value) in [
-            (Value::Integer(2), 1),
-            (Value::Decimal(2.0), 2),
-            (Value::Decimal(-0.0), 3),
-            (Value::Integer(0), 4),
-            (Value::Decimal(0.5), 5),
-        ] {
-            map.set(Key::new(key).unwrap(), key, Value::Integer(value));
-        }
-        assert_eq!(map.len(), 3);
-        assert!(matches!(map.get(Key::Integer(2)), Some(Value::Integer(2))));
-        assert!(matches!(map.get(Key::Integer(0)), Some(Value::Integer(4))));
-        assert!(Key::new(Value::Decimal(f64::NAN)).is_none());
-        assert!(Key::new(Value::Null).is_none());
-    }
-
-    #[test]
-    fn a_key_is_found_by_what_it_says() {
-        let mut heap = Heap::default();
-        let map = heap.add(Map::default());
-        let (one, other) = (heap.string("size"), heap.string("size"));
-        map.set(Key::new(one).unwrap(), one, Value::Integer(1));
-        assert!(matches!(map.get(Key::new(other).unwrap()), Some(Value::Integer(1))));
-    }
 
     #[test]
     fn a_decimal_at_the_edge_is_not_a_whole_number() {

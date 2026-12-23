@@ -58,6 +58,22 @@ fn calls_nest_to_a_limit() {
 
 #[test]
 #[cfg_attr(miri, ignore = "takes minutes")]
+fn callbacks_nest_to_a_limit() {
+    on_a_small_stack(|| {
+        let nested = |depth: usize| {
+            run(&format!(
+                "function down(n) {{ return n == 0 ? 0 : [n - 1].map(down)[0] }}\n\
+                 console.log(down({depth}))"
+            ))
+        };
+        // A build that is not optimised runs out of its share of the stack first.
+        assert_eq!(nested(if cfg!(debug_assertions) { 25 } else { 200 }), "0\n");
+        assert!(nested(201).starts_with("value error: "), "{}", nested(201));
+    });
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "takes minutes")]
 fn a_program_can_run_after_one_that_went_too_deep() {
     let output = Output::default();
     let mut ghost = Interpreter::new(output.clone());
@@ -185,6 +201,40 @@ b c is [1.5, \"changed\"]
 z is {deep: [1.5, \"changed\"]}
 [1, 2, 3] bc 5 -2.5 true
 39 null null
+";
+    assert_eq!(run(text), expected);
+}
+
+/// Functions given to methods that change the very list being gone through.
+#[test]
+fn a_list_can_change_while_a_method_walks_it() {
+    let text = r#"
+l = [1, 2, 3]
+console.log(l.map(function(x) { l.push(x * 10); return l.shift() }), l)
+console.log(l.filter(function(x) { l.pop(); return x > 10 }), l)
+m = [4, 3, 2, 1]
+console.log(m.sort(function(a, b) { m.pop(); return a - b }), m)
+n = [[1], 2]
+console.log(n.flatMap(function(x) { n.unshift([x]); return n }).length(), n.flatten())
+console.log([1, 2, 3].reduce(function(sum, x) { return [sum, x].map(function(y) { return y }) }))
+r = [5, 6]
+r.each(function(x) { r.insertAt(0, `${x}`.repeat(3)); r.removeAt(2) })
+console.log(r, [r, r].unique(), r.concat(r).indexOf("666"))
+console.log([[1, 2], [3, 4]] * [2] + [0.5, 1], "a-b".split("-").map(type))
+z = {}
+for (i in 1 .. 20) { z[i % 13] = `${i}` }
+for (i in 1 .. 9) { z.remove(i) }
+console.log(z, z.merge({b: z.keys()}).length())
+"#;
+    let expected = "\
+[1, 2, 3] [10, 20, 30]
+[20, 30] []
+[1, 2, 3, 4] []
+7 [2, 1, 1, 2]
+[[1, 2], 3]
+[\"666\", \"555\"] [[\"666\", \"555\"]] 0
+[[2.5, 5], [6.5, 9]] [\"string\", \"string\"]
+{10: \"10\", 11: \"11\", 12: \"12\", 0: \"13\"} 5
 ";
     assert_eq!(run(text), expected);
 }

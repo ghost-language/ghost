@@ -126,6 +126,78 @@ pub(crate) fn negate(value: Value) -> Outcome {
     }
 }
 
+/// A number without its sign. `name` is what messages call this.
+pub(crate) fn absolute(value: Value, name: &str) -> Outcome {
+    match value {
+        Value::Integer(value) => {
+            value.checked_abs().map(Value::Integer).ok_or_else(|| too_large(name))
+        }
+        Value::Decimal(value) => Ok(Value::Decimal(value.abs())),
+        _ => Ok(value),
+    }
+}
+
+/// Rounds a decimal in the way it is given. One that is too large to hold as a
+/// whole number, or is not a number, stays a decimal.
+pub(crate) fn to_whole(value: Value, round: fn(f64) -> f64) -> Value {
+    let Value::Decimal(number) = value else { return value };
+    let number = round(number);
+    whole(number).map_or(Value::Decimal(number), Value::Integer)
+}
+
+/// Rounds to a number of decimal places, or to a whole number for none.
+pub(crate) fn round(value: Value, places: i64) -> Value {
+    let Value::Decimal(number) = value else { return value };
+    if places == 0 {
+        return to_whole(value, f64::round);
+    }
+    let shift = 10_f64.powi(places.clamp(-400, 400) as i32);
+    let shifted = number * shift;
+    Value::Decimal(if shift == 0.0 {
+        0.0
+    } else if shifted.is_finite() && shift.is_finite() {
+        shifted.round() / shift
+    } else {
+        // It has no digits that far down.
+        number
+    })
+}
+
+/// One number to the power of another. Whole numbers stay whole while the answer
+/// fits, and become a decimal when it does not.
+pub(crate) fn power(base: Value, exponent: Value) -> Value {
+    if let (Value::Integer(base), Value::Integer(exponent @ 0..)) = (base, exponent)
+        // Far enough up, only -1, 0 and 1 have an answer that fits, and all that
+        // matters is whether the exponent is odd.
+        && let exponent = u32::try_from(exponent).unwrap_or(64 | (exponent & 1) as u32)
+        && let Some(answer) = base.checked_pow(exponent)
+    {
+        return Value::Integer(answer);
+    }
+    match decimals(base, exponent) {
+        Some((base, exponent)) => Value::Decimal(base.powf(exponent)),
+        None => Value::Null,
+    }
+}
+
+/// The nearest number to a value that is between two others.
+pub(crate) fn clamp(value: Value, low: Value, high: Value, name: &str) -> Outcome {
+    let is_less =
+        |a, b| -> Outcome<bool> { Ok(order(BinaryOp::Less, a, b)?.is_some_and(Ordering::is_lt)) };
+    if is_less(high, low)? {
+        let message =
+            format!("`{name}` expects the lower bound to be no greater than the upper bound");
+        return Err(fault(Kind::Value, message));
+    }
+    Ok(if is_less(value, low)? {
+        low
+    } else if is_less(high, value)? {
+        high
+    } else {
+        value
+    })
+}
+
 /// How two numbers or two strings compare. `Ok(None)` is a comparison with
 /// `NaN`, which is false whichever way it is asked.
 pub(crate) fn order(operator: BinaryOp, left: Value, right: Value) -> Outcome<Option<Ordering>> {
@@ -218,7 +290,8 @@ fn same_contents(left: Value, right: Value) -> bool {
                 _ => false,
             }),
             Pair::Maps(a, b) => {
-                (0..a.len()).filter_map(|index| a.pair(index)).all(|(key, value)| {
+                let mut place = 0;
+                std::iter::from_fn(|| a.next(&mut place)).all(|(key, value)| {
                     match Key::new(key).and_then(|key| b.get(key)) {
                         Some(other) => compare(value, other, &mut waiting),
                         None => false,
@@ -292,6 +365,35 @@ mod tests {
         assert!(negate(Value::Integer(i64::MIN)).is_err());
         assert!(step(Value::Integer(i64::MAX), true).is_err());
         assert!(step(Value::Integer(i64::MIN), false).is_err());
+    }
+
+    #[test]
+    fn powers_are_exact_while_they_fit() {
+        let power = |base, exponent| power(Value::Integer(base), Value::Integer(exponent));
+        assert!(matches!(power(2, 62), Value::Integer(4_611_686_018_427_387_904)));
+        assert!(matches!(power(-2, 63), Value::Integer(i64::MIN)));
+        assert!(matches!(power(2, 63), Value::Decimal(9_223_372_036_854_775_808.0)));
+        assert!(matches!(power(2, 129), Value::Decimal(big) if big > 1e38));
+        assert!(matches!(power(-1, i64::MAX), Value::Integer(-1)));
+        assert!(matches!(power(-1, i64::MAX - 1), Value::Integer(1)));
+        assert!(matches!(power(0, 1000), Value::Integer(0)));
+        assert!(matches!(power(2, -1), Value::Decimal(0.5)));
+    }
+
+    #[test]
+    fn rounding_leaves_what_it_cannot_round() {
+        let round = |number, places| match round(Value::Decimal(number), places) {
+            Value::Integer(number) => number as f64,
+            Value::Decimal(number) => number,
+            _ => unreachable!(),
+        };
+        assert_eq!(round(2.5, 0), 3.0);
+        assert_eq!(round(-2.5, 0), -3.0);
+        assert_eq!(round(2.34567, 2), 2.35);
+        assert_eq!(round(1234.5, -2), 1200.0);
+        assert_eq!(round(1e300, 20), 1e300);
+        assert_eq!(round(1.5, i64::MAX), 1.5);
+        assert_eq!(round(1.5, i64::MIN), 0.0);
     }
 
     #[test]

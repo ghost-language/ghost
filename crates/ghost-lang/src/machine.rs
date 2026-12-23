@@ -10,18 +10,20 @@
 //! deep they can go does not depend on where Ghost runs.
 #![allow(unsafe_code)]
 
+use crate::broadcast::broadcast;
 use crate::bytecode::{Chunk, Location, NO_REGISTER, Op, Reg, Shared, Side};
 use crate::color::Profile;
-use crate::compiler::{NOT_YET, Strings};
+use crate::compiler::Strings;
 use crate::display;
 use crate::fault::{Fault, Frame as TraceFrame, Kind};
-use crate::library::{self, Methods};
+use crate::library::arguments::check_count;
+use crate::library::{self, Args, Methods, Patterns};
 use crate::names::{Names, Symbol};
 use crate::ops::{self, fault};
 use crate::source::{Position, Sources, Span};
 use crate::suggest::nearest;
 use crate::tree::{BinaryOp, LogicalOp};
-use crate::value::{Function, Gc, Globals, Heap, Key, List, Map, Outcome, Value, whole};
+use crate::value::{Function, Gc, Globals, Heap, Key, List, Map, Native, Outcome, Value, whole};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::Write;
@@ -32,6 +34,14 @@ use std::sync::atomic::{self, AtomicBool};
 /// How deeply calls can nest.
 const MAX_CALLS: usize = 4096;
 
+/// How deeply functions written in Rust can call back into the program. Each of
+/// these does use the machine's own stack, and a host may have a small one.
+const MAX_CALLBACKS: usize = 200;
+
+/// How much of that stack they can use, in bytes. An optimised build never comes
+/// near this, but one that is not needs twenty times as much for each call.
+const MAX_STACK: usize = 768 << 10;
+
 /// A call in progress.
 struct Frame {
     function: Gc<Function>,
@@ -39,13 +49,6 @@ struct Frame {
     pc: *const Op,
     /// Where its registers begin.
     base: usize,
-}
-
-/// The arguments of a call to a function written in Rust.
-#[derive(Clone, Copy)]
-pub(crate) struct Args {
-    start: usize,
-    pub count: usize,
 }
 
 /// Everything a running program needs.
@@ -62,10 +65,18 @@ pub(crate) struct Machine {
     pub on_terminal: bool,
     /// Set from anywhere to stop the program.
     pub interrupt: Arc<AtomicBool>,
+    /// The regular expressions used so far.
+    pub patterns: Patterns,
     methods: Methods,
     /// The registers of every call in progress.
-    stack: Vec<Value>,
+    pub stack: Vec<Value>,
     frames: Vec<Frame>,
+    /// How many functions written in Rust are waiting for one they called.
+    callbacks: usize,
+    /// Where the machine's own stack was when the program started.
+    stack_start: usize,
+    /// What those are still using.
+    held: Vec<Value>,
 }
 
 impl Machine {
@@ -83,22 +94,71 @@ impl Machine {
             profile: Profile::Plain,
             on_terminal: false,
             interrupt: Arc::default(),
+            patterns: Patterns::default(),
             stack: Vec::new(),
             frames: Vec::new(),
+            callbacks: 0,
+            stack_start: 0,
+            held: Vec::new(),
         }
     }
 
     /// Runs a file from its first statement to its last.
     pub fn execute(&mut self, chunk: Rc<Chunk>, globals: Gc<Globals>) -> Outcome<()> {
         let file = self.heap.add(Function { chunk, cells: Box::default(), globals });
+        // The last program may have been cut short.
         self.frames.clear();
+        self.held.clear();
+        self.callbacks = 0;
+        self.stack_start = stack_address();
         self.enter(file, 0, 0)?;
         self.run(0).map(drop)
     }
 
-    /// An argument, or null if there are not that many.
-    pub fn argument(&self, args: Args, index: usize) -> Value {
-        if index < args.count { self.stack[args.start + index] } else { Value::Null }
+    /// Calls something from a function written in Rust, whose own arguments are
+    /// `caller`. One that is also written in Rust is given only as many of the
+    /// arguments as it takes, as a Ghost function uses only as many as it names.
+    pub fn call(&mut self, caller: Args, callee: Value, given: &[Value]) -> Outcome {
+        // The first place that nothing in progress is using.
+        let frame = &self.frames[self.frames.len() - 1];
+        let in_use = frame.base + frame.function.chunk.registers;
+        let base = in_use.max(caller.start + caller.count);
+        let start = base + 1;
+        if start + given.len() > self.stack.len() {
+            self.grow(start + given.len());
+        }
+        self.stack[start..start + given.len()].copy_from_slice(given);
+        let used = self.stack_start.abs_diff(stack_address());
+        if self.callbacks >= MAX_CALLBACKS || used > MAX_STACK {
+            return Err(too_many_callbacks(caller.name));
+        }
+        self.callbacks += 1;
+        let answer = match callee {
+            Value::Function(function) if given.len() < function.chunk.required => {
+                let name = format!("the function given to `{}`", caller.name);
+                Err(library::arguments::too_few(&name, given.len(), function.chunk.required))
+            }
+            Value::Function(function) => {
+                let floor = self.frames.len();
+                self.enter(function, base, given.len()).and_then(|()| self.run(floor))
+            }
+            Value::Native(native) => {
+                let count = given.len().min(native.arity.1.into());
+                self.call_rust(&native, Args { name: native.name, start, count })
+            }
+            other => Err(not_callable(other)),
+        };
+        self.callbacks -= 1;
+        answer
+    }
+
+    /// Makes a list that is safe from being reclaimed until the function written
+    /// in Rust that is running now has finished.
+    pub fn hold(&mut self, items: Vec<Value>) -> Gc<List> {
+        let list = self.heap.list(items);
+        self.held.push(list);
+        let Value::List(list) = list else { unreachable!("it was made just now") };
+        list
     }
 
     /// Starts a call. Its arguments are already in the registers after `base`.
@@ -135,7 +195,8 @@ impl Machine {
     #[cold]
     fn fit_arguments(&mut self, chunk: &Chunk, base: usize, count: usize) -> Outcome<()> {
         if count < chunk.required {
-            return Err(library::too_few(&self.call_name(), count, chunk.required));
+            let name = format!("`{}`", self.call_name());
+            return Err(library::arguments::too_few(&name, count, chunk.required));
         }
         let first = base + 1;
         let end = first + chunk.parameters;
@@ -661,7 +722,12 @@ impl Machine {
                 }
                 (_, Value::List(_), Value::List(_) | Value::Integer(_) | Value::Decimal(_))
                 | (_, Value::Integer(_) | Value::Decimal(_), Value::List(_)) => {
-                    return Err(fault(Kind::Internal, format!("arithmetic on lists {NOT_YET}")));
+                    let complaint =
+                        format_args!("cannot use `{}` between these values:", operator.symbol());
+                    broadcast(&mut self.heap, [left, right], complaint, &mut |[a, b]| {
+                        ops::arithmetic(operator, a, b)
+                            .unwrap_or_else(|| Err(ops::unsuited(operator, a, b)))
+                    })?
                 }
                 _ => return Err(ops::unsuited(operator, left, right)),
             }
@@ -736,8 +802,7 @@ impl Machine {
     #[inline(never)]
     fn set_entry(&mut self, to: Reg, key: Reg, value: Reg) -> Outcome<()> {
         let Value::Map(map) = self.get(to) else { unreachable!("the register holds a map") };
-        let as_written = self.get(key);
-        map.set(map_key(as_written)?, as_written, self.get(value));
+        map.set(map_key(self.get(key))?, self.get(value));
         Ok(())
     }
 
@@ -783,7 +848,7 @@ impl Machine {
                 Ok(())
             }
             Value::Map(map) => {
-                map.set(map_key(index)?, index, value);
+                map.set(map_key(index)?, value);
                 Ok(())
             }
             _ => {
@@ -829,7 +894,7 @@ impl Machine {
             return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
         };
         let key = self.strings.get(name, &self.names, &mut self.heap);
-        map.set(map_key(key)?, key, self.get(value));
+        map.set(map_key(key)?, self.get(value));
         Ok(())
     }
 
@@ -859,8 +924,7 @@ impl Machine {
         let (items, stride) = match self.get(from) {
             Value::List(list) => (list.snapshot(), 1),
             Value::Map(map) => {
-                let pairs = (0..map.len()).filter_map(|index| map.pair(index));
-                (pairs.flat_map(|(key, value)| [key, value]).collect(), 2)
+                (map.snapshot().into_iter().flat_map(|(key, value)| [key, value]).collect(), 2)
             }
             other => {
                 let message = format!("cannot loop over {}", other.type_name());
@@ -925,17 +989,22 @@ impl Machine {
     fn call_native(&mut self, first: Reg, count: usize) -> Outcome<()> {
         match self.get(first) {
             Value::Native(callee) => {
-                let args = Args { start: self.base() + first as usize + 1, count };
-                let answer = (callee.run)(self, args)?;
+                let start = self.base() + first as usize + 1;
+                let answer = self.call_rust(&callee, Args { name: callee.name, start, count })?;
                 self.set(first, answer);
                 Ok(())
             }
-            other => {
-                let other = other.type_name();
-                let message = format!("cannot call {other}, which is not a function");
-                Err(fault(Kind::Type, message))
-            }
+            other => Err(not_callable(other)),
         }
+    }
+
+    #[inline(always)]
+    fn call_rust(&mut self, native: &Native, args: Args) -> Outcome {
+        check_count(args.name, native.arity, args.count)?;
+        let held = self.held.len();
+        let answer = (native.run)(self, args);
+        self.held.truncate(held);
+        answer
     }
 
     /// Puts the arguments of a spread call where a call expects them, which can
@@ -958,23 +1027,49 @@ impl Machine {
     #[inline(never)]
     fn call_method(&mut self, first: Reg, count: usize, name: Symbol) -> Outcome<bool> {
         let object = self.get(first);
-        let args = Args { start: self.base() + first as usize + 1, count };
-        let answer = match object {
-            Value::List(list) if let Some(run) = self.methods.list.get(&name).copied() => {
-                run(self, list, args)?
+        let start = self.base() + first as usize + 1;
+        // Calls the method if the type has it, and otherwise carries on.
+        macro_rules! try_method {
+            ($methods:ident, $receiver:expr) => {
+                if let Some(method) = self.methods.$methods.get(name) {
+                    let args = Args { name: method.name, start, count };
+                    check_count(method.name, method.arity, count)?;
+                    let held = self.held.len();
+                    let answer = (method.run)(self, $receiver, args);
+                    self.held.truncate(held);
+                    self.set(first, answer?);
+                    return Ok(true);
+                }
+            };
+        }
+        match object {
+            Value::List(list) => try_method!(list, list),
+            Value::Map(map) => {
+                // A function the map holds goes before a method of the same name.
+                let entry = self.entry(map, name);
+                if let Some(entry @ (Value::Function(_) | Value::Native(_))) = entry {
+                    self.set(first, entry);
+                    return Ok(false);
+                }
+                try_method!(map, map);
+                if let Some(entry) = entry {
+                    return Err(not_callable(entry));
+                }
             }
-            Value::String(text) if let Some(run) = self.methods.string.get(&name).copied() => {
-                run(self, text, args)?
-            }
+            Value::String(text) => try_method!(string, text),
+            Value::Integer(_) | Value::Decimal(_) => try_method!(number, object),
             Value::Module(module) if let Some(native) = module.method(name) => {
-                (native.run)(self, args)?
+                let args = Args { name: native.name, start, count };
+                let answer = self.call_rust(&native, args)?;
+                self.set(first, answer);
+                return Ok(true);
             }
-            Value::Map(map) if let Some(value) = self.entry(map, name) => {
-                self.set(first, value);
-                return Ok(false);
-            }
-            _ => return Err(self.no_method(object, name)),
-        };
+            _ => {}
+        }
+        if name != self.methods.to_string {
+            return Err(self.no_method(object, name));
+        }
+        let answer = library::to_string(self, object, count)?;
         self.set(first, answer);
         Ok(true)
     }
@@ -994,9 +1089,6 @@ impl Machine {
                 None => fault,
             });
         }
-        if library::is_planned(object, name) {
-            return fault(Kind::Internal, format!("`{kind}.{name}()` {NOT_YET}"));
-        }
         let article = if matches!(object, Value::Map(_)) { "a " } else { "" };
         fault(Kind::Property, format!("{article}{kind} has no method `{name}`"))
     }
@@ -1008,10 +1100,9 @@ impl Machine {
     }
 
     /// A string made by the program, if it is not absurdly long.
-    fn text(&mut self, text: String) -> Outcome {
+    pub fn text(&mut self, text: String) -> Outcome {
         if text.len() > ops::MAX_TEXT {
-            let message = format!("a string cannot be longer than {} bytes", ops::MAX_TEXT);
-            return Err(fault(Kind::Value, message));
+            return Err(library::string::too_long());
         }
         Ok(self.heap.string(text))
     }
@@ -1178,8 +1269,7 @@ fn map_key(value: Value) -> Outcome<Key> {
         Value::Decimal(_) => fault(Kind::Value, "NaN cannot be used as a map key"),
         _ => {
             let message = format!("{} cannot be used as a map key", value.type_name());
-            let help = "a map key has to be a string, a number, or a boolean";
-            Box::new(Fault::new(Kind::Type, message).with_help(help))
+            Box::new(Fault::new(Kind::Type, message).with_help(library::KEY_HELP))
         }
     })
 }
@@ -1190,6 +1280,26 @@ fn too_deep() -> Box<Fault> {
     let help =
         "a function is almost certainly calling itself without ever stopping; check its base case";
     Box::new(Fault::new(Kind::Value, message).with_help(help))
+}
+
+/// Roughly where the machine's own stack has got to.
+fn stack_address() -> usize {
+    let here = 0_u8;
+    (&raw const here).addr()
+}
+
+#[cold]
+fn too_many_callbacks(name: &str) -> Box<Fault> {
+    let message = "functions given to methods are nested too deeply";
+    let help =
+        format!("the function given to `{name}` probably leads back to this call every time");
+    Box::new(Fault::new(Kind::Value, message).with_help(help))
+}
+
+#[cold]
+fn not_callable(value: Value) -> Box<Fault> {
+    let message = format!("cannot call {}, which is not a function", value.type_name());
+    fault(Kind::Type, message)
 }
 
 #[cold]

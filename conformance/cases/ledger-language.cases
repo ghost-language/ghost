@@ -147,6 +147,18 @@ true
 mine
 false
 
+=== a-map-of-data-keeps-its-methods [L5]
+sizes = {length: 3, keys: 4}
+console.log(sizes.length(), sizes.keys())
+--- out
+2 ["length", "keys"]
+--- go err
+type error: cannot call number, which is not a function
+ --> main.gs:2:19
+  |
+2 | console.log(sizes.length(), sizes.keys())
+  |                   ^^^^^^
+
 === a-module-may-export-a-map-method-name [L5]
 import "store"
 console.log(store.get())

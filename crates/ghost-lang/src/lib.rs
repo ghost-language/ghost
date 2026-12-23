@@ -13,6 +13,7 @@
 //! }
 //! ```
 
+mod broadcast;
 mod bytecode;
 pub mod color;
 mod compiler;
@@ -21,6 +22,7 @@ pub mod fault;
 mod interpreter;
 mod library;
 mod machine;
+mod map;
 pub mod names;
 mod ops;
 pub mod parser;
