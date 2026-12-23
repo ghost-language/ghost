@@ -46,8 +46,9 @@ Go implementation.
 
 ## 2. Decisions
 
-Settled on 2026-12-23, except D8, which the Phase 0 spike answers, and D12,
-which follows from D11 and needs confirming.
+Settled on 2026-12-23, except D8, which the Phase 0 spike answers. Where they
+compete, **speed in games comes first**: Ghost's main use is Lumen, so D8, D11
+and §6 are chosen for frame time over simplicity.
 
 | # | Question | Decision |
 |---|---|---|
@@ -59,7 +60,7 @@ which follows from D11 and needs confirming.
 | **D5** | **Must seeded random sequences match Go's?** `random.seed(42)` exposes Go's `math/rand` algorithm, and `math.noise` and Lumen's fixed seed inherit it. | No. Name a small portable algorithm in the spec and promise its sequence from 1.0 onward. Existing seeded worlds and the outputs printed on the docs' neural-network page change once. |
 | **D6** | **What replaces `ghost.extend()`?** It loads Go plugins, which Rust cannot. It also fails in any binary built with the release configuration (T1). | Drop it from 1.0. Native extension happens through the embedding API. Revisit with WebAssembly modules, which are portable and sandboxed; a Rust dynamic-library version would inherit the same toolchain-matching problem. |
 | **D7** | **Module exports and resolution** (SPEC §13.16, §13.19, open decision 10). | Resolve relative to the importing file. Add `export`; a module that marks nothing exports what it declares, but not what it imported. |
-| **D8** | **How is memory reclaimed?** Go's collector handles cycles; plain `Rc` leaks them, and every named function forms one with its scope. | **Open; decided by the spike.** Reference counting plus a cycle collector keeps `Value` cheap to clone in host code and closes native resources promptly. A tracing collector suits a virtual machine better, since the stack and frames list every live value, and avoids counting on each push and pop. Build both against a cut-down machine and measure. |
+| **D8** | **How is memory reclaimed?** Go's collector handles cycles; plain `Rc` leaks them, and every named function forms one with its scope. | **Open; decided by the spike.** The favourite is an incremental tracing collector: a register machine lists every live value, copying a value costs nothing extra, and the host can run it in small slices between frames. The rival is reference counting plus a cycle collector, which frees native resources promptly but pays on every copy. The deciding figure is the worst pause, then throughput. |
 | **D9** | **Can a string hold bytes that are not UTF-8?** Go's can: `file.read` on a binary file and writing it back is lossless today. Rust's `String` cannot. | No. `file.read` raises a `System` error naming the offset. Binary data gets its own type later (issue #106 asks for binary support). This is a real, small loss of function. |
 | **D10** | **Which platforms ship?** Go builds nine, including 32-bit x86 and ARM Linux. | Keep all nine as a target, but make only 64-bit Linux, macOS and Windows block a release. |
 | **D11** | **Tree-walking or bytecode?** Go walks the syntax tree. | Compile to bytecode and run it on a virtual machine, from the first version. See *Compiler and machine* in §6. |
@@ -271,18 +272,18 @@ machine first, rather than a tree-walker to be replaced later, avoids writing
 the semantics twice. The Go binary and §7 do the job a reference tree-walker
 would have done.
 
-- **Stack-based**, one function per chunk, with constants alongside. Simpler
-  to generate and check than a register machine. Combined instructions for
-  common pairs come in Phase 7, if profiles ask for them.
+- **Register-based**, one function per chunk, with constants alongside. It needs
+  more care in the compiler than a stack machine, but runs fewer instructions
+  for the same work, which is why Lua uses one.
 - **Every instruction maps to a source span.** Reports must stay identical, so
   the table is part of the compiler from the first instruction. It sits beside
   the code and is read only when something fails.
-- **Local variables live in stack slots.** A variable captured by a closure
+- **Local variables live in registers.** A variable captured by a closure
   moves to a shared cell, and a loop makes a fresh cell each time round, which
   keeps SPEC §14 decision 9.
 - **Assignment needs a check at run time.** `x = 5` in a function changes an
   outer `x` only if one exists *by then*, and declares a local otherwise. The
-  compiler knows which slots could be meant; unset slots hold a marker, and the
+  compiler knows which registers could be meant; unset ones hold a marker, and the
   instruction takes the nearest one that is set. Usually there is only one
   candidate and no check.
 - **File-level names use a table** looked up by name and cached at each use, so
@@ -301,6 +302,52 @@ would have done.
 - **Bytecode is private.** Nothing saves or loads it in 1.0: `lumen package`
   keeps shipping source, and the format stays free to change. A debug flag
   prints it for working on the compiler.
+
+### Performance
+
+Measured on the review machine, best of three, whole process:
+
+| Program | Go Ghost | Lua 5.4 | Ghost is slower by |
+|---|---|---|---|
+| Function calls: `fib(30)` | 1.62 s | 0.064 s | 25× |
+| Entities: 1,000 objects updated for 200 frames | 0.25 s | 0.024 s | 10× |
+| Allocation: 500,000 small objects | 0.59 s | 0.110 s | 5× |
+| Library calls: `math.sin`, a million times | 0.61 s | 0.032 s | 19× |
+| Tile grid: 600,000 indexed reads | 0.30 s | 0.013 s | 24× |
+
+Updating 1,000 simple entities costs about 1.3 ms of a 16.7 ms frame before
+anything is drawn. Lua is the yardstick because it is the usual scripting
+language in games.
+
+**Targets.** No program above slower than twice Lua's time, which is 2.7 to 12
+times faster than today. No collection pause over 1 ms with 100,000 live
+objects. These are goals until the spike measures something.
+
+What the design does to reach them:
+
+- **Values are 16 bytes and copied, never allocated,** for numbers, booleans and
+  null. Packing into 8 bytes would mean giving up exact 64-bit integers.
+- **Instances share layouts.** Two entities built the same way store fields in
+  the same order, so `this.x` becomes an indexed read, cached where it is used.
+  Method lookups are cached the same way.
+- **Arithmetic specialises itself.** An addition that has seen two decimals
+  runs the decimal form first and falls back if that stops being true.
+- **Library calls do not allocate.** Arguments are a slice of registers, and
+  `math.sin` or `canvas.rectangle` is looked up once per use, not per call.
+- **Looping over a range makes no list,** so `for (i in 0 .. n)` costs the same
+  as a counting loop.
+- **The host schedules collection.** Lumen calls `ghost.collect_for(budget)`
+  after drawing.
+- **`unsafe` is confined** to the machine, value and collector modules, and
+  those are tested under Miri. Everything else forbids it.
+
+Not in 1.0: compiling to machine code. It multiplies the work, and iOS and
+consoles do not allow it. Also worth its own decision after 1.0: a built-in 2D
+vector, since `[x, y]` arithmetic allocates a list each time.
+
+Speed is checked from Phase 2a, not at the end. The programs above join a
+benchmark set with a particle system, collision checks and drawing HUD text,
+and a change that slows one by more than 10% needs a reason.
 
 ### Host API, in outline
 
@@ -348,7 +395,7 @@ from the port and not from a new library.
 | Hazard | Rule |
 |---|---|
 | A stack overflow aborts the process, and stacks can be small | Limit parser and compiler nesting, and callbacks from library functions; test each limit on a 1 MB stack in debug and release |
-| A compiler bug corrupts the machine's stack instead of failing | Check stack balance for every chunk in debug builds, and run fuzzing against those builds |
+| A compiler bug reads the wrong register instead of failing | Verify every chunk in debug builds, and run fuzzing against those builds |
 | Jumps and constants outgrow their operands | Wide forms, tested with a generated file of 100,000 statements |
 | Dropping a deeply nested list recurses | Drop collections iteratively |
 | A callback that changes the list being walked panics on a `RefCell` borrow | Never hold a borrow across a call into Ghost; test each callback method with a mutating callback |
@@ -402,15 +449,15 @@ Each phase ends on a check that either passes or does not.
 
 | Phase | Work | Done when |
 |---|---|---|
-| **0. Groundwork** | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down machine: calls, closures, lists and one native object. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
+| **0. Groundwork** | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down register machine: calls, closures, lists, instances and one native object. Report pauses and the five programs in *Performance*. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
 | **1. Front end** | Scanner, parser, faults, renderer, colour, source registry. | Every syntax-error case matches byte for byte. The parser survives fuzzing without a panic. |
-| **2a. Compiler and machine** | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Stack checks hold under fuzzing. |
-| **2b. Language core** | Lists, maps, classes and traits, modules, value methods, collection, the crash limits in §4.2, `console`, `type`. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. |
+| **2a. Compiler and machine** | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Chunk verification holds under fuzzing. `fib` and the tile grid meet their target. |
+| **2b. Language core** | Lists, maps, classes and traits, modules, value methods, collection, the crash limits in §4.2, `console`, `type`. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
 | **3. Standard library** | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
 | **4. Command line** | Flags, exit codes, REPL, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
 | **5. Embedding** | The host API and its documentation. Port a slice of Lumen: window, canvas, image and one input module. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. |
 | **6. Lumen** | The rest of the engine, in its own repository: audio, fonts, joystick, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |
-| **7. Hardening** | Differential fuzzing, long-running leak tests, performance. Run Chisel's and Studio's suites. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. At least three times as fast as Go on the benchmarks. |
+| **7. Hardening** | Differential fuzzing, long-running leak tests, performance. Run Chisel's and Studio's suites. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. Every benchmark meets its target, inside Lumen as well as alone. |
 | **8. Cutover** | See below. | `1.0.0` is tagged from Rust. |
 
 Lumen comes before cutover on purpose: `1.0.0` freezes the host API, and the
@@ -419,11 +466,6 @@ largest host should have finished using it first.
 Phase 5 is late only because it depends on the others. **Sketch the host API
 against Lumen's code during Phase 2**, since it constrains how values are
 represented.
-
-Three times is a target, not a measurement; the Phase 0 spike gives the first
-real number. Go's figures on the review machine are 1.7–1.9 s for
-`fib(30)` and 1.3 s for a five-million-pass loop. Re-measure both
-implementations on one machine when it matters.
 
 ### Cutover
 
@@ -449,7 +491,8 @@ implementations on one machine when it matters.
 | Fixes break existing scripts unnoticed | The *Breaks* column, and running Chisel's and Studio's suites in Phase 7 |
 | Two implementations drift while the port runs | Go is frozen from Phase 0 |
 | The value representation proves wrong late | The Phase 0 spike and the Phase 2 API sketch |
-| The compiler changes behaviour in ways a tree-walker would not | No optimisation beyond constant folding until `lang/` and `errors/` pass |
+| Optimisations change behaviour | Each has a switch that turns it off, and the suite runs both ways |
+| Chasing speed delays the port | Layouts, caches and registers are designed in from the start; anything else waits for a profile |
 
 ## 9. Parity checklist
 
