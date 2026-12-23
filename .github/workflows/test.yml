@@ -103,7 +103,14 @@ jobs:
     - name: Run the suite against Rust
       run: |
         cargo build --locked --release -p ghost-cli
-        cargo run --locked --release -p ghost-conformance -- --rust target/release/ghost --waiting 8
+        cargo run --locked --release -p ghost-conformance -- --rust target/release/ghost --waiting 0
+
+    # A collector that never rests and spoils what it frees shows up anything
+    # that is freed too early.
+    - name: Run the suite while collecting all the time
+      run: |
+        cargo build --locked --release -p ghost-cli --features ghost-lang/stress --target-dir target/stress
+        cargo run --locked --release -p ghost-conformance -- --rust target/stress/release/ghost --waiting 0
 
   # The release workflow is only exercised when a release is published, by
   # which point the tag is already cut and a broken .goreleaser.yml is

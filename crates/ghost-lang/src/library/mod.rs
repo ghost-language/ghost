@@ -154,7 +154,7 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let json = module("json", &[json::METHODS], &[], heap, names);
     let os = module("os", &[os::METHODS], os::PROPERTIES, heap, names);
     let path = module("path", &[path::METHODS], &[], heap, names);
-    let type_of = Value::Native(heap.add(type_of));
+    let type_of = Value::Native(heap.add_permanent(type_of));
     let globals = [("console", console), ("type", type_of)];
     let others = [
         ("date", date),
@@ -181,12 +181,12 @@ fn module(
     names: &mut Names,
 ) -> Value {
     let methods = methods.iter().copied().flatten().map(|&(short, name, arity, run)| {
-        (short, Member::Method(heap.add(Native { name, arity, run })))
+        (short, Member::Method(heap.add_permanent(Native { name, arity, run })))
     });
     let properties = properties.iter().map(|&(name, get)| (name, Member::Property(get)));
     let members =
         methods.chain(properties).map(|(name, member)| (names.intern(name), member)).collect();
-    Value::Module(heap.add(Module::new(name, members)))
+    Value::Module(heap.add_permanent(Module::new(name, members)))
 }
 
 #[cold]

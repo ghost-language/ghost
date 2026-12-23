@@ -16,8 +16,8 @@ go test -v ./evaluator/...  # Run tests for a specific package
 Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
 what Go gets wrong. `crates/ghost-lang` is the Rust implementation: so far the
 scanner, parser, compiler, bytecode machine, error reports, colour, classes,
-imports, the methods of values, and every module.
-`crates/ghost-cli` is the `ghost` command. `conformance/` holds the programs
+imports, the methods of values, every module, and a collector.
+`crates/ghost-cli` is the `ghost` command, its prompt and line editor. `conformance/` holds the programs
 both implementations are checked against, `benchmarks/` the ones they are timed
 with.
 
@@ -27,6 +27,9 @@ cargo run --release -p ghost-conformance -- --go target/ghost
 cargo build --release
 cargo run --release -p ghost-conformance -- --rust target/release/ghost
 cargo test      # the Rust front end against every case, and its own tests
+# after changing what holds values: a collector that never rests
+cargo build --release -p ghost-cli --features ghost-lang/stress --target-dir target/stress
+cargo run --release -p ghost-conformance -- --rust target/stress/release/ghost
 # after changing `unsafe` code
 MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-deterministic-floats" cargo +nightly miri test -p ghost-lang
 ```
@@ -34,12 +37,16 @@ MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-deterministic-floats" cargo +nightly 
 A program goes from `scanner.rs` through `parser/` to a `tree.rs`, from there
 through `compiler/` to `bytecode.rs`, and is run by `machine.rs`. `class.rs`
 holds classes and the layouts instances share, and `machine/class.rs` what the
-machine does with them. `machine/import.rs` finds and runs the files a program
+machine does with them. `heap.rs` is the memory values live in and its collector,
+which works in small steps between instructions. Code that overwrites or removes
+a value inside an object has to tell `Heap::lose`, and code in Rust that calls
+back into the program keeps what it needs in `Machine::hold`.
+`machine/import.rs` finds and runs the files a program
 imports, and `machine/execute.rs` the text it gives to `ghost.execute()`.
 Everything that is true of an operator, whoever applies it, is in `ops.rs`.
 Something the Rust implementation does not have yet reports that it "is not in
 the Rust implementation yet", which the suite counts as waiting. When that
-number falls, lower it in `.github/workflows/test.yml`.
+number changes, change it in `.github/workflows/test.yml`. It is 0 now.
 
 ## Architecture Overview
 

@@ -9,6 +9,7 @@ use super::Machine;
 use crate::bytecode::{Chunk, ImportPlan, Op, Reg};
 use crate::compiler::{self, Stars, Surroundings, Whole};
 use crate::fault::{Fault, Frame, Kind};
+use crate::heap::Marker;
 use crate::library::{self, SCHEME};
 use crate::names::Symbol;
 use crate::ops::fault;
@@ -53,6 +54,15 @@ enum State {
 }
 
 impl Files {
+    /// Marks what each file that has run declares.
+    pub fn trace(&self, marker: &mut Marker) {
+        for file in &self.all {
+            if let State::Running(globals) | State::Done(globals) = file.state {
+                marker.mark(globals);
+            }
+        }
+    }
+
     pub fn set_root(&mut self, root: &Path) {
         self.root = path::absolute(root).unwrap_or_else(|_| root.into());
     }
@@ -139,6 +149,22 @@ impl Machine {
         let tree = parser::parse(&self.sources, source, &mut self.names)?;
         let globals = self.heap.add(Globals::default());
         let chunk = self.compile(&tree, Whole::File, globals).map_err(|fault| vec![*fault])?;
+        Ok((chunk, globals))
+    }
+
+    /// Reads some text to run after the last program, with what that declared.
+    pub fn compile_text(
+        &mut self,
+        name: &str,
+        text: &str,
+    ) -> Result<(Rc<Chunk>, Gc<Globals>), Vec<Fault>> {
+        let source = self.sources.add(name, text);
+        let tree = parser::parse(&self.sources, source, &mut self.names)?;
+        let globals = match self.session {
+            Some(globals) => globals,
+            None => *self.session.insert(self.heap.add(Globals::default())),
+        };
+        let chunk = self.compile(&tree, Whole::Text, globals).map_err(|fault| vec![*fault])?;
         Ok((chunk, globals))
     }
 
@@ -314,7 +340,8 @@ impl Machine {
             for (outside, name) in exports.iter() {
                 if let Some(value) = value(*name) {
                     let key = self.strings.get(*outside, &self.names, &mut self.heap);
-                    module.set(Key::new(key).expect("a string is a key"), value);
+                    let key = Key::new(key).expect("a string is a key");
+                    module.set(&mut self.heap, key, value);
                 }
             }
             self.set(first, Value::Map(module));

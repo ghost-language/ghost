@@ -28,7 +28,7 @@ Go implementation.
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 102 entries. The ones that matter most:
+  §4 lists 104 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -223,6 +223,8 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | T8 | A module exports everything at its top level, its own imports included (SPEC §13.16). | D7: `export` in front of `name = value`, a function, a class or a trait, and `export { a, b as c }` for anything else, an import among them. `export` stays a name everywhere else. | yes | run |
 | T9 | `import *` takes whatever is there when it runs, even from a file that the program has only just written. | The names are read before the program starts (see *Compiler and machine* in §6). A file that is not there by then is an import error that says so. | yes | run |
 | T10 | A name that `ghost.execute` creates inside a function or block is a variable of it from then on. | D12: it lasts as long as that text runs. At the outermost level of a file it stays. | yes | run |
+| T11 | At the prompt, a function that returns nothing answers `null`, but `console.log()` answers nothing at all. | `null` is not shown, wherever it comes from. `console.log(x)` shows it. | | run |
+| T12 | At the prompt, a fault in a function from an earlier line is shown under the line typed last. | Under its own line. | | run |
 
 ### 4.6 Intentional behaviour to keep
 
@@ -362,7 +364,7 @@ language in games.
 **Targets.** No program above slower than twice Lua's time, which is 2.7 to 12
 times faster than today. No collection pause over 1 ms with 100,000 live
 objects. The Phase 0 prototype met both (see *Memory*), but it left work out, so
-they stay targets until the real machine is measured.
+they were targets until the real machine was measured. It meets both.
 
 What the design does to reach them:
 
@@ -392,17 +394,24 @@ The real machine so far, best of 15, whole process. All eight meet the target:
 
 | Program | Rust | Lua 5.4 | |
 |---|---|---|---|
-| `allocation` | 40 ms | 57 ms | nothing is collected yet |
-| `calls` | 43 ms | 41 ms | |
-| `collisions` | 14 ms | 11 ms | 26 ms until each use of a name remembered where a map had it |
-| `entities` | 17 ms | 17 ms | |
-| `grid` | 11 ms | 9 ms | |
-| `native` | 28 ms | 23 ms | |
-| `particles` | 58 ms | 79 ms | |
-| `text` | 32 ms | 33 ms | |
+| `allocation` | 32 ms | 59 ms | 66 ms before anything was reclaimed |
+| `calls` | 44 ms | 43 ms | |
+| `collisions` | 15 ms | 12 ms | 26 ms until each use of a name remembered where a map had it |
+| `entities` | 18 ms | 18 ms | |
+| `grid` | 12 ms | 9 ms | |
+| `native` | 29 ms | 24 ms | |
+| `particles` | 55 ms | 82 ms | |
+| `text` | 28 ms | 34 ms | |
 
-One thing got slower: `list.shift()` takes the time of the whole list, and in Go
-it does not. Lists need room at the front, which comes with the collector.
+Its collector over the 300 frames of each workload in `benchmarks/pauses/`, the
+worst of three runs:
+
+| Workload | Longest pause | Usual pause | Memory | If nothing is reclaimed |
+|---|---|---|---|---|
+| `scene`: 100,000 nodes with parent links | 0.38 ms | 0.05 ms | 33 MB | 135 MB |
+| `level`: the same, all dropped at once | 0.33 ms | 0.04 ms | 29 MB | 50 MB |
+| `big-list`: one list of 100,000 | 0.26 ms | 0.03 ms | 24 MB | 28 MB |
+| `closures`: 50,000 callbacks | 0.29 ms | 0.04 ms | 22 MB | 58 MB |
 
 ### Machine code
 
@@ -497,7 +506,7 @@ Never collecting them removed the pauses, but `scene` then leaked 80 MB in 300
 frames. Dropping 100,000 nodes without cycles still took 2.7 ms, because
 counting frees everything at once.
 
-What the prototype settled for the real collector:
+What the prototype settled for the real collector, which is in `heap.rs`:
 
 - **Mark from a snapshot.** Overwriting or removing a reference marks the old
   value, and new objects start out marked. The only step that cannot be split
@@ -508,7 +517,12 @@ What the prototype settled for the real collector:
 - **Test with a collector that never rests and poisons what it frees.** The first
   version of that test passed with the write barrier deleted. The case
   `values-held-while-memory-is-reclaimed` fails when the barrier is missing from a
-  field write, an index write, a captured variable, `pop` or `removeAt`.
+  field write, an index write, a captured variable, `pop` or `removeAt`. The
+  feature `stress` builds such a collector, and CI runs the suite with it. The
+  cases in `memory.cases` and the tests in `heap.rs` were checked by breaking
+  the collector in 26 ways, one at a time.
+- **Names and constants are never freed.** Neither is anything of the library, so
+  a round only looks at what the program made.
 - **Native resources need an explicit release.** Tracing frees them late, so a
   host object that holds a texture or a file needs a way to let go of it now.
 
@@ -663,15 +677,16 @@ if all of these hold:
 | `gilrs` | Lumen | 9 to 20 | Every gamepad numbers its buttons differently, on three systems, and testing that takes the gamepads. To be replaced once Lumen runs and there are some to test with. |
 
 The line editor of the REPL was to be `rustyline`, which brings nine to twelve
-more. `ghost-cli` gets its own instead: moving in the line, history and pasting,
-over a few calls to the terminal.
+more. `ghost-cli` has its own instead (`editor.rs`): moving in the line, history,
+searching it with Ctrl-R, and pasting several lines at once, over four calls to
+the terminal. The Windows console already edits lines, so it is left to that.
 
 The front end, the machine, the collector, random numbers, JSON and the HTTP
 server are written on `std` alone.
 
 ## 7. Conformance suite
 
-Built, in `conformance/`: 2,394 cases that run in seconds. CI runs all of them
+Built, in `conformance/`: 2,421 cases that run in seconds. CI runs all of them
 against Go and against Rust. `conformance/README.md` describes the format.
 
 The Go tests assert on Go objects, so they do not carry over. Their *programs*
@@ -695,7 +710,7 @@ case for each entry in §4.
   only be changed on purpose.
 - **Unstable values** (time, versions, directory names, ports) are masked by the
   runner.
-- **Not covered yet:** the embedding API, colour, REPL history, documentation
+- **Not covered yet:** the embedding API, colour, the line editor, documentation
   snippets that need context to run, and random sequences, which wait for D5.
 - **Fuzzing.** Generate programs from the grammar and run both binaries. New
   differences become either a fix or a ledger entry. Separately, fuzz the Rust
@@ -723,9 +738,9 @@ Each phase ends on a check that either passes or does not.
 | **0. Groundwork** *(done, but for the † entries and the crate name)* | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down register machine: calls, closures, lists, instances and one native object. Report pauses and the programs in `benchmarks/`. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
 | **1. Front end** *(done)* | Scanner, parser, faults, renderer, colour, source registry. | Every syntax-error case matches byte for byte. The parser survives fuzzing without a panic. |
 | **2a. Compiler and machine** *(done)* | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Chunk verification holds under fuzzing. `fib` and the tile grid meet their target. |
-| **2b. Language core** *(all done but collection and some crash limits)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
+| **2b. Language core** *(done)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
 | **3. Standard library** *(done)* | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
-| **4. Command line** | Flags, exit codes, REPL with its own line editor, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
+| **4. Command line** *(done on Linux; not yet run on macOS and Windows)* | Flags, exit codes, REPL with its own line editor, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
 | **5. Embedding** | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
 | **7. Lumen** | The rest of the engine, in its own repository: audio, fonts, tilemaps, particles, collision, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |

@@ -232,11 +232,12 @@ impl Machine {
     pub(super) fn set_member(&mut self, instance: Gc<Instance>, site: &Site, value: Value) {
         let layout = instance.layout();
         if let Some(place) = layout.place(site.name) {
-            instance.set(place, value);
+            instance.set(&mut self.heap, place, value);
             site.found_field(layout, place, None);
             return;
         }
         let next = layout.with(site.name, &mut self.heap);
+        self.heap.count(size_of::<Value>());
         instance.add(value, next);
         site.found_field(layout, 0, Some(next));
     }

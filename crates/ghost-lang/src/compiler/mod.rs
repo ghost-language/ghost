@@ -63,7 +63,7 @@ impl Strings {
         }
         let place = &mut self.0[index];
         if place.is_unset() {
-            *place = heap.string(names.text(symbol));
+            *place = heap.permanent_string(names.text(symbol));
         }
         *place
     }

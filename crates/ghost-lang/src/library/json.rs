@@ -114,7 +114,7 @@ impl Reader<'_> {
                         self.machine.heap.list(items)
                     }
                     Some(Open::Map(map, key)) => {
-                        map.set(*key, value);
+                        map.set(&mut self.machine.heap, *key, value);
                         if self.eat(b',') {
                             self.space();
                             *key = self.key()?;

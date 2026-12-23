@@ -30,16 +30,18 @@ pub(super) const METHODS: Listed<Gc<Map>> = &[
         let merged = new(machine);
         for (key, value) in map.snapshot().into_iter().chain(other.snapshot()) {
             if let Some(key) = Key::new(key) {
-                merged.set(key, value);
+                merged.set(&mut machine.heap, key, value);
             }
         }
         Ok(Value::Map(merged))
     }),
     ("remove", "map.remove()", ONE, |machine, map, args| {
-        Ok(map.remove(machine.key(args, 0)?).unwrap_or(Value::Null))
+        let key = machine.key(args, 0)?;
+        Ok(map.remove(&mut machine.heap, key).unwrap_or(Value::Null))
     }),
     ("set", "map.set()", Arity(2, 2), |machine, map, args| {
-        map.set(machine.key(args, 0)?, machine.argument(args, 1));
+        let (key, value) = (machine.key(args, 0)?, machine.argument(args, 1));
+        map.set(&mut machine.heap, key, value);
         Ok(Value::Map(map))
     }),
     ("values", "map.values()", NONE, |machine, map, _| {

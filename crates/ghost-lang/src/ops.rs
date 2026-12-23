@@ -480,8 +480,8 @@ mod tests {
 
         let (c, d) = (heap.list(vec![Value::Null]), heap.list(vec![Value::Null]));
         let (Value::List(first), Value::List(second)) = (c, d) else { unreachable!() };
-        first.set(0, c);
-        second.set(0, d);
+        first.set(&mut heap, 0, c);
+        second.set(&mut heap, 0, d);
         assert!(same(c, d));
         second.push(Value::Null);
         assert!(!same(c, d));

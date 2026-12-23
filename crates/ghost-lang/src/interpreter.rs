@@ -1,14 +1,18 @@
 //! Running programs: the way in for whoever embeds Ghost.
 
 use crate::color::Profile;
+use crate::display;
 use crate::fault::{Fault, Kind};
+use crate::heap::STOP;
 use crate::library::random::Random;
 use crate::machine::Machine;
+use crate::value::Value;
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::time::Duration;
 
 /// Runs Ghost programs.
 ///
@@ -81,10 +85,37 @@ impl Interpreter {
     pub fn run(&mut self, name: &str, text: &str) -> Result<(), Vec<Fault>> {
         let outcome = self.guarded(|machine| {
             machine.exit = None;
+            machine.session = None;
             let (chunk, globals) = machine.compile_program(name, text)?;
+            machine.session = Some(globals);
             match machine.execute(chunk, globals) {
                 Err(fault) if machine.exit.is_none() => Err(vec![*fault]),
                 _ => Ok(()),
+            }
+        });
+        self.machine.flush();
+        outcome
+    }
+
+    /// Runs some text where the last program or text left off, with everything it
+    /// declared, as a prompt does. It answers how `console.log()` would show the
+    /// last value of the text, or `None` if that is `null` or there is none.
+    ///
+    /// ```
+    /// let mut ghost = ghost_lang::Interpreter::new(std::io::stdout());
+    /// ghost.run("main.gs", "x = 41").unwrap();
+    /// assert_eq!(ghost.evaluate("prompt", "x += 1"), Ok(None));
+    /// assert_eq!(ghost.evaluate("prompt", "x"), Ok(Some("42".to_owned())));
+    /// ```
+    pub fn evaluate(&mut self, name: &str, text: &str) -> Result<Option<String>, Vec<Fault>> {
+        let outcome = self.guarded(|machine| {
+            machine.exit = None;
+            let (chunk, globals) = machine.compile_text(name, text)?;
+            match machine.execute(chunk, globals) {
+                Ok(Value::Null) => Ok(None),
+                Ok(answer) => Ok(Some(display::text(answer))),
+                Err(_) if machine.exit.is_some() => Ok(None),
+                Err(fault) => Err(vec![*fault]),
             }
         });
         self.machine.flush();
@@ -97,6 +128,16 @@ impl Interpreter {
         self.machine.exit
     }
 
+    /// Spends up to some time on reclaiming memory that programs no longer use, and
+    /// answers whether that is done for now.
+    ///
+    /// Programs do this as they go, in steps of a fraction of a millisecond, so
+    /// nobody has to call it. A game can, when it has drawn a frame and has some
+    /// time left, and then the steps in its programs get fewer.
+    pub fn collect_for(&mut self, time: Duration) -> bool {
+        self.machine.collect_for(time)
+    }
+
     /// Reads a program without running it, answering what [`Interpreter::run`]
     /// would find wrong before the first statement.
     pub fn check(&mut self, name: &str, text: &str) -> Result<(), Vec<Fault>> {
@@ -105,10 +146,10 @@ impl Interpreter {
 
     /// Nothing should panic. If something does, it is a bug in Ghost, and a host
     /// should not go down with it.
-    fn guarded(
+    fn guarded<T>(
         &mut self,
-        work: impl FnOnce(&mut Machine) -> Result<(), Vec<Fault>>,
-    ) -> Result<(), Vec<Fault>> {
+        work: impl FnOnce(&mut Machine) -> Result<T, Vec<Fault>>,
+    ) -> Result<T, Vec<Fault>> {
         let machine = &mut self.machine;
         catch_unwind(AssertUnwindSafe(|| work(machine))).unwrap_or_else(|_| {
             let help = "this is a bug in Ghost, not in your program; please report it";
@@ -123,23 +164,23 @@ impl Interpreter {
 
     /// A handle that stops the running program from another thread.
     pub fn stopper(&self) -> Stopper {
-        Stopper(self.machine.interrupt.clone())
+        Stopper(self.machine.heap.signal.clone())
     }
 }
 
 /// Stops a program that is running, however busy it is.
 #[derive(Clone, Debug)]
-pub struct Stopper(Arc<AtomicBool>);
+pub struct Stopper(Arc<AtomicU8>);
 
 impl Stopper {
     /// Stops the program, which then ends with a fault. Any run after this ends
     /// the same way until [`Stopper::reset`].
     pub fn stop(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.0.fetch_or(STOP, Ordering::Relaxed);
     }
 
     /// Lets programs run again.
     pub fn reset(&self) {
-        self.0.store(false, Ordering::Relaxed);
+        self.0.fetch_and(!STOP, Ordering::Relaxed);
     }
 }

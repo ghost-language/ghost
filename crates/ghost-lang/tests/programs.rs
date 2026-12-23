@@ -382,6 +382,64 @@ fn ending_a_program_does_not_end_the_host() {
 }
 
 #[test]
+fn a_host_can_reclaim_memory_between_runs() {
+    let output = Output::default();
+    let mut ghost = Interpreter::new(output.clone());
+    for _ in 0..3 {
+        let program = "class Node { constructor(next) { this.next = next } }
+            function chain(length) {
+                node = null
+                for (i = 0; i < length; i++) { node = new Node(node) }
+                return node
+            }
+            node = chain(1000)
+            length = 0
+            while (node != null) { length++; node = node.next }
+            console.log(length)";
+        ghost.run("main.gs", program).unwrap();
+        while !ghost.collect_for(Duration::ZERO) {}
+        assert!(ghost.collect_for(Duration::ZERO), "there is nothing left to do");
+    }
+    assert_eq!(output.0.take(), b"1000\n1000\n1000\n");
+}
+
+#[test]
+fn text_goes_on_where_a_program_ended() {
+    let mut ghost = Interpreter::new(io::sink());
+    assert_eq!(ghost.evaluate("prompt", "x = [1]"), Ok(None));
+    assert_eq!(ghost.evaluate("prompt", "x"), Ok(Some("[1]".to_owned())));
+    ghost.run("main.gs", "class A { get() { return n } }\nn = 1\na = new A()\nboom()").unwrap_err();
+    // What only the session holds has to survive a collection.
+    for want in ["2", "3"] {
+        while !ghost.collect_for(Duration::ZERO) {}
+        assert_eq!(ghost.evaluate("prompt", "n += 1"), Ok(None));
+        assert_eq!(ghost.evaluate("prompt", "a.get()"), Ok(Some(want.to_owned())));
+    }
+    // A new program starts from nothing.
+    ghost.run("main.gs", "").unwrap();
+    assert_eq!(ghost.evaluate("prompt", "a").unwrap_err()[0].kind, Kind::Name);
+    ghost.run("main.gs", "(").unwrap_err();
+    assert_eq!(ghost.evaluate("prompt", "1"), Ok(Some("1".to_owned())));
+}
+
+#[test]
+fn a_program_that_only_calls_back_can_be_stopped() {
+    let mut ghost = Interpreter::new(io::sink());
+    let stopper = ghost.stopper();
+    let timer = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(30));
+        stopper.stop();
+    });
+    // Without a loop, the only place to notice is where a method calls it.
+    let program = "list = (1 .. 1000)
+        function all(next) { return function(n) { list.each(next) } }
+        all(all(all(all(function(n) { }))))(0)";
+    let faults = ghost.run("main.gs", program).unwrap_err();
+    assert_eq!(faults[0].kind, Kind::System, "{}", faults[0].message);
+    timer.join().unwrap();
+}
+
+#[test]
 fn a_sleeping_program_can_be_stopped() {
     let mut ghost = Interpreter::new(io::sink());
     let stopper = ghost.stopper();

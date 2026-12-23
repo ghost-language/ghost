@@ -89,9 +89,9 @@ platform. Round first.
 |---|---|
 | `ledger-*` | One or more cases for every entry in the bug ledger, by hand |
 | `module-arguments`, `method-arguments` | Every function and method called wrongly |
-| `math`, `dates`, `files`, `command-line`, `values` | By hand |
+| `math`, `dates`, `files`, `command-line`, `values`, `memory` | By hand |
 | `documentation` | Snippets on the site and in this repository's documents that run on their own |
 | `examples` | `examples/` |
 | The rest | The programs inside the Go tests, one file per Go test file |
 
-Not covered: the embedding API, colour, REPL history, and `console.clear`.
+Not covered: the embedding API, colour, the line editor and its history, and `console.clear`.

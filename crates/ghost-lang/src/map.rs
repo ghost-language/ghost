@@ -116,31 +116,44 @@ impl Entries {
         }
     }
 
-    /// Changes the value at such a place, and answers whether it was there.
+    /// The same, to change it.
     #[inline(always)]
-    pub fn set_at(&mut self, place: usize, name: Gc<Str>, value: Value) -> bool {
+    pub fn at_mut(&mut self, place: usize, name: Gc<Str>) -> Option<&mut Value> {
         match self.pairs.get_mut(place) {
-            Some((Value::String(key), old)) if *key == name => {
-                *old = value;
-                true
-            }
-            _ => false,
+            Some((Value::String(key), value)) if *key == name => Some(value),
+            _ => None,
         }
+    }
+
+    /// Every pair, and those that were removed.
+    pub fn pairs(&self) -> &[(Value, Value)] {
+        &self.pairs
+    }
+
+    /// How many of those were removed. When this gets lower the rest have moved.
+    pub fn gaps(&self) -> usize {
+        self.removed
+    }
+
+    /// About how much memory it has, in bytes.
+    pub fn size(&self) -> usize {
+        self.pairs.capacity() * size_of::<(Value, Value)>()
+            + self.slots.capacity() * size_of::<u32>()
     }
 
     pub fn get(&self, key: Key) -> Option<Value> {
         self.find(key).map(|place| self.pairs[place].1)
     }
 
-    pub fn set(&mut self, key: Key, value: Value) {
+    /// Adds a pair, or answers the one it replaces.
+    pub fn set(&mut self, key: Key, value: Value) -> Option<(Value, Value)> {
         if let Some(place) = self.find(key) {
             // Equal dates can be in different zones, and the last one is shown.
-            self.pairs[place] = (key.0, value);
-            return;
+            return Some(std::mem::replace(&mut self.pairs[place], (key.0, value)));
         }
         self.pairs.push((key.0, value));
         if self.slots.is_empty() && self.pairs.len() <= FEW {
-            return;
+            return None;
         }
         // At least a quarter of the slots stay free.
         if self.pairs.len() * 4 > self.slots.len() * 3 {
@@ -148,19 +161,21 @@ impl Entries {
         } else {
             self.index(self.pairs.len() - 1);
         }
+        None
     }
 
-    pub fn remove(&mut self, key: Key) -> Option<Value> {
+    /// Takes a pair out, if there is one.
+    pub fn remove(&mut self, key: Key) -> Option<(Value, Value)> {
         let place = self.find(key)?;
         if self.slots.is_empty() {
-            return Some(self.pairs.remove(place).1);
+            return Some(self.pairs.remove(place));
         }
-        let (_, value) = std::mem::replace(&mut self.pairs[place], (Value::Unset, Value::Null));
+        let pair = std::mem::replace(&mut self.pairs[place], (Value::Unset, Value::Null));
         self.removed += 1;
         if self.removed * 2 > self.pairs.len() {
             self.rebuild();
         }
-        Some(value)
+        Some(pair)
     }
 
     /// The first pair at or after a place, which moves past it.
@@ -249,8 +264,8 @@ mod tests {
         assert_eq!(number(entries.at(0, text)), None);
         entries.set(key(name), Value::Integer(2));
         assert_eq!(number(entries.at(1, text)), Some(2));
-        assert!(entries.set_at(1, text, Value::Integer(3)));
-        assert!(!entries.set_at(2, text, Value::Integer(4)));
+        *entries.at_mut(1, text).unwrap() = Value::Integer(3);
+        assert!(entries.at_mut(2, text).is_none());
         entries.remove(key(heap.string("size")));
         assert_eq!(number(entries.at(1, text)), None);
         assert_eq!(number(entries.get(key(name))), Some(3));
@@ -276,7 +291,10 @@ mod tests {
             let known = plain.iter().position(|pair| pair.0 == name);
             if shrinking && !(random >> 20).is_multiple_of(4) {
                 let removed = entries.remove(at(&mut heap));
-                assert_eq!(number(removed), known.map(|place| plain.remove(place).1));
+                assert_eq!(
+                    number(removed.map(|pair| pair.1)),
+                    known.map(|place| plain.remove(place).1)
+                );
             } else {
                 entries.set(at(&mut heap), Value::Integer(step));
                 match known {

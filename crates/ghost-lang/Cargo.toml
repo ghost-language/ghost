@@ -16,6 +16,8 @@ missing_docs = "warn"
 default = ["http", "time-zones"]
 # The module `ghost:http`, with its server.
 http = []
+# For testing: collects all the time, and spoils what it frees.
+stress = []
 # Zones by name, such as `Europe/London`, with their history. Half a megabyte.
 time-zones = ["dep:jiff"]
 

@@ -11,6 +11,7 @@
 #![allow(unsafe_code)]
 
 mod class;
+mod collect;
 mod execute;
 pub(crate) mod import;
 
@@ -21,6 +22,7 @@ use crate::color::Profile;
 use crate::compiler::Strings;
 use crate::display;
 use crate::fault::{Fault, Frame as TraceFrame, Kind};
+use crate::heap::STOP;
 use crate::library::arguments::check_count;
 use crate::library::random::Random;
 use crate::library::{self, Args, Methods, Patterns, Scheme};
@@ -39,7 +41,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{self, AtomicBool};
+use std::sync::atomic::{self, AtomicU8};
 
 /// How deeply calls can nest.
 const MAX_CALLS: usize = 4096;
@@ -74,6 +76,8 @@ pub(crate) struct Machine {
     pub random: Random,
     /// The files that have been imported.
     pub files: Files,
+    /// What the last program declared, for text that is run after it.
+    pub session: Option<Gc<Globals>>,
     pub out: Box<dyn Write>,
     /// How to style what is written there.
     pub profile: Profile,
@@ -85,8 +89,10 @@ pub(crate) struct Machine {
     /// What `ghost:http` serves.
     #[cfg(feature = "http")]
     pub serving: library::http::Serving,
-    /// Set from anywhere to stop the program.
-    pub interrupt: Arc<AtomicBool>,
+    /// Whether there is something to attend to: see [`STOP`] and [`COLLECT`].
+    ///
+    /// [`COLLECT`]: crate::heap::COLLECT
+    signal: Arc<AtomicU8>,
     /// What the program was started with, the name of its own file first.
     pub arguments: Vec<String>,
     /// The status the program ended itself with, if it did.
@@ -113,10 +119,12 @@ impl Machine {
         let mut names = Names::default();
         let (library, builtins) = library::everything(&mut heap, &mut names);
         Machine {
+            signal: heap.signal.clone(),
             builtins,
             schemes: vec![library],
             random: Random::default(),
             files: Files::default(),
+            session: None,
             methods: Methods::new(&mut names),
             constructor: names.intern("constructor"),
             heap,
@@ -130,7 +138,6 @@ impl Machine {
             reports: (Box::new(std::io::stderr()), Profile::Plain),
             #[cfg(feature = "http")]
             serving: library::http::Serving::default(),
-            interrupt: Arc::default(),
             arguments: Vec::new(),
             exit: None,
             patterns: Patterns::default(),
@@ -142,8 +149,9 @@ impl Machine {
         }
     }
 
-    /// Runs a file from its first statement to its last.
-    pub fn execute(&mut self, chunk: Rc<Chunk>, globals: Gc<Globals>) -> Outcome<()> {
+    /// Runs a file from its first statement to its last, or some text, which has
+    /// an answer.
+    pub fn execute(&mut self, chunk: Rc<Chunk>, globals: Gc<Globals>) -> Outcome {
         let file = self.file(chunk, globals);
         // The last program may have been cut short.
         self.frames.clear();
@@ -152,7 +160,7 @@ impl Machine {
         self.callbacks = 0;
         self.stack_start = stack_address();
         self.enter::<false>(file, 0, 0)?;
-        self.run(0).map(drop)
+        self.run(0)
     }
 
     /// The function that runs a file.
@@ -183,7 +191,14 @@ impl Machine {
             }
             Value::Function(function) => {
                 let floor = self.frames.len();
-                self.enter::<false>(function, base, given.len()).and_then(|()| self.run(floor))
+                match self.enter::<false>(function, base, given.len()) {
+                    Ok(()) if self.is_signalled() && self.attend() => {
+                        self.frames.pop();
+                        Err(stopped())
+                    }
+                    Ok(()) => self.run(floor),
+                    Err(fault) => Err(fault),
+                }
             }
             Value::Native(native) => {
                 let count = given.len().min(native.arity.1.into());
@@ -359,7 +374,7 @@ impl Machine {
                     let distance = $distance;
                     pc = unsafe { pc.offset(distance as isize) };
                     // Whatever runs for long goes backwards.
-                    if distance < 0 && self.is_interrupted() {
+                    if distance < 0 && self.is_signalled() && self.attend() {
                         break stopped();
                     }
                 }};
@@ -455,12 +470,14 @@ impl Machine {
             // the first.
             macro_rules! start {
                 ($method:literal, $callee:expr, $first:expr, $count:expr) => {{
-                    if self.is_interrupted() {
-                        break stopped();
-                    }
                     let callee: Gc<Function> = $callee;
                     let start = frame!().base + $first as usize;
                     attempt!(self.enter::<$method>(callee, start, $count as usize));
+                    // Its arguments are safe in its registers now.
+                    if self.is_signalled() && self.attend() {
+                        self.frames.pop();
+                        break stopped();
+                    }
                     let chunk = &*callee.chunk;
                     pc = chunk.code.as_ptr();
                     constants = chunk.constants.as_ptr();
@@ -531,13 +548,16 @@ impl Machine {
                 }
                 Op::SetGlobal(from, place) => {
                     let globals = frame!().function.globals;
-                    unsafe { Value::copy(at!(from), globals.at(place)) };
+                    let place = unsafe { globals.at(place) };
+                    self.heap.lose(unsafe { *place });
+                    unsafe { Value::copy(at!(from), place) };
                 }
                 Op::TrySetGlobal(from, place) => {
                     let globals = frame!().function.globals;
                     let place = unsafe { globals.at(place) };
                     let is_set = !unsafe { *place }.is_unset();
                     if is_set {
+                        self.heap.lose(unsafe { *place });
                         unsafe { Value::copy(at!(from), place) };
                     }
                     jump_when!(is_set);
@@ -546,7 +566,7 @@ impl Machine {
                 Op::Share(register) => self.share(register, get!(register)),
                 Op::Renew(register) => self.share(register, cell(get!(register)).get()),
                 Op::GetCell(to, from) => set!(to, cell(get!(from)).get()),
-                Op::SetCell(to, from) => cell(get!(to)).set(get!(from)),
+                Op::SetCell(to, from) => self.heap.assign(&cell(get!(to)), get!(from)),
                 Op::GetUpvalue(to, index) => {
                     let cells = &frame!().function.cells;
                     let value = unsafe { cells.get_unchecked(index as usize) }.get();
@@ -555,7 +575,7 @@ impl Machine {
                 Op::SetUpvalue(index, from) => {
                     let value = get!(from);
                     let cells = &frame!().function.cells;
-                    unsafe { cells.get_unchecked(index as usize) }.set(value);
+                    self.heap.assign(unsafe { cells.get_unchecked(index as usize) }, value);
                 }
                 Op::Undefined(name) => break self.undefined(name, at),
                 Op::Fail(index) => {
@@ -664,7 +684,7 @@ impl Machine {
                 },
                 Op::SetIndex(object, index, value) => match (get!(object), get!(index)) {
                     (Value::List(list), Value::Integer(index))
-                        if list.set(index as usize, get!(value)) => {}
+                        if list.set(&mut self.heap, index as usize, get!(value)) => {}
                     _ => attempt!(self.set_index(object, index, value)),
                 },
                 Op::GetProperty(to, object) => {
@@ -692,13 +712,16 @@ impl Machine {
                             if let Some(place) = site.place(instance.layout()) =>
                         {
                             match site.next() {
-                                None => instance.set(place, get!(value)),
-                                Some(next) => instance.add(get!(value), next),
+                                None => instance.set(&mut self.heap, place, get!(value)),
+                                Some(next) => {
+                                    self.heap.count(size_of::<Value>());
+                                    instance.add(get!(value), next);
+                                }
                             }
                         }
                         Value::Map(map)
                             if let Some((name, place)) = site.entry()
-                                && map.set_at(place, name, get!(value)) => {}
+                                && map.set_at(&mut self.heap, place, name, get!(value)) => {}
                         _ => attempt!(self.set_property(object, value, site)),
                     }
                 }
@@ -753,7 +776,7 @@ impl Machine {
                     go_on!(called, first, count);
                 }
                 Op::New(to, first, count) => {
-                    if self.is_interrupted() {
+                    if self.is_signalled() && self.attend() {
                         break stopped();
                     }
                     frame!().pc = pc;
@@ -798,9 +821,16 @@ impl Machine {
         Err(self.unwind(fault, floor))
     }
 
+    /// Whether to call `attend`, which has to wait until everything the program
+    /// uses is in registers.
     #[inline(always)]
-    pub fn is_interrupted(&self) -> bool {
-        self.interrupt.load(atomic::Ordering::Relaxed)
+    fn is_signalled(&self) -> bool {
+        self.signal.load(atomic::Ordering::Relaxed) != 0
+    }
+
+    /// Whether the host wants the program to stop.
+    pub fn is_stopped(&self) -> bool {
+        self.signal.load(atomic::Ordering::Relaxed) & STOP != 0
     }
 
     // The rest of the instructions, in the order of `Op`. Where one writes comes
@@ -936,6 +966,7 @@ impl Machine {
     #[inline(never)]
     fn append(&mut self, to: Reg, first: Reg, count: u16) {
         let list = list(self.get(to));
+        self.heap.count(count as usize * size_of::<Value>());
         for register in first..first + count {
             list.push(self.get(register));
         }
@@ -954,6 +985,7 @@ impl Machine {
         if to.len() + items.len() > ops::MAX_ITEMS {
             return Err(library::too_long());
         }
+        self.heap.count(items.len() * size_of::<Value>());
         items.snapshot().into_iter().for_each(|item| to.push(item));
         Ok(())
     }
@@ -967,7 +999,8 @@ impl Machine {
     #[inline(never)]
     fn set_entry(&mut self, to: Reg, key: Reg, value: Reg) -> Outcome<()> {
         let Value::Map(map) = self.get(to) else { unreachable!("the register holds a map") };
-        map.set(map_key(self.get(key))?, self.get(value));
+        let (key, value) = (map_key(self.get(key))?, self.get(value));
+        map.set(&mut self.heap, key, value);
         Ok(())
     }
 
@@ -1003,13 +1036,13 @@ impl Machine {
                     return Err(library::too_long());
                 }
                 if place >= list.len() {
-                    list.grow(place + 1);
+                    list.grow(&mut self.heap, place + 1);
                 }
-                list.set(place, value);
+                list.set(&mut self.heap, place, value);
                 Ok(())
             }
             Value::Map(map) => {
-                map.set(map_key(index)?, value);
+                map.set(&mut self.heap, map_key(index)?, value);
                 Ok(())
             }
             Value::String(_) => {
@@ -1080,7 +1113,8 @@ impl Machine {
             Value::Instance(instance) => self.set_member(instance, site, self.get(value)),
             Value::Map(map) => {
                 let key = self.strings.get(site.name, &self.names, &mut self.heap);
-                map.set(map_key(key)?, self.get(value));
+                let value = self.get(value);
+                map.set(&mut self.heap, map_key(key)?, value);
                 self.find_entry(map, site);
             }
             object => {

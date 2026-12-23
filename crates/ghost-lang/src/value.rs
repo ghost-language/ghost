@@ -1,4 +1,4 @@
-//! What a Ghost program works with, and the memory it lives in.
+//! What a Ghost program works with.
 //!
 //! A [`Value`] is 16 bytes and copied. Numbers, booleans and null are the value
 //! itself; everything else points at an object the [`Heap`] owns.
@@ -14,6 +14,9 @@ use crate::bytecode::Chunk;
 use crate::class::{Body, Class, Layout};
 use crate::date::{Date, Duration};
 use crate::fault::Fault;
+pub(crate) use crate::heap::{Gc, Heap};
+use crate::heap::{Marker, Trace};
+use crate::items::Items;
 use crate::library::Args;
 use crate::machine::Machine;
 use crate::map::Entries;
@@ -24,7 +27,6 @@ use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 use std::mem::MaybeUninit;
 use std::ops::Deref;
-use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
@@ -118,98 +120,18 @@ impl Value {
     }
 }
 
-/// A pointer to an object on the heap.
-pub(crate) struct Gc<T>(NonNull<Object<T>>);
-
-impl<T> Clone for Gc<T> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<T> Copy for Gc<T> {}
-
-impl<T> PartialEq for Gc<T> {
-    /// Whether they are the same object, not whether they look alike.
-    fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
-    }
-}
-
-impl<T> Deref for Gc<T> {
-    type Target = T;
-
-    #[inline(always)]
-    fn deref(&self) -> &T {
-        // SAFETY: the heap made the object and keeps it while it is in use.
-        unsafe { &self.0.as_ref().body }
-    }
-}
-
-impl<T> Gc<T> {
-    /// A number that is this object's alone.
-    pub fn address(self) -> usize {
-        self.0.as_ptr() as usize
-    }
-}
-
-/// What every object begins with.
-struct Header {
-    /// The object made before this one.
-    previous: Option<NonNull<Header>>,
-    /// Frees the object as the type it was made with.
-    free: unsafe fn(NonNull<Header>),
-}
-
-#[repr(C)]
-struct Object<T> {
-    header: Header,
-    body: T,
-}
-
-unsafe fn free<T>(header: NonNull<Header>) {
-    // SAFETY: `Heap::add` stored this function in an object of this very type,
-    // which it had boxed.
-    drop(unsafe { Box::from_raw(header.cast::<Object<T>>().as_ptr()) });
-}
-
-/// Every object of one interpreter.
-///
-/// Nothing is reclaimed before the interpreter goes away. The collector that
-/// changes that is the next part of the plan, and this is where it goes.
-#[derive(Default)]
-pub(crate) struct Heap {
-    newest: Option<NonNull<Header>>,
-}
-
 impl Heap {
-    pub fn add<T>(&mut self, body: T) -> Gc<T> {
-        let header = Header { previous: self.newest, free: free::<T> };
-        let object = NonNull::from(Box::leak(Box::new(Object { header, body })));
-        self.newest = Some(object.cast());
-        Gc(object)
+    pub fn string(&mut self, text: impl Into<Box<str>>) -> Value {
+        Value::String(self.add(Str::new(text)))
     }
 
-    pub fn string(&mut self, text: impl Into<Box<str>>) -> Value {
-        Value::String(self.add(Str { text: text.into(), hash: Cell::new(0) }))
+    /// A string that is there as long as the interpreter.
+    pub fn permanent_string(&mut self, text: impl Into<Box<str>>) -> Value {
+        Value::String(self.add_permanent(Str::new(text)))
     }
 
     pub fn list(&mut self, items: Vec<Value>) -> Value {
-        Value::List(self.add(List(UnsafeCell::new(items))))
-    }
-}
-
-impl Drop for Heap {
-    fn drop(&mut self) {
-        let mut next = self.newest.take();
-        while let Some(object) = next {
-            // SAFETY: every object is on the chain once, and values are copied
-            // freely, so dropping one never touches another.
-            unsafe {
-                next = object.as_ref().previous;
-                (object.as_ref().free)(object);
-            }
-        }
+        Value::List(self.add(List(UnsafeCell::new(items.into()))))
     }
 }
 
@@ -221,6 +143,10 @@ pub(crate) struct Str {
 }
 
 impl Str {
+    fn new(text: impl Into<Box<str>>) -> Str {
+        Str { text: text.into(), hash: Cell::new(0) }
+    }
+
     #[inline(always)]
     pub fn hash(&self) -> usize {
         match self.hash.get() {
@@ -249,19 +175,62 @@ impl Deref for Str {
     }
 }
 
+impl Trace for Str {
+    const IS_LEAF: bool = true;
+
+    fn extra(&self) -> usize {
+        self.text.len()
+    }
+
+    fn trace(&self, _: usize, _: &mut Marker) -> Option<usize> {
+        None
+    }
+}
+
+impl Trace for Date {
+    const IS_LEAF: bool = true;
+
+    fn trace(&self, _: usize, _: &mut Marker) -> Option<usize> {
+        None
+    }
+}
+
+impl Trace for Duration {
+    const IS_LEAF: bool = true;
+
+    fn trace(&self, _: usize, _: &mut Marker) -> Option<usize> {
+        None
+    }
+}
+
+/// How many elements of a list or map are traced at once.
+const PART: usize = 512;
+
 /// A list.
-pub(crate) struct List(UnsafeCell<Vec<Value>>);
+pub(crate) struct List(UnsafeCell<Items>);
+
+impl Trace for List {
+    fn extra(&self) -> usize {
+        self.items().capacity() * size_of::<Value>()
+    }
+
+    fn trace(&self, from: usize, marker: &mut Marker) -> Option<usize> {
+        let rest = self.items().get(from..)?;
+        marker.values(&rest[..rest.len().min(PART)]);
+        (rest.len() > PART).then_some(from + PART)
+    }
+}
 
 impl List {
     #[inline(always)]
-    fn items(&self) -> &Vec<Value> {
+    fn items(&self) -> &Items {
         // SAFETY: see the top of this file. No caller in this module keeps it.
         unsafe { &*self.0.get() }
     }
 
     #[inline(always)]
     #[allow(clippy::mut_from_ref)]
-    fn items_mut(&self) -> &mut Vec<Value> {
+    fn items_mut(&self) -> &mut Items {
         // SAFETY: as above, and one thread runs the interpreter.
         unsafe { &mut *self.0.get() }
     }
@@ -295,9 +264,10 @@ impl List {
 
     /// Replaces an element, answering false when there is none to replace.
     #[inline(always)]
-    pub fn set(&self, index: usize, value: Value) -> bool {
+    pub fn set(&self, heap: &mut Heap, index: usize, value: Value) -> bool {
         match self.items_mut().get_mut(index) {
             Some(place) => {
+                heap.lose(*place);
                 *place = value;
                 true
             }
@@ -306,28 +276,15 @@ impl List {
     }
 
     /// Adds nulls up to a length.
-    pub fn grow(&self, length: usize) {
-        self.items_mut().resize(length, Value::Null);
+    pub fn grow(&self, heap: &mut Heap, length: usize) {
+        heap.count(length.saturating_sub(self.len()) * size_of::<Value>());
+        self.items_mut().grow(length);
     }
 
+    /// Adds an element at the end. The heap should be told if it is one of many.
     #[inline(always)]
     pub fn push(&self, value: Value) {
         self.items_mut().push(value);
-    }
-
-    /// Puts an element in front of another, or at the end. The place has to be
-    /// inside the list or just past it.
-    pub fn insert(&self, index: usize, value: Value) {
-        self.items_mut().insert(index, value);
-    }
-
-    /// Takes an element out, if there is one there.
-    pub fn remove(&self, index: usize) -> Option<Value> {
-        (index < self.len()).then(|| self.items_mut().remove(index))
-    }
-
-    pub fn pop(&self) -> Option<Value> {
-        self.items_mut().pop()
     }
 
     /// Copies a run of elements, which has to be inside the list.
@@ -337,7 +294,35 @@ impl List {
 
     /// The elements as they are now.
     pub fn snapshot(&self) -> Vec<Value> {
-        self.items().clone()
+        self.items().to_vec()
+    }
+}
+
+impl Gc<List> {
+    /// Puts an element in front of another, or at the end. The place has to be
+    /// inside the list or just past it.
+    pub fn insert(self, heap: &mut Heap, index: usize, value: Value) {
+        heap.count(size_of::<Value>());
+        self.items_mut().insert(index, value);
+        if let Some(traced) = heap.progress(self).filter(|traced| index < **traced) {
+            *traced += 1;
+        }
+    }
+
+    /// Takes an element out, if there is one there.
+    pub fn remove(self, heap: &mut Heap, index: usize) -> Option<Value> {
+        let removed = self.items_mut().remove(index)?;
+        heap.lose(removed);
+        if let Some(traced) = heap.progress(self).filter(|traced| index < **traced) {
+            *traced -= 1;
+        }
+        Some(removed)
+    }
+
+    pub fn pop(self, heap: &mut Heap) -> Option<Value> {
+        let removed = self.items_mut().pop()?;
+        heap.lose(removed);
+        Some(removed)
     }
 }
 
@@ -376,10 +361,6 @@ impl Map {
         self.entries().get(key)
     }
 
-    pub fn set(&self, key: Key, value: Value) {
-        self.entries_mut().set(key, value);
-    }
-
     /// Where a key is, for [`Map::at`] and [`Map::set_at`].
     pub fn find(&self, key: Key) -> Option<usize> {
         self.entries().find(key)
@@ -391,12 +372,15 @@ impl Map {
     }
 
     #[inline(always)]
-    pub fn set_at(&self, place: usize, name: Gc<Str>, value: Value) -> bool {
-        self.entries_mut().set_at(place, name, value)
-    }
-
-    pub fn remove(&self, key: Key) -> Option<Value> {
-        self.entries_mut().remove(key)
+    pub fn set_at(&self, heap: &mut Heap, place: usize, name: Gc<Str>, value: Value) -> bool {
+        match self.entries_mut().at_mut(place, name) {
+            Some(place) => {
+                heap.lose(*place);
+                *place = value;
+                true
+            }
+            None => false,
+        }
     }
 
     /// The first pair at or after a place, which moves past it.
@@ -408,6 +392,54 @@ impl Map {
     pub fn snapshot(&self) -> Vec<(Value, Value)> {
         let mut place = 0;
         std::iter::from_fn(|| self.next(&mut place)).collect()
+    }
+}
+
+impl Gc<Map> {
+    pub fn set(self, heap: &mut Heap, key: Key, value: Value) {
+        let entries = self.entries_mut();
+        let gaps = entries.gaps();
+        match entries.set(key, value) {
+            Some((key, value)) => {
+                heap.lose(key);
+                heap.lose(value);
+            }
+            None => heap.count(2 * size_of::<Value>() + size_of::<u64>()),
+        }
+        self.closed(heap, gaps);
+    }
+
+    pub fn remove(self, heap: &mut Heap, key: Key) -> Option<Value> {
+        let entries = self.entries_mut();
+        let gaps = entries.gaps();
+        let (key, value) = entries.remove(key)?;
+        heap.lose(key);
+        heap.lose(value);
+        self.closed(heap, gaps);
+        Some(value)
+    }
+
+    /// Traces the map from the start again if closing its gaps has moved pairs.
+    /// One small enough to have none is traced all at once.
+    fn closed(self, heap: &mut Heap, gaps: usize) {
+        if self.entries().gaps() < gaps {
+            heap.progress(self).into_iter().for_each(|traced| *traced = 0);
+        }
+    }
+}
+
+impl Trace for Map {
+    fn extra(&self) -> usize {
+        self.entries().size()
+    }
+
+    fn trace(&self, from: usize, marker: &mut Marker) -> Option<usize> {
+        let rest = self.entries().pairs().get(from..)?;
+        for (key, value) in &rest[..rest.len().min(PART)] {
+            marker.value(*key);
+            marker.value(*value);
+        }
+        (rest.len() > PART).then_some(from + PART)
     }
 }
 
@@ -464,11 +496,14 @@ impl Instance {
     }
 
     #[inline(always)]
-    pub fn set(&self, place: u32, value: Value) {
-        self.fields_mut()[place as usize] = value;
+    pub fn set(&self, heap: &mut Heap, place: u32, value: Value) {
+        let field = &mut self.fields_mut()[place as usize];
+        heap.lose(*field);
+        *field = value;
     }
 
-    /// Adds a field, going on to the layout that has it.
+    /// Adds a field, going on to the layout that has it. The class still leads to
+    /// the layout from before.
     #[inline(always)]
     pub fn add(&self, value: Value, layout: Gc<Layout>) {
         let fields = self.fields_mut();
@@ -478,6 +513,19 @@ impl Instance {
         }
         fields.push(value);
         self.layout.set(layout);
+    }
+}
+
+impl Trace for Instance {
+    fn extra(&self) -> usize {
+        self.fields().capacity() * size_of::<Value>()
+    }
+
+    fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
+        marker.mark(self.class);
+        marker.mark(self.layout.get());
+        marker.values(self.fields());
+        None
     }
 }
 
@@ -494,12 +542,42 @@ pub(crate) struct Function {
     pub receiver: Option<Gc<Instance>>,
 }
 
+impl Trace for Function {
+    fn extra(&self) -> usize {
+        size_of_val(&*self.cells)
+    }
+
+    fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
+        marker.chunk(&self.chunk);
+        marker.mark_all(&self.cells);
+        marker.mark(self.globals);
+        marker.mark_all(&self.home.get());
+        marker.mark_all(&self.receiver);
+        None
+    }
+}
+
+impl Trace for Cell<Value> {
+    fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
+        marker.value(self.get());
+        None
+    }
+}
+
 /// A function written in Rust.
 pub(crate) struct Native {
     /// What messages call it, as in `math.sin()`.
     pub name: &'static str,
     pub arity: Arity,
     pub run: fn(&mut Machine, Args) -> Outcome,
+}
+
+impl Trace for Native {
+    const IS_LEAF: bool = true;
+
+    fn trace(&self, _: usize, _: &mut Marker) -> Option<usize> {
+        None
+    }
 }
 
 /// How many arguments something written in Rust takes.
@@ -516,6 +594,15 @@ pub(crate) struct Module {
     pub name: &'static str,
     pub members: Vec<(Symbol, Member)>,
     pub methods: Symbols<Gc<Native>>,
+}
+
+impl Trace for Module {
+    /// Its functions are as permanent as it is.
+    const IS_LEAF: bool = true;
+
+    fn trace(&self, _: usize, _: &mut Marker) -> Option<usize> {
+        None
+    }
 }
 
 /// What a module written in Rust offers.
@@ -590,7 +677,8 @@ impl Globals {
         values[place as usize]
     }
 
-    /// Where a name's value is. It moves when a name is added.
+    /// Where a name's value is. It moves when a name is added. The heap has to be
+    /// told of a value that is overwritten there.
     ///
     /// # Safety
     ///
@@ -599,6 +687,14 @@ impl Globals {
     pub unsafe fn at(&self, place: u32) -> *mut Value {
         // SAFETY: there are as many values as names, and neither ever shrinks.
         unsafe { (*self.values.get()).as_mut_ptr().add(place as usize) }
+    }
+}
+
+impl Trace for Globals {
+    fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
+        // SAFETY: as above.
+        marker.values(unsafe { &*self.values.get() });
+        None
     }
 }
 

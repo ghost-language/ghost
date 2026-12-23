@@ -14,6 +14,7 @@ use crate::names::Symbol;
 use crate::source::{SourceId, Span};
 use crate::tree::{BinaryOp, LogicalOp, Name};
 use crate::value::Value;
+use std::cell::Cell;
 use std::rc::Rc;
 
 /// The number of a register.
@@ -242,6 +243,8 @@ pub(crate) struct Chunk {
     pub scopes: Vec<Scope>,
     /// The scope in force from each instruction on.
     pub scope_starts: Vec<(u32, Option<u32>)>,
+    /// The last round of collecting that got here.
+    pub round: Cell<u32>,
 }
 
 /// What a class or trait declares. The functions are among those of the chunk it

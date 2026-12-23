@@ -48,7 +48,7 @@ pub(super) const METHODS: Listed<Gc<List>> = &[
     ("insertAt", "list.insertAt()", Arity(2, 2), |machine, list, args| {
         // There is no wrong place to insert at, only a nearest one.
         let index = machine.integer(args, 0)?.clamp(0, list.len() as i64);
-        insert(list, index as usize, machine.argument(args, 1))
+        insert(machine, list, index as usize, machine.argument(args, 1))
     }),
     ("isEmpty", "list.isEmpty()", NONE, |_, list, _| Ok(Value::Bool(list.len() == 0))),
     ("join", "list.join()", ONE, join),
@@ -57,25 +57,30 @@ pub(super) const METHODS: Listed<Gc<List>> = &[
     }),
     ("length", "list.length()", NONE, |_, list, _| Ok(length(list))),
     ("map", "list.map()", ONE, map),
-    ("pop", "list.pop()", NONE, |_, list, _| Ok(list.pop().unwrap_or(Value::Null))),
+    ("pop", "list.pop()", NONE, |machine, list, _| {
+        Ok(list.pop(&mut machine.heap).unwrap_or(Value::Null))
+    }),
     ("push", "list.push()", ONE, |machine, list, args| {
         if list.len() >= MAX_ITEMS {
             return Err(too_long());
         }
+        machine.heap.count(size_of::<Value>());
         list.push(machine.argument(args, 0));
         Ok(length(list))
     }),
     ("reduce", "list.reduce()", Arity(1, 2), reduce),
     ("removeAt", "list.removeAt()", ONE, |machine, list, args| {
         let index = usize::try_from(machine.integer(args, 0)?).ok();
-        Ok(index.and_then(|index| list.remove(index)).unwrap_or(Value::Null))
+        Ok(index.and_then(|index| list.remove(&mut machine.heap, index)).unwrap_or(Value::Null))
     }),
     ("reverse", "list.reverse()", NONE, |machine, list, _| {
         let mut items = list.snapshot();
         items.reverse();
         Ok(machine.heap.list(items))
     }),
-    ("shift", "list.shift()", NONE, |_, list, _| Ok(list.remove(0).unwrap_or(Value::Null))),
+    ("shift", "list.shift()", NONE, |machine, list, _| {
+        Ok(list.remove(&mut machine.heap, 0).unwrap_or(Value::Null))
+    }),
     ("slice", "list.slice()", Arity(1, 2), |machine, list, args| {
         let from = machine.integer(args, 0)?;
         let to = if args.count == 2 { machine.integer(args, 1)? } else { list.len() as i64 };
@@ -93,7 +98,7 @@ pub(super) const METHODS: Listed<Gc<List>> = &[
     }),
     ("unique", "list.unique()", NONE, unique),
     ("unshift", "list.unshift()", ONE, |machine, list, args| {
-        insert(list, 0, machine.argument(args, 0))
+        insert(machine, list, 0, machine.argument(args, 0))
     }),
 ];
 
@@ -109,11 +114,11 @@ fn place_of(list: Gc<List>, wanted: Value) -> Option<usize> {
     (0..list.len()).find(|&index| list.get(index).is_some_and(|item| ops::same(item, wanted)))
 }
 
-fn insert(list: Gc<List>, index: usize, value: Value) -> Outcome {
+fn insert(machine: &mut Machine, list: Gc<List>, index: usize, value: Value) -> Outcome {
     if list.len() >= MAX_ITEMS {
         return Err(too_long());
     }
-    list.insert(index, value);
+    list.insert(&mut machine.heap, index, value);
     Ok(length(list))
 }
 
@@ -162,6 +167,7 @@ fn filter(machine: &mut Machine, list: Gc<List>, args: Args) -> Outcome {
         }
         None::<()>
     })?;
+    machine.heap.count(made.len() * size_of::<Value>());
     Ok(Value::List(made))
 }
 
@@ -175,6 +181,7 @@ fn flat_map(machine: &mut Machine, list: Gc<List>, args: Args) -> Outcome {
         added.into_iter().for_each(|item| made.push(item));
         None
     })?;
+    machine.heap.count(made.len() * size_of::<Value>());
     if overflow.is_some() { Err(too_long()) } else { Ok(Value::List(made)) }
 }
 

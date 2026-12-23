@@ -242,7 +242,7 @@ mod tests {
             .collect();
         let files = load(&here.join("cases")).unwrap();
         let covered = files.values().flat_map(|file| &file.cases).flat_map(|case| &case.ledger);
-        assert_eq!(recorded.len(), 102);
+        assert_eq!(recorded.len(), 104);
         assert_eq!(recorded, covered.cloned().collect());
     }
 }

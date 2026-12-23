@@ -7,6 +7,7 @@
 use super::Args;
 use crate::date::{Civil, Date};
 use crate::fault::{Fault, Kind};
+use crate::heap::Marker;
 use crate::machine::import::reason;
 use crate::machine::{Machine, stopped};
 use crate::ops::{MAX_TEXT, fault};
@@ -61,6 +62,13 @@ pub(crate) struct Serving {
     routes: Vec<(String, Value)>,
     /// Asked whether to stop.
     pub stop: Option<Box<dyn FnMut() -> bool>>,
+}
+
+impl Serving {
+    /// Marks what a request can still reach.
+    pub fn trace(&self, marker: &mut Marker) {
+        self.routes.iter().for_each(|(_, handler)| marker.value(*handler));
+    }
 }
 
 /// What is to be done with a request.
@@ -203,7 +211,7 @@ fn serve(machine: &mut Machine, args: Args, waiting: &Receiver<Job>) -> Outcome 
             // Every thread has ended, so nobody will ask again.
             Err(RecvTimeoutError::Disconnected) => return Ok(Value::Null),
         }
-        if machine.is_interrupted() {
+        if machine.is_stopped() {
             return Err(stopped());
         }
         if machine.serving.stop.as_mut().is_some_and(|stop| stop()) {
@@ -242,12 +250,12 @@ fn handled(
         ("protocolMinor", Value::Integer(request.minor.into())),
         ("body", body),
     ];
-    let given = Map::default();
+    let given = machine.heap.add(Map::default());
     for (name, value) in fields {
         let name = machine.heap.string(name);
-        given.set(Key::new(name).expect("a string is a key"), value);
+        given.set(&mut machine.heap, Key::new(name).expect("a string is a key"), value);
     }
-    let given = Value::Map(machine.heap.add(given));
+    let given = Value::Map(given);
 
     let page = Page::default();
     let out = std::mem::replace(&mut machine.out, Box::new(page.clone()));
@@ -261,7 +269,7 @@ fn handled(
     match outcome {
         Ok(_) => Ok(Answer::new(200, page.0.take())),
         // It is the whole program that has ended.
-        Err(fault) if machine.exit.is_some() || machine.is_interrupted() => Err(fault),
+        Err(fault) if machine.exit.is_some() || machine.is_stopped() => Err(fault),
         Err(fault) => {
             machine.report(&fault);
             Ok(Answer::new(500, ""))

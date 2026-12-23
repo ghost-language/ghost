@@ -5,6 +5,7 @@
 //! remembers the last layout it met and what it found there, in a [`Site`], so
 //! that the next instance like it needs no looking up.
 
+use crate::heap::{Marker, Trace};
 use crate::names::{Symbol, Symbols};
 use crate::value::{Function, Gc, Heap, Module, Native, Str, Value};
 use std::cell::{Cell, RefCell};
@@ -28,6 +29,15 @@ impl Body {
 
     pub fn has_field(&self, name: Symbol) -> bool {
         self.fields.contains(&name)
+    }
+}
+
+impl Trace for Body {
+    fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
+        marker.mark_all(self.methods.iter().map(|method| &method.1));
+        marker.mark_all(&self.initializer);
+        self.constants.iter().for_each(|constants| marker.values(constants));
+        None
     }
 }
 
@@ -94,6 +104,20 @@ impl Class {
     }
 }
 
+impl Trace for Class {
+    fn trace(&self, from: usize, marker: &mut Marker) -> Option<usize> {
+        self.body.trace(from, marker);
+        marker.mark_all(&self.parent);
+        marker.mark_all(&self.traits);
+        marker.mark_all(self.methods.values());
+        marker.mark_all(&self.constructor);
+        marker.mark(self.layout);
+        marker.values(&self.template);
+        marker.mark_all(&self.initializers);
+        None
+    }
+}
+
 /// How many names a layout looks through one by one.
 const FEW: usize = 8;
 
@@ -140,6 +164,13 @@ impl Layout {
     }
 }
 
+impl Trace for Layout {
+    fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
+        marker.mark_all(self.next.borrow().iter().map(|next| &next.1));
+        None
+    }
+}
+
 /// A place in a program that uses a property or method by name, and what it
 /// found the last time.
 ///
@@ -160,6 +191,15 @@ pub(crate) struct Site {
 impl Site {
     pub fn new(name: Symbol) -> Site {
         Site { name, ..Site::default() }
+    }
+
+    /// Marks what is remembered. Another object could be where one of these was
+    /// if it were freed, and it would be taken for the one that is remembered.
+    /// The strings, modules and functions in Rust are permanent.
+    pub fn trace(&self, marker: &mut Marker) {
+        marker.mark_all(&self.layout.get());
+        marker.mark_all(&self.next.get());
+        marker.mark_all(&self.method.get());
     }
 
     /// Where the field is in an instance with a layout, if that is known.

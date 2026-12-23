@@ -50,7 +50,7 @@ fn sleep(machine: &mut Machine, args: Args) -> Outcome {
     machine.flush();
     let (start, time) = (Instant::now(), Duration::from_millis(time));
     while let Some(left) = time.checked_sub(start.elapsed()).filter(|left| !left.is_zero()) {
-        if machine.is_interrupted() {
+        if machine.is_stopped() {
             return Err(stopped());
         }
         thread::sleep(left.min(NAP));
