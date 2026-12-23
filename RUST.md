@@ -21,13 +21,14 @@ Go implementation.
 - **The language itself is portable.** Ghost is about 18,800 lines of
   non-test Go with one runtime dependency, and `SPEC.md` already describes
   most of it precisely. The scanner, parser, fault renderer and object methods
-  translate almost directly.
+  translate almost directly. The evaluator does not: a bytecode compiler and
+  virtual machine replace it (D11).
 - **Embedding is the hard part, not the interpreter.** Lumen is about 10,500
   lines of Go written against Ghost's Go types: 420 uses of `object.Object`,
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 68 entries. The ones that matter most:
+  §4 lists 69 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -45,8 +46,8 @@ Go implementation.
 
 ## 2. Decisions
 
-Settled on 2026-12-23. D8 is the one that can still change: it names the
-expected answer, and the Phase 0 spike confirms or overturns it.
+Settled on 2026-12-23, except D8, which the Phase 0 spike answers, and D12,
+which follows from D11 and needs confirming.
 
 | # | Question | Decision |
 |---|---|---|
@@ -58,9 +59,11 @@ expected answer, and the Phase 0 spike confirms or overturns it.
 | **D5** | **Must seeded random sequences match Go's?** `random.seed(42)` exposes Go's `math/rand` algorithm, and `math.noise` and Lumen's fixed seed inherit it. | No. Name a small portable algorithm in the spec and promise its sequence from 1.0 onward. Existing seeded worlds and the outputs printed on the docs' neural-network page change once. |
 | **D6** | **What replaces `ghost.extend()`?** It loads Go plugins, which Rust cannot. It also fails in any binary built with the release configuration (T1). | Drop it from 1.0. Native extension happens through the embedding API. Revisit with WebAssembly modules, which are portable and sandboxed; a Rust dynamic-library version would inherit the same toolchain-matching problem. |
 | **D7** | **Module exports and resolution** (SPEC §13.16, §13.19, open decision 10). | Resolve relative to the importing file. Add `export`; a module that marks nothing exports what it declares, but not what it imported. |
-| **D8** | **How is memory reclaimed?** Go's collector handles cycles; plain `Rc` leaks them, and every named function forms one with its scope. | Reference counting plus a cycle collector. It keeps `Value` cheap to clone in host code and closes native resources promptly. Settle it with a short spike in Phase 0 against an arena collector, because it is the one choice that is expensive to reverse. |
+| **D8** | **How is memory reclaimed?** Go's collector handles cycles; plain `Rc` leaks them, and every named function forms one with its scope. | **Open; decided by the spike.** Reference counting plus a cycle collector keeps `Value` cheap to clone in host code and closes native resources promptly. A tracing collector suits a virtual machine better, since the stack and frames list every live value, and avoids counting on each push and pop. Build both against a cut-down machine and measure. |
 | **D9** | **Can a string hold bytes that are not UTF-8?** Go's can: `file.read` on a binary file and writing it back is lossless today. Rust's `String` cannot. | No. `file.read` raises a `System` error naming the offset. Binary data gets its own type later (issue #106 asks for binary support). This is a real, small loss of function. |
 | **D10** | **Which platforms ship?** Go builds nine, including 32-bit x86 and ARM Linux. | Keep all nine as a target, but make only 64-bit Linux, macOS and Windows block a release. |
+| **D11** | **Tree-walking or bytecode?** Go walks the syntax tree. | Compile to bytecode and run it on a virtual machine, from the first version. See *Compiler and machine* in §6. |
+| **D12** | **What about names only known at run time?** A compiler places variables ahead of time. Two features add names later: `ghost.execute` can declare a variable in the function that called it, and `import *` works inside a function. | `ghost.execute` still reads and changes the variables its caller can use, but names it creates last only for that call, except at the top level of a file or the REPL. `import *` moves to the top level only. No bundled Ghost or Lumen example is affected. |
 
 ## 3. What parity means
 
@@ -115,6 +118,7 @@ into the right one.
 | L22 | A UTF-8 byte-order mark is an unexpected character. | Skip it. | | run |
 | L23 | `1e+5` and `1E5` are syntax errors, as is `-9223372036854775808`, which `math.smallestInteger` can hold. | Accept all three. | | run |
 | L24 | `console.log([1, 2,])` is an error, though maps allow a trailing comma. | Allow in lists, calls and parameters. | | run |
+| L25 | A block that runs nothing has no value rather than `null`: `z = while (false) { 1 }` then `console.log(z)` is an internal error. | `null`. | | run |
 
 Already open in `SPEC.md`, and simplest to build in from the start: §13.16 and
 §13.19 (D7), §13.23 (call a function held in a field), §13.24 (reserved words
@@ -220,8 +224,9 @@ the opposite of what `1.0.0-beta.3` does and are worth fixing now.
 
 At cutover, rewrite *Embedding* and *Scanning* (both are about Go types), drop
 `ghost.extend` from *ghost*, and replace every `go install` / `go get`.
-`SPEC.md` needs its own pass: §1's "Go program", §5's version `0.30.0`, §11's
-"UTC-only" dates, and all of §10.3. `README.md` names the old Homebrew tap.
+`SPEC.md` needs its own pass: §1's "Go program" and "tree-walking interpreter",
+§5's version `0.30.0`, the architecture in §6, §11's "UTC-only" dates, and all
+of §10.3. `README.md` names the old Homebrew tap.
 
 ## 6. Architecture
 
@@ -231,7 +236,7 @@ One Cargo workspace in this repository, so issues and history stay in place.
 
 | Crate | Contents | Replaces |
 |---|---|---|
-| `ghost-lang` | Library: scanner, parser, resolver, evaluator, values, faults, standard library. `http` behind a feature so hosts can leave it out. | Every package except the next two |
+| `ghost-lang` | Library: scanner, parser, compiler, virtual machine, values, faults, standard library. `http` behind a feature so hosts can leave it out. | Every package except the next two |
 | `ghost-cli` | The `ghost` binary and REPL | `cmd`, `repl`, `log` |
 | `conformance` | The runner in §7; not published | |
 
@@ -240,14 +245,9 @@ checked, so reserve it early.
 
 ### Design choices
 
-- **Tree-walking, with names resolved before evaluation.** Keep the evaluator's
-  shape: it is the quickest route to parity and the easiest to compare with
-  Go. Resolving variables to slots gives back what the tiered `Environment`
-  and identifier classification were for. A bytecode machine can come later,
-  behind the same conformance suite.
 - **One implementation of each operator.** Go spells arithmetic out in the
   evaluator, the constant folder and `math`. Rust gets one checked `ops`
-  module that all three call.
+  module that the machine, the compiler's constant folding and `math` all call.
 - **One call path** for functions, methods, constructors, callbacks and host
   calls, owning arity, defaults, `this`, depth and trace frames. This removes
   L2, L6–L12 and C1 together.
@@ -257,7 +257,50 @@ checked, so reserve it early.
   decision to leave registration global, since a new API can do it at no cost.
 - **Errors are `Result<Value, Box<Fault>>`.** An error is no longer a value
   that can be stored by accident (L8). The renderer ports line for line.
-- **Control flow is an enum**, so `break` cannot leak out of a function.
+- **`break` and `continue` are jumps** the compiler resolves, so they cannot
+  leak out of a function (L14).
+
+### Compiler and machine
+
+```
+source → scanner → parser → syntax tree → compiler → bytecode → machine
+```
+
+The compiler replaces both the optimizer and the evaluator. Building the
+machine first, rather than a tree-walker to be replaced later, avoids writing
+the semantics twice. The Go binary and §7 do the job a reference tree-walker
+would have done.
+
+- **Stack-based**, one function per chunk, with constants alongside. Simpler
+  to generate and check than a register machine. Combined instructions for
+  common pairs come in Phase 7, if profiles ask for them.
+- **Every instruction maps to a source span.** Reports must stay identical, so
+  the table is part of the compiler from the first instruction. It sits beside
+  the code and is read only when something fails.
+- **Local variables live in stack slots.** A variable captured by a closure
+  moves to a shared cell, and a loop makes a fresh cell each time round, which
+  keeps SPEC §14 decision 9.
+- **Assignment needs a check at run time.** `x = 5` in a function changes an
+  outer `x` only if one exists *by then*, and declares a local otherwise. The
+  compiler knows which slots could be meant; unset slots hold a marker, and the
+  instruction takes the nearest one that is set. Usually there is only one
+  candidate and no check.
+- **File-level names use a table** looked up by name and cached at each use, so
+  functions can refer to names declared later, and the REPL, `-i` and `import *`
+  can add them.
+- **Blocks still have values.** `if` and `switch` answer their last expression,
+  so the compiler tracks whether a result is wanted. A construct that produces
+  nothing gives `null` (L25).
+- **Ghost calls do not use the native stack.** Frames are on the heap, and the
+  4,096 limit is a counter. The exception is a library function that calls back,
+  such as `list.map`: each one nests the machine natively, so that nesting has a
+  lower limit of its own, reported the same way. A host may call Ghost from a
+  small stack, so the limit cannot assume a large one.
+- **The machine can stop itself.** Counting backward jumps and calls lets a
+  host interrupt an endless loop, which Go Ghost cannot do.
+- **Bytecode is private.** Nothing saves or loads it in 1.0: `lumen package`
+  keeps shipping source, and the format stays free to change. A debug flag
+  prints it for working on the compiler.
 
 ### Host API, in outline
 
@@ -304,7 +347,9 @@ from the port and not from a new library.
 
 | Hazard | Rule |
 |---|---|
-| A stack overflow aborts the process, and the main thread's stack is small | Run on a thread with a sized stack, and test 4,096 calls deep in debug and release on every platform |
+| A stack overflow aborts the process, and stacks can be small | Limit parser and compiler nesting, and callbacks from library functions; test each limit on a 1 MB stack in debug and release |
+| A compiler bug corrupts the machine's stack instead of failing | Check stack balance for every chunk in debug builds, and run fuzzing against those builds |
+| Jumps and constants outgrow their operands | Wide forms, tested with a generated file of 100,000 statements |
 | Dropping a deeply nested list recurses | Drop collections iteratively |
 | A callback that changes the list being walked panics on a `RefCell` borrow | Never hold a borrow across a call into Ghost; test each callback method with a mutating callback |
 | Integer overflow panics in debug and wraps in release | Checked arithmetic only, enforced by lint in `ops` |
@@ -357,14 +402,15 @@ Each phase ends on a check that either passes or does not.
 
 | Phase | Work | Done when |
 |---|---|---|
-| **0. Groundwork** | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8). Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
+| **0. Groundwork** | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down machine: calls, closures, lists and one native object. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
 | **1. Front end** | Scanner, parser, faults, renderer, colour, source registry. | Every syntax-error case matches byte for byte. The parser survives fuzzing without a panic. |
-| **2. Language core** | Values, `ops`, resolver, evaluator, the call path, classes and traits, modules, cycle collection, the crash limits in §4.2. Value methods. `console`, `type`. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. |
+| **2a. Compiler and machine** | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Stack checks hold under fuzzing. |
+| **2b. Language core** | Lists, maps, classes and traits, modules, value methods, collection, the crash limits in §4.2, `console`, `type`. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. |
 | **3. Standard library** | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
 | **4. Command line** | Flags, exit codes, REPL, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
 | **5. Embedding** | The host API and its documentation. Port a slice of Lumen: window, canvas, image and one input module. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. |
 | **6. Lumen** | The rest of the engine, in its own repository: audio, fonts, joystick, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |
-| **7. Hardening** | Differential fuzzing, long-running leak tests, performance. Run Chisel's and Studio's suites. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. At least as fast as Go on the benchmarks. |
+| **7. Hardening** | Differential fuzzing, long-running leak tests, performance. Run Chisel's and Studio's suites. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. At least three times as fast as Go on the benchmarks. |
 | **8. Cutover** | See below. | `1.0.0` is tagged from Rust. |
 
 Lumen comes before cutover on purpose: `1.0.0` freezes the host API, and the
@@ -374,7 +420,8 @@ Phase 5 is late only because it depends on the others. **Sketch the host API
 against Lumen's code during Phase 2**, since it constrains how values are
 represented.
 
-For the speed check, Go's figures on the review machine are 1.7–1.9 s for
+Three times is a target, not a measurement; the Phase 0 spike gives the first
+real number. Go's figures on the review machine are 1.7–1.9 s for
 `fib(30)` and 1.3 s for a five-million-pass loop. Re-measure both
 implementations on one machine when it matters.
 
@@ -402,6 +449,7 @@ implementations on one machine when it matters.
 | Fixes break existing scripts unnoticed | The *Breaks* column, and running Chisel's and Studio's suites in Phase 7 |
 | Two implementations drift while the port runs | Go is frozen from Phase 0 |
 | The value representation proves wrong late | The Phase 0 spike and the Phase 2 API sketch |
+| The compiler changes behaviour in ways a tree-walker would not | No optimisation beyond constant folding until `lang/` and `errors/` pass |
 
 ## 9. Parity checklist
 
