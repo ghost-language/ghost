@@ -28,7 +28,7 @@ Go implementation.
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 93 entries. The ones that matter most:
+  §4 lists 96 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -149,12 +149,12 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | ID | Today | Rust | Evidence |
 |---|---|---|---|
 | C1 | Recursion through `list.map` resets the depth counter and overflows the stack. | Depth belongs to the interpreter, not the scope. | run |
-| C2 | `l.push(l)` followed by printing, or a self-containing map compared, or either JSON-encoded, overflows the stack. | Printing shows `[...]`, comparison tracks visited pairs, `json.encode` raises a `Value` error. | run |
+| C2 | `l.push(l)` followed by printing, or a self-containing map compared, or either JSON-encoded or given to `math`, overflows the stack. | Printing shows `[...]`, comparison tracks visited pairs, `json.encode` and `math` raise a `Value` error. | run |
 | C3 | Three million nested parentheses overflow the parser. | Nesting limit, reported as a syntax error. | run |
 | C4 | Eight million consecutive comment lines overflow the scanner. | Skip comments in a loop. | run |
-| C5 | `l[99999999999] = 1`, `1..100000000000`, `"ab".repeat(99999999999999)` and `math.zeros(99999999999)` exhaust memory. | Check the size first and raise a `Value` error. Hosts can set the limit. | run |
+| C5 | `l[99999999999] = 1`, `1..100000000000`, `"ab".repeat(99999999999999)` and `math.zeros(99999999999)`, or as many from `linspace` or `reshape`, exhaust memory. | Check the size first and raise a `Value` error. Hosts can set the limit. | run |
 | C6 | `math.identity(200000)` does the same through its product. | The same check, on the total. | run |
-| C7 | `list.chunk` with a huge size, `math.randomInt` over the full range, and registering one HTTP path twice are each reported as an internal error. | Ordinary results or ordinary faults. | run |
+| C7 | `list.chunk` with a huge size, `math.randomInt` over the full range, `math.percentile` at `NaN`, and registering one HTTP path twice are each reported as an internal error. | Ordinary results or ordinary faults. | run |
 | C8 | `math.isPrime(9223372036854775783)` did not finish in 5 seconds; the divisor check overflows, so it cannot. | Deterministic Miller–Rabin. | run |
 | C9 | `class A { c = new A() }` followed by `new A()` overflows the stack: setting a field does not count as a call. | It counts. | run |
 
@@ -166,7 +166,7 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | V2 | `2 == 4/2` is true, but `m[2]` and `m[4/2]` are different entries. `0.0` and `-0.0` also differ. | Equal numbers are the same key. `NaN` as a key is a `Value` error. | yes | run |
 | V3 | Map keys are compared by a 64-bit hash alone, so a collision merges two keys. | Compare the keys. | | read |
 | V4 | `math.floor(math.nan)` and `math.floor(1e300)` → `-9223372036854775808`. | Leave a value outside the integer range as a decimal. | yes | run |
-| V5 | `isOdd()` on `9007199254740993` is false. | Integer arithmetic for integers. | | run |
+| V5 | `isOdd()` on `9007199254740993` is false. `math.floor`, `round`, `arange`, `unique` and `mode` lose its last digit too. | Integer arithmetic for integers. | | run |
 | V6 | `[1, 2][1.9]` reads index 1; `math.gcd(4.5, 1.5)` truncates and answers 1. So does every position, count and size given to a method. | Refuse a number that is not whole. | yes | run |
 | V7 | `1e300` prints 301 digits; infinity prints as `+Inf`. | Exponent form beyond 21 digits, `Infinity`, `-Infinity`. | yes | run |
 | V8 | `"inf".toNumber()` and `"0x1p4".toNumber()` succeed through Go's parser. | Ghost's own number syntax only. | yes | run |
@@ -176,6 +176,7 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | V12 | `reduce` without a seed passes index 0 for the second element. | Pass 1. | yes | run |
 | V13 | Removing an element while looping over the list repeats later ones: `1 3 4 4`. | Loop over a snapshot, as maps do. | yes | run |
 | V14 | `trimStart()` and `trimEnd()` leave spaces that `trim()` removes, such as a no-break space. | All three agree. | yes | run |
+| V15 | `(1250).round(-2)` leaves a whole number as it is, while `(1250.5).round(-2)` and `math.round(1250, -2)` answer 1300. | 1300 from all of them. | yes | run |
 
 ### 4.4 Standard library
 
@@ -190,9 +191,9 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | S7 | `json.encode` writes dates, durations and functions as `null`. | Dates and durations as ISO strings; anything else a `Type` error. | yes | run |
 | S8 | `json.encode` sorts keys and escapes `<`, `>`, `&`. | Keep insertion order; do not escape. | yes | run |
 | S9 | `random.random(-5, -1)` and `random.random(-10)` ignore their bounds. | Honour them. | yes | run |
-| S10 | `math.min(math.nan, 1)` is `NaN` but `math.min(1, math.nan)` is 1. | `NaN` whenever one is present. | yes | run |
+| S10 | `math.min(math.nan, 1)` is `NaN` but `math.min(1, math.nan)` is 1. The same goes for `max` and `maximum`; `median`, `percentile` and `mode` answer some other number, and `math.sort` leaves the list out of order. | `NaN` whenever one is present. Sorting puts it last. | yes | run |
 | S11 | `math.transpose` turns integers into decimals and corrupts large ones. | Move values, do not convert them. | | run |
-| S12 | `math.matmul` reports errors as `math.dot()`. | Its own name. | | run |
+| S12 | `math.matmul` reports errors as `math.dot()`. An error in the second matrix is reported for argument 1. | Its own name, and the right argument. | | run |
 | S13 | `date.ofInZone(…, "Local")` returns the machine's zone, which the module promises never to do. An empty zone is accepted as UTC. | Both are `Value` errors. | yes | run |
 | S14 | `differenceInDays` between years 1000 and 2024 → 106751, the limit of Go's durations. `toUnixNano` wraps outside 1678–2262. | Correct answers, or a `Value` error where none fits. | | run |
 | S15 | `addHours` and `addMonths` with large counts wrap to unrelated dates. | `Value` error. | | run |
@@ -200,6 +201,8 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | S17 | `date.parseISO("2024-01-15T09:30")` is refused. | Accept missing seconds, read as UTC. | | run |
 | S18 | `console.read()` throws away everything after the first line when input is piped, so a second read answers `null`. | Keep what was read ahead. | | run |
 | S19 | Printing an `http` request shows its fields in random order. | Declaration order. | | run |
+| S20 | `math.combinations(62, 31)` → `465428353255270850`, wrong from the twelfth digit, though the answer fits. Larger ones and `permutations` are as far out. | Exact while it fits, and right to the last digits of a decimal beyond that. | | run |
+| S21 | A seed gives the numbers of Go's `math/rand`. | D5: xoshiro256++, started by SplitMix64. `library/random.rs` says how its numbers are brought into a range, and none of it changes after 1.0. | yes | run |
 
 ### 4.5 Modules, tooling and embedding
 
@@ -379,18 +382,18 @@ list each time.
 Speed is checked from Phase 2a, not at the end. `benchmarks/` holds the
 programs above plus a particle system, collision checks and HUD text, and a change that slows one by more than 10% needs a reason.
 
-The real machine so far, best of several, whole process. `native` needs
-the math module, and so does the last line of `entities`, which was timed without it:
+The real machine so far, best of 15, whole process. All eight meet the target:
 
 | Program | Rust | Lua 5.4 | |
 |---|---|---|---|
-| `allocation` | 44 ms | 58 ms | meets the target; nothing is collected yet |
-| `calls` | 40 ms | 42 ms | meets the target |
-| `collisions` | 27 ms | 12 ms | just over: map entries are looked up by hashing the name every time |
-| `entities` | 17 ms | 17 ms | meets the target |
-| `grid` | 12 ms | 9 ms | meets the target |
-| `particles` | 56 ms | 78 ms | meets the target |
-| `text` | 34 ms | 33 ms | meets the target |
+| `allocation` | 40 ms | 57 ms | nothing is collected yet |
+| `calls` | 43 ms | 41 ms | |
+| `collisions` | 14 ms | 11 ms | 26 ms until each use of a name remembered where a map had it |
+| `entities` | 17 ms | 17 ms | |
+| `grid` | 11 ms | 9 ms | |
+| `native` | 28 ms | 23 ms | |
+| `particles` | 58 ms | 79 ms | |
+| `text` | 32 ms | 33 ms | |
 
 One thing got slower: `list.shift()` takes the time of the whole list, and in Go
 it does not. Lists need room at the front, which comes with the collector.
@@ -662,7 +665,7 @@ server are written on `std` alone.
 
 ## 7. Conformance suite
 
-Built, in `conformance/`: 2,345 cases that run in seconds. CI runs all of them
+Built, in `conformance/`: 2,355 cases that run in seconds. CI runs all of them
 against Go and against Rust. `conformance/README.md` describes the format.
 
 The Go tests assert on Go objects, so they do not carry over. Their *programs*

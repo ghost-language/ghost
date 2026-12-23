@@ -225,3 +225,62 @@ http.listen({{port}}, function() { })
 {method: "GET", host: "ghost.test", contentLength: 0, protocol: "HTTP/1.1", protocolMajor: 1, protocolMinor: 1, body: ""}
 GET / -> 200
 --- go varies
+
+=== nan-is-not-lost-in-statistics [S10]
+import "ghost:math"
+nan = math.nan
+console.log(math.maximum(1, nan), math.minimum([1, nan], [nan, 1]), math.argmax(3, nan, 5))
+console.log(math.median(1, nan, 5), math.percentile([1, nan, 5], 50), math.mode(1, 1, nan), math.sign(nan))
+console.log(math.sort([3, nan, 1]), math.sort([3, nan, 1], true), math.unique(nan, 1, nan))
+--- out
+NaN [NaN, NaN] 1
+NaN NaN NaN NaN
+[1, 3, NaN] [3, 1, NaN] [NaN, 1]
+--- go out
+1 [1, NaN] 2
+1 1 1 0
+[3, NaN, 1] [3, NaN, 1] [NaN, 1, NaN]
+
+=== an-error-in-the-second-matrix [S12]
+import "ghost:math"
+math.dot([[1, 2]], [["a"], [1]])
+--- err
+argument error: `math.dot()` expects argument 2 to be a list of numbers, got string at index 0
+ --> main.gs:2:6
+  |
+2 | math.dot([[1, 2]], [["a"], [1]])
+  |      ^^^
+--- go err
+argument error: `math.dot()` expects argument 1 to be a list of numbers, got string at index 0
+ --> main.gs:2:6
+  |
+2 | math.dot([[1, 2]], [["a"], [1]])
+  |      ^^^
+
+=== many-ways-to-choose [S20]
+import "ghost:math"
+console.log(math.combinations(62, 31), math.combinations(66, 33))
+console.log(math.combinations(100, 50).round(-20), math.permutations(30, 20).round(-14))
+--- out
+465428353255261088 7219428434016265740
+1.008913445e+29 7.30965773292e+25
+--- go out
+465428353255270850 7219428434016017000
+100891344500000000000000000000 73096577329200000000000000
+
+=== a-seeded-sequence [S21]
+import "ghost:math"
+import "ghost:random"
+random.seed(42)
+console.log(random.random(), random.random(5, 10), random.random(-1))
+console.log(math.randomInt(6), math.randomInt(-100, 100), math.randomInt(1, 1000000000))
+math.randomSeed(-1)
+console.log(random.random(), random.currentSeed)
+--- out
+0.8143051451229099 6.594105200308306 -0.9838941681774888
+5 59 588098467
+0.33906512301887703 -1
+--- go out
+0.3730283610466326 5.33000248396759 0.604093851558642
+6 -92 214237262
+0.3951876009960174 -1

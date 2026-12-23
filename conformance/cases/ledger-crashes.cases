@@ -137,3 +137,36 @@ class A { c = new A() }
 new A()
 --- fault value error at 1:15
 --- go crashes
+
+=== a-list-in-itself-given-to-math [C2]
+import "ghost:math"
+l = [1]
+l.push(l)
+math.sum(l)
+--- err
+value error: `math.sum()` cannot read lists nested more than 32 deep
+ --> main.gs:4:6
+  |
+4 | math.sum(l)
+  |      ^^^
+--- go crashes
+
+=== a-great-many-points [C5]
+import "ghost:math"
+math.linspace(0, 1, 100000000000)
+--- heavy
+--- fault value error at 2:6
+--- go crashes
+
+=== a-position-that-is-not-a-number [C7]
+import "ghost:math"
+math.percentile([1, 2, 3], math.nan)
+--- err
+value error: `math.percentile()` expects a position between 0 and 100, got NaN
+ --> main.gs:2:6
+  |
+2 | math.percentile([1, 2, 3], math.nan)
+  |      ^^^^^^^^^^
+--- go err
+internal error: Ghost stopped unexpectedly: runtime error: index out of range [-9223372036854775808]
+  = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include

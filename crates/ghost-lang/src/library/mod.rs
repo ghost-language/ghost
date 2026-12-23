@@ -8,8 +8,10 @@ pub(crate) mod arguments;
 mod console;
 mod list;
 mod map;
+mod math;
 mod number;
 mod pattern;
+pub(crate) mod random;
 pub(crate) mod string;
 
 pub(crate) use arguments::Args;
@@ -130,21 +132,24 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
             Ok(machine.heap.string(name))
         },
     };
-    let console = module("console", console::METHODS, &[], heap, names);
+    let console = module("console", &[console::METHODS], &[], heap, names);
+    let math = module("math", &math::ALL, math::CONSTANTS, heap, names);
+    let random = module("random", &[random::METHODS], random::PROPERTIES, heap, names);
     let type_of = Value::Native(heap.add(type_of));
-    let entries = vec![("console", console), ("type", type_of)];
-    let globals = entries.iter().map(|(name, value)| (names.intern(name), *value)).collect();
+    let globals = [("console", console), ("type", type_of)];
+    let entries = globals.into_iter().chain([("math", math), ("random", random)]).collect();
+    let globals = globals.iter().map(|(name, value)| (names.intern(name), *value)).collect();
     (Scheme { name: SCHEME, entries }, globals)
 }
 
 fn module(
     name: &'static str,
-    methods: Functions,
+    methods: &[Functions],
     properties: Properties,
     heap: &mut Heap,
     names: &mut Names,
 ) -> Value {
-    let methods = methods.iter().map(|&(short, name, arity, run)| {
+    let methods = methods.iter().copied().flatten().map(|&(short, name, arity, run)| {
         (short, Member::Method(heap.add(Native { name, arity, run })))
     });
     let properties = properties.iter().map(|&(name, get)| (name, Member::Property(get)));

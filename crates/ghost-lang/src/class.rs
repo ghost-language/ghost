@@ -6,7 +6,7 @@
 //! that the next instance like it needs no looking up.
 
 use crate::names::{Symbol, Symbols};
-use crate::value::{Function, Gc, Heap, Module, Native, Value};
+use crate::value::{Function, Gc, Heap, Module, Native, Str, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -144,7 +144,7 @@ impl Layout {
 /// found the last time.
 ///
 /// What is remembered depends on the instruction. Reading keeps where the field
-/// is. Assigning keeps that and, if it added the field, the layout the instance
+/// is, or the key of a map. Assigning keeps that and, if it added the field, the layout the instance
 /// went on to. Calling keeps the method.
 #[derive(Default)]
 pub(crate) struct Site {
@@ -154,6 +154,7 @@ pub(crate) struct Site {
     next: Cell<Option<Gc<Layout>>>,
     method: Cell<Option<Gc<Function>>>,
     native: Cell<Option<(Gc<Module>, Gc<Native>)>>,
+    entry: Cell<Option<(Gc<Str>, usize)>>,
 }
 
 impl Site {
@@ -187,6 +188,17 @@ impl Site {
 
     pub fn found_native(&self, module: Gc<Module>, native: Gc<Native>) {
         self.native.set(Some((module, native)));
+    }
+
+    /// The name as the key of a map, and where it was in the last one. Maps
+    /// written the same way have it in the same place.
+    #[inline(always)]
+    pub fn entry(&self) -> Option<(Gc<Str>, usize)> {
+        self.entry.get()
+    }
+
+    pub fn found_entry(&self, name: Gc<Str>, place: usize) {
+        self.entry.set(Some((name, place)));
     }
 
     pub fn found_field(&self, layout: Gc<Layout>, place: u32, next: Option<Gc<Layout>>) {

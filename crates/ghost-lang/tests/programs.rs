@@ -350,3 +350,17 @@ fn an_import_can_be_cut_short() {
     }
     fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn a_host_can_set_the_seed() {
+    let output = Output::default();
+    let mut ghost = Interpreter::new(output.clone());
+    let program = "import \"ghost:math\"\nconsole.log(math.randomInt(1000000))";
+    for _ in 0..2 {
+        ghost.seed_random(7);
+        ghost.run("main.gs", program).unwrap();
+    }
+    let printed = String::from_utf8(output.0.take()).unwrap();
+    let numbers: Vec<_> = printed.lines().collect();
+    assert_eq!(numbers[0], numbers[1]);
+}

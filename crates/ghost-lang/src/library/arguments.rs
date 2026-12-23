@@ -86,6 +86,13 @@ impl Machine {
         }
     }
 
+    pub fn boolean(&self, args: Args, index: usize) -> Outcome<bool> {
+        match self.argument(args, index) {
+            Value::Bool(value) => Ok(value),
+            other => Err(args.refuse(index, "a boolean", other.type_name())),
+        }
+    }
+
     pub fn string(&self, args: Args, index: usize) -> Outcome<Gc<Str>> {
         match self.argument(args, index) {
             Value::String(text) => Ok(text),

@@ -21,6 +21,7 @@ use crate::compiler::Strings;
 use crate::display;
 use crate::fault::{Fault, Frame as TraceFrame, Kind};
 use crate::library::arguments::check_count;
+use crate::library::random::Random;
 use crate::library::{self, Args, Methods, Patterns, Scheme};
 use crate::names::{Names, Symbol};
 use crate::ops::{self, fault};
@@ -28,7 +29,7 @@ use crate::source::{Position, Sources, Span};
 use crate::suggest::nearest;
 use crate::tree::{BinaryOp, LogicalOp};
 use crate::value::{
-    Function, Gc, Globals, Heap, Key, List, Map, Member, Module, Native, Outcome, Value, whole,
+    Function, Gc, Globals, Heap, Key, List, Map, Member, Module, Native, Outcome, Str, Value, whole,
 };
 use class::Called;
 use import::Files;
@@ -68,6 +69,8 @@ pub(crate) struct Machine {
     pub builtins: HashMap<Symbol, Value>,
     /// What can be imported as `scheme:name`.
     schemes: Vec<Scheme>,
+    /// What random numbers come from.
+    pub random: Random,
     /// The files that have been imported.
     pub files: Files,
     pub out: Box<dyn Write>,
@@ -101,6 +104,7 @@ impl Machine {
         Machine {
             builtins,
             schemes: vec![library],
+            random: Random::default(),
             files: Files::default(),
             methods: Methods::new(&mut names),
             constructor: names.intern("constructor"),
@@ -645,6 +649,12 @@ impl Machine {
                         Value::Instance(instance)
                             if let Some(place) = site.place(instance.layout())
                                 && unsafe { instance.copy(place, at!(to)) } => {}
+                        Value::Map(map)
+                            if let Some((name, place)) = site.entry()
+                                && let Some(value) = map.at(place, name) =>
+                        {
+                            set!(to, value);
+                        }
                         _ => {
                             frame!().pc = pc;
                             attempt!(self.get_property(to, object, site));
@@ -662,6 +672,9 @@ impl Machine {
                                 Some(next) => instance.add(get!(value), next),
                             }
                         }
+                        Value::Map(map)
+                            if let Some((name, place)) = site.entry()
+                                && map.set_at(place, name, get!(value)) => {}
                         _ => attempt!(self.set_property(object, value, site)),
                     }
                 }
@@ -994,23 +1007,26 @@ impl Machine {
                 Ok(())
             }
             Value::Map(map) => {
-                let value = self.entry(map, name).unwrap_or(Value::Null);
+                let place = self.find_entry(map, site);
+                let value = place.and_then(|(name, place)| map.at(place, name));
+                // One made while the program ran is the same name in another string.
+                let value = value.or_else(|| self.entry(map, name)).unwrap_or(Value::Null);
                 self.set(to, value);
                 Ok(())
             }
             Value::Module(module) => {
-                if let Some(Member::Property(get)) = module.member(name) {
-                    let value = get(self)?;
+                if let Some(member) = module.member(name) {
+                    let value = match member {
+                        Member::Method(native) => Value::Native(native),
+                        Member::Property(get) => get(self)?,
+                    };
                     self.set(to, value);
                     return Ok(());
                 }
                 let name = self.names.text(name);
                 let message = format!("module `{}` has no property `{name}`", module.name);
                 let mut fault = Fault::new(Kind::Property, message);
-                let known = module.members.iter().filter_map(|member| match member.1 {
-                    Member::Property(_) => Some(self.names.text(member.0)),
-                    Member::Method(_) => None,
-                });
+                let known = module.members.iter().map(|member| self.names.text(member.0));
                 if let Some(meant) = nearest(name, known) {
                     fault = fault.with_help(format!("did you mean `{}.{meant}`?", module.name));
                 }
@@ -1041,6 +1057,7 @@ impl Machine {
             Value::Map(map) => {
                 let key = self.strings.get(site.name, &self.names, &mut self.heap);
                 map.set(map_key(key)?, self.get(value));
+                self.find_entry(map, site);
             }
             object => {
                 let message = format!("cannot set a property on {}", object.type_name());
@@ -1270,6 +1287,15 @@ impl Machine {
         }
         let article = if matches!(object, Value::Map(_)) { "a " } else { "" };
         fault(Kind::Property, format!("{article}{kind} has no method `{name}`"))
+    }
+
+    /// Finds the entry a place in the program is about, noting where it is.
+    fn find_entry(&mut self, map: Gc<Map>, site: &Site) -> Option<(Gc<Str>, usize)> {
+        let key = self.strings.get(site.name, &self.names, &mut self.heap);
+        let Value::String(name) = key else { return None };
+        let place = map.find(Key::new(key)?)?;
+        site.found_entry(name, place);
+        Some((name, place))
     }
 
     /// A map's value under a name.

@@ -3,8 +3,8 @@
 use super::Listed;
 use crate::fault::Kind;
 use crate::ops::{self, fault};
-use crate::tree::BinaryOp;
 use crate::value::{Arity, Outcome, Value};
+use std::cmp::Ordering;
 
 const NONE: Arity = Arity(0, 0);
 
@@ -15,55 +15,70 @@ pub(super) const METHODS: Listed<Value> = &[
         ops::clamp(number, machine.number(args, 0)?, machine.number(args, 1)?, args.name)
     }),
     ("floor", "number.floor()", NONE, |_, number, _| Ok(ops::to_whole(number, f64::floor))),
-    ("isEven", "number.isEven()", NONE, |_, number, _| Ok(Value::Bool(parity(number) == Some(0)))),
-    ("isFinite", "number.isFinite()", NONE, |_, number, _| {
-        Ok(Value::Bool(!matches!(number, Value::Decimal(number) if !number.is_finite())))
+    ("isEven", "number.isEven()", NONE, |_, number, _| {
+        Ok(Value::Bool(is_even(number) == Some(true)))
     }),
+    ("isFinite", "number.isFinite()", NONE, |_, number, _| Ok(Value::Bool(is_finite(number)))),
     ("isInfinite", "number.isInfinite()", NONE, |_, number, _| {
-        Ok(Value::Bool(matches!(number, Value::Decimal(number) if number.is_infinite())))
+        Ok(Value::Bool(is_infinite(number)))
     }),
-    ("isInteger", "number.isInteger()", NONE, |_, number, _| {
-        Ok(Value::Bool(parity(number).is_some()))
-    }),
-    ("isNaN", "number.isNaN()", NONE, |_, number, _| {
-        Ok(Value::Bool(matches!(number, Value::Decimal(number) if number.is_nan())))
-    }),
+    ("isInteger", "number.isInteger()", NONE, |_, number, _| Ok(Value::Bool(is_whole(number)))),
+    ("isNaN", "number.isNaN()", NONE, |_, number, _| Ok(Value::Bool(is_nan(number)))),
     ("isNegative", "number.isNegative()", NONE, |_, number, _| {
-        against_nought(BinaryOp::Less, number)
+        Ok(Value::Bool(against_nought(number) == Some(Ordering::Less)))
     }),
-    ("isOdd", "number.isOdd()", NONE, |_, number, _| Ok(Value::Bool(parity(number) == Some(1)))),
+    ("isOdd", "number.isOdd()", NONE, |_, number, _| {
+        Ok(Value::Bool(is_even(number) == Some(false)))
+    }),
     ("isPositive", "number.isPositive()", NONE, |_, number, _| {
-        against_nought(BinaryOp::Greater, number)
+        Ok(Value::Bool(against_nought(number) == Some(Ordering::Greater)))
     }),
     ("isZero", "number.isZero()", NONE, |_, number, _| {
-        Ok(Value::Bool(ops::same(number, Value::Integer(0))))
+        Ok(Value::Bool(against_nought(number) == Some(Ordering::Equal)))
     }),
     ("pow", "number.pow()", Arity(1, 1), |machine, number, args| {
         Ok(ops::power(number, machine.number(args, 0)?))
     }),
     ("round", "number.round()", Arity(0, 1), |machine, number, args| {
         let places = if args.count == 1 { machine.integer(args, 0)? } else { 0 };
-        Ok(ops::round(number, places))
+        ops::round(number, places, args.name)
     }),
 ];
 
-/// What is left after dividing by two, for a number with no fraction.
-fn parity(number: Value) -> Option<u8> {
+/// Whether a number is even, if it has no fraction.
+pub(super) fn is_even(number: Value) -> Option<bool> {
     match number {
-        Value::Integer(number) => Some((number & 1) as u8),
+        Value::Integer(number) => Some(number & 1 == 0),
         Value::Decimal(number) if number.is_finite() && number.trunc() == number => {
-            Some(u8::from(number % 2.0 != 0.0))
+            Some(number % 2.0 == 0.0)
         }
         _ => None,
     }
 }
 
-fn against_nought(operator: BinaryOp, number: Value) -> Outcome {
-    let order = ops::order(operator, number, Value::Integer(0))?;
-    Ok(Value::Bool(order.is_some_and(|order| match operator {
-        BinaryOp::Less => order.is_lt(),
-        _ => order.is_gt(),
-    })))
+pub(super) fn is_whole(number: Value) -> bool {
+    is_even(number).is_some()
+}
+
+pub(super) fn is_finite(number: Value) -> bool {
+    !matches!(number, Value::Decimal(number) if !number.is_finite())
+}
+
+pub(super) fn is_infinite(number: Value) -> bool {
+    matches!(number, Value::Decimal(number) if number.is_infinite())
+}
+
+pub(super) fn is_nan(number: Value) -> bool {
+    matches!(number, Value::Decimal(number) if number.is_nan())
+}
+
+/// On which side of nought a number is, unless it is not a number.
+pub(super) fn against_nought(number: Value) -> Option<Ordering> {
+    match number {
+        Value::Integer(number) => Some(number.cmp(&0)),
+        Value::Decimal(number) => number.partial_cmp(&0.0),
+        _ => None,
+    }
 }
 
 /// A number as text, by the rules for writing one in a program, but with a sign

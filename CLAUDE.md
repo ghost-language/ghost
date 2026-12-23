@@ -16,10 +16,9 @@ go test -v ./evaluator/...  # Run tests for a specific package
 Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
 what Go gets wrong. `crates/ghost-lang` is the Rust implementation: so far the
 scanner, parser, compiler, bytecode machine, error reports, colour, classes,
-imports and the methods of values, but none of the library's modules except
-`console`. `crates/ghost-cli` is the `ghost` command. `conformance/` holds the
-programs both implementations are checked against, `benchmarks/` the ones they
-are timed with.
+imports, the methods of values, and the modules `console`, `math` and `random`.
+`crates/ghost-cli` is the `ghost` command. `conformance/` holds the programs both
+implementations are checked against, `benchmarks/` the ones they are timed with.
 
 ```bash
 go build -o target/ghost ./cmd

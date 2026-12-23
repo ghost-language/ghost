@@ -2,6 +2,7 @@
 
 use crate::color::Profile;
 use crate::fault::{Fault, Kind};
+use crate::library::random::Random;
 use crate::machine::Machine;
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -37,6 +38,12 @@ impl Interpreter {
     /// are looked for. It is the current one by default.
     pub fn set_directory(&mut self, directory: impl AsRef<Path>) {
         self.machine.files.set_root(directory.as_ref());
+    }
+
+    /// Starts the random numbers of `ghost:random` and `ghost:math` from a seed,
+    /// so that a program gets the same ones every time.
+    pub fn seed_random(&mut self, seed: i64) {
+        self.machine.random = Random::new(seed);
     }
 
     /// Says whether the output is a terminal, which `console.clear()` needs. It

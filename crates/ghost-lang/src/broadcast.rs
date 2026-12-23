@@ -19,7 +19,7 @@ use std::fmt::{self, Write};
 
 /// How deeply lists can be nested and still be combined. Also what stops a list
 /// that contains itself.
-const MAX_RANK: usize = 32;
+pub(crate) const MAX_RANK: usize = 32;
 
 /// The length of a list at each level. A number has no levels.
 #[derive(Clone, Copy, PartialEq)]

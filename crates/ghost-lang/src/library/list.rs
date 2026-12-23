@@ -1,6 +1,7 @@
 //! The methods of a list.
 
 use super::arguments::Args;
+use super::number::is_nan;
 use super::{Listed, range, too_long};
 use crate::display;
 use crate::fault::{Fault, Kind};
@@ -331,9 +332,18 @@ fn sort(machine: &mut Machine, list: Gc<List>, args: Args) -> Outcome {
     Ok(machine.heap.list(sorted))
 }
 
+/// Sorts numbers either way, with `NaN` last and equal ones in the order they
+/// were.
+pub(super) fn sort_numbers(numbers: Vec<Value>, is_descending: bool) -> Vec<Value> {
+    let is_less = |a, b| {
+        let (a, b) = if is_descending && !is_nan(a) && !is_nan(b) { (b, a) } else { (a, b) };
+        Ok(natural_order(a, b) == Ordering::Less)
+    };
+    merge_sort(numbers, is_less).unwrap_or_default()
+}
+
 /// The order of two numbers or two strings, with `NaN` after everything.
 fn natural_order(a: Value, b: Value) -> Ordering {
-    let is_nan = |value| matches!(value, Value::Decimal(number) if number.is_nan());
     match ops::order(crate::tree::BinaryOp::Less, a, b) {
         Ok(Some(order)) => order,
         _ => is_nan(a).cmp(&is_nan(b)),

@@ -75,7 +75,7 @@ impl Entries {
     }
 
     #[inline(always)]
-    fn find(&self, key: Key) -> Option<usize> {
+    pub fn find(&self, key: Key) -> Option<usize> {
         if !self.slots.is_empty() {
             return self.look_up(key).ok();
         }
@@ -101,6 +101,27 @@ impl Entries {
                 }
                 _ => slot = (slot + 1) & last,
             }
+        }
+    }
+
+    /// The value at a place where a string is expected to be the key.
+    #[inline(always)]
+    pub fn at(&self, place: usize, name: Gc<Str>) -> Option<Value> {
+        match self.pairs.get(place) {
+            Some((Value::String(key), value)) if *key == name => Some(*value),
+            _ => None,
+        }
+    }
+
+    /// Changes the value at such a place, and answers whether it was there.
+    #[inline(always)]
+    pub fn set_at(&mut self, place: usize, name: Gc<Str>, value: Value) -> bool {
+        match self.pairs.get_mut(place) {
+            Some((Value::String(key), old)) if *key == name => {
+                *old = value;
+                true
+            }
+            _ => false,
         }
     }
 
@@ -217,6 +238,18 @@ mod tests {
         entries.set(key(heap.string("size")), Value::Integer(1));
         assert_eq!(number(entries.get(key(heap.string("size")))), Some(1));
         assert_eq!(number(entries.get(key(heap.string("sizes")))), None);
+
+        // A place is only good for the very string that is there.
+        let name = heap.string("name");
+        let Value::String(text) = name else { unreachable!() };
+        assert_eq!(number(entries.at(0, text)), None);
+        entries.set(key(name), Value::Integer(2));
+        assert_eq!(number(entries.at(1, text)), Some(2));
+        assert!(entries.set_at(1, text, Value::Integer(3)));
+        assert!(!entries.set_at(2, text, Value::Integer(4)));
+        entries.remove(key(heap.string("size")));
+        assert_eq!(number(entries.at(1, text)), None);
+        assert_eq!(number(entries.get(key(name))), Some(3));
     }
 
     /// Does the same to a map and to a list of pairs, and compares them.

@@ -375,6 +375,21 @@ impl Map {
         self.entries_mut().set(key, value);
     }
 
+    /// Where a key is, for [`Map::at`] and [`Map::set_at`].
+    pub fn find(&self, key: Key) -> Option<usize> {
+        self.entries().find(key)
+    }
+
+    #[inline(always)]
+    pub fn at(&self, place: usize, name: Gc<Str>) -> Option<Value> {
+        self.entries().at(place, name)
+    }
+
+    #[inline(always)]
+    pub fn set_at(&self, place: usize, name: Gc<Str>, value: Value) -> bool {
+        self.entries_mut().set_at(place, name, value)
+    }
+
     pub fn remove(&self, key: Key) -> Option<Value> {
         self.entries_mut().remove(key)
     }

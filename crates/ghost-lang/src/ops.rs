@@ -44,7 +44,7 @@ pub(crate) fn fault(kind: Kind, message: impl Into<String>) -> Box<Fault> {
 }
 
 #[cold]
-fn too_large(operator: &str) -> Box<Fault> {
+pub(crate) fn too_large(operator: &str) -> Box<Fault> {
     let message = format!("the result of `{operator}` is outside the range of whole numbers");
     let help = format!(
         "the largest whole number is {}; a decimal, such as `1.0`, goes further but is not exact",
@@ -65,6 +65,16 @@ fn decimals(left: Value, right: Value) -> Option<(f64, f64)> {
         }
     }
     Some((one(left)?, one(right)?))
+}
+
+/// A number of either kind as a decimal.
+#[inline(always)]
+pub(crate) fn decimal(value: Value) -> f64 {
+    match value {
+        Value::Integer(value) => value as f64,
+        Value::Decimal(value) => value,
+        _ => f64::NAN,
+    }
 }
 
 /// Arithmetic on two numbers, or `None` if they are not both numbers.
@@ -146,22 +156,48 @@ pub(crate) fn to_whole(value: Value, round: fn(f64) -> f64) -> Value {
     whole(number).map_or(Value::Decimal(number), Value::Integer)
 }
 
-/// Rounds to a number of decimal places, or to a whole number for none.
-pub(crate) fn round(value: Value, places: i64) -> Value {
-    let Value::Decimal(number) = value else { return value };
+/// Rounds to a number of decimal places, or to a whole number for none. Fewer
+/// than none is to tens, hundreds, and so on.
+pub(crate) fn round(value: Value, places: i64, name: &str) -> Outcome {
+    let number = match value {
+        Value::Decimal(number) => number,
+        Value::Integer(number) if places < 0 => {
+            return match round_down_to(number, places.unsigned_abs()) {
+                Some(rounded) => Ok(Value::Integer(rounded)),
+                None => Err(too_large(name)),
+            };
+        }
+        _ => return Ok(value),
+    };
     if places == 0 {
-        return to_whole(value, f64::round);
+        return Ok(to_whole(value, f64::round));
     }
     let shift = 10_f64.powi(places.clamp(-400, 400) as i32);
     let shifted = number * shift;
-    Value::Decimal(if shift == 0.0 {
+    Ok(Value::Decimal(if shift == 0.0 {
         0.0
     } else if shifted.is_finite() && shift.is_finite() {
         shifted.round() / shift
     } else {
         // It has no digits that far down.
         number
-    })
+    }))
+}
+
+/// Rounds a whole number to so many noughts at the end.
+fn round_down_to(number: i64, noughts: u64) -> Option<i64> {
+    let Some(shift) = u32::try_from(noughts).ok().and_then(|noughts| 10_i128.checked_pow(noughts))
+    else {
+        return Some(0);
+    };
+    let number = i128::from(number);
+    let past = number.checked_rem(shift)?;
+    let up = if past.unsigned_abs().checked_mul(2)? >= shift.unsigned_abs() {
+        shift.checked_mul(number.signum())?
+    } else {
+        0
+    };
+    number.checked_sub(past)?.checked_add(up)?.try_into().ok()
 }
 
 /// One number to the power of another. Whole numbers stay whole while the answer
@@ -394,7 +430,7 @@ mod tests {
 
     #[test]
     fn rounding_leaves_what_it_cannot_round() {
-        let round = |number, places| match round(Value::Decimal(number), places) {
+        let round = |number, places| match round(Value::Decimal(number), places, "").unwrap() {
             Value::Integer(number) => number as f64,
             Value::Decimal(number) => number,
             _ => unreachable!(),
@@ -406,6 +442,13 @@ mod tests {
         assert_eq!(round(1e300, 20), 1e300);
         assert_eq!(round(1.5, i64::MAX), 1.5);
         assert_eq!(round(1.5, i64::MIN), 0.0);
+
+        assert_eq!(round_down_to(1250, 2), Some(1300));
+        assert_eq!(round_down_to(-1250, 2), Some(-1300));
+        assert_eq!(round_down_to(1249, 2), Some(1200));
+        assert_eq!(round_down_to(i64::MAX, 1), None);
+        assert_eq!(round_down_to(i64::MAX, 38), Some(0));
+        assert_eq!(round_down_to(i64::MIN, u64::MAX), Some(0));
     }
 
     #[test]

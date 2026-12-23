@@ -215,3 +215,37 @@ console.log(s.trim().length(), s.trimStart().length(), s.trimEnd().length())
 1 2 2
 --- go out
 1 3 3
+
+=== rounding-off-large-whole-numbers [V5]
+import "ghost:math"
+n = 9007199254740993
+console.log(math.floor(n), math.round(n), math.arange(n, n + 3))
+console.log(math.unique(n, n - 1), math.mode(n, n, n - 1))
+--- out
+9007199254740993 9007199254740993 [9007199254740993, 9007199254740994, 9007199254740995]
+[9007199254740993, 9007199254740992] 9007199254740993
+--- go out
+9007199254740992 9007199254740992 [9007199254740992, 9007199254740992, 9007199254740994, 9007199254740996]
+[9007199254740993] 9007199254740992
+
+=== a-fractional-count [V6]
+import "ghost:math"
+math.zeros(2.5)
+--- err
+argument error: `math.zeros()` expects argument 1 to be a whole number, got 2.5
+ --> main.gs:2:6
+  |
+2 | math.zeros(2.5)
+  |      ^^^^^
+--- go silent
+
+=== rounding-to-tens [V15]
+import "ghost:math"
+console.log((1250).round(-2), math.round(1250, -2), (-1250).round(-2), (1249).round(-2))
+console.log((1250.5).round(-2), (1250).round(2), (4).round(-1), (5).round(-30))
+--- out
+1300 1300 -1300 1200
+1300 1250 0 0
+--- go out
+1250 1300 -1250 1249
+1300 1250 4 5
