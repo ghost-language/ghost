@@ -6,25 +6,23 @@
 //! through its block and knows, at every use, whether it is certainly set,
 //! certainly not, or either. Only the last needs a check in the program.
 
+mod class;
 mod control;
 mod expression;
 mod survey;
 mod variables;
 
-use crate::bytecode::{Chunk, MAX_REGISTERS, Op, Reg, Scope, Shared};
+use crate::bytecode::{Chunk, ImportPlan, MAX_REGISTERS, Op, Reg, Scope, Shared};
+use crate::class::Site;
 use crate::fault::{Fault, Kind};
-use crate::names::{Names, Symbol};
+use crate::names::{Names, Symbol, Symbols};
 use crate::source::{Position, Span};
-use crate::tree::{Block, ExprId, Function, Place, Stmt, Target, Tree};
+use crate::tree::{Block, ExprId, Function, Import, Place, Stmt, Target, Tree};
 use crate::value::{Globals, Heap, Outcome, Value};
 use std::collections::HashMap;
 use std::rc::Rc;
 use survey::Survey;
 use variables::{OpenScope, State};
-
-/// Ends the message for something the plan has for a later phase, so that the
-/// conformance suite can tell a gap from a mistake.
-pub(crate) const NOT_YET: &str = "is not in the Rust implementation yet";
 
 /// What a program is compiled against.
 pub(crate) struct Surroundings<'a> {
@@ -34,6 +32,22 @@ pub(crate) struct Surroundings<'a> {
     pub builtins: &'a HashMap<Symbol, Value>,
     /// One string object for each name or string a program spells out.
     pub strings: &'a mut Strings,
+    pub stars: &'a Stars,
+}
+
+/// The names that each path gives to `import *`, for those that could be read.
+pub(crate) type Stars = Symbols<Vec<Symbol>>;
+
+/// What a file offers to whoever imports it: each name outside, and in the file.
+/// That is what it marks, or everything it declares if it marks nothing. What it
+/// has only imported is its own business.
+pub(crate) fn exports(tree: &Tree) -> Vec<(Symbol, Symbol)> {
+    if !tree.exports.is_empty() {
+        return tree.exports.iter().map(|(out, name)| (out.symbol, name.symbol)).collect();
+    }
+    let survey = Survey::of(tree, &Stars::default());
+    let declared = survey.scopes[0].names.iter().filter(|declared| !declared.imported);
+    declared.map(|declared| (declared.name, declared.name)).collect()
 }
 
 /// The string object for each name or string a program spells out, made when it
@@ -49,27 +63,43 @@ impl Strings {
         }
         let place = &mut self.0[index];
         if place.is_unset() {
-            *place = heap.string(names.text(symbol));
+            *place = heap.permanent_string(names.text(symbol));
         }
         *place
     }
 }
 
-/// Compiles a file, adding the names it declares to `globals`.
+/// What is being compiled.
+#[derive(Clone, Copy)]
+pub(crate) enum Whole<'a> {
+    File,
+    /// Text for the outermost level of a file, which answers its last value.
+    Text,
+    /// The same for inside a function or block, with the names of the variables
+    /// there. Each one it uses is shared with it, by its place among them. What it
+    /// declares is its own.
+    Inside(&'a [Symbol]),
+}
+
+/// Compiles a file or some text, adding the names it declares to `globals`.
 pub(crate) fn compile(
     tree: &Tree,
+    whole: Whole<'_>,
     globals: &Globals,
     around: Surroundings<'_>,
 ) -> Outcome<Rc<Chunk>> {
-    let survey = Survey::of(tree);
+    let survey = Survey::of(tree, around.stars);
+    let open = survey.runs_text || !matches!(whole, Whole::File);
+    let unset = if open { State::Maybe } else { State::Unset };
     // A name that has a value already never loses it.
     let mut states: Vec<State> = (0..globals.len() as u32)
-        .map(|place| if globals.is_set(place) { State::Set } else { State::Unset })
+        .map(|place| if globals.is_set(place) { State::Set } else { unset })
         .collect();
-    for declared in &survey.scopes[0].names {
+    let inside = matches!(whole, Whole::Inside(_));
+    for declared in survey.scopes[0].names.iter().filter(|_| !inside) {
         let place = globals.place(declared.name) as usize;
         if place >= states.len() {
-            states.push(State::Unset);
+            states.push(unset);
         }
         if declared.uncertain && states[place] == State::Unset {
             states[place] = State::Maybe;
@@ -81,15 +111,37 @@ pub(crate) fn compile(
         around,
         globals,
         global_states: states,
+        open,
         survey,
         next_scope: 0,
         functions: Vec::new(),
         chain: Vec::new(),
         problem: None,
     };
+    // A file that could not be read is reported when it is imported.
+    let all_known = tree.stars.iter().all(|path| compiler.around.stars.contains_key(path));
+    for (_, name) in tree.exports.iter().filter(|_| all_known && !inside) {
+        if globals.find(name.symbol).is_none() {
+            let text = compiler.around.names.text(name.symbol);
+            let message = format!("cannot export `{text}`, which this file does not define");
+            compiler.report(Kind::Name, name.span, message, None);
+        }
+    }
     compiler.functions.push(Building::new());
-    compiler.open_file();
-    compiler.statements(&tree.body, None);
+    if let Whole::Inside(names) = whole {
+        compiler.open_outside(names);
+        compiler.functions.push(Building::new());
+        compiler.open_scope(None);
+    } else {
+        compiler.open_file();
+    }
+    if matches!(whole, Whole::File) {
+        compiler.statements(&tree.body, None);
+    } else {
+        let answer = compiler.temporary();
+        compiler.statements(&tree.body, Some(answer));
+        compiler.emit(Op::Return(answer), Span::default());
+    }
     compiler.close_scope(1);
     let chunk = compiler.finish_function();
     match compiler.problem {
@@ -103,6 +155,9 @@ struct Compiler<'a> {
     around: Surroundings<'a>,
     globals: &'a Globals,
     global_states: Vec<State>,
+    /// Whether names may turn up that are nowhere in the program. One that is
+    /// not known gets a place among those of the file, and is looked for there.
+    open: bool,
     survey: Survey,
     /// The number of the next block in the survey.
     next_scope: usize,
@@ -159,10 +214,13 @@ impl Compiler<'_> {
         chunk.code.len() - 1
     }
 
-    /// Writes an instruction that is completed by a name.
+    /// Writes an instruction that uses a property or method.
     fn emit_named(&mut self, op: Op, span: Span, name: Symbol, name_span: Span) {
         self.emit(op, span);
-        self.emit(Op::Name(name), name_span);
+        let sites = &mut self.building().chunk.sites;
+        sites.push(Site::new(name));
+        let index = sites.len() as u32 - 1;
+        self.emit(Op::Site(index), name_span);
     }
 
     /// Where the next instruction will be.
@@ -247,10 +305,6 @@ impl Compiler<'_> {
 
     fn too_big(&mut self, span: Span, message: &str) {
         self.report(Kind::Value, span, message.into(), Some("split it into several functions"));
-    }
-
-    fn not_yet(&mut self, what: &str, span: Span) {
-        self.report(Kind::Internal, span, format!("{what} {NOT_YET}"), None);
     }
 
     // Constants
@@ -371,11 +425,52 @@ impl Compiler<'_> {
         }
     }
 
+    /// Compiles an import. The module goes in one register, and what is taken
+    /// from it in the ones after.
+    fn import(&mut self, import: &Import, span: Span) {
+        let mut names: Vec<_> = import.names.iter().map(|(name, _)| name.symbol).collect();
+        let mut here: Vec<_> = import.names.iter().map(|(_, name)| name.symbol).collect();
+        if import.everything {
+            names = self.around.stars.get(&import.path).cloned().unwrap_or_default();
+            here.clone_from(&names);
+        }
+        let first = self.reserve(1 + names.len());
+        let imports = &mut self.building().chunk.imports;
+        let whole = import.module_name();
+        let everything = import.everything;
+        imports.push(ImportPlan { path: import.path, whole: whole.is_some(), names, everything });
+        let index = imports.len() as u32 - 1;
+        self.emit(Op::Import(first, index), span);
+        self.emit(Op::Imported(first, index), span);
+        if let Some(name) = whole {
+            self.declare(name, first, span);
+        }
+        for (index, name) in here.into_iter().enumerate() {
+            let register = first + 1 + index as Reg;
+            if everything {
+                let set = self.emit(Op::JumpSet(register, 0), span);
+                let unset = self.emit_jump();
+                self.aim_here(vec![set]);
+                self.declare(name, register, span);
+                self.aim_here(vec![unset]);
+            } else {
+                self.declare(name, register, span);
+            }
+        }
+    }
+
     // Functions
 
     /// Compiles a function and puts it in a register.
     fn function(&mut self, function: &Function, to: Reg, span: Span) {
+        let index = self.function_in(function, false);
+        self.emit(Op::Function(to, index), span);
+    }
+
+    /// Compiles a function and answers its number in the one around it.
+    fn function_in(&mut self, function: &Function, is_method: bool) -> u32 {
         self.functions.push(Building::new());
+        self.building().chunk.is_method = is_method;
         self.open_scope(None);
 
         let count = function.parameters.len();
@@ -393,12 +488,14 @@ impl Compiler<'_> {
         }
         self.statements(&function.body, None);
         self.close_scope(1);
+        self.finish_inner_function()
+    }
 
+    fn finish_inner_function(&mut self) -> u32 {
         let chunk = self.finish_function();
         let functions = &mut self.building().chunk.functions;
         functions.push(chunk);
-        let index = functions.len() as u32 - 1;
-        self.emit(Op::Function(to, index), span);
+        functions.len() as u32 - 1
     }
 
     fn finish_function(&mut self) -> Rc<Chunk> {
@@ -436,13 +533,18 @@ impl Compiler<'_> {
         number
     }
 
-    /// The names of the functions around the one just begun, for suggestions.
-    fn outside_names(&self) -> Scope {
+    /// The names of the functions around the one just begun. They are only for
+    /// suggestions, unless it `sees_everything` and may use any of them.
+    fn outside_names(&mut self, sees_everything: bool) -> Scope {
+        if sees_everything {
+            return Scope { outer: None, names: self.everything_outside() };
+        }
         let around = &self.functions[..self.functions.len() - 1];
         let names = around
             .iter()
             .flat_map(|function| &function.scopes)
             .flat_map(|scope| &scope.variables)
+            .filter(|variable| variable.name != Symbol::THIS)
             .map(|variable| (variable.name, crate::bytecode::Location::Outside, 0))
             .collect();
         Scope { outer: None, names }

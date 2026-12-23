@@ -157,11 +157,13 @@ fn ask(server: &mut Child, port: &str, request: &str, patience: Duration) -> io:
     let mut parts = request.splitn(3, ' ');
     let (method, path) = (parts.next().unwrap_or("GET"), parts.next().unwrap_or("/"));
     let body = parts.next().unwrap_or("");
-    write!(
-        stream,
+    let request = format!(
         "{method} {path} HTTP/1.1\r\nHost: ghost.test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
-    )?;
+    );
+    // In one piece: a server can refuse the first line and hang up, and whatever
+    // arrives after that resets the connection before the answer is read.
+    stream.write_all(request.as_bytes())?;
     let mut answer = Vec::new();
     stream.read_to_end(&mut answer)?;
     let answer = String::from_utf8_lossy(&answer);
@@ -248,6 +250,8 @@ fn mask_version(text: &str) -> String {
         banner if banner.starts_with("Ghost (") && banner.ends_with(')') => {
             Some("Ghost (<version>)\n")
         }
+        // As the example `ada` greets.
+        line if line.starts_with("  Ghost: v") => Some("  Ghost: v<version>\n"),
         version if version.strip_prefix("ghost ")?.starts_with(|c: char| c.is_ascii_digit()) => {
             Some("ghost <version>\n")
         }

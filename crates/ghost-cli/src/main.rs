@@ -1,20 +1,62 @@
-//! The `ghost` command. It runs a file and nothing else yet: the options, the
-//! REPL and the rest are a later part of the plan.
+//! The `ghost` command: it runs a file, or what is typed at a prompt.
+
+mod editor;
+mod history;
+mod interrupt;
+mod options;
+mod terminal;
 
 use ghost_lang::Interpreter;
 use ghost_lang::color::Profile;
+use ghost_lang::fault::Fault;
+use history::History;
+use options::Options;
 use std::io::IsTerminal;
+use std::path::Path;
 use std::process::ExitCode;
-use std::{env, fs, io, panic};
+use std::time::Instant;
+use std::{env, fs, io, panic, process};
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn main() -> ExitCode {
-    let mut args = env::args().skip(1);
-    let path = args.next().filter(|path| !path.starts_with('-'));
-    let (Some(path), None) = (path, args.next()) else {
-        eprintln!("usage: ghost <file>");
-        return ExitCode::from(2);
+    let arguments = env::args_os().skip(1).map(|arg| arg.to_string_lossy().into_owned());
+    let options = match Options::read(arguments) {
+        Ok(options) => options,
+        Err(option) => {
+            let profile = Profile::detect(&io::stderr());
+            complain(&format!("unknown flag {option}"));
+            eprintln!("  = {} `ghost -h` lists the flags", profile.help("help:"));
+            return ExitCode::from(2);
+        }
     };
-    let text = match fs::read(&path) {
+    if options.version {
+        println!("ghost {VERSION}");
+        return ExitCode::SUCCESS;
+    }
+    if options.help {
+        print!("{}", options::HELP);
+        return ExitCode::SUCCESS;
+    }
+
+    // A bug in Ghost is reported like any other fault. The details are for
+    // whoever is looking for it.
+    if env::var_os("GHOST_DEBUG").is_none() {
+        panic::set_hook(Box::new(|_| {}));
+    }
+    let mut ghost = Interpreter::new(io::stdout());
+    ghost.set_profile(Profile::detect(&io::stdout()));
+    ghost.set_reports(io::stderr(), Profile::detect(&io::stderr()));
+    ghost.stop_serving_when(interrupt::is_asked);
+    ghost.set_arguments(options.rest.iter().cloned());
+    ghost.set_terminal(io::stdout().is_terminal());
+
+    let Some(path) = options.rest.first() else {
+        println!("Ghost ({VERSION})\nPress Ctrl + C to exit\n");
+        return prompt(&mut ghost, "repl.gs");
+    };
+    let start = Instant::now();
+    let text = match fs::read(path) {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         Err(why) => {
             let why = match why.kind() {
@@ -22,28 +64,72 @@ fn main() -> ExitCode {
                 io::ErrorKind::IsADirectory => format!("read {path}: is a directory"),
                 _ => why.to_string(),
             };
-            eprintln!("error: could not read {path}: {why}");
+            complain(&format!("could not read {path}: {why}"));
             return ExitCode::FAILURE;
         }
     };
-
-    // A bug in Ghost is reported like any other fault. The details are for
-    // whoever is looking for it.
-    if env::var_os("GHOST_DEBUG").is_none() {
-        panic::set_hook(Box::new(|_| {}));
+    // Reports name a file from the program's own folder.
+    let (folder, name) = (Path::new(path).parent(), Path::new(path).file_name());
+    ghost.set_directory(folder.filter(|folder| *folder != Path::new("")).unwrap_or(Path::new(".")));
+    let name = name.unwrap_or_default().to_string_lossy();
+    let outcome = ghost.run(&name, &text);
+    end_if_asked(&ghost);
+    if let Err(faults) = &outcome {
+        report(&ghost, faults);
     }
+    if options.time {
+        let time = format!("(executed in: {:?})", start.elapsed());
+        println!("{}", Profile::detect(&io::stdout()).success(&time));
+    }
+    if options.interactive {
+        return prompt(&mut ghost, &name);
+    }
+    if outcome.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
 
-    let mut ghost = Interpreter::new(io::stdout());
-    ghost.set_profile(Profile::detect(&io::stdout()));
-    ghost.set_terminal(io::stdout().is_terminal());
-    match ghost.run(&path, &text) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(faults) => {
-            let profile = Profile::detect(&io::stderr());
-            for fault in &faults {
-                eprintln!("{}", ghost.render(fault, profile));
+/// Runs what is typed, a line at a time, until there is no more. A failure is a
+/// normal part of trying things, so it ends nothing.
+fn prompt(ghost: &mut Interpreter, name: &str) -> ExitCode {
+    // What a script is given is not what somebody typed.
+    let mut history = if io::stdin().is_terminal() { History::load() } else { History::default() };
+    loop {
+        let line = match editor::read(">> ", &history) {
+            Ok(Some(line)) => line,
+            Ok(None) => return ExitCode::SUCCESS,
+            Err(why) => {
+                complain(&format!("could not read from the terminal: {why}"));
+                return ExitCode::FAILURE;
             }
-            ExitCode::FAILURE
+        };
+        if line.trim().is_empty() {
+            continue;
+        }
+        history.add(&line);
+        let outcome = ghost.evaluate(name, &line);
+        end_if_asked(ghost);
+        match outcome {
+            Ok(Some(answer)) => println!("{answer}"),
+            Ok(None) => {}
+            Err(faults) => report(ghost, &faults),
         }
     }
+}
+
+/// Ends the process if the program has called `os.exit()`.
+fn end_if_asked(ghost: &Interpreter) {
+    if let Some(status) = ghost.exit_status() {
+        process::exit(status);
+    }
+}
+
+fn report(ghost: &Interpreter, faults: &[Fault]) {
+    let profile = Profile::detect(&io::stderr());
+    for fault in faults {
+        eprintln!("{}", ghost.render(fault, profile));
+    }
+}
+
+/// Reports something that is wrong, but not with a program.
+fn complain(what: &str) {
+    eprintln!("{} {what}", Profile::detect(&io::stderr()).error("error:"));
 }

@@ -20,14 +20,26 @@ We use [SemVer](http://semver.org/) for versioning. For the versions available, 
 
 ## Installation
 
-### Brew
-
-If you're on mac, you may use `homebrew`:
+### macOS and Linux
 
 ```
-$ brew tap ghost-language/ghost
-$ brew install ghost-language/ghost/ghost
+curl -fsSL https://github.com/ghost-language/ghost/raw/HEAD/install.sh | sh
 ```
+
+This puts the latest release in `~/.ghost/bin` and says how to add that to your
+`PATH`. Run it again to update. Set `GHOST_VERSION` to install a particular
+version, or `GHOST_HOME` to use another folder. To uninstall, delete `~/.ghost`.
+
+If you installed Ghost with Homebrew, remove that one first: the tap no longer
+gets new versions.
+
+```
+$ brew uninstall ghost
+```
+
+### Windows
+
+Download the archive for your computer from [releases](https://github.com/ghost-language/ghost/releases) and put `ghost.exe` in a folder that is in your `PATH`.
 
 ### Go Install
 
@@ -99,8 +111,9 @@ $  ghost -i examples/fib.gs
 
 Ghost is hosted and distributed through GitHub. Publishing a release on GitHub
 triggers the `Release` workflow, which runs [GoReleaser](https://goreleaser.com)
-to build every binary, attach the archives to the release, and update the
-Homebrew cask. Maintainers do not run GoReleaser by hand.
+to build every binary and attach the archives to the release. `install.sh` finds
+them there, by their names and `checksums.txt`. Maintainers do not run GoReleaser
+by hand.
 
 1. Update the internal version reference so it matches the tag you are about to
    create. The release workflow refuses to publish if the two disagree:
@@ -125,11 +138,3 @@ Homebrew cask. Maintainers do not run GoReleaser by hand.
 To exercise the whole pipeline without cutting a tag, run the `Release`
 workflow manually from the Actions tab. It builds and archives everything,
 publishes nothing, and attaches the archives to the run.
-
-### Homebrew
-
-The cask is pushed to [ghost-language/homebrew-ghost](https://github.com/ghost-language/homebrew-ghost),
-a separate repository that the workflow's automatic `GITHUB_TOKEN` cannot write
-to. It needs a personal access token with `contents:write` on that repository,
-stored as the `HOMEBREW_TAP_TOKEN` secret. Without it the release still
-publishes; only the cask update is skipped.

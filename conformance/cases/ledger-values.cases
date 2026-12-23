@@ -108,6 +108,16 @@ math.gcd(4.5, 1.5)
 --- fault argument error at 2:6
 --- go silent
 
+=== a-fractional-position [V6]
+"hello".slice(1.5)
+--- err
+argument error: `string.slice()` expects argument 1 to be a whole number, got 1.5
+ --> main.gs:1:9
+  |
+1 | "hello".slice(1.5)
+  |         ^^^^^
+--- go silent
+
 === very-large-numbers [V7]
 import "ghost:math"
 console.log(1e300, 1e21, 1e20, math.infinity, -math.infinity)
@@ -136,6 +146,11 @@ console.log(1e300, 1e21, 1e20, math.infinity, -math.infinity)
 --- fault argument error at 1:9
 --- go silent
 
+=== too-many-format-arguments [V9]
+"%s".format(1, 2)
+--- fault argument error at 1:6
+--- go silent
+
 === every-value-has-to-string [V10]
 class Plain { }
 class Named { toString() { return "mine" } }
@@ -144,7 +159,7 @@ console.log({a: 1}.toString(), f.toString(), Plain.toString())
 console.log(new Plain().toString(), new Named().toString())
 --- out
 {a: 1} function class
-instance Plain mine
+class instance Plain mine
 --- go err
 property error: a map has no method `toString`
  --> main.gs:4:20
@@ -190,3 +205,47 @@ console.log(l)
 4
 4
 [1, 3, 4]
+
+=== spaces-of-every-kind-are-trimmed-from-either-end [V14]
+space = " "
+s = space + "a" + space
+console.log(s.trim().length(), s.trimStart().length(), s.trimEnd().length())
+--- note The spaces are no-break spaces, which `trim` has always removed.
+--- out
+1 2 2
+--- go out
+1 3 3
+
+=== rounding-off-large-whole-numbers [V5]
+import "ghost:math"
+n = 9007199254740993
+console.log(math.floor(n), math.round(n), math.arange(n, n + 3))
+console.log(math.unique(n, n - 1), math.mode(n, n, n - 1))
+--- out
+9007199254740993 9007199254740993 [9007199254740993, 9007199254740994, 9007199254740995]
+[9007199254740993, 9007199254740992] 9007199254740993
+--- go out
+9007199254740992 9007199254740992 [9007199254740992, 9007199254740992, 9007199254740994, 9007199254740996]
+[9007199254740993] 9007199254740992
+
+=== a-fractional-count [V6]
+import "ghost:math"
+math.zeros(2.5)
+--- err
+argument error: `math.zeros()` expects argument 1 to be a whole number, got 2.5
+ --> main.gs:2:6
+  |
+2 | math.zeros(2.5)
+  |      ^^^^^
+--- go silent
+
+=== rounding-to-tens [V15]
+import "ghost:math"
+console.log((1250).round(-2), math.round(1250, -2), (-1250).round(-2), (1249).round(-2))
+console.log((1250.5).round(-2), (1250).round(2), (4).round(-1), (5).round(-30))
+--- out
+1300 1300 -1300 1200
+1300 1250 0 0
+--- go out
+1250 1300 -1250 1249
+1300 1250 4 5

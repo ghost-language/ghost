@@ -24,7 +24,7 @@ value error: abort example failed
 --- out
 =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
   Ada:   v0.3
-  Ghost: v1.0.0-beta.3
+  Ghost: v<version>
 
   Ada is a rudimentary AI based on ELIZA.
   Speak with Ada in plain English, and they will reply.
@@ -259,7 +259,7 @@ type error: cannot call class, which is not a function
 --- out
 =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
   Ada:   v0.3
-  Ghost: v1.0.0-beta.3
+  Ghost: v<version>
 
   Ada is a rudimentary AI based on ELIZA.
   Speak with Ada in plain English, and they will reply.

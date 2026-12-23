@@ -18,7 +18,9 @@ use crate::token::{Token, TokenKind};
 use crate::tree::{
     BinaryOp, Block, Expr, ExprId, ExprKind, MapKey, Name, Place, Stmt, Target, Tree,
 };
+pub(crate) use declaration::clash_help;
 use expression::Level;
+pub(crate) use import::scheme;
 
 /// How deeply expressions and blocks may nest. Each level uses the native
 /// stack, and a host may run Ghost on a thread with as little as 1 MB.
@@ -42,7 +44,8 @@ pub fn parse(sources: &Sources, source: SourceId, names: &mut Names) -> Result<T
             !parser.expressions.iter().any(|e| matches!(e.kind, ExprKind::Missing)),
             "something could not be read and nobody said so"
         );
-        Ok(Tree { source, body, expressions: parser.expressions })
+        let Parser { expressions, exports, stars, .. } = parser;
+        Ok(Tree { source, body, exports, stars, expressions })
     } else {
         Err(faults)
     }
@@ -54,12 +57,16 @@ struct Parser<'a> {
     next: Token,
     expressions: Vec<Expr>,
     faults: Vec<Fault>,
+    exports: Vec<(Name, Name)>,
+    stars: Vec<Symbol>,
     /// How many expressions and blocks are open.
     depth: usize,
     /// How many blocks are open, function bodies included.
     blocks: usize,
     /// How many loops are open in the function being read.
     loops: usize,
+    /// How many class and trait bodies are open.
+    bodies: usize,
     /// Set once nesting went too deep, to how many faults there were by then.
     /// Everything after that is a consequence.
     gave_up_after: Option<usize>,
@@ -75,9 +82,12 @@ impl<'a> Parser<'a> {
             next,
             expressions: Vec::new(),
             faults: Vec::new(),
+            exports: Vec::new(),
+            stars: Vec::new(),
             depth: 0,
             blocks: 0,
             loops: 0,
+            bodies: 0,
             gave_up_after: None,
         }
     }
@@ -267,6 +277,8 @@ impl<'a> Parser<'a> {
     fn statement(&mut self) -> Stmt {
         let statement = if self.at(TokenKind::Return) {
             self.return_statement()
+        } else if self.at_export() {
+            self.export()
         } else {
             self.assignment_or_expression()
         };

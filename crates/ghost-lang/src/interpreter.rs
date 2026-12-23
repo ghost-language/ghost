@@ -1,17 +1,18 @@
 //! Running programs: the way in for whoever embeds Ghost.
 
-use crate::bytecode::Chunk;
 use crate::color::Profile;
-use crate::compiler::{self, Surroundings};
+use crate::display;
 use crate::fault::{Fault, Kind};
+use crate::heap::STOP;
+use crate::library::random::Random;
 use crate::machine::Machine;
-use crate::parser;
-use crate::value::{Gc, Globals};
+use crate::value::Value;
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::rc::Rc;
+use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::time::Duration;
 
 /// Runs Ghost programs.
 ///
@@ -37,37 +38,118 @@ impl Interpreter {
         self.machine.profile = profile;
     }
 
+    /// Says which folder a program's own folder is, where the modules it imports
+    /// are looked for. It is the current one by default.
+    pub fn set_directory(&mut self, directory: impl AsRef<Path>) {
+        self.machine.files.set_root(directory.as_ref());
+    }
+
+    /// Gives programs what `os.args()` answers. By custom the first is the name
+    /// of the program's own file.
+    pub fn set_arguments(&mut self, arguments: impl IntoIterator<Item = impl Into<String>>) {
+        self.machine.arguments = arguments.into_iter().map(Into::into).collect();
+    }
+
+    /// Starts the random numbers of `ghost:random` and `ghost:math` from a seed,
+    /// so that a program gets the same ones every time.
+    pub fn seed_random(&mut self, seed: i64) {
+        self.machine.random = Random::new(seed);
+    }
+
     /// Says whether the output is a terminal, which `console.clear()` needs. It
     /// is taken not to be one by default.
     pub fn set_terminal(&mut self, on_terminal: bool) {
         self.machine.on_terminal = on_terminal;
     }
 
+    /// Says where to report a fault that does not stop the program, which is one
+    /// in a function that answers a request. It is standard error by default.
+    #[cfg(feature = "http")]
+    pub fn set_reports(&mut self, out: impl Write + 'static, profile: Profile) {
+        self.machine.reports = (Box::new(out), profile);
+    }
+
+    /// Lets a host end `http.listen()`, which otherwise never returns. `is_over`
+    /// is called again and again while a program serves requests. Once it answers
+    /// true the server finishes the requests it has, and the program goes on.
+    #[cfg(feature = "http")]
+    pub fn stop_serving_when(&mut self, is_over: impl FnMut() -> bool + 'static) {
+        self.machine.serving.stop = Some(Box::new(is_over));
+    }
+
     /// Runs a program. `name` is what reports call it, usually its path.
     ///
     /// Either every fault is one of syntax and nothing ran, or there is one, and
-    /// it stopped the program.
+    /// it stopped the program. One that ends itself with `os.exit()` has not
+    /// failed: see [`Interpreter::exit_status`].
     pub fn run(&mut self, name: &str, text: &str) -> Result<(), Vec<Fault>> {
         let outcome = self.guarded(|machine| {
-            let (chunk, globals) = compile(machine, name, text)?;
-            machine.execute(chunk, globals).map_err(|fault| vec![*fault])
+            machine.exit = None;
+            machine.session = None;
+            let (chunk, globals) = machine.compile_program(name, text)?;
+            machine.session = Some(globals);
+            match machine.execute(chunk, globals) {
+                Err(fault) if machine.exit.is_none() => Err(vec![*fault]),
+                _ => Ok(()),
+            }
         });
         self.machine.flush();
         outcome
     }
 
+    /// Runs some text where the last program or text left off, with everything it
+    /// declared, as a prompt does. It answers how `console.log()` would show the
+    /// last value of the text, or `None` if that is `null` or there is none.
+    ///
+    /// ```
+    /// let mut ghost = ghost_lang::Interpreter::new(std::io::stdout());
+    /// ghost.run("main.gs", "x = 41").unwrap();
+    /// assert_eq!(ghost.evaluate("prompt", "x += 1"), Ok(None));
+    /// assert_eq!(ghost.evaluate("prompt", "x"), Ok(Some("42".to_owned())));
+    /// ```
+    pub fn evaluate(&mut self, name: &str, text: &str) -> Result<Option<String>, Vec<Fault>> {
+        let outcome = self.guarded(|machine| {
+            machine.exit = None;
+            let (chunk, globals) = machine.compile_text(name, text)?;
+            match machine.execute(chunk, globals) {
+                Ok(Value::Null) => Ok(None),
+                Ok(answer) => Ok(Some(display::text(answer))),
+                Err(_) if machine.exit.is_some() => Ok(None),
+                Err(fault) => Err(vec![*fault]),
+            }
+        });
+        self.machine.flush();
+        outcome
+    }
+
+    /// The status that the last program run gave to `os.exit()`, if it did. What
+    /// that means for the process is for the host to decide.
+    pub fn exit_status(&self) -> Option<i32> {
+        self.machine.exit
+    }
+
+    /// Spends up to some time on reclaiming memory that programs no longer use, and
+    /// answers whether that is done for now.
+    ///
+    /// Programs do this as they go, in steps of a fraction of a millisecond, so
+    /// nobody has to call it. A game can, when it has drawn a frame and has some
+    /// time left, and then the steps in its programs get fewer.
+    pub fn collect_for(&mut self, time: Duration) -> bool {
+        self.machine.collect_for(time)
+    }
+
     /// Reads a program without running it, answering what [`Interpreter::run`]
     /// would find wrong before the first statement.
     pub fn check(&mut self, name: &str, text: &str) -> Result<(), Vec<Fault>> {
-        self.guarded(|machine| compile(machine, name, text).map(drop))
+        self.guarded(|machine| machine.compile_program(name, text).map(drop))
     }
 
     /// Nothing should panic. If something does, it is a bug in Ghost, and a host
     /// should not go down with it.
-    fn guarded(
+    fn guarded<T>(
         &mut self,
-        work: impl FnOnce(&mut Machine) -> Result<(), Vec<Fault>>,
-    ) -> Result<(), Vec<Fault>> {
+        work: impl FnOnce(&mut Machine) -> Result<T, Vec<Fault>>,
+    ) -> Result<T, Vec<Fault>> {
         let machine = &mut self.machine;
         catch_unwind(AssertUnwindSafe(|| work(machine))).unwrap_or_else(|_| {
             let help = "this is a bug in Ghost, not in your program; please report it";
@@ -82,43 +164,23 @@ impl Interpreter {
 
     /// A handle that stops the running program from another thread.
     pub fn stopper(&self) -> Stopper {
-        Stopper(self.machine.interrupt.clone())
-    }
-}
-
-fn compile(
-    machine: &mut Machine,
-    name: &str,
-    text: &str,
-) -> Result<(Rc<Chunk>, Gc<Globals>), Vec<Fault>> {
-    let source = machine.sources.add(name, text);
-    let tree = parser::parse(&machine.sources, source, &mut machine.names)?;
-    let globals = machine.heap.add(Globals::default());
-    let around = Surroundings {
-        names: &machine.names,
-        heap: &mut machine.heap,
-        builtins: &machine.builtins,
-        strings: &mut machine.strings,
-    };
-    match compiler::compile(&tree, &globals, around) {
-        Ok(chunk) => Ok((chunk, globals)),
-        Err(fault) => Err(vec![*fault]),
+        Stopper(self.machine.heap.signal.clone())
     }
 }
 
 /// Stops a program that is running, however busy it is.
 #[derive(Clone, Debug)]
-pub struct Stopper(Arc<AtomicBool>);
+pub struct Stopper(Arc<AtomicU8>);
 
 impl Stopper {
     /// Stops the program, which then ends with a fault. Any run after this ends
     /// the same way until [`Stopper::reset`].
     pub fn stop(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.0.fetch_or(STOP, Ordering::Relaxed);
     }
 
     /// Lets programs run again.
     pub fn reset(&self) {
-        self.0.store(false, Ordering::Relaxed);
+        self.0.fetch_and(!STOP, Ordering::Relaxed);
     }
 }

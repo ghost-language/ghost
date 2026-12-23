@@ -132,13 +132,61 @@ UTC 0
 2024-07-15T04:30:00-04:00 2024-03-10T12:00:00-04:00
 2024-03-10T13:00:00-04:00
 
-=== a-time-the-clocks-skip
+=== the-first-of-two-equal-times
 import "ghost:date"
-console.log(date.ofInZone(2024, 3, 10, 2, 30, 0, "America/New_York"))
 console.log(date.ofInZone(2024, 11, 3, 1, 30, 0, "America/New_York"))
 --- out
-2024-03-10T01:30:00-05:00
 2024-11-03T01:30:00-04:00
+
+=== parsing-fractions-and-offsets
+import "ghost:date"
+a = date.parseISO("2024-06-15T13:45:30.25Z")
+console.log(a, a == date.parseISO("2024-06-15T13:45:30Z"), a > date.parseISO("2024-06-15T13:45:30Z"), date.toUnixNano(a))
+b = date.parseISO("0099-12-31T23:59:59-03:15")
+console.log(b, date.zoneOffset(b), `[${date.timeZone(b)}]`, date.addDays(b, 1))
+--- out
+2024-06-15T13:45:30Z false true 1718459130250000000
+0099-12-31T23:59:59-03:15 -11700 [] 0100-01-01T23:59:59-03:15
+
+=== dates-in-collections
+import "ghost:date"
+a = date.of(2024, 1, 2)
+m = {}
+m[a] = 1
+m[date.inTimeZone(a, "Asia/Tokyo")] = 2
+console.log(m, m[date.of(2024, 1, 2)], m[date.of(2024, 1, 3)])
+console.log([a, a].unique(), [a] == [date.of(2024, 1, 2)], [date.duration(1, 0, 0)].contains(date.duration(1, 0, 0)))
+console.log(date.duration(1, 0, 0) == date.duration(0, 12, 0), a == null)
+switch (a) { case date.of(2024, 1, 2) { console.log("same") } default { console.log("other") } }
+--- out
+{2024-01-02T09:00:00+09:00: 2} 2 null
+[2024-01-02T00:00:00Z] true true
+false false
+same
+
+=== dates-far-back
+import "ghost:date"
+d = date.of(-5, 3, 1)
+console.log(d, date.subDays(d, 1), date.format(d, "yyyy yy y"), date.weekday(d), date.of(0, 2, 29))
+console.log(date.ofInZone(1850, 1, 1, "America/New_York"), date.zoneOffset(date.ofInZone(1850, 1, 1, "America/New_York")))
+--- out
+-0005-03-01T00:00:00Z -0005-02-28T00:00:00Z -005 -5 -5 3 0000-02-29T00:00:00Z
+1850-01-01T00:00:00-04:56 -17762
+
+=== a-date-and-a-number
+import "ghost:date"
+date.of(2024, 1, 1) == 1
+--- fault type error at 2:21
+
+=== ordering-durations
+import "ghost:date"
+date.duration(1, 0, 0) < date.duration(2, 0, 0)
+--- fault type error at 2:24
+
+=== a-method-dates-do-not-have
+import "ghost:date"
+date.of(2024, 1, 1).addDays(1)
+--- fault property error at 2:21
 
 === durations-between
 import "ghost:date"

@@ -6,6 +6,14 @@ use crate::tree::{Block, Class, ExprId, ExprKind, Function, Member, Name, Parame
 
 const CONSTRUCTOR: &str = "constructor";
 
+/// What to do about a field and a method of one name.
+pub(crate) fn clash_help(name: &str) -> String {
+    format!(
+        "rename one of them; otherwise `{name}` reads the field and `{name}()` calls the method, \
+         which is not a difference a reader will predict"
+    )
+}
+
 impl Parser<'_> {
     pub(super) fn function_expression(&mut self) -> ExprId {
         let span = self.current.span;
@@ -162,7 +170,10 @@ impl Parser<'_> {
                 self.report_unclosed(open);
                 return None;
             }
-            let member = self.member_declaration(in_class)?;
+            self.bodies += 1;
+            let member = self.member_declaration(in_class);
+            self.bodies -= 1;
+            let member = member?;
             self.check_collision(&member, &members);
             members.push(member);
             self.advance();
@@ -267,10 +278,7 @@ impl Parser<'_> {
                 name.span,
                 format!("`{text}` is already declared as a {other_sort} in this body"),
             )
-            .help = Some(format!(
-                "rename one of them; otherwise `{text}` reads the field and `{text}()` calls the \
-                 method, which is not a difference a reader will predict"
-            ));
+            .help = Some(clash_help(&text));
         }
     }
 }

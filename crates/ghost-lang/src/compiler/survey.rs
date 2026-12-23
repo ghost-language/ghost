@@ -6,8 +6,9 @@
 //! once. Blocks are numbered in the order they are met, and the compiler has to
 //! meet them in the same order.
 
+use super::Stars;
 use crate::names::Symbol;
-use crate::tree::{Block, ExprId, ExprKind, Place, Stmt, Target, Tree};
+use crate::tree::{Block, ExprId, ExprKind, Function, Member, Place, Stmt, Target, Tree};
 use std::collections::HashMap;
 
 /// Whether a variable has a value when its block begins.
@@ -29,6 +30,8 @@ pub(super) struct Declared {
     pub uncertain: bool,
     /// Used by a function inside this one.
     pub shared: bool,
+    /// Whether only imports declare it.
+    pub imported: bool,
 }
 
 #[derive(Debug, Default)]
@@ -37,21 +40,34 @@ pub(super) struct SurveyedScope {
     outer: Option<usize>,
     /// Whether this is a function's outermost block.
     is_function: bool,
+    /// Whether it is that of one which runs text, and so may use any variable
+    /// that it can see.
+    pub sees_everything: bool,
 }
 
 #[derive(Debug, Default)]
 pub(super) struct Survey {
     /// The first is the file itself.
     pub scopes: Vec<SurveyedScope>,
+    /// Whether anything in the program seems to run text, which can use names that
+    /// are nowhere in the program.
+    pub runs_text: bool,
     /// For each expression, whether working it out may assign to a variable.
     assigns: Vec<bool>,
 }
 
 impl Survey {
-    pub fn of(tree: &Tree) -> Survey {
+    /// Looks through a tree. `stars` is what each `import *` in it declares.
+    pub fn of(tree: &Tree, stars: &Stars) -> Survey {
         let mut surveyor = Surveyor {
             tree,
-            survey: Survey { scopes: Vec::new(), assigns: vec![false; tree.expressions.len()] },
+            stars,
+            survey: Survey {
+                scopes: Vec::new(),
+                runs_text: false,
+                assigns: vec![false; tree.expressions.len()],
+            },
+            looks_around: Vec::new(),
             declared: HashMap::new(),
             uses: Vec::new(),
             scope: 0,
@@ -67,11 +83,22 @@ impl Survey {
     }
 }
 
+/// Whether something of this name may be `ghost.execute` or `ghost.identifiers`,
+/// which use names that the program does not mention there. Which it is cannot be
+/// known, and nothing goes wrong if it is something else.
+fn looks_around(name: Symbol) -> bool {
+    matches!(name, Symbol::EXECUTE | Symbol::IDENTIFIERS)
+}
+
 struct Surveyor<'a> {
     tree: &'a Tree,
+    stars: &'a Stars,
     survey: Survey,
     /// Where each name of each scope is in the scope's list.
     declared: HashMap<(usize, Symbol), usize>,
+    /// What the functions of [`looks_around`] are called here, if a name of its
+    /// own was given to one.
+    looks_around: Vec<Symbol>,
     /// The names that functions use, and the scopes they use them in.
     uses: Vec<(Symbol, usize)>,
     scope: usize,
@@ -84,7 +111,8 @@ impl Surveyor<'_> {
         let before = (self.scope, std::mem::replace(&mut self.uncertain, false));
         let outer = (!self.survey.scopes.is_empty()).then_some(self.scope);
         self.scope = self.survey.scopes.len();
-        self.survey.scopes.push(SurveyedScope { names: Vec::new(), outer, is_function });
+        let scope = SurveyedScope { outer, is_function, ..SurveyedScope::default() };
+        self.survey.scopes.push(scope);
         before
     }
 
@@ -95,14 +123,37 @@ impl Surveyor<'_> {
     fn declare(&mut self, name: Symbol, given: Given) {
         let names = &mut self.survey.scopes[self.scope].names;
         let index = *self.declared.entry((self.scope, name)).or_insert_with(|| {
-            names.push(Declared { name, given, uncertain: false, shared: false });
+            names.push(Declared { name, given, uncertain: false, shared: false, imported: false });
             names.len() - 1
         });
         names[index].uncertain |= self.uncertain;
+        names[index].imported = false;
+    }
+
+    /// Declares what an import brings in.
+    fn import(&mut self, name: Symbol) {
+        let known = self.declared.get(&(self.scope, name)).copied();
+        let names = &self.survey.scopes[self.scope].names;
+        let imported = known.is_none_or(|index| names[index].imported);
+        self.declare(name, Given::No);
+        let index = self.declared[&(self.scope, name)];
+        self.survey.scopes[self.scope].names[index].imported = imported;
     }
 
     fn refer(&mut self, name: Symbol) {
         self.uses.push((name, self.scope));
+    }
+
+    /// Notes that something here seems to run text.
+    fn run_text(&mut self) {
+        self.survey.runs_text = true;
+        let mut scope = self.scope;
+        while let (false, Some(outer)) =
+            (self.survey.scopes[scope].is_function, self.survey.scopes[scope].outer)
+        {
+            scope = outer;
+        }
+        self.survey.scopes[scope].sees_everything = true;
     }
 
     /// Works out which variables are shared, now that every declaration is known.
@@ -121,6 +172,13 @@ impl Surveyor<'_> {
                 }
                 crossed |= is_function;
                 inside = self.survey.scopes[scope].outer;
+            }
+        }
+        for scope in 0..self.survey.scopes.len() {
+            let mut outside = self.survey.scopes[scope].outer;
+            while let (true, Some(scope)) = (self.survey.scopes[scope].sees_everything, outside) {
+                self.survey.scopes[scope].names.iter_mut().for_each(|name| name.shared = true);
+                outside = self.survey.scopes[scope].outer;
             }
         }
         self.survey
@@ -217,8 +275,17 @@ impl Surveyor<'_> {
                 ExprKind::Binary(_, _, second) | ExprKind::Index { index: second, .. } => {
                     self.expression(*second)
                 }
-                ExprKind::Call { arguments, .. } | ExprKind::Method { arguments, .. } => {
-                    self.all(arguments)
+                ExprKind::Call { arguments, .. } => self.all(arguments),
+                ExprKind::Method { name, arguments, .. } => {
+                    let runs_text = looks_around(name.symbol);
+                    if runs_text {
+                        self.run_text();
+                    }
+                    self.all(arguments) | runs_text
+                }
+                ExprKind::Property { name, .. } if looks_around(name.symbol) => {
+                    self.run_text();
+                    false
                 }
                 ExprKind::Step { target: Place::Index { index, .. }, .. } => {
                     self.expression(*index)
@@ -230,13 +297,56 @@ impl Surveyor<'_> {
         assigns
     }
 
+    fn function(&mut self, function: &Function, is_method: bool) {
+        let before = self.open(true);
+        for parameter in &function.parameters {
+            let given = match parameter.default {
+                Some(_) => Given::Sometimes,
+                None => Given::Always,
+            };
+            self.declare(parameter.name.symbol, given);
+        }
+        if is_method {
+            self.declare(Symbol::THIS, Given::Always);
+        }
+        for parameter in &function.parameters {
+            if let Some(value) = parameter.default {
+                self.expression(value);
+            }
+        }
+        self.block(&function.body);
+        self.close(before);
+    }
+
+    /// Reads the methods of a class or trait, and then its fields as the one
+    /// function that sets them.
+    fn members(&mut self, members: &[Member]) {
+        for method in super::class::methods(members) {
+            self.function(method, true);
+        }
+        let fields = super::class::fields(members);
+        if !fields.is_empty() {
+            let before = self.open(true);
+            self.declare(Symbol::THIS, Given::Always);
+            for (_, value) in fields {
+                self.expression(value);
+            }
+            self.close(before);
+        }
+    }
+
     /// Reads an expression that is not a chain.
     fn single(&mut self, id: ExprId) -> bool {
         let tree = self.tree;
         match &tree[id].kind {
             ExprKind::Name(name) => {
                 self.refer(*name);
-                false
+                // It may be about to be called.
+                let runs_text = self.looks_around.contains(name);
+                if runs_text {
+                    self.run_text();
+                }
+                runs_text
             }
             ExprKind::Template { values, .. } => self.all(values),
             ExprKind::List(items) => self.all(items),
@@ -346,34 +456,46 @@ impl Surveyor<'_> {
                 if let Some(name) = function.name {
                     self.declare(name.symbol, Given::No);
                 }
-                let before = self.open(true);
-                for parameter in &function.parameters {
-                    let given = match parameter.default {
-                        Some(_) => Given::Sometimes,
-                        None => Given::Always,
-                    };
-                    self.declare(parameter.name.symbol, given);
-                }
-                for parameter in &function.parameters {
-                    if let Some(value) = parameter.default {
-                        self.expression(value);
-                    }
-                }
-                self.block(&function.body);
-                self.close(before);
+                self.function(function, false);
                 function.name.is_some()
             }
-            ExprKind::Class(_)
-            | ExprKind::Trait(_)
-            | ExprKind::Import(_)
-            | ExprKind::Missing
+            ExprKind::This | ExprKind::Super => {
+                self.refer(Symbol::THIS);
+                false
+            }
+            ExprKind::Class(class) => {
+                for name in class.parent.iter().chain(super::class::traits(&class.members)) {
+                    self.refer(name.symbol);
+                }
+                self.members(&class.members);
+                self.declare(class.name.symbol, Given::No);
+                true
+            }
+            ExprKind::Trait(declared) => {
+                self.members(&declared.members);
+                self.declare(declared.name.symbol, Given::No);
+                true
+            }
+            ExprKind::Import(import) => {
+                let runs_text = import.names.iter().filter(|name| looks_around(name.0.symbol));
+                self.looks_around.extend(runs_text.map(|name| name.1.symbol));
+                let taken = import.names.iter().map(|(_, name)| name.symbol);
+                import.module_name().into_iter().chain(taken).for_each(|name| self.import(name));
+                if import.everything {
+                    // A module may stop before it has given every name a value.
+                    let before = std::mem::replace(&mut self.uncertain, true);
+                    let names = self.stars.get(&import.path);
+                    names.into_iter().flatten().for_each(|name| self.import(*name));
+                    self.uncertain = before;
+                }
+                true
+            }
+            ExprKind::Missing
             | ExprKind::Null
             | ExprKind::Bool(_)
             | ExprKind::Integer(_)
             | ExprKind::Decimal(_)
             | ExprKind::String(_)
-            | ExprKind::This
-            | ExprKind::Super
             | ExprKind::Break
             | ExprKind::Continue
             | ExprKind::Binary(..)

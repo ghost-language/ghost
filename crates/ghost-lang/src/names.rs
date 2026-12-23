@@ -1,6 +1,7 @@
 //! Names and strings, each stored once and compared as a number.
 
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::Rc;
 
 /// A name or string held by [`Names`].
@@ -8,17 +9,62 @@ use std::rc::Rc;
 pub struct Symbol(u32);
 
 impl Symbol {
+    /// The name every table has from the start.
+    pub(crate) const THIS: Symbol = Symbol(0);
+
+    /// The next two: what a program calls to run text, and to ask which names it
+    /// can use.
+    pub(crate) const EXECUTE: Symbol = Symbol(1);
+    pub(crate) const IDENTIFIERS: Symbol = Symbol(2);
+
     /// Its number, counting from nought, for a table kept beside the names.
     pub(crate) fn index(self) -> usize {
         self.0 as usize
     }
 }
 
+/// Something for each of a number of names.
+pub(crate) type Symbols<T> = HashMap<Symbol, T, BuildHasherDefault<SymbolHasher>>;
+
+/// Hashes the number of a symbol, which nobody outside can choose.
+#[derive(Default)]
+pub(crate) struct SymbolHasher(u64);
+
+impl Hasher for SymbolHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|byte| self.write_u32((*byte).into()));
+    }
+
+    fn write_u32(&mut self, number: u32) {
+        let mixed = (self.0 ^ u64::from(number)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        // The table looks at both ends of a hash.
+        self.0 = mixed ^ (mixed >> 32);
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
 /// The table behind every [`Symbol`].
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Names {
     all: Vec<Rc<str>>,
     known: HashMap<Rc<str>, Symbol>,
+}
+
+impl Default for Names {
+    fn default() -> Names {
+        let mut names = Names { all: Vec::new(), known: HashMap::new() };
+        let this = names.intern("this");
+        let execute = names.intern("execute");
+        let identifiers = names.intern("identifiers");
+        debug_assert_eq!(
+            [this, execute, identifiers],
+            [Symbol::THIS, Symbol::EXECUTE, Symbol::IDENTIFIERS]
+        );
+        names
+    }
 }
 
 impl Names {
@@ -34,8 +80,18 @@ impl Names {
         symbol
     }
 
+    /// The symbol for a piece of text, if there is one already.
+    pub(crate) fn find(&self, text: &str) -> Option<Symbol> {
+        self.known.get(text).copied()
+    }
+
     /// The text behind a symbol.
     pub fn text(&self, symbol: Symbol) -> &str {
         &self.all[symbol.0 as usize]
+    }
+
+    /// The same, to be kept.
+    pub(crate) fn shared(&self, symbol: Symbol) -> Rc<str> {
+        self.all[symbol.0 as usize].clone()
     }
 }

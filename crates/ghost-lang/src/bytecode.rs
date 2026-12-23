@@ -9,10 +9,12 @@
 //! else, and that is what will let machine code be added under the interpreter
 //! without changing it.
 
+use crate::class::Site;
 use crate::names::Symbol;
 use crate::source::{SourceId, Span};
-use crate::tree::{BinaryOp, LogicalOp};
+use crate::tree::{BinaryOp, LogicalOp, Name};
 use crate::value::Value;
+use std::cell::Cell;
 use std::rc::Rc;
 
 /// The number of a register.
@@ -35,7 +37,7 @@ pub(crate) enum Side {
 ///
 /// Distances are counted from the instruction after the one that jumps. An
 /// instruction whose operands do not fit is followed by a [`Op::Jump`] or an
-/// [`Op::Name`] that completes it and is never run by itself.
+/// [`Op::Site`] that completes it and is never run by itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Op {
     // Values
@@ -128,9 +130,9 @@ pub(crate) enum Op {
     GetIndex(Reg, Reg, Reg),
     /// Object, index, value.
     SetIndex(Reg, Reg, Reg),
-    /// Followed by the property's name.
+    /// Followed by the property.
     GetProperty(Reg, Reg),
-    /// Object, value. Followed by the property's name.
+    /// Object, value. Followed by the property.
     SetProperty(Reg, Reg),
     /// The start of a run, the list, and how many of its elements to put there.
     Unpack(Reg, Reg, u16),
@@ -151,14 +153,39 @@ pub(crate) enum Op {
     Call(Reg, u16),
     /// The arguments are a list in the next register.
     CallSpread(Reg),
-    /// The register holds the object. Followed by the method's name.
+    /// The register holds the object. Followed by the method.
     CallMethod(Reg, u16),
     CallMethodSpread(Reg),
+    /// As `CallMethod`, for `super.name()`. The register holds `this`.
+    CallSuper(Reg, u16),
+    CallSuperSpread(Reg),
+    /// Where the instance goes, the class with the arguments after it, and how
+    /// many of those there are.
+    New(Reg, Reg, u16),
+    NewSpread(Reg, Reg),
     Return(Reg),
     ReturnNull,
 
-    /// Completes the instruction before it.
-    Name(Symbol),
+    // Classes
+    /// The first of a run: where the class goes, the one it extends, and then
+    /// the traits it uses.
+    Class(Reg, u32),
+    Trait(Reg, u32),
+    /// Faults unless there is a class for `super` to mean. The register holds
+    /// `this`.
+    Super(Reg),
+    /// As `GetProperty`, for `super.name`.
+    GetSuper(Reg, Reg),
+
+    // Imports. The module goes in the first register, and what is taken from it
+    // in the ones after.
+    /// Finds the module, running its file if nothing has yet.
+    Import(Reg, u32),
+    /// Fills in the registers. Always follows `Import`.
+    Imported(Reg, u32),
+
+    /// Completes the instruction before it, saying which name it uses.
+    Site(u32),
 }
 
 const _: () = assert!(size_of::<Op>() == 8);
@@ -169,6 +196,8 @@ const _: () = assert!(size_of::<Op>() == 8);
 pub(crate) enum Location {
     Register(Reg),
     Cell(Reg),
+    /// Shared by a function around this one.
+    Upvalue(u16),
     /// In a function around this one, which may or may not have set it.
     Outside,
 }
@@ -189,6 +218,10 @@ pub(crate) struct Chunk {
     /// What a fault at each instruction points at.
     pub spans: Vec<Span>,
     pub constants: Vec<Value>,
+    /// Each use of a property or method.
+    pub sites: Vec<Site>,
+    pub classes: Vec<ClassPlan>,
+    pub imports: Vec<ImportPlan>,
     /// The functions written inside this one.
     pub functions: Vec<Rc<Chunk>>,
     /// How many registers it uses, the function itself being in the first.
@@ -198,6 +231,10 @@ pub(crate) struct Chunk {
     /// How many arguments it has to be given.
     pub required: usize,
     pub rest: bool,
+    /// Whether it is a method, with `this` in its first register.
+    pub is_method: bool,
+    /// Whether it is what sets the fields of an instance, which nobody calls.
+    pub is_initializer: bool,
     /// Where each shared variable comes from when the function is made: a
     /// register of the function around it, or one of that function's own.
     pub shared: Vec<Shared>,
@@ -206,6 +243,33 @@ pub(crate) struct Chunk {
     pub scopes: Vec<Scope>,
     /// The scope in force from each instruction on.
     pub scope_starts: Vec<(u32, Option<u32>)>,
+    /// The last round of collecting that got here.
+    pub round: Cell<u32>,
+}
+
+/// What a class or trait declares. The functions are among those of the chunk it
+/// is in.
+pub(crate) struct ClassPlan {
+    pub name: Symbol,
+    pub parent: Option<Name>,
+    pub traits: Vec<Name>,
+    pub methods: Vec<(Name, u32)>,
+    pub fields: Vec<Name>,
+    /// The fields' first values, if they are all known now.
+    pub constants: Option<Box<[Value]>>,
+    /// The function that sets the fields, if there are any.
+    pub initializer: Option<u32>,
+}
+
+/// What an import asks for.
+pub(crate) struct ImportPlan {
+    pub path: Symbol,
+    /// Whether the module itself is given a name.
+    pub whole: bool,
+    /// What is taken out of it.
+    pub names: Vec<Symbol>,
+    /// Whether that was written `*`.
+    pub everything: bool,
 }
 
 /// Where a function finds a variable it shares.
@@ -233,8 +297,8 @@ impl Chunk {
         let mut follows = false;
         for (at, op) in self.code.iter().enumerate() {
             let completed = std::mem::replace(&mut follows, false);
-            if matches!(op, Op::Name(_)) && !completed {
-                return wrong(at, "a name completes nothing");
+            if matches!(op, Op::Site(_)) && !completed {
+                return wrong(at, "a site completes nothing");
             }
             let operands = op.operands();
             for (first, count) in operands.registers {
@@ -259,7 +323,7 @@ impl Chunk {
                 let completes = target > 0
                     && matches!(
                         self.code[target as usize - 1].operands().next,
-                        Follow::Jump | Follow::Name
+                        Follow::Jump | Follow::Site
                     );
                 if completes {
                     return wrong(at, "a jump lands inside an instruction");
@@ -268,6 +332,32 @@ impl Chunk {
             match *op {
                 Op::Function(_, index) if index as usize >= self.functions.len() => {
                     return wrong(at, "no such function");
+                }
+                Op::Site(index) if index as usize >= self.sites.len() => {
+                    return wrong(at, "no such site");
+                }
+                Op::Class(first, index) | Op::Trait(first, index) => {
+                    let Some(plan) = self.classes.get(index as usize) else {
+                        return wrong(at, "no such class");
+                    };
+                    let is_class = matches!(op, Op::Class(..));
+                    let run = if is_class { 2 + plan.traits.len() } else { 1 };
+                    if first as usize + run > self.registers {
+                        return wrong(at, "no such register");
+                    }
+                    let mut functions =
+                        plan.methods.iter().map(|method| method.1).chain(plan.initializer);
+                    if functions.any(|index| index as usize >= self.functions.len()) {
+                        return wrong(at, "no such function");
+                    }
+                }
+                Op::Import(first, index) | Op::Imported(first, index) => {
+                    let Some(plan) = self.imports.get(index as usize) else {
+                        return wrong(at, "no such import");
+                    };
+                    if first as usize + 1 + plan.names.len() > self.registers {
+                        return wrong(at, "no such register");
+                    }
                 }
                 Op::Fail(index) if index as usize >= self.failures.len() => {
                     return wrong(at, "no such failure");
@@ -279,12 +369,12 @@ impl Chunk {
                 Follow::Anything => next.is_some(),
                 Follow::Nothing => true,
                 Follow::Jump => matches!(next, Some(Op::Jump(_))),
-                Follow::Name => matches!(next, Some(Op::Name(_))),
+                Follow::Site => matches!(next, Some(Op::Site(_))),
             };
             if !fine {
                 return wrong(at, "what has to follow does not");
             }
-            follows = operands.next == Follow::Name;
+            follows = operands.next == Follow::Site;
         }
         if self.code.is_empty() {
             return Err("there is no code".into());
@@ -311,7 +401,7 @@ enum Follow {
     /// It never carries on to the next one.
     Nothing,
     Jump,
-    Name,
+    Site,
 }
 
 /// What an instruction refers to, for checking it.
@@ -434,10 +524,10 @@ impl Op {
                 registers[0] = (first, count);
                 registers[1].0 = list;
             }
-            Op::GetProperty(a, b) | Op::SetProperty(a, b) => {
+            Op::GetProperty(a, b) | Op::SetProperty(a, b) | Op::GetSuper(a, b) => {
                 registers[0].0 = a;
                 registers[1].0 = b;
-                operands.next = Follow::Name;
+                operands.next = Follow::Site;
             }
             Op::Walk(first, items) => {
                 registers[0] = (first, 3);
@@ -459,20 +549,34 @@ impl Op {
             // One register more than the arguments, for what is called.
             Op::Call(first, count) => registers[0] = (first, count.saturating_add(1)),
             Op::CallSpread(first) => registers[0] = (first, 2),
-            Op::CallMethod(first, count) => {
+            Op::CallMethod(first, count) | Op::CallSuper(first, count) => {
                 registers[0] = (first, count.saturating_add(1));
-                operands.next = Follow::Name;
+                operands.next = Follow::Site;
             }
-            Op::CallMethodSpread(first) => {
+            Op::CallMethodSpread(first) | Op::CallSuperSpread(first) => {
                 registers[0] = (first, 2);
-                operands.next = Follow::Name;
+                operands.next = Follow::Site;
             }
+            Op::New(a, first, count) => {
+                registers[0].0 = a;
+                registers[1] = (first, count.saturating_add(1));
+            }
+            Op::NewSpread(a, first) => {
+                registers[0].0 = a;
+                registers[1] = (first, 2);
+            }
+            // The rest is checked with what they refer to.
+            Op::Class(a, _)
+            | Op::Trait(a, _)
+            | Op::Super(a)
+            | Op::Import(a, _)
+            | Op::Imported(a, _) => registers[0].0 = a,
             Op::Return(a) => {
                 registers[0].0 = a;
                 operands.next = Follow::Nothing;
             }
             Op::ReturnNull | Op::Undefined(_) | Op::Fail(_) => operands.next = Follow::Nothing,
-            Op::Name(_) => {}
+            Op::Site(_) => {}
         }
         operands
     }
@@ -541,7 +645,13 @@ mod tests {
     use super::*;
 
     fn chunk(code: Vec<Op>) -> Chunk {
-        Chunk { spans: vec![Span::default(); code.len()], code, registers: 4, ..Chunk::default() }
+        Chunk {
+            spans: vec![Span::default(); code.len()],
+            code,
+            registers: 4,
+            sites: vec![Site::default()],
+            ..Chunk::default()
+        }
     }
 
     #[test]
@@ -552,7 +662,7 @@ mod tests {
             Op::Jump(1),
             Op::ReturnNull,
             Op::CallMethod(1, 2),
-            Op::Name(Symbol::default()),
+            Op::Site(0),
             Op::Jump(-7),
         ];
         assert_eq!(chunk(code).verify(0), Ok(()));
@@ -560,7 +670,7 @@ mod tests {
 
     #[test]
     fn unsound_code_is_refused() {
-        let name = Op::Name(Symbol::default());
+        let site = Op::Site(0);
         for (what, code) in [
             ("no code", vec![]),
             ("a register too many", vec![Op::Null(4), Op::ReturnNull]),
@@ -571,10 +681,13 @@ mod tests {
             ("a missing shared variable", vec![Op::GetUpvalue(0, 0), Op::ReturnNull]),
             ("running off the end", vec![Op::Null(0)]),
             ("a comparison without a jump", vec![Op::JumpLess(0, 1, true), Op::ReturnNull]),
-            ("a name for nothing", vec![name, Op::ReturnNull]),
+            ("a site for nothing", vec![site, Op::ReturnNull]),
+            ("a missing site", vec![Op::GetProperty(0, 1), Op::Site(1), Op::ReturnNull]),
+            ("a missing class", vec![Op::Class(0, 0), Op::ReturnNull]),
+            ("a missing import", vec![Op::Import(0, 0), Op::ReturnNull]),
             ("a jump before the start", vec![Op::Jump(-2)]),
             ("a jump past the end", vec![Op::Jump(0)]),
-            ("a jump onto a name", vec![Op::Jump(1), Op::GetProperty(0, 1), name, Op::ReturnNull]),
+            ("a jump onto a site", vec![Op::Jump(1), Op::GetProperty(0, 1), site, Op::ReturnNull]),
             (
                 "a jump onto the jump of a comparison",
                 vec![Op::Jump(1), Op::JumpLess(0, 1, true), Op::Jump(0), Op::ReturnNull],

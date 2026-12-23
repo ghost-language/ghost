@@ -1,0 +1,443 @@
+=== the-forms-of-an-import
+import "lib/shapes"
+import "lib/shapes" as s
+import area, side as edge from "lib/shapes"
+import { area as size } from "lib/shapes"
+import again, { side } from "lib/shapes"
+import * from "lib/names"
+console.log(shapes.side, s.side, area(2), edge, size(3), again.area(4), side, first, second)
++++ lib/shapes.gs
+side = 5
+function area(n) { return n * n }
++++ lib/names.gs
+first = "a"
+second = "b"
+--- out
+5 5 4 5 9 16 5 a b
+
+=== a-module-runs-once
+console.log("before")
+import "counter"
+import "counter" as again
+import { n } from "counter"
+console.log(n)
++++ counter.gs
+console.log("running")
+n = 1
+--- out
+before
+running
+1
+
+=== an-import-copies-values
+import "counter"
+import { n, more } from "counter"
+more()
+console.log(counter.n, n, more())
+import "counter" as later
+console.log(later.n)
++++ counter.gs
+n = 0
+function more() {
+	n += 1
+	return n
+}
+--- out
+0 0 2
+2
+
+=== a-function-from-a-module-uses-its-own-file
+import { show } from "lib"
+name = "main"
+show()
++++ lib.gs
+name = "lib"
+function show() { console.log(name) }
+--- out
+lib
+
+=== a-class-from-a-module
+import { Dog } from "animals"
+class Puppy extends Dog { speak() { return super.speak() + "!" } }
+console.log(new Puppy().speak())
++++ animals.gs
+class Animal { speak() { return "..." } }
+class Dog extends Animal { speak() { return super.speak() + "woof" } }
+--- out
+...woof!
+
+=== a-module-is-a-map
+import "lib"
+console.log(type(lib), lib.missing, lib.has("a"))
+lib.a = 2
+import "lib" as fresh
+console.log(lib.a, fresh.a)
++++ lib.gs
+a = 1
+--- out
+map null true
+2 1
+
+=== an-import-inside-a-function
+function load() {
+	import "lib"
+	return lib.a
+}
+console.log(load(), load())
+lib
++++ lib.gs
+console.log("running")
+a = 1
+--- out
+running
+1 1
+--- err
+name error: `lib` is not defined
+ --> main.gs:6:1
+  |
+6 | lib
+  | ^^^
+
+=== an-import-inside-a-block
+if (true) {
+	import { borrowed } from "lib"
+	console.log(borrowed)
+}
+borrowed
++++ lib.gs
+borrowed = 1
+--- out
+1
+--- err
+name error: `borrowed` is not defined
+ --> main.gs:5:1
+  |
+5 | borrowed
+  | ^^^^^^^^
+
+=== an-import-does-not-change-a-name-outside
+a = "outside"
+function load() {
+	import { a } from "lib"
+	return a
+}
+console.log(load(), a)
++++ lib.gs
+a = "inside"
+--- out
+inside outside
+
+=== a-closure-keeps-an-import
+function load() {
+	import { a } from "lib"
+	return function() { return a }
+}
+console.log(load()())
++++ lib.gs
+a = "kept"
+--- out
+kept
+
+=== a-module-is-found-from-the-programs-folder
+import "ui/button"
+console.log(button.label)
++++ ui/button.gs
+import "util/text"
+label = text.label
++++ util/text.gs
+label = "text"
+--- out
+text
+
+=== a-path-can-go-up
+import "ui/../lib"
+import "./lib" as same
+console.log(lib.a, same.a)
++++ lib.gs
+console.log("running")
+a = 1
++++ ui/empty.gs
+--- out
+running
+1 1
+
+=== a-module-can-stop-early
+import "lib"
+console.log(lib)
+import { b } from "lib"
++++ lib.gs
+a = 1
+if (a == 1) { return null }
+b = 2
+--- out
+{a: 1}
+--- err
+import error: module `lib` does not define `b`
+ --> main.gs:3:1
+  |
+3 | import { b } from "lib"
+  | ^^^^^^
+  |
+  = help: did you mean `a`?
+
+=== a-circular-import
+import "a"
++++ a.gs
+import "b"
++++ b.gs
+import "a"
+--- err
+import error: module `a` is still being imported, so it cannot be bound to a name yet
+ --> b.gs:1:1
+  |
+1 | import "a"
+  | ^^^^^^
+  |
+  = in import of `b`, called at a.gs:1:1
+  = in import of `a`, called at main.gs:1:1
+  = help: this is a circular import: a imports b imports a
+
+=== a-circular-import-of-a-name
+import { x } from "a"
++++ a.gs
+import { y } from "b"
+x = 1
++++ b.gs
+import { x } from "a"
+y = 1
+--- err
+import error: module `a` is still being imported, so nothing can be taken from it yet
+ --> b.gs:1:1
+  |
+1 | import { x } from "a"
+  | ^^^^^^
+  |
+  = in import of `b`, called at a.gs:1:1
+  = in import of `a`, called at main.gs:1:1
+  = help: this is a circular import: a imports b imports a
+
+=== a-module-importing-itself
+import "a"
++++ a.gs
+import "a"
+--- err
+import error: module `a` is still being imported, so it cannot be bound to a name yet
+ --> a.gs:1:1
+  |
+1 | import "a"
+  | ^^^^^^
+  |
+  = in import of `a`, called at main.gs:1:1
+  = help: this is a circular import: a imports a
+
+=== a-name-that-is-not-there
+import { greet } from "lib"
++++ lib.gs
+function great() {}
+--- err
+import error: module `lib` does not define `greet`
+ --> main.gs:1:1
+  |
+1 | import { greet } from "lib"
+  | ^^^^^^
+  |
+  = help: did you mean `great`?
+
+=== a-name-that-is-nothing-like-it
+import { zebra } from "lib"
++++ lib.gs
+function great() {}
+--- err
+import error: module `lib` does not define `zebra`
+ --> main.gs:1:1
+  |
+1 | import { zebra } from "lib"
+  | ^^^^^^
+
+=== a-syntax-error-in-a-module
+import "lib"
++++ lib.gs
+x = )
+y = )
+--- err
+syntax error: `)` cannot start an expression
+ --> lib.gs:1:5
+  |
+1 | x = )
+  |     ^
+  |
+  = in import of `lib`, called at main.gs:1:1
+  = help: check for a missing opening `(` or an extra `)`
+
+=== a-fault-in-a-module
+import "a"
++++ a.gs
+import "b"
++++ b.gs
+x = 1 + null
+--- err
+type error: cannot use `+` between number and null
+ --> b.gs:1:7
+  |
+1 | x = 1 + null
+  |       ^
+  |
+  = in import of `b`, called at a.gs:1:1
+  = in import of `a`, called at main.gs:1:1
+
+=== a-fault-in-a-function-of-a-module
+import "lib"
+function go() { lib.fail() }
+go()
++++ lib.gs
+function fail() { return 1 + null }
+--- err
+type error: cannot use `+` between number and null
+ --> lib.gs:1:28
+  |
+1 | function fail() { return 1 + null }
+  |                            ^
+  |
+  = in fail(), called at main.gs:2:21
+  = in go(), called at main.gs:3:1
+
+=== a-fault-in-a-module-imported-by-a-function
+function load() { import "lib" }
+load()
++++ lib.gs
+function fail() { return 1 + null }
+fail()
+--- err
+type error: cannot use `+` between number and null
+ --> lib.gs:1:28
+  |
+1 | function fail() { return 1 + null }
+  |                            ^
+  |
+  = in fail(), called at lib.gs:2:1
+  = in import of `lib`, called at main.gs:1:19
+  = in load(), called at main.gs:2:1
+
+=== an-unknown-scheme
+import "ghots:math"
+--- err
+import error: no scheme named `ghots:` is registered
+ --> main.gs:1:1
+  |
+1 | import "ghots:math"
+  | ^^^^^^
+  |
+  = help: did you mean `ghost:`?
+
+=== an-unknown-module
+import "ghost:maths"
+--- err
+import error: no module or function named `maths` registered under `ghost:`
+ --> main.gs:1:1
+  |
+1 | import "ghost:maths"
+  | ^^^^^^
+  |
+  = help: did you mean `import "ghost:math"`?
+
+=== an-unknown-module-by-name
+import { sin } from "ghost:maths"
+--- err
+import error: no module named `maths` registered under `ghost:`
+ --> main.gs:1:1
+  |
+1 | import { sin } from "ghost:maths"
+  | ^^^^^^
+  |
+  = help: did you mean `import { ... } from "ghost:math"`?
+
+=== a-function-by-itself
+import "ghost:type"
+import "ghost:type" as kind
+console.log(type(1), kind(""))
+--- out
+number string
+
+=== nothing-can-be-taken-from-a-function
+import { x } from "ghost:type"
+--- err
+import error: `type` is a standalone function under `ghost:`, not a module
+ --> main.gs:1:1
+  |
+1 | import { x } from "ghost:type"
+  | ^^^^^^
+  |
+  = help: import it directly: `import "ghost:type"`
+
+=== nothing-can-be-taken-from-a-function-with-its-name
+import kind, { x } from "ghost:type"
+--- err
+import error: `type` is a standalone function under `ghost:`, not a module
+ --> main.gs:1:1
+  |
+1 | import kind, { x } from "ghost:type"
+  | ^^^^^^
+  |
+  = help: a standalone function has nothing to import by name
+
+=== taking-from-the-console
+import { log, warn } from "ghost:console"
+import out, { write } from "ghost:console"
+log("a")
+warn("b")
+write("c")
+out.log("d")
+--- out
+a
+warning: b
+cd
+
+=== everything-from-the-console
+import * from "ghost:console"
+log("a")
+newLine()
+--- out
+a
+
+
+=== a-method-the-console-does-not-have
+import { lgo } from "ghost:console"
+--- err
+import error: module `console` does not define `lgo`
+ --> main.gs:1:1
+  |
+1 | import { lgo } from "ghost:console"
+  | ^^^^^^
+  |
+  = help: did you mean `log`?
+
+=== a-path-like-a-drive
+import "C:/lib"
+--- err
+import error: no module found at `C:/lib.gs`
+ --> main.gs:1:1
+  |
+1 | import "C:/lib"
+  | ^^^^^^
+  |
+  = help: modules are looked for next to the file importing them
+
+=== an-imported-name-can-be-assigned
+import { a } from "lib"
+a += 1
+import "lib"
+console.log(a, lib.a)
++++ lib.gs
+a = 1
+--- out
+2 1
+
+=== export-is-still-a-name
+export = 1
+export += 1
+console.log(export)
+function show(export) { return export }
+console.log(show(2))
+--- out
+2
+2

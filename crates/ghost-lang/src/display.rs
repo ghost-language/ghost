@@ -15,6 +15,13 @@ pub(crate) fn write(out: &mut String, value: Value) {
     }
 }
 
+/// A value as `toString()` answers it.
+pub(crate) fn text(value: Value) -> String {
+    let mut text = String::new();
+    write(&mut text, value);
+    text
+}
+
 /// A whole number exactly, and a decimal in the fewest digits that read back as
 /// the same number.
 fn number(out: &mut String, value: f64) {
@@ -57,6 +64,18 @@ impl Writer<'_> {
                 self.out.push_str("module ");
                 self.out.push_str(module.name);
             }
+            Value::Class(_) => self.out.push_str("class"),
+            Value::Trait(_) => self.out.push_str("trait"),
+            Value::Date(date) => {
+                write!(self.out, "{}", *date).expect("writing to a string does not fail");
+            }
+            Value::Duration(duration) => {
+                write!(self.out, "{}", *duration).expect("writing to a string does not fail");
+            }
+            Value::Instance(instance) => {
+                self.out.push_str("class instance ");
+                self.out.push_str(&instance.class.body.name);
+            }
             Value::List(list) => {
                 if !self.enter(list.address()) {
                     return self.out.push_str("[...]");
@@ -74,8 +93,9 @@ impl Writer<'_> {
                     return self.out.push_str("{...}");
                 }
                 self.out.push('{');
-                for index in 0..map.len() {
-                    let Some((key, value)) = map.pair(index) else { break };
+                let mut place = 0;
+                let pairs = std::iter::from_fn(|| map.next(&mut place));
+                for (index, (key, value)) in pairs.enumerate() {
                     self.separate(index);
                     match key {
                         // As it could be written in a program.

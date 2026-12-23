@@ -79,17 +79,19 @@ jobs:
       run: cargo fmt --all --check
 
     - name: Lint
-      run: cargo clippy --locked --all-targets -- -D warnings
+      run: |
+        cargo clippy --locked --all-targets -- -D warnings
+        cargo clippy --locked -p ghost-lang --no-default-features -- -D warnings
 
     - name: Test
       run: cargo test --locked
 
-    # Colour on a Windows console is the one part written against an operating
+    # Colour on a Windows console, and Ctrl-C, are written against an operating
     # system rather than the standard library.
     - name: Check the Windows build
       run: |
         rustup target add x86_64-pc-windows-gnu
-        cargo clippy --locked -p ghost-lang --target x86_64-pc-windows-gnu -- -D warnings
+        cargo clippy --locked -p ghost-cli --target x86_64-pc-windows-gnu -- -D warnings
 
     - name: Run the suite against Go
       run: |
@@ -101,7 +103,39 @@ jobs:
     - name: Run the suite against Rust
       run: |
         cargo build --locked --release -p ghost-cli
-        cargo run --locked --release -p ghost-conformance -- --rust target/release/ghost --waiting 1659
+        cargo run --locked --release -p ghost-conformance -- --rust target/release/ghost --waiting 0
+
+    # A collector that never rests and spoils what it frees shows up anything
+    # that is freed too early.
+    - name: Run the suite while collecting all the time
+      run: |
+        cargo build --locked --release -p ghost-cli --features ghost-lang/stress --target-dir target/stress
+        cargo run --locked --release -p ghost-conformance -- --rust target/stress/release/ghost --waiting 0
+
+  # What people run to get Ghost, so it has to work on what they have.
+  installer:
+    name: Installer
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+
+    - name: Check out code
+      uses: actions/checkout@v4
+
+    - name: Lint
+      if: runner.os == 'Linux'
+      run: shellcheck install.sh install_test.sh
+
+    - name: Test
+      run: ./install_test.sh
+
+    - name: Install the latest release
+      run: |
+        sh < install.sh
+        ~/.ghost/bin/ghost examples/fib.gs
 
   # The release workflow is only exercised when a release is published, by
   # which point the tag is already cut and a broken .goreleaser.yml is

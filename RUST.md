@@ -28,7 +28,7 @@ Go implementation.
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 84 entries. The ones that matter most:
+  §4 lists 104 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -59,7 +59,7 @@ and §6 are chosen for frame time over simplicity.
 | **D4** | **What does integer overflow do?** Today it wraps. | Raise a `Value` error. An out-of-range literal and `math.lcm` already do. The alternative, promoting to a decimal as `math.pow` and `math.factorial` do, loses precision silently. |
 | **D5** | **Must seeded random sequences match Go's?** `random.seed(42)` exposes Go's `math/rand` algorithm, and `math.noise` and Lumen's fixed seed inherit it. | No. Name a small portable algorithm in the spec and promise its sequence from 1.0 onward. Existing seeded worlds and the outputs printed on the docs' neural-network page change once. |
 | **D6** | **What replaces `ghost.extend()`?** It loads Go plugins, which Rust cannot. It also fails in any binary built with the release configuration (T1). | Drop it from 1.0. Native extension happens through the embedding API. Revisit with WebAssembly modules, which are portable and sandboxed; a Rust dynamic-library version would inherit the same toolchain-matching problem. |
-| **D7** | **Module exports and resolution** (SPEC §13.16, §13.19, open decision 10). | Resolve relative to the importing file. Add `export`; a module that marks nothing exports what it declares, but not what it imported. |
+| **D7** | **Module exports and resolution** (SPEC §13.16, §13.19, open decision 10). | Look next to the importing file first, and then where the path leads from the program's own folder, which is how larger programs write their imports. Nothing else is searched. Add `export`; a module that marks nothing exports what it declares, but not what it imported. |
 | **D8** | **How is memory reclaimed?** Go's collector handles cycles; plain `Rc` leaks them, and every named function forms one with its scope. | **An incremental tracing collector.** With 100,000 live objects its worst pause was 0.4 ms, against 2 to 13 ms for reference counting with a cycle collector, and it ran the benchmarks up to 1.5 times as fast. It uses more memory: up to 38 MB where counting used 20. |
 | **D9** | **Can a string hold bytes that are not UTF-8?** Go's can: `file.read` on a binary file and writing it back is lossless today. Rust's `String` cannot. | No. `file.read` raises a `System` error naming the offset. Binary data gets its own type later (issue #106 asks for binary support). This is a real, small loss of function. |
 | **D10** | **Which platforms ship?** Go builds nine, including 32-bit x86 and ARM Linux. | Keep all nine as a target, but make only 64-bit Linux, macOS and Windows block a release. |
@@ -99,7 +99,7 @@ into the right one.
 | L2 | A callback created in a method loses `this` when a list method calls it. The docs promise it is kept. | A function literal captures `this` with its scope. | | run |
 | L3 | `x > 0 and x < 5 ? "in" : "out"` → type error; `true or false ? "A" : "B"` → `true`. | D3. | yes | run |
 | L4 | `f().x = 1` calls `f` twice, `l[i++] = 9` advances `i` twice, `x[idx()] += 10` calls `idx` twice. | One place node, evaluated once. | yes | run |
-| L5 | Calling a map entry whose name is also a map method runs the built-in first, then the entry. A module exporting `get` cannot be called: `st.get()` → `map.get() expects between 1 and 2 arguments`. | The entry wins and the built-in never runs. | | run |
+| L5 | Calling a map entry whose name is also a map method runs the built-in first, then the entry. A module exporting `get` cannot be called: `st.get()` → `map.get() expects between 1 and 2 arguments`. | A function wins and the built-in never runs. Any other entry leaves the built-in alone, so `{length: 3}.length()` works. | | run |
 | L6 | Defaults are evaluated in the defining scope: `function g(a, b = a)` and `m(x = this.n)` both fail. SPEC §8.7 says otherwise. | Evaluate left to right in the call's own scope. | | run |
 | L7 | A default is evaluated even when the argument is supplied. | Evaluate only when missing. | yes | run |
 | L8 | An error in a default is stored as the parameter's value and surfaces only when the body uses it; if the body never does, the error is lost. | Raise it at the call. | yes | run |
@@ -132,26 +132,31 @@ into the right one.
 | L35 | A misspelled name is only compared with the names of the block it is in: `counter = 1; function f() { return countr }` gets no suggestion. | Every name the code can see. | | run |
 | L36 | `i = 5; for (i = i; i < 7; i++)` compares null with 7, because the first value is worked out with the loop's own `i` already there. | The first value is worked out before the loop's variable exists. | | run |
 | L37 | A suggestion may be one slip further off than the rule says, and for short names that is any name: an undefined `a`, `foo` or `i` is answered with "did you mean `os`?". | Keep to the rule: one slip in three letters, and no more than three. | | run |
+| L38 | A method whose `return` fails is missing from the report's calls, though one that fails anywhere else is there. | Every call in flight is named. | | run |
+| L39 | A method read from an instance forgets it: `list.map(scale.apply)` fails at its first `this`. | It keeps the instance. Reading it twice gives equal functions. | | run |
+| L40 | `super` by itself is a value that prints as `super` and does nothing. | Syntax error unless a method or property follows. | yes | run |
+| L41 | `new` sets the fields before it counts the constructor's arguments, so a refused call has already run them. | Count first. | yes | run |
+| L42 | A function held in a field cannot be called through it: `button.click()` says there is no such method (SPEC §13.23). | It is called. A method of the same name wins. | | run |
 
 Already open in `SPEC.md`, and simplest to build in from the start: §13.16 and
-§13.19 (D7), §13.23 (call a function held in a field), and §12's
-`math.floorDiv`.
+§13.19 (D7), and §12's `math.floorDiv`.
 
 ### 4.2 Crashes
 
 `CLAUDE.md` says a Ghost program cannot take the host down. Go cannot recover
-a stack overflow or an exhausted heap, so C1–C6 end the process, host included.
+a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host included.
 
 | ID | Today | Rust | Evidence |
 |---|---|---|---|
 | C1 | Recursion through `list.map` resets the depth counter and overflows the stack. | Depth belongs to the interpreter, not the scope. | run |
-| C2 | `l.push(l)` followed by printing, or a self-containing map compared, or either JSON-encoded, overflows the stack. | Printing shows `[...]`, comparison tracks visited pairs, `json.encode` raises a `Value` error. | run |
+| C2 | `l.push(l)` followed by printing, or a self-containing map compared, or either JSON-encoded or given to `math`, overflows the stack. | Printing shows `[...]`, comparison tracks visited pairs, `json.encode` and `math` raise a `Value` error. | run |
 | C3 | Three million nested parentheses overflow the parser. | Nesting limit, reported as a syntax error. | run |
 | C4 | Eight million consecutive comment lines overflow the scanner. | Skip comments in a loop. | run |
-| C5 | `l[99999999999] = 1`, `1..100000000000`, `"ab".repeat(99999999999999)` and `math.zeros(99999999999)` exhaust memory. | Check the size first and raise a `Value` error. Hosts can set the limit. | run |
+| C5 | `l[99999999999] = 1`, `1..100000000000`, `"ab".repeat(99999999999999)` and `math.zeros(99999999999)`, or as many from `linspace` or `reshape`, exhaust memory. | Check the size first and raise a `Value` error. Hosts can set the limit. | run |
 | C6 | `math.identity(200000)` does the same through its product. | The same check, on the total. | run |
-| C7 | `list.chunk` with a huge size, `math.randomInt` over the full range, and registering one HTTP path twice are each reported as an internal error. | Ordinary results or ordinary faults. | run |
+| C7 | `list.chunk` with a huge size, `math.randomInt` over the full range, `math.percentile` at `NaN`, `json.encode([{1: 2}])`, and registering an empty HTTP path, or one twice, are each reported as an internal error. | Ordinary results or ordinary faults. | run |
 | C8 | `math.isPrime(9223372036854775783)` did not finish in 5 seconds; the divisor check overflows, so it cannot. | Deterministic Miller–Rabin. | run |
+| C9 | `class A { c = new A() }` followed by `new A()` overflows the stack: setting a field does not count as a call. | It counts. | run |
 
 ### 4.3 Values
 
@@ -161,15 +166,17 @@ a stack overflow or an exhausted heap, so C1–C6 end the process, host included
 | V2 | `2 == 4/2` is true, but `m[2]` and `m[4/2]` are different entries. `0.0` and `-0.0` also differ. | Equal numbers are the same key. `NaN` as a key is a `Value` error. | yes | run |
 | V3 | Map keys are compared by a 64-bit hash alone, so a collision merges two keys. | Compare the keys. | | read |
 | V4 | `math.floor(math.nan)` and `math.floor(1e300)` → `-9223372036854775808`. | Leave a value outside the integer range as a decimal. | yes | run |
-| V5 | `isOdd()` on `9007199254740993` is false. | Integer arithmetic for integers. | | run |
-| V6 | `[1, 2][1.9]` reads index 1; `math.gcd(4.5, 1.5)` truncates and answers 1. | Refuse a number that is not whole. | yes | run |
+| V5 | `isOdd()` on `9007199254740993` is false. `math.floor`, `round`, `arange`, `unique` and `mode` lose its last digit too. | Integer arithmetic for integers. | | run |
+| V6 | `[1, 2][1.9]` reads index 1; `math.gcd(4.5, 1.5)` truncates and answers 1. So does every position, count and size given to a method. | Refuse a number that is not whole. | yes | run |
 | V7 | `1e300` prints 301 digits; infinity prints as `+Inf`. | Exponent form beyond 21 digits, `Infinity`, `-Infinity`. | yes | run |
 | V8 | `"inf".toNumber()` and `"0x1p4".toNumber()` succeed through Go's parser. | Ghost's own number syntax only. | yes | run |
-| V9 | `"%d".format(5)` → `%!d(string=5)`; a missing argument → `%!s(MISSING)`. | `%s` and `%%`; anything else is an argument error. | yes | run |
+| V9 | `"%d".format(5)` → `%!d(string=5)`; a missing argument → `%!s(MISSING)`, and one too many → `%!(EXTRA …)`. | `%s` and `%%`; anything else is an argument error. | yes | run |
 | V10 | `toString()` is missing on maps, functions, classes and instances. SPEC §7 calls it universal. | Every value has it; an instance's own method wins. | | run |
 | V11 | `["1", 1]` prints `[1, 1]`. | Quote strings inside collections. | yes | run |
 | V12 | `reduce` without a seed passes index 0 for the second element. | Pass 1. | yes | run |
 | V13 | Removing an element while looping over the list repeats later ones: `1 3 4 4`. | Loop over a snapshot, as maps do. | yes | run |
+| V14 | `trimStart()` and `trimEnd()` leave spaces that `trim()` removes, such as a no-break space. | All three agree. | yes | run |
+| V15 | `(1250).round(-2)` leaves a whole number as it is, while `(1250.5).round(-2)` and `math.round(1250, -2)` answer 1300. | 1300 from all of them. | yes | run |
 
 ### 4.4 Standard library
 
@@ -182,18 +189,25 @@ a stack overflow or an exhausted heap, so C1–C6 end the process, host included
 | S5 | `json.decode` passes integers through floating point: `9007199254740993` → `…992`. | Keep integers exact. | | run |
 | S6 | `json.encode({a: []})` → `{"a":null}`. | `{"a":[]}`. | yes | run |
 | S7 | `json.encode` writes dates, durations and functions as `null`. | Dates and durations as ISO strings; anything else a `Type` error. | yes | run |
-| S8 | `json.encode` sorts keys and escapes `<`, `>`, `&`. | Keep insertion order; do not escape. | yes | run |
+| S8 | `json.encode` sorts keys and escapes `<`, `>`, `&`, U+2028 and U+2029. | Keep insertion order; do not escape. | yes | run |
 | S9 | `random.random(-5, -1)` and `random.random(-10)` ignore their bounds. | Honour them. | yes | run |
-| S10 | `math.min(math.nan, 1)` is `NaN` but `math.min(1, math.nan)` is 1. | `NaN` whenever one is present. | yes | run |
+| S10 | `math.min(math.nan, 1)` is `NaN` but `math.min(1, math.nan)` is 1. The same goes for `max` and `maximum`; `median`, `percentile` and `mode` answer some other number, and `math.sort` leaves the list out of order. | `NaN` whenever one is present. Sorting puts it last. | yes | run |
 | S11 | `math.transpose` turns integers into decimals and corrupts large ones. | Move values, do not convert them. | | run |
-| S12 | `math.matmul` reports errors as `math.dot()`. | Its own name. | | run |
-| S13 | `date.ofInZone(…, "Local")` returns the machine's zone, which the module promises never to do. An empty zone is accepted as UTC. | Both are `Value` errors. | yes | run |
+| S12 | `math.matmul` reports errors as `math.dot()`. An error in the second matrix is reported for argument 1. | Its own name, and the right argument. | | run |
+| S13 | `date.ofInZone(…, "Local")` returns the machine's zone, which the module promises never to do. An empty zone is accepted as UTC. A date read by `parseISO` with the offset of the machine's zone gets that zone. | A date read from text has only its offset. The other two are `Value` errors. | yes | run |
 | S14 | `differenceInDays` between years 1000 and 2024 → 106751, the limit of Go's durations. `toUnixNano` wraps outside 1678–2262. | Correct answers, or a `Value` error where none fits. | | run |
-| S15 | `addHours` and `addMonths` with large counts wrap to unrelated dates. | `Value` error. | | run |
+| S15 | `addHours` and `addMonths` with large counts wrap to unrelated dates. | Dates go from the year -9999 to 9999. Past either is a `Value` error. | | run |
 | S16 | `date.format(d, "yyyy-MM-dd at HH:mm")` → `2024-01-02 AMt 00:00`. Literal text cannot be written. | Quote literals with `'…'`, as date-fns does. | | run |
-| S17 | `date.parseISO("2024-01-15T09:30")` is refused. | Accept missing seconds, read as UTC. | | run |
+| S17 | `date.parseISO("2024-01-15T09:30")` is refused, and so is `T09:30:00`, but `T9:30:00Z` is accepted. | Accept missing seconds and a missing zone, read as UTC. An hour has two digits. | | run |
 | S18 | `console.read()` throws away everything after the first line when input is piped, so a second read answers `null`. | Keep what was read ahead. | | run |
 | S19 | Printing an `http` request shows its fields in random order. | Declaration order. | | run |
+| S20 | `math.combinations(62, 31)` → `465428353255270850`, wrong from the twelfth digit, though the answer fits. Larger ones and `permutations` are as far out. | Exact while it fits, and right to the last digits of a decimal beyond that. | | run |
+| S21 | A seed gives the numbers of Go's `math/rand`. | D5: xoshiro256++, started by SplitMix64. `library/random.rs` says how its numbers are brought into a range, and none of it changes after 1.0. | yes | run |
+| S22 | `file.copy("a", "a")` empties the file. | Leave it as it is, also when the two names are links to one file. | | run |
+| S23 | `json.encode({1: "a", "1": "b"})` keeps one of the two, and not always the same one. | A `Value` error. | yes | run |
+| S24 | `ghost.identifiers()` answers only with the names of the innermost block, in any order. SPEC promises every name in scope. | Every name in scope, the nearest first. | yes | run |
+| S25 | A time that clocks skip becomes an earlier one west of Greenwich and a later one east of it, and of a time they show twice it is the first in one and the second in the other. So `startOfDay` can answer with the day before, and adding no days can move a date by an hour. | As in JavaScript: later by what was skipped, and the first of two. Adding nothing changes nothing. | | run |
+| S26 | `date.addDuration(a, date.durationBetween(b, a))` can miss `b` by days if `b` is the earlier one. SPEC promises that it never does. | It is worked out from `a`, in the order it will be added. | yes | run |
 
 ### 4.5 Modules, tooling and embedding
 
@@ -204,8 +218,13 @@ a stack overflow or an exhausted heap, so C1–C6 end the process, host included
 | T3 | Importing a module that failed once reports a circular import the second time (seen in the REPL). | Forget the failure. | | run |
 | T4 | An imported module prints its names in random order. | Declaration order. | | run |
 | T5 | `os.args()` includes Ghost's own flags: `ghost -t x.gs a` → `[-t, x.gs, a]`. The docs say element 0 is the script. | Start at the script. | yes | run |
-| T6 | After `ghost.execute(…)`, a report for the calling file quotes no source, because the string replaced it. | Give evaluated text its own source. | | run |
+| T6 | After `ghost.execute(…)`, a report for the calling file quotes no source, because the string replaced it, and a fault in the string claims to be in that file. | Give evaluated text its own source. | | run |
 | T7 | An unknown flag is reported in the format of Go's `flag` package, and the exit code is 0. | A Ghost message, exit code 2. | yes | run |
+| T8 | A module exports everything at its top level, its own imports included (SPEC §13.16). | D7: `export` in front of `name = value`, a function, a class or a trait, and `export { a, b as c }` for anything else, an import among them. `export` stays a name everywhere else. | yes | run |
+| T9 | `import *` takes whatever is there when it runs, even from a file that the program has only just written. | The names are read before the program starts (see *Compiler and machine* in §6). A file that is not there by then is an import error that says so. | yes | run |
+| T10 | A name that `ghost.execute` creates inside a function or block is a variable of it from then on. | D12: it lasts as long as that text runs. At the outermost level of a file it stays. | yes | run |
+| T11 | At the prompt, a function that returns nothing answers `null`, but `console.log()` answers nothing at all. | `null` is not shown, wherever it comes from. `console.log(x)` shows it. | | run |
+| T12 | At the prompt, a fault in a function from an earlier line is shown under the line typed last. | Under its own line. | | run |
 
 ### 4.6 Intentional behaviour to keep
 
@@ -242,7 +261,8 @@ At cutover, rewrite *Embedding* and *Scanning* (both are about Go types), drop
 `ghost.extend` from *ghost*, and replace every `go install` / `go get`.
 `SPEC.md` needs its own pass: §1's "Go program" and "tree-walking interpreter",
 §5's version `0.30.0`, the architecture in §6, §11's "UTC-only" dates, and all
-of §10.3. `README.md` names the old Homebrew tap.
+of §10.3. The site's installation page should give the command
+for `install.sh`, which replaces the Homebrew tap.
 
 ## 6. Architecture
 
@@ -252,7 +272,7 @@ One Cargo workspace in this repository, so issues and history stay in place.
 
 | Crate | Contents | Replaces |
 |---|---|---|
-| `crates/ghost-lang` | Library: scanner, parser, compiler, virtual machine, values, faults, standard library. `http` behind a feature so hosts can leave it out. | Every package except the next two |
+| `crates/ghost-lang` | Library: scanner, parser, compiler, virtual machine, values, faults, standard library. `http` and `time-zones` are features, so hosts can leave them out. | Every package except the next two |
 | `crates/ghost-cli` | The `ghost` binary and REPL | `cmd`, `repl`, `log` |
 | `conformance` | The runner in §7; not published | |
 
@@ -302,11 +322,16 @@ would have done.
   instruction takes the nearest one that is set. Usually there is only one
   candidate and no check.
 - **File-level names have numbered places in a table,** so functions can refer to
-  names declared later without looking anything up. In the REPL, under `-i`, and
-  in a file with `import *` or `ghost.execute` at its top level, names can also
-  appear that the compiler has not seen. Functions there are compiled a second
-  time, to check for each such name, and use that version from the first call
-  after one appears. Other files pay nothing for this.
+  names declared later without looking anything up.
+- **`import *` is settled before the file runs.** What a module exports can be
+  read off its source without running it, so the compiler looks there and knows
+  every name.
+- **In the REPL, under `-i`, and in a file that uses `ghost.execute`,** names can
+  still appear that the compiler has not seen. There, a name it does not know is
+  given a place in the table and checked when it is used, as any name is that may
+  not be set yet. Other files pay nothing for this.
+- **An import is a call.** Running a module's file pushes a frame like calling a
+  function does, so a long chain of imports uses none of the native stack.
 - **Blocks still have values.** `if` and `switch` answer their last expression,
   so the compiler tracks whether a result is wanted. A construct that produces
   nothing gives `null` (L25).
@@ -340,7 +365,7 @@ language in games.
 **Targets.** No program above slower than twice Lua's time, which is 2.7 to 12
 times faster than today. No collection pause over 1 ms with 100,000 live
 objects. The Phase 0 prototype met both (see *Memory*), but it left work out, so
-they stay targets until the real machine is measured.
+they were targets until the real machine was measured. It meets both.
 
 What the design does to reach them:
 
@@ -366,14 +391,28 @@ list each time.
 Speed is checked from Phase 2a, not at the end. `benchmarks/` holds the
 programs above plus a particle system, collision checks and HUD text, and a change that slows one by more than 10% needs a reason.
 
-The real machine so far, best of several, whole process. The other programs need
-parts of Phase 2b:
+The real machine so far, best of 15, whole process. All eight meet the target:
 
 | Program | Rust | Lua 5.4 | |
 |---|---|---|---|
-| `calls` | 38 ms | 42 ms | meets the target |
-| `grid` | 12 ms | 9 ms | meets the target |
-| `collisions` | 48 ms | 12 ms | 2b: map entries are looked up by hashing the name every time |
+| `allocation` | 32 ms | 59 ms | 66 ms before anything was reclaimed |
+| `calls` | 44 ms | 43 ms | |
+| `collisions` | 15 ms | 12 ms | 26 ms until each use of a name remembered where a map had it |
+| `entities` | 18 ms | 18 ms | |
+| `grid` | 12 ms | 9 ms | |
+| `native` | 29 ms | 24 ms | |
+| `particles` | 55 ms | 82 ms | |
+| `text` | 28 ms | 34 ms | |
+
+Its collector over the 300 frames of each workload in `benchmarks/pauses/`, the
+worst of three runs:
+
+| Workload | Longest pause | Usual pause | Memory | If nothing is reclaimed |
+|---|---|---|---|---|
+| `scene`: 100,000 nodes with parent links | 0.38 ms | 0.05 ms | 33 MB | 135 MB |
+| `level`: the same, all dropped at once | 0.33 ms | 0.04 ms | 29 MB | 50 MB |
+| `big-list`: one list of 100,000 | 0.26 ms | 0.03 ms | 24 MB | 28 MB |
+| `closures`: 50,000 callbacks | 0.29 ms | 0.04 ms | 22 MB | 58 MB |
 
 ### Machine code
 
@@ -468,7 +507,7 @@ Never collecting them removed the pauses, but `scene` then leaked 80 MB in 300
 frames. Dropping 100,000 nodes without cycles still took 2.7 ms, because
 counting frees everything at once.
 
-What the prototype settled for the real collector:
+What the prototype settled for the real collector, which is in `heap.rs`:
 
 - **Mark from a snapshot.** Overwriting or removing a reference marks the old
   value, and new objects start out marked. The only step that cannot be split
@@ -479,7 +518,12 @@ What the prototype settled for the real collector:
 - **Test with a collector that never rests and poisons what it frees.** The first
   version of that test passed with the write barrier deleted. The case
   `values-held-while-memory-is-reclaimed` fails when the barrier is missing from a
-  field write, an index write, a captured variable, `pop` or `removeAt`.
+  field write, an index write, a captured variable, `pop` or `removeAt`. The
+  feature `stress` builds such a collector, and CI runs the suite with it. The
+  cases in `memory.cases` and the tests in `heap.rs` were checked by breaking
+  the collector in 26 ways, one at a time.
+- **Names and constants are never freed.** Neither is anything of the library, so
+  a round only looks at what the program made.
 - **Native resources need an explicit release.** Tracing frees them late, so a
   host object that holds a texture or a file needs a way to let go of it now.
 
@@ -521,23 +565,78 @@ Lumen could be compiled into the `ghost` binary, and should not be:
   what shows that the embedding API is good enough for anyone else.
 
 Nothing a game sees changes either way: it still imports `lumen:canvas` and
-runs with `lumen`. Keep SDL2 for the port, so that rendering differences come
-from the port and not from a new library.
+runs with `lumen`. What it draws with may change: see *Rune* below. Pictures
+taken from the Go build are what either choice is checked against.
 
-### Desktop apps
+### Rune, for games and desktop apps
 
-An idea, not decided and not part of 1.0: native desktop apps written in Ghost, drawn
-with [GPUI](https://gpui.rs), the Rust interface library the Zed editor is
-built on. It would be a third program next to `ghost` and Lumen, for the reasons
-Lumen is separate, with its own way to package an app into one file.
+[Rune](https://github.com/anomalyco/rune) is a Rust framework that draws its
+own interfaces on the GPU, and brings windows, text, sound, effects and motion
+with it. It replaces GPUI, which this plan named before, as the base for native
+desktop apps written in Ghost, and is the first choice to replace SDL2 under
+Lumen. This is from reading it at `080b627`, not from building on it.
 
-It fits because a GPUI view is a function that builds a tree of elements and
-attaches closures to it, which a Ghost class with a `render()` method can say.
-What stands against it for now: GPUI is at 0.3 and still changes, and it has far
-more surface than a first version should offer.
+What it has that Lumen needs:
 
-It is written down here because it asks for things from the host API that a game
-does not, and Phase 5 should allow for them:
+- **Shaders.** A program can take over the drawing of each frame and is handed
+  the GPU to do it with. Lumen's README names shaders as the one thing that
+  cannot be worked around today.
+- **Sound.** Decoders for WAV, FLAC, MP3, Ogg Vorbis and Opus, and a mixer with
+  a volume and a balance for each track.
+- **Frames without a window**, on a clock the program sets. `make examples`
+  needs that.
+- **Nothing to install.** Lumen's players on Linux install SDL2 today. It also
+  runs on phones and in browsers, which SDL2 leaves to us.
+
+What stands against it:
+
+- **It has no gamepads**, which Lumen does.
+- **It draws interfaces, not sprites.** One element for each tile is the wrong
+  tool, so Lumen draws its own.
+- **Its GPU code is its own, and young.** It gave up `wgpu` this month. Lumen
+  would be among the first to draw a game with it.
+- **It is not released.** It asks its users to pin a commit, had about 400
+  commits in the last two days, and takes issues but no pull requests. A bug that
+  stops Lumen would wait for someone else, or need a fork.
+- **It is a lot of code**: about 50 crates for a window. Only two or three of
+  them come from outside Rune, which is rare and is how we want to work too. What
+  it adds to a packaged game has not been measured.
+
+So Phase 5 tries it before Phase 7 depends on it. The slice of Lumen is built
+on Rune, and it stays if that slice draws the same pixels as the Go build, keeps
+a frame of 10,000 sprites within its time, runs a shader, plays a sound and reads
+a gamepad.
+If not, Lumen is ported on SDL2 as it is, and Rune is left to desktop apps.
+Rune is a dependency of Lumen or of the app program, never of `ghost-lang`. It
+is pinned to a commit that we keep a copy of.
+
+What Rune does not have, Lumen writes in Rust. [Bevy](https://bevy.org) is worth
+reading for much of it and is not a dependency: its renderer needs `wgpu`, and
+nearly every part of it needs its app and its entities, which would compete with
+the game's own loop and objects. Any code taken over from it keeps its notice.
+
+| Lumen's own | Notes |
+|---|---|
+| Sprite batches, blending, clipping, targets, cameras | Behind a small interface, so that Rune can be replaced without a game noticing |
+| Shaders | A game gives the shader; Lumen gives it the texture, the time and the game's own numbers |
+| Images packed into one texture | So that small images do not each end a batch |
+| Tilemaps, drawn in chunks | Only a chunk that changed is sent to the GPU again |
+| Particles | Moved and drawn in Rust; a game sets the rules |
+| Collision | Boxes, circles, slopes and tiles, with sliding along walls |
+| Gamepads | Behind an interface of its own, on `gilrs` to begin with: see *Dependencies* |
+
+Whatever runs for every tile or particle in every frame is Rust, and whatever
+decides what happens in the game is Ghost. Physics with joints and stacking is
+not planned for 1.0: it is a large subject, and few 2D games need it.
+
+**Desktop apps** are an idea, not part of 1.0. They would be a third program next
+to `ghost` and Lumen, with its own way to package an app into one file. Rune has
+a crate for being driven from another language, which is sent only what changed
+in the tree of elements, and it runs JavaScript interfaces in much this way
+already. A Ghost class with a `render()` method can say the same.
+
+Both ask for things from the host API that Lumen today does not, and Phase 5
+should allow for them:
 
 - A host keeps Ghost functions and calls them much later, and lets go of them.
 - The host owns the main loop and calls in when something happens, not each
@@ -563,15 +662,32 @@ does not, and Phase 5 should allow for them:
 
 ### Dependencies
 
-The standard library, and four crates for what it does not have: `regex` (same
-linear-time guarantee as Go's), `jiff` with its bundled zone database, Cranelift
-for machine code, and `rustyline` for the REPL. The first three are features a
-host can leave out, and the last is only in `ghost-cli`. The front end, the machine, the collector,
-random numbers, JSON and the HTTP server are written on `std` alone.
+As few as possible, and Rust of our own by preference. A crate is taken on only
+if all of these hold:
+
+- It does something we would likely get wrong or could not test.
+- Our own code uses it through one file, so that it can be replaced.
+- This table says why.
+
+| Crate | Used by | With it come | Why not our own |
+|---|---|---|---|
+| `regex` | `ghost-lang` | 4 more | Never slow on any pattern, as in Go. An engine that is both that and fast is years of work. |
+| `jiff` | `ghost-lang`, optional | 2 more | Time zones and their history. The rules change several times a year. |
+| Cranelift | `ghost-lang`, optional | about 30 more | Machine code for two kinds of processor. **To be decided in Phase 6**: *plain* machine code is simple enough to write ourselves, and would save 4.3 MB. Cranelift is then what ours is checked against. |
+| Rune | Lumen | 2 or 3 from outside Rune | Windows, text, sound and the GPU on every platform. |
+| `gilrs` | Lumen | 9 to 20 | Every gamepad numbers its buttons differently, on three systems, and testing that takes the gamepads. To be replaced once Lumen runs and there are some to test with. |
+
+The line editor of the REPL was to be `rustyline`, which brings nine to twelve
+more. `ghost-cli` has its own instead (`editor.rs`): moving in the line, history,
+searching it with Ctrl-R, and pasting several lines at once, over four calls to
+the terminal. The Windows console already edits lines, so it is left to that.
+
+The front end, the machine, the collector, random numbers, JSON and the HTTP
+server are written on `std` alone.
 
 ## 7. Conformance suite
 
-Built, in `conformance/`: 2,280 cases that run in seconds. CI runs all of them
+Built, in `conformance/`: 2,421 cases that run in seconds. CI runs all of them
 against Go and against Rust. `conformance/README.md` describes the format.
 
 The Go tests assert on Go objects, so they do not carry over. Their *programs*
@@ -595,7 +711,7 @@ case for each entry in §4.
   only be changed on purpose.
 - **Unstable values** (time, versions, directory names, ports) are masked by the
   runner.
-- **Not covered yet:** the embedding API, colour, REPL history, documentation
+- **Not covered yet:** the embedding API, colour, the line editor, documentation
   snippets that need context to run, and random sequences, which wait for D5.
 - **Fuzzing.** Generate programs from the grammar and run both binaries. New
   differences become either a fix or a ledger entry. Separately, fuzz the Rust
@@ -623,12 +739,12 @@ Each phase ends on a check that either passes or does not.
 | **0. Groundwork** *(done, but for the † entries and the crate name)* | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down register machine: calls, closures, lists, instances and one native object. Report pauses and the programs in `benchmarks/`. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
 | **1. Front end** *(done)* | Scanner, parser, faults, renderer, colour, source registry. | Every syntax-error case matches byte for byte. The parser survives fuzzing without a panic. |
 | **2a. Compiler and machine** *(done)* | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Chunk verification holds under fuzzing. `fib` and the tile grid meet their target. |
-| **2b. Language core** | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
-| **3. Standard library** | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
-| **4. Command line** | Flags, exit codes, REPL, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
-| **5. Embedding** | The host API and its documentation. Port a slice of Lumen: window, canvas, image and one input module. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. |
+| **2b. Language core** *(done)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
+| **3. Standard library** *(done)* | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
+| **4. Command line** *(done on Linux; not yet run on macOS and Windows)* | Flags, exit codes, REPL with its own line editor, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
+| **5. Embedding** | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
-| **7. Lumen** | The rest of the engine, in its own repository: audio, fonts, joystick, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |
+| **7. Lumen** | The rest of the engine, in its own repository: audio, fonts, tilemaps, particles, collision, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |
 | **8. Hardening** | Differential fuzzing, long-running leak tests, performance. Run Chisel's and Studio's suites. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. Every benchmark meets its target, inside Lumen as well as alone. |
 | **9. Cutover** | See below. | `1.0.0` is tagged from Rust. |
 
@@ -647,10 +763,10 @@ represented.
    `README.md` and the sections of `SPEC.md` named in §5.
 3. Replace the workflows with `cargo fmt --check`, `clippy -D warnings`, tests
    on three platforms, and the conformance suite.
-4. Release with the **same archive names, `checksums.txt` and Homebrew cask**,
-   so `brew upgrade` works unchanged. Release Lumen's
-   port alongside it. Keep the check that the tag matches the
-   version.
+4. Release with the **same archive names and `checksums.txt`**, so that
+   `install.sh` works unchanged. Its archives for Linux have to run on any
+   distribution, as Go's do, so build them against musl. Release Lumen's port
+   alongside it. Keep the check that the tag matches the version.
 5. Publish `ghost-lang`. Swap `go install` for `cargo install` on the site.
 6. Publish release notes built from the *Breaks* column of §4, with a before
    and after for each.
@@ -659,6 +775,7 @@ represented.
 
 | Risk | Response |
 |---|---|
+| Rune changes under Lumen, or stops | Pinned to a commit we keep a copy of, and Lumen's drawing goes through its own interface. SDL2 is the way back until Phase 5 passes |
 | Lumen is stranded between implementations | It stays on the Go branch until Phase 7 passes |
 | Fixes break existing scripts unnoticed | The *Breaks* column, and running Chisel's and Studio's suites in Phase 8 |
 | Two implementations drift while the port runs | Go is frozen from Phase 0 |

@@ -1,0 +1,503 @@
+//! `json`: values as JSON text, and back.
+//!
+//! Neither direction is recursive. Text from outside a program decides how deep
+//! it goes, and a host may run Ghost on a small stack.
+
+use super::Args;
+use crate::display;
+use crate::fault::{Fault, Kind};
+use crate::machine::Machine;
+use crate::ops::{MAX_TEXT, fault};
+use crate::value::{Arity, Gc, Key, List, Map, Outcome, Value};
+use std::collections::HashMap;
+use std::fmt::Write;
+
+pub(super) const METHODS: super::Functions = &[
+    ("decode", "json.decode()", Arity(1, 1), decode),
+    ("encode", "json.encode()", Arity(1, 1), encode),
+];
+
+/// How deeply lists and objects may be nested.
+const MAX_DEPTH: usize = 10_000;
+
+/// `json.decode(text)`: a list or a map.
+fn decode(machine: &mut Machine, args: Args) -> Outcome {
+    let text = machine.string(args, 0)?;
+    let mut reader = Reader { text: &text, at: 0, machine, keys: HashMap::new() };
+    let value = reader.document().map_err(|wrong| {
+        // A line as an editor counts them, and a character of it.
+        let before = &text[..wrong.at];
+        let line = before.matches('\n').count() + 1;
+        let column = before.rsplit('\n').next().unwrap_or(before).chars().count() + 1;
+        let what = wrong.what;
+        let place = format!("at line {line}, column {column}");
+        fault(Kind::Value, format!("`{}` cannot read this as JSON: {what}, {place}", args.name))
+    })?;
+    if matches!(value, Value::List(_) | Value::Map(_)) {
+        return Ok(value);
+    }
+    // There is nothing wrong with the text, so this does not say that there is.
+    let message = format!("`{}` expects a JSON object or array at the top level", args.name);
+    let help = "wrap the value in `[` and `]` to decode it as a list";
+    Err(Box::new(Fault::new(Kind::Value, message).with_help(help)))
+}
+
+/// Why some text is not JSON.
+struct Wrong {
+    at: usize,
+    what: String,
+}
+
+type Read<T> = Result<T, Wrong>;
+
+/// Something whose end has not been read yet.
+enum Open {
+    List(Vec<Value>),
+    /// With the key that the next value belongs to.
+    Map(Gc<Map>, Key),
+}
+
+struct Reader<'a> {
+    text: &'a str,
+    at: usize,
+    machine: &'a mut Machine,
+    /// The keys met so far. Records have the same ones over and over.
+    keys: HashMap<Box<str>, Key>,
+}
+
+impl Reader<'_> {
+    fn document(&mut self) -> Read<Value> {
+        let mut open = Vec::new();
+        loop {
+            self.space();
+            let mut value = match self.peek() {
+                Some(b'[' | b'{') if open.len() >= MAX_DEPTH => {
+                    return Err(self.wrong(format!("it is nested more than {MAX_DEPTH} deep")));
+                }
+                Some(b'[') => {
+                    self.at += 1;
+                    self.space();
+                    if !self.eat(b']') {
+                        open.push(Open::List(Vec::new()));
+                        continue;
+                    }
+                    self.machine.heap.list(Vec::new())
+                }
+                Some(b'{') => {
+                    self.at += 1;
+                    self.space();
+                    let map = self.machine.heap.add(Map::default());
+                    if !self.eat(b'}') {
+                        let key = self.key()?;
+                        open.push(Open::Map(map, key));
+                        continue;
+                    }
+                    Value::Map(map)
+                }
+                _ => self.simple()?,
+            };
+            // Whatever this is the last part of is finished too.
+            loop {
+                self.space();
+                let done = match open.last_mut() {
+                    None if self.at == self.text.len() => return Ok(value),
+                    None => return Err(self.expected("nothing more")),
+                    Some(Open::List(items)) => {
+                        items.push(value);
+                        if self.eat(b',') {
+                            break;
+                        }
+                        if !self.eat(b']') {
+                            return Err(self.expected("`,` or `]`"));
+                        }
+                        let items = std::mem::take(items);
+                        self.machine.heap.list(items)
+                    }
+                    Some(Open::Map(map, key)) => {
+                        map.set(&mut self.machine.heap, *key, value);
+                        if self.eat(b',') {
+                            self.space();
+                            *key = self.key()?;
+                            break;
+                        }
+                        if !self.eat(b'}') {
+                            return Err(self.expected("`,` or `}`"));
+                        }
+                        Value::Map(*map)
+                    }
+                };
+                open.pop();
+                value = done;
+            }
+        }
+    }
+
+    /// A value with nothing inside it.
+    fn simple(&mut self) -> Read<Value> {
+        match self.peek() {
+            Some(b'"') => {
+                let text = self.string()?;
+                Ok(self.machine.heap.string(text))
+            }
+            Some(b'-' | b'0'..=b'9') => self.number(),
+            _ => {
+                let words = [
+                    ("null", Value::Null),
+                    ("true", Value::Bool(true)),
+                    ("false", Value::Bool(false)),
+                ];
+                let rest = &self.text[self.at..];
+                let word = words.into_iter().find(|word| rest.starts_with(word.0));
+                let (word, value) = word.ok_or_else(|| self.expected("a value"))?;
+                self.at += word.len();
+                Ok(value)
+            }
+        }
+    }
+
+    /// A key and the colon after it.
+    fn key(&mut self) -> Read<Key> {
+        if self.peek() != Some(b'"') {
+            return Err(self.expected("a key in double quotes"));
+        }
+        let text = self.string()?;
+        let key = match self.keys.get(&*text) {
+            Some(key) => *key,
+            None => {
+                let machine = &mut *self.machine;
+                // A name that the program uses is the string it uses, which makes
+                // looking it up quicker.
+                let value = match machine.names.find(&text) {
+                    Some(name) => machine.strings.get(name, &machine.names, &mut machine.heap),
+                    None => machine.heap.string(text.as_str()),
+                };
+                let key = Key::new(value).expect("a string is a key");
+                self.keys.insert(text.into(), key);
+                key
+            }
+        };
+        self.space();
+        if self.eat(b':') { Ok(key) } else { Err(self.expected("`:`")) }
+    }
+
+    fn string(&mut self) -> Read<String> {
+        self.at += 1;
+        let mut text = String::new();
+        loop {
+            let rest = &self.text[self.at..];
+            let stop = rest.bytes().position(|byte| matches!(byte, b'"' | b'\\' | ..b' '));
+            let Some(stop) = stop else {
+                self.at = self.text.len();
+                return Err(self.expected("`\"`"));
+            };
+            text.push_str(&rest[..stop]);
+            self.at += stop;
+            match self.peek() {
+                Some(b'"') => {
+                    self.at += 1;
+                    return Ok(text);
+                }
+                Some(b'\\') => text.push(self.escape()?),
+                _ => {
+                    let what =
+                        "a line break or other control character in a string has to be escaped";
+                    return Err(self.wrong(what.into()));
+                }
+            }
+        }
+    }
+
+    fn escape(&mut self) -> Read<char> {
+        let start = self.at;
+        self.at += 2;
+        Ok(match self.text.as_bytes().get(start + 1) {
+            Some(b'n') => '\n',
+            Some(b't') => '\t',
+            Some(b'r') => '\r',
+            Some(b'b') => '\u{8}',
+            Some(b'f') => '\u{c}',
+            Some(&byte @ (b'"' | b'\\' | b'/')) => byte.into(),
+            Some(b'u') => {
+                let first = self.unit()?;
+                // Characters beyond the first 65,536 are written as two halves.
+                let rest = &self.text.as_bytes()[self.at..];
+                if (0xd800..0xdc00).contains(&first) && rest.starts_with(b"\\u") {
+                    let back = self.at;
+                    self.at += 2;
+                    let second = self.unit()?;
+                    if (0xdc00..0xe000).contains(&second) {
+                        let code = 0x1_0000 + ((first - 0xd800) << 10) + (second - 0xdc00);
+                        return Ok(char::from_u32(code).expect("two halves make a character"));
+                    }
+                    self.at = back;
+                }
+                // One half alone is no character.
+                char::from_u32(first).unwrap_or(char::REPLACEMENT_CHARACTER)
+            }
+            _ => {
+                self.at = start;
+                return Err(self.wrong("this is not an escape that JSON has".into()));
+            }
+        })
+    }
+
+    /// Four hexadecimal digits.
+    fn unit(&mut self) -> Read<u32> {
+        let digits = self.text.as_bytes().get(self.at..self.at + 4);
+        let digits = digits.filter(|digits| digits.iter().all(u8::is_ascii_hexdigit));
+        let Some(digits) = digits else {
+            return Err(self.expected("four hexadecimal digits"));
+        };
+        let value = |digit: &u8| char::from(*digit).to_digit(16).expect("it was checked");
+        let unit = digits.iter().fold(0, |unit, digit| unit * 16 + value(digit));
+        self.at += 4;
+        Ok(unit)
+    }
+
+    fn number(&mut self) -> Read<Value> {
+        let start = self.at;
+        self.eat(b'-');
+        if !self.eat(b'0') {
+            self.digits()?;
+        }
+        let end = self.at;
+        if self.eat(b'.') {
+            self.digits()?;
+        }
+        if self.eat(b'e') || self.eat(b'E') {
+            let _ = self.eat(b'+') || self.eat(b'-');
+            self.digits()?;
+        }
+        let text = &self.text[start..self.at];
+        // Without a fraction or an exponent it is exact, if it fits.
+        if self.at == end
+            && let Ok(number) = text.parse()
+        {
+            return Ok(Value::Integer(number));
+        }
+        let number: f64 = text.parse().expect("JSON writes numbers as Rust does");
+        if number.is_infinite() {
+            self.at = start;
+            return Err(self.wrong(format!("{text} is too large for a number")));
+        }
+        Ok(Value::Decimal(number))
+    }
+
+    /// At least one digit.
+    fn digits(&mut self) -> Read<()> {
+        let count = self.text[self.at..].bytes().take_while(u8::is_ascii_digit).count();
+        if count == 0 {
+            return Err(self.expected("a digit"));
+        }
+        self.at += count;
+        Ok(())
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.text.as_bytes().get(self.at).copied()
+    }
+
+    fn eat(&mut self, byte: u8) -> bool {
+        let is_it = self.peek() == Some(byte);
+        self.at += usize::from(is_it);
+        is_it
+    }
+
+    fn space(&mut self) {
+        while let Some(b' ' | b'\n' | b'\r' | b'\t') = self.peek() {
+            self.at += 1;
+        }
+    }
+
+    #[cold]
+    fn expected(&self, what: &str) -> Wrong {
+        let got = match self.text[self.at..].chars().next() {
+            Some(got) => format!("`{}`", got.escape_debug()),
+            None => "the end of the text".into(),
+        };
+        self.wrong(format!("expected {what}, got {got}"))
+    }
+
+    #[cold]
+    fn wrong(&self, what: String) -> Wrong {
+        Wrong { at: self.at, what }
+    }
+}
+
+/// `json.encode(value)`, of a list or a map.
+fn encode(machine: &mut Machine, args: Args) -> Outcome {
+    let value = machine.argument(args, 0);
+    if !matches!(value, Value::List(_) | Value::Map(_)) {
+        let (name, got) = (args.name, value.type_name());
+        let message = format!("`{name}` expects argument 1 to be a list or a map, got {got}");
+        return Err(fault(Kind::Argument, message));
+    }
+    let mut writer = Writer { name: args.name, out: String::new(), open: Vec::new() };
+    writer.value(value)?;
+    while let Some(part) = writer.open.last_mut() {
+        let (next, first) = part.next();
+        let Some((key, value)) = next else {
+            writer.out.push(part.end());
+            writer.open.pop();
+            continue;
+        };
+        if !first {
+            writer.out.push(',');
+        }
+        if let Some((map, key)) = key {
+            writer.key(map, key)?;
+        }
+        writer.value(value)?;
+        if writer.out.len() > MAX_TEXT {
+            break;
+        }
+    }
+    machine.text(writer.out)
+}
+
+/// A list or map that is being written, and how far that is.
+enum Part {
+    List(Gc<List>, usize),
+    Map(Gc<Map>, usize),
+}
+
+/// The next thing to write, with the map and the key it has there.
+type Next = Option<(Option<(Gc<Map>, Value)>, Value)>;
+
+impl Part {
+    /// The next thing in it, and whether that is the first.
+    fn next(&mut self) -> (Next, bool) {
+        match self {
+            Part::List(list, place) => {
+                *place += 1;
+                (list.get(*place - 1).map(|value| (None, value)), *place == 1)
+            }
+            Part::Map(map, place) => {
+                let first = *place == 0;
+                (map.next(place).map(|(key, value)| (Some((*map, key)), value)), first)
+            }
+        }
+    }
+
+    fn end(&self) -> char {
+        if matches!(self, Part::List(..)) { ']' } else { '}' }
+    }
+
+    fn address(&self) -> usize {
+        match self {
+            Part::List(list, _) => list.address(),
+            Part::Map(map, _) => map.address(),
+        }
+    }
+}
+
+struct Writer {
+    name: &'static str,
+    out: String,
+    open: Vec<Part>,
+}
+
+impl Writer {
+    /// Writes a value, or the start of one that has others inside.
+    fn value(&mut self, value: Value) -> Outcome<()> {
+        match value {
+            Value::Null => self.out.push_str("null"),
+            Value::Bool(_) | Value::Integer(_) => display::write(&mut self.out, value),
+            Value::Decimal(value) => self.number(value)?,
+            Value::String(text) => self.string(&text),
+            Value::Date(_) | Value::Duration(_) => self.string(&display::text(value)),
+            Value::List(list) => {
+                self.out.push('[');
+                self.go_deeper(Part::List(list, 0))?;
+            }
+            Value::Map(map) => {
+                self.out.push('{');
+                self.go_deeper(Part::Map(map, 0))?;
+            }
+            _ => {
+                let message = format!("`{}` cannot encode {}", self.name, value.type_name());
+                let help = "JSON has lists, maps, strings, numbers, booleans and null";
+                return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
+            }
+        }
+        Ok(())
+    }
+
+    fn go_deeper(&mut self, part: Part) -> Outcome<()> {
+        let name = self.name;
+        if self.open.iter().any(|open| open.address() == part.address()) {
+            let what = if matches!(part, Part::List(..)) { "list" } else { "map" };
+            let message = format!("`{name}` cannot encode a {what} that contains itself");
+            return Err(fault(Kind::Value, message));
+        }
+        if self.open.len() >= MAX_DEPTH {
+            let message =
+                format!("`{name}` cannot encode values nested more than {MAX_DEPTH} deep");
+            return Err(fault(Kind::Value, message));
+        }
+        self.open.push(part);
+        Ok(())
+    }
+
+    /// Writes a key and its colon. JSON only has strings for keys, so a number
+    /// or a boolean is written as one.
+    fn key(&mut self, map: Gc<Map>, key: Value) -> Outcome<()> {
+        if let Value::String(text) = key {
+            self.string(&text);
+        } else {
+            let text = display::text(key);
+            let mut place = 0;
+            let mut keys = std::iter::from_fn(|| map.next(&mut place)).map(|pair| pair.0);
+            if keys.any(|key| matches!(key, Value::String(other) if *text == **other)) {
+                let name = self.name;
+                let message =
+                    format!("`{name}` cannot tell the keys `{text}` and `\"{text}\"` apart");
+                let help = "a JSON object has only strings for keys";
+                return Err(Box::new(Fault::new(Kind::Value, message).with_help(help)));
+            }
+            self.string(&text);
+        }
+        self.out.push(':');
+        Ok(())
+    }
+
+    fn number(&mut self, value: f64) -> Outcome<()> {
+        if !value.is_finite() {
+            let value = display::text(Value::Decimal(value));
+            return Err(fault(Kind::Value, format!("`{}` cannot encode {value}", self.name)));
+        }
+        if value != 0.0 && value.abs() < 1e-6 {
+            write!(self.out, "{value:e}").expect("writing to a string does not fail");
+        } else {
+            display::write(&mut self.out, Value::Decimal(value));
+        }
+        Ok(())
+    }
+
+    fn string(&mut self, text: &str) {
+        self.out.push('"');
+        let mut done = 0;
+        for (at, byte) in text.bytes().enumerate() {
+            let short = match byte {
+                b'"' => "\\\"",
+                b'\\' => "\\\\",
+                b'\n' => "\\n",
+                b'\r' => "\\r",
+                b'\t' => "\\t",
+                0x8 => "\\b",
+                0xc => "\\f",
+                ..b' ' => "",
+                _ => continue,
+            };
+            self.out.push_str(&text[done..at]);
+            done = at + 1;
+            if short.is_empty() {
+                write!(self.out, "\\u{byte:04x}").expect("writing to a string does not fail");
+            } else {
+                self.out.push_str(short);
+            }
+        }
+        self.out.push_str(&text[done..]);
+        self.out.push('"');
+    }
+}

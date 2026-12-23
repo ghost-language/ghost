@@ -111,9 +111,10 @@ impl Compiler<'_> {
                 self.emit(Op::GetIndex(to, left, index), span);
                 to
             }
-            ExprKind::Property { name, .. } => {
+            ExprKind::Property { object, name } => {
                 let to = answer(self);
-                self.emit_named(Op::GetProperty(to, left), span, name.symbol, name.span);
+                let op = if self.is_super(*object) { Op::GetSuper } else { Op::GetProperty };
+                self.emit_named(op(to, left), span, name.symbol, name.span);
                 to
             }
             ExprKind::Call { callee, arguments } => {
@@ -128,10 +129,12 @@ impl Compiler<'_> {
                 };
                 self.answered(left, to)
             }
-            ExprKind::Method { name, arguments, .. } => {
-                let op = match self.arguments(arguments) {
-                    Some(count) => Op::CallMethod(left, count),
-                    None => Op::CallMethodSpread(left),
+            ExprKind::Method { object, name, arguments } => {
+                let op = match (self.arguments(arguments), self.is_super(*object)) {
+                    (Some(count), false) => Op::CallMethod(left, count),
+                    (None, false) => Op::CallMethodSpread(left),
+                    (Some(count), true) => Op::CallSuper(left, count),
+                    (None, true) => Op::CallSuperSpread(left),
                 };
                 self.emit_named(op, name.span, name.symbol, name.span);
                 self.answered(left, to)
@@ -259,7 +262,7 @@ impl Compiler<'_> {
     }
 
     /// The value of a number written out, a `-` in front included.
-    fn literal(&self, id: ExprId) -> Option<Value> {
+    pub(super) fn literal(&self, id: ExprId) -> Option<Value> {
         let plain = |id: ExprId| match self.tree[id].kind {
             ExprKind::Integer(value) => Some(Value::Integer(value)),
             ExprKind::Decimal(value) => Some(Value::Decimal(value)),
@@ -361,12 +364,8 @@ impl Compiler<'_> {
                 self.emit(Op::Template(to, first, count), span);
                 to
             }
-            ExprKind::This => {
-                self.outside_a_class("`this` can only be used inside a class", to, span)
-            }
-            ExprKind::Super => {
-                self.outside_a_class("`super` can only be used inside a class", to, span)
-            }
+            ExprKind::This => self.this(span, to),
+            ExprKind::Super => self.super_object(span, to),
             ExprKind::List(items) => {
                 let simple = items.len() <= BATCH
                     && !items.iter().any(|id| matches!(tree[*id].kind, ExprKind::Spread(_)));
@@ -457,10 +456,34 @@ impl Compiler<'_> {
                 }
                 self.settle(made, to, mark)
             }
-            ExprKind::New { .. } => self.missing("`new`", to, span),
-            ExprKind::Class(_) => self.missing("`class`", to, span),
-            ExprKind::Trait(_) => self.missing("`trait`", to, span),
-            ExprKind::Import(_) => self.missing("`import`", to, span),
+            ExprKind::New { class, arguments } => {
+                // The constructor's own answer goes where the class was, so the
+                // instance needs a register besides.
+                let to = to.unwrap_or_else(|| self.temporary());
+                let first = self.temporary();
+                self.value(*class, Some(first));
+                let count = self.arguments(arguments);
+                let op = match count {
+                    Some(count) => Op::New(to, first, count),
+                    None => Op::NewSpread(to, first),
+                };
+                self.emit(op, span);
+                self.release(mark + usize::from(to as usize == mark));
+                to
+            }
+            ExprKind::Class(class) => {
+                let made = self.class(class.name, class.parent, &class.members, true, span);
+                self.settle(made, to, mark)
+            }
+            ExprKind::Trait(declared) => {
+                let made = self.class(declared.name, None, &declared.members, false, span);
+                self.settle(made, to, mark)
+            }
+            ExprKind::Import(import) => {
+                self.import(import, span);
+                self.release(mark);
+                self.loaded(Value::Null, to, span)
+            }
             ExprKind::Name(_)
             | ExprKind::Missing
             | ExprKind::Spread(_)
@@ -479,12 +502,16 @@ impl Compiler<'_> {
         to
     }
 
-    fn missing(&mut self, what: &str, to: Option<Reg>, span: Span) -> Reg {
-        self.not_yet(what, span);
-        to.unwrap_or_else(|| self.temporary())
+    fn is_super(&self, id: ExprId) -> bool {
+        matches!(self.tree[id].kind, ExprKind::Super)
     }
 
-    fn outside_a_class(&mut self, problem: &'static str, to: Option<Reg>, span: Span) -> Reg {
+    pub(super) fn outside_a_class(
+        &mut self,
+        problem: &'static str,
+        to: Option<Reg>,
+        span: Span,
+    ) -> Reg {
         let failures = &mut self.building().chunk.failures;
         failures.push(problem);
         let index = failures.len() as u32 - 1;

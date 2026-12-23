@@ -64,35 +64,3 @@ release:
   # GitHub, which is what triggers the workflow. Append the generated changelog
   # to whatever notes they wrote instead of replacing them.
   mode: append
-
-# A cask rather than a formula: Homebrew asks projects shipping pre-built
-# binaries to use casks, and GoReleaser deprecated `brews` to match. Casks are
-# macOS-only, which is what the README already documented this tap as being for.
-homebrew_casks:
-  - name: ghost
-    repository:
-      owner: ghost-language
-      # The org-wide tap, shared with Lumen and anything else that ships a
-      # binary, rather than a tap per project: `brew tap ghost-language/tap`
-      # once covers all of them.
-      name: homebrew-tap
-      # The tap is a separate repository, so the workflow's automatic
-      # GITHUB_TOKEN cannot push to it. This needs a personal access token
-      # with contents:write on ghost-language/homebrew-tap, stored as the
-      # HOMEBREW_TAP_TOKEN secret.
-      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
-    commit_author:
-      name: github-actions[bot]
-      email: 41898282+github-actions[bot]@users.noreply.github.com
-    homepage: "https://github.com/ghost-language/ghost"
-    description: "Ghost, a dynamically typed scripting language."
-    license: "MIT"
-    hooks:
-      post:
-        # The binaries are not signed or notarised, so macOS quarantines them
-        # on download and the first run is refused. Clearing the attribute at
-        # install time is what makes `brew install` produce a working ghost.
-        install: |
-          if system_command("/usr/bin/xattr", args: ["-h"]).exit_status == 0
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/ghost"]
-          end

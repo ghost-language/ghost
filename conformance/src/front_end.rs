@@ -1,6 +1,7 @@
 //! Holds the Rust scanner, parser and compiler to the suite without running the
-//! programs, which goes for the ones the machine cannot run yet too: every syntax error has to be reported exactly, and every
-//! other program has to be read without one.
+//! programs, which goes for the ones the machine cannot run yet too: every syntax
+//! error has to be reported exactly, and every other program has to be read
+//! without one.
 
 use crate::case::{Case, Report};
 use crate::{load, run, stem};
@@ -33,7 +34,10 @@ fn problem(case: &Case) -> Option<String> {
     let program = run::expand(&case.program).replace("{{port}}", "1").replace("{{busy-port}}", "1");
     let got = faults(&program);
     let differs = match &case.expected.report {
-        Some(Report::Exact(want)) if want.0.starts_with("syntax error") => {
+        // One in a file it imports is found when the import runs.
+        Some(Report::Exact(want))
+            if want.0.starts_with("syntax error") && want.0.contains("--> main.gs:") =>
+        {
             got != want.0 && !(got.is_empty() && case.name.starts_with(FOUND_LATER))
         }
         Some(Report::Fault(want)) if want.starts_with("syntax error") => {

@@ -1847,10 +1847,19 @@ name error: `super` can only be used inside a class
 1 | super
   | ^^^^^
 
-=== class-runtime-errors-9
+=== class-runtime-errors-9 [L38]
 class A { value() { return super.value() } }
 new A().value()
 --- err
+name error: class `A` has no superclass
+ --> main.gs:1:28
+  |
+1 | class A { value() { return super.value() } }
+  |                            ^^^^^
+  |
+  = in A.value(), called at main.gs:2:9
+  = help: declare one with `class A extends Parent`
+--- go err
 name error: class `A` has no superclass
  --> main.gs:1:28
   |
