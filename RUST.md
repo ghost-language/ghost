@@ -28,7 +28,7 @@ Go implementation.
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 74 entries. The ones that matter most:
+  §4 lists 81 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -122,10 +122,17 @@ into the right one.
 | L25 | A block that runs nothing has no value rather than `null`: `z = while (false) { 1 }` then `console.log(z)` is an internal error. | `null`. | | run |
 | L26 | A library function that answers nothing has no value rather than `null`: `x = console.log("a")` then `console.log(x)` is an internal error, as is `console.log(file.write(…))`. | `null`, as from a Ghost function that returns nothing. | yes | run |
 | L27 | "The end of the file cannot start an expression" is the one message that starts with a capital. | Lower case. | | run |
+| L28 | A block comment swallows the character after it. `/* c */x = 1` is a syntax error, and with a newline there every later position is one line too low. | A comment ends at its `*/`. | | run |
+| L29 | A backslash at the end of a line inside a string loses a line from every later position. | Count it. | | run |
+| L30 | An assignment can be used as a value, and goes wrong: `x = a.b = 5` stores the old `a.b` in `x`, and `y = x += 1` is an internal error. | Assignment is a statement, so both are syntax errors. | yes | run |
+| L31 | Some syntax errors are only found when the line runs, after everything before it has: `5++`, `a."b"`, a `...` or `use` out of place, `constructor = 5`, a field and a method of one name. | Reported before anything runs. A name clash with an inherited member still has to wait. | yes | run |
+| L32 | One mistake is reported several times at one place, or one column further on at the end of a file. | One report for each place. | | run |
+| L33 | Reserved words cannot follow `.` or be map keys (SPEC §13.24). | Allowed, except that `true`, `false` and `null` stay values as keys and `.new` keeps its message. | | run |
+| L34 | `%` has no compound form, unlike every other arithmetic operator (SPEC §12). | `x %= 3`. | | run |
 
 Already open in `SPEC.md`, and simplest to build in from the start: §13.16 and
-§13.19 (D7), §13.23 (call a function held in a field), §13.24 (reserved words
-after `.` and as map keys), and §12's `%=` and `math.floorDiv`.
+§13.19 (D7), §13.23 (call a function held in a field), and §12's
+`math.floorDiv`.
 
 ### 4.2 Crashes
 
@@ -242,8 +249,8 @@ One Cargo workspace in this repository, so issues and history stay in place.
 
 | Crate | Contents | Replaces |
 |---|---|---|
-| `ghost-lang` | Library: scanner, parser, compiler, virtual machine, values, faults, standard library. `http` behind a feature so hosts can leave it out. | Every package except the next two |
-| `ghost-cli` | The `ghost` binary and REPL | `cmd`, `repl`, `log` |
+| `crates/ghost-lang` | Library: scanner, parser, compiler, virtual machine, values, faults, standard library. `http` behind a feature so hosts can leave it out. | Every package except the next two |
+| `crates/ghost-cli` | The `ghost` binary and REPL | `cmd`, `repl`, `log` |
 | `conformance` | The runner in §7; not published | |
 
 The crate name `ghost` is taken on crates.io. `ghost-lang` was unclaimed when
@@ -451,6 +458,7 @@ from the port and not from a new library.
 | Hazard | Rule |
 |---|---|
 | A stack overflow aborts the process, and stacks can be small | Limit parser and compiler nesting, and callbacks from library functions; test each limit on a 1 MB stack in debug and release |
+| `1 + 1 + 1 + …` is one level deep to the parser and one level per operator in the tree | Walk the left side of a chain in a loop, not by recursion |
 | A compiler bug reads the wrong register instead of failing | Verify every chunk in debug builds, and run fuzzing against those builds |
 | Jumps and constants outgrow their operands | Wide forms, tested with a generated file of 100,000 statements |
 | Dropping a deeply nested list recurses | Drop collections iteratively |
@@ -463,13 +471,15 @@ from the port and not from a new library.
 
 ### Dependencies
 
-`regex` (same linear-time guarantee as Go's), `jiff` with its bundled zone
-database, `rustyline` for the REPL, and a small synchronous HTTP server. JSON
-is small enough to write directly, which gives key order and exact integers.
+The standard library, and three crates for what it does not have: `regex` (same
+linear-time guarantee as Go's), `jiff` with its bundled zone database, and
+`rustyline` for the REPL. The first two are features a host can leave out, and
+the third is only in `ghost-cli`. The front end, the machine, the collector,
+random numbers, JSON and the HTTP server are written on `std` alone.
 
 ## 7. Conformance suite
 
-Built, in `conformance/`: 2,257 cases that run in seconds, and CI runs all of
+Built, in `conformance/`: 2,278 cases that run in seconds, and CI runs all of
 them against Go. `conformance/README.md` describes the format.
 
 The Go tests assert on Go objects, so they do not carry over. Their *programs*
@@ -482,6 +492,11 @@ case for each entry in §4.
   recorded misbehaviour where the ledger says Go is wrong. Against Rust, every
   case must show the intended behaviour. A difference nobody has explained
   fails the build.
+- **The front end is held to it already.** `cargo test` puts every case through
+  the Rust scanner and parser: a syntax error has to be reported exactly as the
+  case says, and every other program has to be read without one. It then damages
+  each program at random and checks that the parser finishes without a panic, on
+  a 1 MB stack.
 - **Unstable values** (time, versions, directory names, ports) are masked by the
   runner.
 - **Not covered yet:** the embedding API, colour, REPL history, documentation
@@ -489,6 +504,10 @@ case for each entry in §4.
 - **Fuzzing.** Generate programs from the grammar and run both binaries. New
   differences become either a fix or a ledger entry. Separately, fuzz the Rust
   scanner and parser for panics.
+
+The front end has been compared this way: more than 400,000 damaged programs through both
+parsers. Go accepted some that Rust refuses, and the reverse, and each kind is
+now a ledger entry (L14–L24, L28–L34).
 
 `examples/` needs care as a baseline. Of the 27 top-level programs that run
 without a server or plugin, 23 exit cleanly with the same output twice.
@@ -501,8 +520,8 @@ Each phase ends on a check that either passes or does not.
 
 | Phase | Work | Done when |
 |---|---|---|
-| **0. Groundwork** | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down register machine: calls, closures, lists, instances and one native object. Report pauses and the programs in `benchmarks/`. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
-| **1. Front end** | Scanner, parser, faults, renderer, colour, source registry. | Every syntax-error case matches byte for byte. The parser survives fuzzing without a panic. |
+| **0. Groundwork** *(done, but for the † entries and the crate name)* | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8) on a cut-down register machine: calls, closures, lists, instances and one native object. Report pauses and the programs in `benchmarks/`. Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
+| **1. Front end** *(done)* | Scanner, parser, faults, renderer, colour, source registry. | Every syntax-error case matches byte for byte. The parser survives fuzzing without a panic. |
 | **2a. Compiler and machine** | Bytecode, `ops`, numbers and strings, variables, control flow, functions and closures, the call path, spans and trace frames. | The matching `lang/` cases pass, including every fault's position. Chunk verification holds under fuzzing. `fib` and the tile grid meet their target. |
 | **2b. Language core** | Lists, maps, classes and traits, modules, value methods, collection, the crash limits in §4.2, `console`, `type`. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
 | **3. Standard library** | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |

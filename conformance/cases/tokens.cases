@@ -1,6 +1,53 @@
-=== scan-tokens
+=== scan-tokens [L16]
 ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar hello1 true false class trait use whilefoo こんにちは 世界 += -= *= /= import from as .. index++ index--
 --- err
+syntax error: `)` cannot start an expression
+ --> main.gs:1:3
+  |
+1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
+  |   ^
+  |
+  = help: check for a missing opening `(` or an extra `)`
+syntax error: expected `)`, found `[`
+ --> main.gs:1:5
+  |
+1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
+  |     ^
+syntax error: `]` cannot start an expression
+ --> main.gs:1:7
+  |
+1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
+  |       ^
+  |
+  = help: check for a missing opening `[` or an extra `]`
+syntax error: expected `]`, found `{`
+ --> main.gs:1:9
+  |
+1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
+  |         ^
+syntax error: `*` cannot start an expression
+ --> main.gs:1:23
+  |
+1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
+  |                       ^
+syntax error: expected a name, found `trait`
+ --> main.gs:1:120
+  |
+1 | ....67428e-11 foo foobar hello1 true false class trait use whilefoo こんにちは 世界 += -= *= /= import fro...
+  |                                                  ^^^^^
+  |
+  = help: `trait` is a reserved word, so nothing can be declared with that name
+syntax error: expected `{`, found `use`
+ --> main.gs:1:126
+  |
+1 | ...8e-11 foo foobar hello1 true false class trait use whilefoo こんにちは 世界 += -= *= /= import from as ...
+  |                                                   ^^^
+syntax error: expected a name to import, found `from`
+ --> main.gs:1:167
+  |
+1 | ...ello1 true false class trait use whilefoo こんにちは 世界 += -= *= /= import from as .. index++ index--
+  |                                                                          ^^^^
+--- go err
 syntax error: `)` cannot start an expression
  --> main.gs:1:3
   |

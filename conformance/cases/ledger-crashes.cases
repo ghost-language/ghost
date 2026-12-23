@@ -48,7 +48,14 @@ json.encode(l)
 === deeply-nested-parentheses [C3]
 x = {{repeat 3000000 (}}1{{repeat 3000000 )}}
 --- heavy
---- fault syntax error
+--- err
+syntax error: this is nested too deeply
+ --> main.gs:1:205
+  |
+1 | ...((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((...
+  |                                                    ^
+  |
+  = help: Ghost reads up to 200 levels; move some into a function or variable
 --- go crashes
 
 === a-long-run-of-comments [C4]

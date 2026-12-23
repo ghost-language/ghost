@@ -203,7 +203,7 @@ fn copy(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// `{{repeat 3 x}}` writes `xxx`, for programs too large to keep in a file.
-fn expand(program: &str) -> String {
+pub fn expand(program: &str) -> String {
     let mut out = String::new();
     let mut rest = program;
     while let Some((before, after)) = rest.split_once("{{repeat ") {
@@ -306,7 +306,7 @@ fn compare(expected: &Expectation, outcome: &Outcome) -> Option<String> {
 }
 
 /// The kind and position of a rendered fault: `type error at 2:8`.
-fn headline(report: &str) -> String {
+pub fn headline(report: &str) -> String {
     let mut lines = report.lines();
     let kind = lines.next().and_then(|line| line.split_once(':')).map_or("", |(kind, _)| kind);
     let place = lines

@@ -1,0 +1,215 @@
+//! Conditions, loops and `switch`.
+
+use super::{Level, Parser};
+use crate::source::Span;
+use crate::token::TokenKind;
+use crate::tree::{Block, Case, ExprId, ExprKind, For, ForIn, Name, Stmt};
+
+impl Parser<'_> {
+    /// Reads `(condition) {`, starting before the `(` and stopping on the `{`.
+    fn condition(&mut self) -> Option<ExprId> {
+        if !self.expect(TokenKind::LeftParen) {
+            return None;
+        }
+        self.advance();
+        let condition = self.expression(Level::Lowest);
+        (self.expect(TokenKind::RightParen) && self.expect(TokenKind::LeftBrace))
+            .then_some(condition)
+    }
+
+    /// Reads a block that `break` and `continue` may be used in.
+    fn loop_body(&mut self) -> Block {
+        self.loops += 1;
+        let body = self.block();
+        self.loops -= 1;
+        body
+    }
+
+    pub(super) fn if_expression(&mut self) -> ExprId {
+        let span = self.current.span;
+        let mut branches = Vec::new();
+        let mut otherwise = None;
+        // A loop rather than recursion, so that a long chain is not deep.
+        loop {
+            let Some(condition) = self.condition() else { return self.missing() };
+            branches.push((condition, self.block()));
+            if !self.next_is(TokenKind::Else) {
+                break;
+            }
+            self.advance();
+            if self.next_is(TokenKind::If) {
+                self.advance();
+                continue;
+            }
+            if !self.expect(TokenKind::LeftBrace) {
+                return self.missing();
+            }
+            otherwise = Some(self.block());
+            break;
+        }
+        self.add(ExprKind::If { branches, otherwise }, span)
+    }
+
+    pub(super) fn while_loop(&mut self) -> ExprId {
+        let span = self.current.span;
+        let Some(condition) = self.condition() else { return self.missing() };
+        let body = self.loop_body();
+        self.add(ExprKind::While { condition, body }, span)
+    }
+
+    pub(super) fn jump(&mut self) -> ExprId {
+        let token = self.current;
+        if self.loops == 0 {
+            let word = token.kind.describe();
+            self.report(token.span, format!("{word} can only appear inside a loop"));
+        }
+        let kind =
+            if token.kind == TokenKind::Break { ExprKind::Break } else { ExprKind::Continue };
+        self.add(kind, token.span)
+    }
+
+    pub(super) fn for_loop(&mut self) -> ExprId {
+        let span = self.current.span;
+        if !self.expect(TokenKind::LeftParen) {
+            return self.missing();
+        }
+        let read = if self.next_is(TokenKind::Semicolon) {
+            self.counting_loop(None)
+        } else if self.expect(TokenKind::Name) {
+            let name = self.name();
+            if self.next_is(TokenKind::Equal) {
+                self.advance();
+                self.advance();
+                let first = self.expression(Level::Lowest);
+                self.counting_loop(Some((name, first)))
+            } else {
+                self.loop_over_items(name)
+            }
+        } else {
+            None
+        };
+        match read {
+            Some(kind) => self.add(kind, span),
+            None => self.missing(),
+        }
+    }
+
+    /// Reads the rest of `for (i = 0; i < 3; i++) {…}`, from the first `;` on.
+    fn counting_loop(&mut self, start: Option<(Name, ExprId)>) -> Option<ExprKind> {
+        if !self.expect(TokenKind::Semicolon) {
+            return None;
+        }
+        let mut condition = None;
+        if !self.next_is(TokenKind::Semicolon) {
+            self.advance();
+            let read = self.expression(Level::Lowest);
+            if self.is_missing(read) {
+                return None;
+            }
+            condition = Some(read);
+        }
+        if self.next_is(TokenKind::RightParen) {
+            self.report(self.next.span, "a `for` loop needs a second `;` before its increment").help =
+                Some("write `for (i = 0; i < 10; i++)`, or leave the increment empty: `for (i = 0; i < 10;)`".into());
+            return None;
+        }
+        if !self.expect(TokenKind::Semicolon) {
+            return None;
+        }
+        let step = if self.next_is(TokenKind::RightParen) {
+            None
+        } else {
+            self.advance();
+            let step = self.assignment_or_expression();
+            if matches!(step, Stmt::Expression(id) if self.is_missing(id)) {
+                return None;
+            }
+            Some(step)
+        };
+        if !self.expect(TokenKind::RightParen) || !self.expect(TokenKind::LeftBrace) {
+            return None;
+        }
+        let body = self.loop_body();
+        Some(ExprKind::For(Box::new(For { start, condition, step, body })))
+    }
+
+    /// Reads the rest of `for (key, value in items) {…}`, from the first name on.
+    fn loop_over_items(&mut self, first: Name) -> Option<ExprKind> {
+        let (mut key, mut value) = (None, first);
+        if self.next_is(TokenKind::Comma) {
+            self.advance();
+            if !self.expect(TokenKind::Name) {
+                return None;
+            }
+            (key, value) = (Some(first), self.name());
+        } else if !self.next_is(TokenKind::In) {
+            self.expected("`=` or `in` after the loop's variable", self.next);
+            return None;
+        }
+        if !self.expect(TokenKind::In) {
+            return None;
+        }
+        self.advance();
+        let items = self.expression(Level::Lowest);
+        if !self.expect(TokenKind::RightParen) || !self.expect(TokenKind::LeftBrace) {
+            return None;
+        }
+        let body = self.loop_body();
+        Some(ExprKind::ForIn(Box::new(ForIn { key, value, items, body })))
+    }
+
+    pub(super) fn switch(&mut self) -> ExprId {
+        let span = self.current.span;
+        let Some(subject) = self.condition() else { return self.missing() };
+        if self.is_missing(subject) {
+            return self.missing();
+        }
+        let open = self.current.span;
+        let mut cases = Vec::new();
+        self.advance();
+        while !self.at(TokenKind::RightBrace) {
+            let Some(case) = self.case(open) else { return self.missing() };
+            cases.push(case);
+            self.advance();
+        }
+        if cases.iter().filter(|case: &&Case| case.values.is_none()).count() > 1 {
+            self.report(span, "a switch can only have one `default` case");
+            return self.missing();
+        }
+        self.add(ExprKind::Switch { subject, cases }, span)
+    }
+
+    fn case(&mut self, open: Span) -> Option<Case> {
+        let values = match self.current.kind {
+            TokenKind::Default => None,
+            TokenKind::Case => {
+                self.advance();
+                // `case default` says the same as `default`.
+                if self.at(TokenKind::Default) { None } else { Some(self.case_values()) }
+            }
+            TokenKind::EndOfFile => {
+                self.report_unclosed(open);
+                return None;
+            }
+            _ => {
+                self.expected("`case` or `default`", self.current);
+                return None;
+            }
+        };
+        if !self.expect(TokenKind::LeftBrace) {
+            return None;
+        }
+        let body = self.block();
+        self.at(TokenKind::RightBrace).then_some(Case { values, body })
+    }
+
+    fn case_values(&mut self) -> Vec<ExprId> {
+        let mut values = vec![self.expression(Level::Lowest)];
+        while self.next_is(TokenKind::Comma) {
+            self.advance();
+            self.advance();
+            values.push(self.expression(Level::Lowest));
+        }
+        values
+    }
+}

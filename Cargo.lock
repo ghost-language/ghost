@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "ghost-conformance"
 version = "0.0.0"
+dependencies = [
+ "ghost-lang",
+]
+
+[[package]]
+name = "ghost-lang"
+version = "0.0.0"

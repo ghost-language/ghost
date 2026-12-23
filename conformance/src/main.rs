@@ -194,6 +194,9 @@ fn load(directory: &Path) -> Result<BTreeMap<PathBuf, CaseFile>, String> {
 }
 
 #[cfg(test)]
+mod front_end;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
@@ -211,7 +214,7 @@ mod tests {
             .collect();
         let files = load(&here.join("cases")).unwrap();
         let covered = files.values().flat_map(|file| &file.cases).flat_map(|case| &case.ledger);
-        assert_eq!(recorded.len(), 74);
+        assert_eq!(recorded.len(), 81);
         assert_eq!(recorded, covered.cloned().collect());
     }
 }
