@@ -1,9 +1,9 @@
-//! Conditions, loops and `switch`.
+//! Conditions, loops, `switch`, and what happens when something fails.
 
 use super::{Compiler, Loop};
-use crate::bytecode::{NO_REGISTER, Op, Reg};
+use crate::bytecode::{Handler, NO_REGISTER, Op, Reg};
 use crate::source::Span;
-use crate::tree::{BinaryOp, Block, Case, ExprId, ExprKind, For, ForIn};
+use crate::tree::{BinaryOp, Block, Case, ExprId, ExprKind, For, ForIn, Try};
 
 impl Compiler<'_> {
     /// Compiles something that decides what runs next. With somewhere to put
@@ -34,6 +34,13 @@ impl Compiler<'_> {
                 self.nothing(to);
             }
             ExprKind::Switch { subject, cases } => self.switch(*subject, cases, to),
+            ExprKind::Try(parts) => self.attempt(parts, to),
+            ExprKind::Throw(error) => {
+                let mark = self.mark();
+                let error = self.value(*error, None);
+                self.emit(Op::Throw(error), span);
+                self.release(mark);
+            }
             ExprKind::Break | ExprKind::Continue => {
                 let jump = self.emit_jump();
                 let innermost = self.building().loops.last_mut().expect("the parser checked");
@@ -98,6 +105,35 @@ impl Compiler<'_> {
             None => self.nothing(to),
         }
         self.aim_here(ends);
+    }
+
+    /// Nothing is run for a `try` itself. The machine looks for the handler once
+    /// something has failed.
+    fn attempt(&mut self, parts: &Try, to: Option<Reg>) {
+        let mark = self.mark();
+        // Its value may be for a variable, which has to stay as it is if it fails.
+        let answer = to.map(|_| self.temporary());
+        let start = self.here();
+        self.building().attempts += 1;
+        self.scoped_block(&parts.body, answer);
+        self.building().attempts -= 1;
+        let end = self.here();
+        if let (Some(to), Some(answer)) = (to, answer) {
+            self.emit(Op::Move(to, answer), Span::default());
+        }
+        let done = self.emit_jump();
+        self.release(mark);
+
+        let error = self.temporary();
+        let target = self.here();
+        let handler =
+            Handler { start: start as u32, end: end as u32, target: target as u32, error };
+        self.building().chunk.handlers.push(handler);
+        self.open_scope(parts.error.map(|_| error));
+        self.statements(&parts.handler, to);
+        self.close_scope(0);
+        self.release(mark);
+        self.aim_here(vec![done]);
     }
 
     /// The test is at the bottom, so that each turn takes a single jump.

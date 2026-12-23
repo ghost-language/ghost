@@ -60,11 +60,11 @@ impl Machine {
             home: function.home.clone(),
             receiver: Value::Null,
         });
-        let answer = self.call(caller, Value::Function(text), &[])?;
+        let answer = self.call(caller, Value::Function(text), &[]);
         for (place, cell) in lent {
             self.stack[place] = cell.get();
         }
-        Ok(answer)
+        answer
     }
 
     /// The variables of functions and blocks that the call on top can use where

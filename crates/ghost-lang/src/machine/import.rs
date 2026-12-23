@@ -170,6 +170,34 @@ impl Machine {
         Ok((chunk, globals))
     }
 
+    /// Runs a part of Ghost that is written in Ghost, and answers what it calls
+    /// `name`. Besides the language it can use only `builtins`.
+    pub fn run_hidden(
+        &mut self,
+        name: &str,
+        text: &str,
+        builtins: &HashMap<Symbol, Value>,
+    ) -> Value {
+        let source = self.sources.add(name, text);
+        let tree = parser::parse(&self.sources, source, &mut self.names);
+        let globals = self.heap.add(Globals::default());
+        let around = Surroundings {
+            names: &self.names,
+            heap: &mut self.heap,
+            builtins,
+            strings: &mut self.strings,
+            stars: &Stars::default(),
+            outside: Rc::default(),
+            is_hidden: true,
+        };
+        let chunk = compiler::compile(&tree.expect("it is right"), Whole::File, &globals, around);
+        let outcome = self.execute(chunk.expect("it is right"), globals);
+        outcome.expect("nothing in it fails");
+        let place = globals.find(self.names.intern(name)).expect("it is declared");
+        // SAFETY: that is one of its places.
+        unsafe { *globals.at(place) }
+    }
+
     fn compile_file(&mut self, tree: &Tree, globals: Gc<Globals>) -> Outcome<Rc<Chunk>> {
         self.compile(tree, Whole::File, globals, Rc::default())
     }
@@ -195,6 +223,7 @@ impl Machine {
             strings: &mut self.strings,
             stars: &stars,
             outside,
+            is_hidden: false,
         };
         compiler::compile(tree, whole, &globals, around)
     }

@@ -228,6 +228,7 @@ impl Marker {
             Value::Date(object) => self.mark(object),
             Value::Duration(object) => self.mark(object),
             Value::Cell(object) => self.mark(object),
+            Value::Raised(object) => self.mark(object),
         }
     }
 

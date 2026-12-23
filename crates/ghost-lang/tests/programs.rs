@@ -133,6 +133,8 @@ fn a_running_program_can_be_stopped() {
         "while (true) {}",
         "for (let i = 0; true; i++) { let x = i; }",
         "function a(n) { return n; }\nwhile (true) { a(1); }",
+        // Nothing the program does about errors keeps it going.
+        "while (true) { try { while (true) {} } catch {} }",
     ];
     for text in endless {
         let mut ghost = Interpreter::new(io::sink());
@@ -514,6 +516,25 @@ fn text_goes_on_where_a_program_ended() {
     assert_eq!(ghost.evaluate("prompt", "a").unwrap_err()[0].kind, Kind::Name);
     ghost.run("main.gs", "(").unwrap_err();
     assert_eq!(ghost.evaluate("prompt", "1"), Ok(Some("1".to_owned())));
+}
+
+#[test]
+fn errors_that_are_not_caught_reach_the_host() {
+    let mut ghost = Interpreter::new(io::sink());
+    let program = "class Lost extends Error { constructor(x, cause) { super(x, cause); } }
+        try { missing(); } catch (error) { throw new Lost(\"gone\", error); }";
+    // The same again, to see that nothing is left over from the first.
+    for _ in 0..2 {
+        let faults = ghost.run("main.gs", program).unwrap_err();
+        assert_eq!(faults[0].kind, Kind::Thrown);
+        assert_eq!(faults[0].class.as_deref(), Some("Lost"));
+        assert_eq!(faults[0].to_string(), "Lost: gone");
+        assert_eq!(faults[0].cause.as_ref().unwrap().kind, Kind::Name);
+    }
+    assert_eq!(
+        ghost.evaluate("prompt", "try { missing } catch (e) { e.kind }"),
+        Ok(Some("name error".into()))
+    );
 }
 
 #[test]

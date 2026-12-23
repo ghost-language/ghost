@@ -18,6 +18,7 @@ pub(crate) use crate::heap::{Gc, Heap};
 use crate::heap::{Marker, Trace};
 use crate::items::Items;
 use crate::library::Args;
+use crate::library::error::Raised;
 use crate::machine::Machine;
 use crate::map::Entries;
 pub(crate) use crate::map::Key;
@@ -60,6 +61,8 @@ pub(crate) enum Value {
     Duration(Gc<Duration>),
     /// A variable shared with a closure. No program ever sees one.
     Cell(Gc<Cell<Value>>),
+    /// What an error knows. No program ever sees one.
+    Raised(Gc<Raised>),
 }
 
 const _: () = assert!(size_of::<Value>() == 16);
@@ -105,7 +108,7 @@ impl Value {
     /// What `type()` answers and what messages call it.
     pub fn type_name(self) -> &'static str {
         match self {
-            Value::Unset | Value::Null | Value::Cell(_) => "null",
+            Value::Unset | Value::Null | Value::Cell(_) | Value::Raised(_) => "null",
             Value::Bool(_) => "boolean",
             Value::Integer(_) | Value::Decimal(_) => "number",
             Value::String(_) => "string",

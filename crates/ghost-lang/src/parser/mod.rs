@@ -344,7 +344,9 @@ impl<'a> Parser<'a> {
                             | Let
                             | Return
                             | Switch
+                            | Throw
                             | Trait
+                            | Try
                             | Use
                             | While
                     );
@@ -403,9 +405,9 @@ impl<'a> Parser<'a> {
     /// Whether a statement begins here that ends with its block, so that nothing
     /// after it can belong to it.
     fn at_block_statement(&self) -> bool {
-        use TokenKind::{For, Function, If, Name, Switch, While};
+        use TokenKind::{For, Function, If, Name, Switch, Try, While};
         match self.current.kind {
-            If | While | For | Switch => !self.older,
+            If | While | For | Switch | Try => !self.older,
             Function => !self.older && self.next_is(Name),
             _ => !self.older && self.sort_here().is_some(),
         }
@@ -441,6 +443,7 @@ impl<'a> Parser<'a> {
             | ExprKind::For(_)
             | ExprKind::ForIn(_)
             | ExprKind::Switch { .. }
+            | ExprKind::Try(_)
             | ExprKind::Class(_)
             | ExprKind::Trait(_)
             | ExprKind::Interface(_) => true,

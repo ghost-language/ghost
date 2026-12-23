@@ -1,9 +1,9 @@
-//! Conditions, loops and `switch`.
+//! Conditions, loops, `switch`, and what happens when something fails.
 
 use super::{Level, Parser};
 use crate::source::Span;
 use crate::token::TokenKind;
-use crate::tree::{Block, Case, ExprId, ExprKind, For, ForIn, Name, Stmt};
+use crate::tree::{Block, Case, ExprId, ExprKind, For, ForIn, Name, Stmt, Try};
 
 impl Parser<'_> {
     /// Reads `(condition) {`, starting before the `(` and stopping on the `{`.
@@ -55,6 +55,86 @@ impl Parser<'_> {
         let Some(condition) = self.condition() else { return self.missing() };
         let body = self.loop_body();
         self.add(ExprKind::While { condition, body }, span)
+    }
+
+    /// Reads `try {…} catch (error) {…}`.
+    #[inline(never)]
+    pub(super) fn attempt(&mut self) -> ExprId {
+        let span = self.current.span;
+        if !self.expect(TokenKind::LeftBrace) {
+            return self.missing();
+        }
+        let body = self.block();
+        if !self.next_is(TokenKind::Catch) {
+            if !self.finally() && !self.at(TokenKind::EndOfFile) {
+                self.report(span, "a `try` needs a `catch`").help =
+                    Some("write `catch (error) { … }` after its block".into());
+            }
+            return self.missing();
+        }
+        self.advance();
+        let mut error = None;
+        if !self.next_is(TokenKind::LeftBrace) {
+            let Some(name) = self.caught() else { return self.missing() };
+            error = Some(name);
+        }
+        if !self.expect(TokenKind::LeftBrace) {
+            return self.missing();
+        }
+        let handler = self.block();
+        self.finally();
+        self.add(ExprKind::Try(Box::new(Try { body, error, handler })), span)
+    }
+
+    /// Reads the `(error)` of a `catch`.
+    fn caught(&mut self) -> Option<Name> {
+        if !self.next_is(TokenKind::LeftParen) {
+            self.report(self.next.span, "what a `catch` gets has to be in parentheses").help =
+                Some("write `catch (error) { … }`".into());
+            return None;
+        }
+        self.advance();
+        if !self.expect(TokenKind::Name) {
+            return None;
+        }
+        let name = self.name();
+        // As other languages choose between errors.
+        if matches!(self.next.kind, TokenKind::Name | TokenKind::Colon) {
+            let help = "write `catch (error)`, and in the block `if (error is SomeError) { … }`";
+            self.report(self.next.span, "a `catch` can't choose which errors it gets").help =
+                Some(help.into());
+            return None;
+        }
+        self.expect(TokenKind::RightParen).then_some(name)
+    }
+
+    /// Reports a `finally`, and answers whether there was one.
+    fn finally(&mut self) -> bool {
+        let found =
+            self.next_is(TokenKind::Name) && self.next.span.of(self.scanner.text()) == "finally";
+        if found {
+            self.report(self.next.span, "there is no `finally`").help =
+                Some("write what always has to happen after the `catch` block".into());
+        }
+        found
+    }
+
+    /// Reads `throw error`.
+    #[inline(never)]
+    pub(super) fn throw(&mut self) -> ExprId {
+        let word = self.current.span;
+        let ends = [TokenKind::Semicolon, TokenKind::RightBrace, TokenKind::EndOfFile];
+        if ends.contains(&self.next.kind) {
+            self.report(word, "`throw` needs an error").help = Some(
+                "write `throw new Error(\"what went wrong\")`, or `throw error` to pass one on"
+                    .into(),
+            );
+            return self.missing();
+        }
+        self.advance();
+        let error = self.expression(Level::Lowest);
+        let span = Span { start: word.start, end: self.current.span.end };
+        self.add(ExprKind::Throw(error), span)
     }
 
     pub(super) fn jump(&mut self) -> ExprId {

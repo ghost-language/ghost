@@ -154,6 +154,8 @@ impl Parser<'_> {
             While => return Some(self.while_loop()),
             For => return Some(self.for_loop()),
             Switch => return Some(self.switch()),
+            Try => return Some(self.attempt()),
+            Throw => return Some(self.throw()),
             Break | Continue => return Some(self.jump()),
             Function => return Some(self.function_expression()),
             Use => return Some(self.misplaced_use()),

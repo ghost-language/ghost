@@ -16,8 +16,8 @@ mod execute;
 pub(crate) mod import;
 
 use crate::broadcast::broadcast;
-use crate::bytecode::{Chunk, Location, NO_REGISTER, Op, Reg, Shared, Side};
-use crate::class::Site;
+use crate::bytecode::{Chunk, Handler, Location, NO_REGISTER, Op, Reg, Shared, Side};
+use crate::class::{Class, Site};
 use crate::color::Profile;
 use crate::compiler::Strings;
 use crate::display;
@@ -34,7 +34,8 @@ use crate::source::{Position, Sources, Span};
 use crate::suggest::nearest;
 use crate::tree::{BinaryOp, LogicalOp};
 use crate::value::{
-    Function, Gc, Globals, Heap, Key, List, Map, Member, Module, Native, Outcome, Str, Value, whole,
+    Function, Gc, Globals, Heap, Instance, Key, List, Map, Member, Module, Native, Outcome, Str,
+    Value, whole,
 };
 use class::Called;
 use import::Files;
@@ -114,6 +115,10 @@ pub(crate) struct Machine {
     stack_start: usize,
     /// What those are still using.
     pub held: Vec<Value>,
+    /// The class of errors.
+    pub error: Option<Gc<Class>>,
+    /// The error that is on its way to whatever catches it.
+    pub thrown: Option<Gc<Instance>>,
 }
 
 impl Machine {
@@ -121,7 +126,7 @@ impl Machine {
         let mut heap = Heap::default();
         let mut names = Names::default();
         let (library, builtins) = library::everything(&mut heap, &mut names);
-        Machine {
+        let mut machine = Machine {
             signal: heap.signal.clone(),
             builtins,
             schemes: vec![library],
@@ -148,7 +153,11 @@ impl Machine {
             callbacks: 0,
             stack_start: 0,
             held: Vec::new(),
-        }
+            error: None,
+            thrown: None,
+        };
+        machine.make_error_class();
+        machine
     }
 
     /// Runs a file from its first statement to its last, or some text, which has
@@ -159,6 +168,7 @@ impl Machine {
         self.frames.clear();
         self.files.forget_unfinished();
         self.held.clear();
+        self.thrown = None;
         self.callbacks = 0;
         self.stack_start = stack_address();
         self.enter::<false>(file, 0, 0)?;
@@ -290,12 +300,22 @@ impl Machine {
     }
 
     /// Runs until the call that is now on top has returned, and answers its value.
+    fn run(&mut self, floor: usize) -> Outcome {
+        loop {
+            match self.go_on(floor) {
+                Ok(answer) => return Ok(answer),
+                Err(fault) => self.unwind(fault, floor)?,
+            }
+        }
+    }
+
+    /// The same, or until something fails.
     ///
     /// Only what programs do most is written out here. Everything else is a call
     /// to a function that is never inlined, because what this loop keeps in the
     /// processor's registers is what decides how fast it is.
     #[inline(never)]
-    fn run(&mut self, floor: usize) -> Outcome {
+    fn go_on(&mut self, floor: usize) -> Outcome {
         // The state of the call on top, kept out of its frame while it runs.
         let mut pc: *const Op;
         let mut base: *mut Value;
@@ -583,6 +603,7 @@ impl Machine {
                     self.heap.assign(unsafe { cells.get_unchecked(index as usize) }, value);
                 }
                 Op::Undefined(name) => break self.undefined(name, at),
+                Op::Throw(from) => break self.throw(get!(from)),
                 Op::Fail(index) => {
                     break fault(Kind::Name, frame!().function.chunk.failures[index as usize]);
                 }
@@ -853,7 +874,7 @@ impl Machine {
         };
 
         frame!().pc = unsafe { at.add(1) };
-        Err(self.unwind(fault, floor))
+        Err(fault)
     }
 
     /// Whether to call `attend`, which has to wait until everything the program
@@ -1427,19 +1448,35 @@ impl Machine {
 
     // Faults
 
-    /// Gives up every call down to a number of them, noting each in the fault.
+    /// Goes back to the nearest call that has something to do about a fault, and
+    /// makes it go on from there. Otherwise gives up every call down to a number of
+    /// them. The fault notes each that is given up.
     #[cold]
-    fn unwind(&mut self, mut fault: Box<Fault>, floor: usize) -> Box<Fault> {
+    #[inline(never)]
+    fn unwind(&mut self, mut fault: Box<Fault>, floor: usize) -> Outcome<()> {
         if fault.position.is_none() {
             fault.position = self.position();
         }
         while self.frames.len() > floor {
+            if !fault.is_final
+                && let Some(handler) = self.handler()
+            {
+                let error = self.caught(fault);
+                self.set(handler.error, error);
+                let frame = self.frames.last_mut().expect("it has the handler");
+                frame.pc = &frame.function.chunk.code[handler.target as usize];
+                return Ok(());
+            }
+            let is_hidden = self.frames.last().is_some_and(|f| f.function.chunk.source.is_none());
             // What sets fields is not a call the program wrote, and neither is a
             // constructor that was still waiting for it.
             let is_call = self.frames.pop().is_some_and(|frame| {
                 let chunk = &frame.function.chunk;
-                !chunk.is_initializer && frame.pc != chunk.code.as_ptr()
+                !chunk.is_initializer && !is_hidden && frame.pc != chunk.code.as_ptr()
             });
+            if is_hidden && fault.position.is_none() {
+                fault.position = self.position();
+            }
             if self.frames.len() > floor && self.importing().is_some() {
                 self.files.give_up();
             }
@@ -1448,7 +1485,14 @@ impl Machine {
                 *fault = fault.with_frame(frame);
             }
         }
-        fault
+        Err(fault)
+    }
+
+    /// What to do about a fault in the instruction that the call on top has got to.
+    fn handler(&self) -> Option<Handler> {
+        let at = self.reached();
+        let handlers = &self.frames.last()?.function.chunk.handlers;
+        handlers.iter().find(|handler| (handler.start..handler.end).contains(&at)).copied()
     }
 
     /// The instruction that the call on top has got to.
@@ -1767,7 +1811,7 @@ fn not_callable(value: Value) -> Box<Fault> {
 
 #[cold]
 pub(crate) fn stopped() -> Box<Fault> {
-    fault(Kind::System, "the program was stopped")
+    fault(Kind::System, "the program was stopped").finally()
 }
 
 #[cold]

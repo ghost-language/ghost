@@ -19,6 +19,9 @@ const QUOTED: usize = 30;
 
 /// Works a fault's clues into what a report shows.
 pub(crate) fn explain(fault: &mut Fault, sources: &Sources) {
+    if let Some(cause) = &mut fault.cause {
+        explain(cause, sources);
+    }
     let clues = std::mem::take(&mut fault.clues);
     if clues.contains(&Clue::Depth) {
         name_the_calls(fault);
@@ -364,6 +367,7 @@ impl<'a> Program<'a> {
                 ExprKind::While { body, .. } => blocks.push(body),
                 ExprKind::For(parts) => blocks.push(&parts.body),
                 ExprKind::ForIn(parts) => blocks.push(&parts.body),
+                ExprKind::Try(parts) => blocks.extend([&parts.body, &parts.handler]),
                 ExprKind::Switch { cases, .. } => {
                     blocks.extend(cases.iter().map(|case| &case.body));
                 }
@@ -460,6 +464,11 @@ impl<'a> Program<'a> {
                 ExprKind::ForIn(parts) => {
                     let names = parts.key.into_iter().chain([parts.value]);
                     names.for_each(|name| bind(name, Some(expression.whole)));
+                }
+                ExprKind::Try(parts) => {
+                    if let Some(name) = parts.error {
+                        bind(name, Some(parts.handler.span));
+                    }
                 }
                 ExprKind::Import(import) => {
                     let scope = around();

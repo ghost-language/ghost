@@ -35,6 +35,9 @@ pub(crate) struct Surroundings<'a> {
     pub stars: &'a Stars,
     /// Where text that a program runs was run. See [`Chunk::outside`].
     pub outside: Rc<[Position]>,
+    /// Whether this is a part of Ghost that is written in Ghost. Reports say
+    /// nothing of what goes on in there.
+    pub is_hidden: bool,
 }
 
 /// The names that each path gives to `import *`, for those that could be read.
@@ -199,6 +202,8 @@ struct Building {
     /// The first register not in use.
     next: usize,
     loops: Vec<Loop>,
+    /// How many `try` blocks the code being compiled is in.
+    attempts: usize,
 }
 
 /// The jumps out of a loop, waiting to learn where they go.
@@ -218,6 +223,7 @@ impl Building {
             // The first holds the function itself.
             next: 1,
             loops: Vec::new(),
+            attempts: 0,
         }
     }
 }
@@ -349,6 +355,7 @@ impl Compiler<'_> {
             Value::String(text) => (2, text.address() as u64),
             Value::Native(native) => (3, native.address() as u64),
             Value::Module(module) => (3, module.address() as u64),
+            Value::Class(class) => (3, class.address() as u64),
             _ => unreachable!("only these are kept as constants"),
         };
         let building = self.building();
@@ -442,7 +449,10 @@ impl Compiler<'_> {
         };
         match target {
             Target::Place(Place::Name(name)) => {
-                if let Some(register) = self.plain_target(name.symbol) {
+                // Something may be put there before the value is known, which nobody
+                // is to see if working it out fails and the program goes on.
+                let is_safe = self.building().attempts == 0;
+                if let Some(register) = self.plain_target(name.symbol).filter(|_| is_safe) {
                     self.value(value, Some(register));
                 } else {
                     let value = self.value(value, None);
@@ -565,7 +575,7 @@ impl Compiler<'_> {
     fn finish_function(&mut self) -> Rc<Chunk> {
         self.return_nothing(Span::default());
         let mut chunk = self.functions.pop().expect("a function was being compiled").chunk;
-        chunk.source = Some(self.tree.source);
+        chunk.source = (!self.around.is_hidden).then_some(self.tree.source);
         chunk.outside = self.around.outside.clone();
         chunk.registers = chunk.registers.max(1);
         if self.problem.is_none()

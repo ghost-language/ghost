@@ -476,8 +476,12 @@ impl Machine {
                     let by = get.expect("it has one of them").1;
                     let text = self.names.text(site.name);
                     let message = format!("`{text}` has a getter and no setter");
-                    let help = format!("add one to assign to it: `set {text}(value) {{…}}`");
-                    let fault = Fault::new(Kind::Property, message).with_help(help);
+                    let mut fault = Fault::new(Kind::Property, message);
+                    // Nobody can add one to a class of Ghost's own.
+                    fault.help = Some(match by.body.at {
+                        Some(_) => format!("add one to assign to it: `set {text}(value) {{…}}`"),
+                        None => format!("only `{}` itself decides what it is", by.body.name),
+                    });
                     return Err(self.about_member(fault, by, site.name));
                 };
                 if !self.may_use(by) {
@@ -945,7 +949,12 @@ impl Making {
                     format!("`{text}` is a {sort} on `{this}` and a {other} on `{owner}`")
                 }
             };
-            return report(message, clash_help(text, sort, other));
+            // One that is not in a program can't be renamed.
+            let help = match by.body.at {
+                Some(_) => clash_help(text, sort, other),
+                None => "give this one another name".into(),
+            };
+            return report(message, help);
         }
         if declared.private {
             let place = if used_as.is_some() { format!("on `{this}`") } else { "here".into() };

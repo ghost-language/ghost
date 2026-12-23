@@ -11,7 +11,7 @@ const WINDOW: usize = 96;
 const ELLIPSIS: &str = "...";
 
 pub fn report(fault: &Fault, sources: &Sources) -> String {
-    let mut out = format!("{}: {}", fault.kind, fault.message);
+    let mut out = fault.to_string();
 
     let Some(place) = fault.position.and_then(|position| sources.locate(position)) else {
         notes(&mut out, fault, sources, 1, false);
@@ -60,6 +60,8 @@ fn notes(out: &mut String, fault: &Fault, sources: &Sources, width: usize, locat
             rows.push(format!("{calls} {} more times", repeats.times));
         }
     }
+    let causes = std::iter::successors(fault.cause.as_deref(), |cause| cause.cause.as_deref());
+    rows.extend(causes.map(|cause| format!("caused by {}", cause.summary(sources))));
     rows.extend(fault.help.as_ref().map(|help| format!("help: {help}")));
     rows.extend(fault.fix.as_ref().map(|fix| format!("write: {}", cleaned(fix))));
 

@@ -294,6 +294,10 @@ pub enum ExprKind {
         /// The cases in order, `default` among them.
         cases: Vec<Case>,
     },
+    /// `try {…} catch (error) {…}`
+    Try(Box<Try>),
+    /// `throw error`
+    Throw(ExprId),
     /// `break`
     Break,
     /// `continue`
@@ -355,6 +359,17 @@ pub enum BinaryOp {
 pub enum LogicalOp {
     And,
     Or,
+}
+
+/// What to do, and what to do instead if that fails.
+#[derive(Clone, Debug)]
+pub struct Try {
+    /// What may fail.
+    pub body: Block,
+    /// What the error is called, if that matters.
+    pub error: Option<Name>,
+    /// What runs if it does.
+    pub handler: Block,
 }
 
 /// A counting loop. Any clause may be left out.
