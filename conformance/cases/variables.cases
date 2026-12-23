@@ -1,0 +1,337 @@
+`let`, `const`, where statements end, and what a file exports.
+
+=== let-and-const
+let a = 1;
+const b = [2];
+a = a + 1;
+b.push(3);
+let empty;
+console.log(a, b, empty);
+--- out
+2 [2, 3] null
+
+=== a-const-stays-what-it-is
+const limit = 3;
+limit = 4;
+--- err
+name error: `limit` is a `const`, so it cannot be assigned to again
+ --> main.gs:2:1
+  |
+2 | limit = 4;
+  | ^^^^^
+  |
+  = help: make it with `let` if it has to change
+
+=== a-const-cannot-be-counted-up
+const limit = 3;
+function f() { limit++; }
+--- err
+name error: `limit` is a `const`, so it cannot be assigned to again
+ --> main.gs:2:16
+  |
+2 | function f() { limit++; }
+  |                ^^^^^
+  |
+  = help: make it with `let` if it has to change
+
+=== a-const-cannot-be-added-to
+const limit = 3;
+limit += 1;
+--- err
+name error: `limit` is a `const`, so it cannot be assigned to again
+ --> main.gs:2:1
+  |
+2 | limit += 1;
+  | ^^^^^
+  |
+  = help: make it with `let` if it has to change
+
+=== a-const-from-a-pattern
+const [a, b] = [1, 2];
+[a, b] = [b, a];
+--- err
+name error: `a` is a `const`, so it cannot be assigned to again
+ --> main.gs:2:2
+  |
+2 | [a, b] = [b, a];
+  |  ^
+  |
+  = help: make it with `let` if it has to change
+
+=== a-misspelled-assignment
+let score = 0;
+function win() { scoer = score + 1; }
+win();
+--- err
+name error: `scoer` is assigned to, but nothing declares it
+ --> main.gs:2:18
+  |
+2 | function win() { scoer = score + 1; }
+  |                  ^^^^^
+  |
+  = help: did you mean `score`?
+
+=== nothing-runs-before-a-name-is-found-missing
+console.log("not reached");
+total = 1;
+--- err
+name error: `total` is assigned to, but nothing declares it
+ --> main.gs:2:1
+  |
+2 | total = 1;
+  | ^^^^^
+  |
+  = help: write `let total = …` to make it
+
+=== declaring-twice
+let x = 1;
+let x = 2;
+--- err
+name error: `x` is already declared in this block
+ --> main.gs:2:5
+  |
+2 | let x = 2;
+  |     ^
+  |
+  = help: leave out `let` to change it, or choose another name
+
+=== declaring-a-function-again-as-a-variable
+function f() {}
+let f = 1;
+--- err
+name error: `f` is already declared in this block
+ --> main.gs:2:5
+  |
+2 | let f = 1;
+  |     ^
+  |
+  = help: leave out `let` to change it, or choose another name
+
+=== declaring-an-import-again
+import "ghost:math";
+const math = 1;
+--- err
+name error: `math` is already declared in this block
+ --> main.gs:2:7
+  |
+2 | const math = 1;
+  |       ^^^^
+  |
+  = help: leave out `let` to change it, or choose another name
+
+=== an-inner-block-has-its-own
+let x = "outer";
+if (true) {
+	let x = "inner";
+	x = x + "!";
+	console.log(x);
+}
+function f(x) {
+	if (true) { let x = "deep"; console.log(x); }
+	return x;
+}
+console.log(f("given"), x);
+--- out
+inner!
+deep
+given outer
+
+=== a-name-means-the-inner-one-in-the-whole-block
+let x = 1;
+if (true) {
+	console.log(x);
+	let x = 2;
+}
+--- err
+name error: `x` is used before it is declared
+ --> main.gs:3:14
+  |
+3 |     console.log(x);
+  |                 ^
+  |
+  = help: move its declaration further up
+
+=== a-parameter-is-already-declared
+function f(a) { let a = 2; return a; }
+--- err
+name error: `a` is already declared in this block
+ --> main.gs:1:21
+  |
+1 | function f(a) { let a = 2; return a; }
+  |                     ^
+  |
+  = help: leave out `let` to change it, or choose another name
+
+=== a-function-uses-what-is-declared-below-it
+function f() { return g() + later; }
+function g() { return 1; }
+let later = 2;
+console.log(f());
+--- out
+3
+
+=== a-function-called-too-early
+function f() { return later; }
+f();
+let later = 2;
+--- err
+name error: `later` is used before it is declared
+ --> main.gs:1:23
+  |
+1 | function f() { return later; }
+  |                       ^^^^^
+  |
+  = in f(), called at main.gs:2:1
+  = help: its declaration has not run yet
+
+=== assigning-too-early
+function f() { later = 1; }
+f();
+let later = 2;
+--- err
+name error: `later` is used before it is declared
+ --> main.gs:1:16
+  |
+1 | function f() { later = 1; }
+  |                ^^^^^
+  |
+  = in f(), called at main.gs:2:1
+  = help: its declaration has not run yet
+
+=== a-loop-has-its-own-variables
+let i = "kept";
+let calls = [];
+for (let i = 0; i < 3; i++) { calls.push(function() { return i; }); }
+for (const key, value in {a: 1}) { calls.push(function() { return key + `${value}`; }); }
+console.log(i, calls.map(function(call) { return call(); }));
+--- out
+kept [0, 1, 2, "a1"]
+
+=== a-const-in-a-counting-loop
+for (const i = 0; i < 2; i++) {}
+--- err
+name error: `i` is a `const`, so it cannot be assigned to again
+ --> main.gs:1:26
+  |
+1 | for (const i = 0; i < 2; i++) {}
+  |                          ^
+  |
+  = help: make it with `let` if it has to change
+
+=== a-loop-without-a-let
+for (name in ["a"]) { console.log(name); }
+--- err
+syntax error: the variable of a loop needs `let` or `const`
+ --> main.gs:1:6
+  |
+1 | for (name in ["a"]) { console.log(name); }
+  |      ^^^^
+  |
+  = help: write `for (let name …`
+
+=== taking-values-apart
+let [a, b, c] = [1, 2];
+const {x, y: height} = {x: 3, y: 4};
+[a, b] = [b, a];
+console.log(a, b, c, x, height);
+--- out
+2 1 null 3 4
+
+=== missing-semicolons
+let a = 1
+let b = 2;
+console.log(a)
+console.log(b)
+a = 3
+b = 4
+--- err
+syntax error: this statement has to end with `;`
+ --> main.gs:1:10
+  |
+1 | let a = 1
+  |          ^
+syntax error: this statement has to end with `;`
+ --> main.gs:3:15
+  |
+3 | console.log(a)
+  |               ^
+syntax error: this statement has to end with `;`
+ --> main.gs:4:15
+  |
+4 | console.log(b)
+  |               ^
+
+=== a-list-on-a-line-of-its-own
+let a = [1]
+[2, 3].each(function(n) { console.log(n); });
+--- err
+syntax error: this statement has to end with `;`
+ --> main.gs:1:12
+  |
+1 | let a = [1]
+  |            ^
+
+=== a-chain-over-several-lines
+let text = "a b"
+	.split(" ")
+	.map(function(word) { return word.toUpperCase(); })
+	.join("-");
+let sum = 1
+	+ 2;
+console.log(text, sum);
+--- out
+A-B 3
+
+=== a-block-needs-no-semicolon
+if (true) { console.log(1) }
+while (false) {}
+[2].each(function(n) { console.log(n) })
+--- out
+1
+2
+
+=== a-function-value-needs-a-semicolon
+let f = function() { return 1; }
+f();
+--- err
+syntax error: this statement has to end with `;`
+ --> main.gs:1:33
+  |
+1 | let f = function() { return 1; }
+  |                                 ^
+
+=== only-what-is-exported-can-be-imported
+import { shown } from "lib";
+console.log(shown);
+import { hidden } from "lib";
++++ lib.gs
+let hidden = 1;
+export const shown = hidden + 1;
+--- out
+2
+--- err
+import error: module `lib` does not export `hidden`
+ --> main.gs:3:1
+  |
+3 | import { hidden } from "lib";
+  | ^^^^^^
+  |
+  = help: if it is meant for others, add `export { hidden }` to that file
+
+=== exporting-as-it-is-declared
+import { a, b, f, C, x, y } from "lib";
+console.log(a, b, f(), new C().n, x, y);
++++ lib.gs
+export let a = 1;
+export const b = 2;
+export function f() { return a + b; }
+export class C { n = 4; }
+export let [x, y] = [5, 6];
+--- out
+1 2 3 4 5 6
+
+=== reserved-words-as-members
+let box = {let: 1, const: 2, export: 3};
+console.log(box.let, box.const, box.export);
+--- out
+1 2 3

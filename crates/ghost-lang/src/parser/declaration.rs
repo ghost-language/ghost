@@ -25,7 +25,7 @@ impl Parser<'_> {
 
     /// Steps onto the name being declared. A reserved word cannot be one, but is
     /// read as though it were, so that what it names is read properly.
-    fn new_name(&mut self) -> Option<Name> {
+    pub(super) fn new_name(&mut self) -> Option<Name> {
         if self.next.kind.is_keyword() {
             self.advance();
             self.report_reserved("a name");
@@ -175,6 +175,9 @@ impl Parser<'_> {
             self.bodies -= 1;
             let member = member?;
             self.check_collision(&member, &members);
+            if matches!(member, Member::Method(_)) && self.next_is(TokenKind::Semicolon) {
+                self.advance();
+            }
             members.push(member);
             self.advance();
         }
@@ -203,7 +206,7 @@ impl Parser<'_> {
                 if !in_class {
                     self.report(token.span, "`use` can only appear inside a class");
                 }
-                self.skip_semicolon();
+                self.end_member();
                 Some(Member::Use(traits))
             }
             // The older spelling, `function name() {…}`, still works.
@@ -226,13 +229,19 @@ impl Parser<'_> {
         }
         self.advance();
         let value = self.expression(Level::Lowest);
-        self.skip_semicolon();
+        self.end_member();
         Member::Field { name, value }
     }
 
-    fn skip_semicolon(&mut self) {
+    /// Takes the `;` after a member that is not a method, or reports that there is
+    /// none.
+    fn end_member(&mut self) {
         if self.next_is(TokenKind::Semicolon) {
             self.advance();
+        } else if self.older {
+            self.unsaid.semicolons.push(self.current.span.end);
+        } else {
+            self.need_semicolon();
         }
     }
 

@@ -1,5 +1,6 @@
 //! The `ghost` command: it runs a file, or what is typed at a prompt.
 
+mod convert;
 mod editor;
 mod history;
 mod interrupt;
@@ -37,6 +38,13 @@ fn main() -> ExitCode {
     if options.help {
         print!("{}", options::HELP);
         return ExitCode::SUCCESS;
+    }
+
+    if let Some((command, files)) = options.rest.split_first()
+        && command == "convert"
+        && !Path::new(command).is_file()
+    {
+        return convert::convert(files);
     }
 
     // A bug in Ghost is reported like any other fault. The details are for

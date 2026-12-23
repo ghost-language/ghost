@@ -1,4 +1,4 @@
-console.log(foo)
+console.log(foo);
 
 // console.log("start c")
 // import "a"

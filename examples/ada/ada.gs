@@ -1,8 +1,8 @@
-import "ghost:random"
+import "ghost:random";
 
-class Ada {
-    knowledge = []
-    reflections = {}
+export class Ada {
+    knowledge = [];
+    reflections = {};
 
     function constructor() {
         this.reflections = {
@@ -21,21 +21,21 @@ class Ada {
             "yours": "mine",
             "you": "I",
             "me": "you"
-        }
+        };
     }
 
     function greet() {
-        this.respond('hello')
+        this.respond('hello');
     }
 
     function load(module) {
-        this.knowledge = module
+        this.knowledge = module;
 
-        return this
+        return this;
     }
 
     function respond(input) {
-        foundMatch = false
+        let foundMatch = false;
 
         // Loop through the knowledge base
         //
@@ -44,17 +44,17 @@ class Ada {
         // capture groups Ghost's string API no longer exposes any way to
         // read, so reflection substitution here is a known gap pending a
         // capture-group-aware method.
-        for (knowledge in this.knowledge) {
+        for (let knowledge in this.knowledge) {
             if (input.toLowerCase().matches(knowledge.pattern) and foundMatch == false) {
-                foundMatch = true
-                matches = input.toLowerCase().findAll(knowledge.pattern)
-                response = knowledge.responses[random.range(knowledge.responses.length())]
+                foundMatch = true;
+                let matches = input.toLowerCase().findAll(knowledge.pattern);
+                let response = knowledge.responses[random.range(knowledge.responses.length())];
 
-                for (index, match in matches) {
-                    response = response.replace("{%s}".format(index), this.reflect(match))
+                for (let index, match in matches) {
+                    response = response.replace("{%s}".format(index), this.reflect(match));
                 }
 
-                console.log("== %s".format(response))
+                console.log("== %s".format(response));
             }
         }
     }
@@ -63,14 +63,14 @@ class Ada {
      * Reflect on the user's input.
      */
     function reflect(input) {
-        words = input.split(" ")
+        let words = input.split(" ");
 
-        for (index, word in words) {
+        for (let index, word in words) {
             if (this.reflections[word]) {
-                words[index] = this.reflections[word]
+                words[index] = this.reflections[word];
             }
         }
 
-        return words.join(" ")
+        return words.join(" ");
     }
 }

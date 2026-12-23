@@ -428,6 +428,7 @@ impl Compiler<'_> {
                 to
             }
             ExprKind::Step { target: Place::Name(name), increase } => {
+                self.check_changeable(name.symbol, name.span);
                 let old = self.temporary();
                 self.read(name.symbol, name.span, Some(old));
                 let new = self.copy(old);
@@ -533,6 +534,7 @@ impl Compiler<'_> {
             | ExprKind::Continue => self.control(id, None),
             // Nobody looks at the old value, so there is no need to keep it.
             ExprKind::Step { target: Place::Name(name), increase } => {
+                self.check_changeable(name.symbol, name.span);
                 let register = self.read(name.symbol, name.span, None);
                 self.emit(Op::Step(register, *increase), *span);
                 if register as usize >= mark {

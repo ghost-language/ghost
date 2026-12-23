@@ -1,5 +1,5 @@
-import "ghost:file"
+import "ghost:file";
 
-file.append("./log.txt", "message from ghost")
+file.append("./log.txt", "message from ghost");
 
-console.log("Log file appended to.")
+console.log("Log file appended to.");

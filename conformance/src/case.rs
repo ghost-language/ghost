@@ -26,22 +26,10 @@ pub enum Report {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Text(pub String);
 
-/// What Go does where it is known to be wrong.
-#[derive(Clone, Debug, PartialEq)]
-pub enum GoBehaviour {
-    Prints(Expectation),
-    /// Dies with a Go runtime error.
-    Crashes,
-    /// Does not finish.
-    Hangs,
-    /// Gives a different answer from run to run.
-    Varies,
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct Case {
     pub name: String,
-    /// Entries in the bug ledger, `RUST.md` section 4.
+    /// What it guards against: entries in the bug ledger, `RUST.md` section 4.
     pub ledger: Vec<String>,
     pub notes: Vec<String>,
     pub program: String,
@@ -53,7 +41,6 @@ pub struct Case {
     /// Requests to send once the program is serving, such as `GET /path`.
     pub requests: Vec<String>,
     pub expected: Expectation,
-    pub go: Option<GoBehaviour>,
 }
 
 #[derive(Debug, Default)]
@@ -112,15 +99,6 @@ pub fn parse(source: &str) -> Result<CaseFile, String> {
         section(&mut file, marker, body).map_err(|why| format!("line {at}: {why}"))?;
     }
 
-    for case in &file.cases {
-        if case.ledger.is_empty() != case.go.is_none() {
-            return Err(format!(
-                "`{}`: a case needs a ledger entry and a `go` section together, or neither",
-                case.name
-            ));
-        }
-    }
-
     Ok(file)
 }
 
@@ -157,23 +135,6 @@ fn section(file: &mut CaseFile, marker: &str, body: String) -> Result<(), String
         "stdin" => case.stdin = Some(body),
         "heavy" => case.heavy = true,
         "request" => case.requests.push(rest.into()),
-        "go" => {
-            let (word, rest) = rest.split_once(' ').unwrap_or((rest, ""));
-            match word {
-                "crashes" => case.go = Some(GoBehaviour::Crashes),
-                "hangs" => case.go = Some(GoBehaviour::Hangs),
-                "varies" => case.go = Some(GoBehaviour::Varies),
-                // Prints nothing, successfully.
-                "silent" => case.go = Some(GoBehaviour::Prints(Expectation::default())),
-                _ => {
-                    let go = case.go.get_or_insert(GoBehaviour::Prints(Expectation::default()));
-                    let GoBehaviour::Prints(expected) = go else {
-                        return Err("Go cannot both print something and do something else".into());
-                    };
-                    expect(expected, word, rest, body)?;
-                }
-            }
-        }
         _ => expect(&mut case.expected, word, rest, body)?,
     }
     Ok(())
@@ -232,26 +193,16 @@ pub fn write(file: &CaseFile) -> Result<String, String> {
         for request in &case.requests {
             let _ = writeln!(out, "--- request {request}");
         }
-        expectation(&mut out, "", &case.expected)?;
-        match &case.go {
-            None => {}
-            Some(GoBehaviour::Crashes) => out.push_str("--- go crashes\n"),
-            Some(GoBehaviour::Hangs) => out.push_str("--- go hangs\n"),
-            Some(GoBehaviour::Varies) => out.push_str("--- go varies\n"),
-            Some(GoBehaviour::Prints(expected)) if *expected == Expectation::default() => {
-                out.push_str("--- go silent\n");
-            }
-            Some(GoBehaviour::Prints(expected)) => expectation(&mut out, "go ", expected)?,
-        }
+        expectation(&mut out, &case.expected)?;
     }
     Ok(out)
 }
 
-fn expectation(out: &mut String, prefix: &str, expected: &Expectation) -> Result<(), String> {
+fn expectation(out: &mut String, expected: &Expectation) -> Result<(), String> {
     let mut text = |word: &str, text: &Text| {
         let complete = text.0.ends_with('\n') || text.0.is_empty();
         let flag = if complete { "" } else { " (no newline)" };
-        let _ = writeln!(out, "--- {prefix}{word}{flag}");
+        let _ = writeln!(out, "--- {word}{flag}");
         body(out, &text.0)?;
         if !complete {
             out.push('\n');
@@ -265,10 +216,10 @@ fn expectation(out: &mut String, prefix: &str, expected: &Expectation) -> Result
         text("err", expected)?;
     }
     if let Some(Report::Fault(expected)) = &expected.report {
-        let _ = writeln!(out, "--- {prefix}fault {expected}");
+        let _ = writeln!(out, "--- fault {expected}");
     }
     if let Some(code) = expected.exit {
-        let _ = writeln!(out, "--- {prefix}exit {code}");
+        let _ = writeln!(out, "--- exit {code}");
     }
     Ok(())
 }
@@ -304,15 +255,11 @@ v = 1
 --- out (no newline)
 partial
 --- fault type error at 2:8
---- go err
-type error: old
---- go exit 3
 
 === third [C1]
 f()
 --- heavy
 --- fault value error at 1:1
---- go crashes
 ";
 
     #[test]
@@ -330,11 +277,5 @@ f()
         assert_eq!(second.expected.out, Some(Text("partial".into())));
         assert_eq!(second.expected.exit_code(), 1);
         assert_eq!(file.cases[0].program, "x = 1\n\nconsole.log(x)\n");
-    }
-
-    #[test]
-    fn a_ledger_entry_needs_the_old_behaviour() {
-        assert!(parse("=== a [L1]\nx\n--- out\n1\n").is_err());
-        assert!(parse("=== a\nx\n--- out\n1\n--- go out\n2\n").is_err());
     }
 }

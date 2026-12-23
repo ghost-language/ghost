@@ -1,10 +1,10 @@
 //! A syntax tree to the machine's instructions.
 //!
-//! Local variables live in registers. Which variable a name means can depend on
-//! what has run: `x = 5` in a function changes the file's `x` if there is one by
-//! then, and makes a local one otherwise. The compiler follows each variable
-//! through its block and knows, at every use, whether it is certainly set,
-//! certainly not, or either. Only the last needs a check in the program.
+//! Local variables live in registers. A name means the nearest thing declared with
+//! it, which can be read off the program. Whether that has a value yet can depend on
+//! what has run, as when a function uses what is declared below it. The compiler
+//! follows each variable through its block and knows, at every use, whether it is
+//! certainly set, certainly not, or either. Only the last needs a check.
 
 mod class;
 mod control;
@@ -17,7 +17,7 @@ use crate::class::Site;
 use crate::fault::{Fault, Kind};
 use crate::names::{Names, Symbol, Symbols};
 use crate::source::{Position, Span};
-use crate::tree::{Block, ExprId, Function, Import, Place, Stmt, Target, Tree};
+use crate::tree::{Block, ExprId, Function, Import, Name, Place, Stmt, Target, Tree};
 use crate::value::{Globals, Heap, Outcome, Value};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -39,15 +39,8 @@ pub(crate) struct Surroundings<'a> {
 pub(crate) type Stars = Symbols<Vec<Symbol>>;
 
 /// What a file offers to whoever imports it: each name outside, and in the file.
-/// That is what it marks, or everything it declares if it marks nothing. What it
-/// has only imported is its own business.
 pub(crate) fn exports(tree: &Tree) -> Vec<(Symbol, Symbol)> {
-    if !tree.exports.is_empty() {
-        return tree.exports.iter().map(|(out, name)| (out.symbol, name.symbol)).collect();
-    }
-    let survey = Survey::of(tree, &Stars::default());
-    let declared = survey.scopes[0].names.iter().filter(|declared| !declared.imported);
-    declared.map(|declared| (declared.name, declared.name)).collect()
+    tree.exports.iter().map(|(out, name)| (out.symbol, name.symbol)).collect()
 }
 
 /// The string object for each name or string a program spells out, made when it
@@ -76,9 +69,9 @@ pub(crate) enum Whole<'a> {
     /// Text for the outermost level of a file, which answers its last value.
     Text,
     /// The same for inside a function or block, with the names of the variables
-    /// there. Each one it uses is shared with it, by its place among them. What it
+    /// there, and whether they are constant. Each one it uses is shared with it, by its place among them. What it
     /// declares is its own.
-    Inside(&'a [Symbol]),
+    Inside(&'a [(Symbol, bool)]),
 }
 
 /// Compiles a file or some text, adding the names it declares to `globals`.
@@ -101,6 +94,7 @@ pub(crate) fn compile(
         if place >= states.len() {
             states.push(unset);
         }
+        globals.declare(place as u32, declared.constant);
         if declared.uncertain && states[place] == State::Unset {
             states[place] = State::Maybe;
         }
@@ -126,6 +120,12 @@ pub(crate) fn compile(
             let message = format!("cannot export `{text}`, which this file does not define");
             compiler.report(Kind::Name, name.span, message, None);
         }
+    }
+    for (name, span) in std::mem::take(&mut compiler.survey.twice) {
+        let text = compiler.around.names.text(name);
+        let message = format!("`{text}` is already declared in this block");
+        let help = "leave out `let` to change it, or choose another name";
+        compiler.report(Kind::Name, span, message, Some(help));
     }
     compiler.functions.push(Building::new());
     if let Whole::Inside(names) = whole {
@@ -365,7 +365,14 @@ impl Compiler<'_> {
         let mark = self.mark();
         match statement {
             Stmt::Expression(id) => self.effect(*id),
-            Stmt::Assign { target, value, .. } => self.assign(target, *value),
+            Stmt::Declare { target: Target::Place(Place::Name(name)), value, .. } => {
+                self.declare_value(*name, *value);
+            }
+            Stmt::Declare { target, value, .. } => {
+                let value = value.expect("the parser wants one for a pattern");
+                self.assign(target, value, true);
+            }
+            Stmt::Assign { target, value, .. } => self.assign(target, *value, false),
             Stmt::Compound { target, operator, value, span } => {
                 self.compound(target, *operator, *value, *span);
             }
@@ -380,12 +387,18 @@ impl Compiler<'_> {
         self.release(mark);
     }
 
-    fn assign(&mut self, target: &Target, value: ExprId) {
+    fn assign(&mut self, target: &Target, value: ExprId, is_new: bool) {
+        let give = |compiler: &mut Self, name: Name, value| {
+            if is_new {
+                compiler.declare(name.symbol, value, name.span);
+            } else {
+                compiler.assign_name(name.symbol, value, name.span);
+            }
+        };
         match target {
             Target::Place(Place::Name(name)) => {
                 if let Some(register) = self.plain_target(name.symbol) {
                     self.value(value, Some(register));
-                    self.became_set(name.symbol);
                 } else {
                     let value = self.value(value, None);
                     self.assign_name(name.symbol, value, name.span);
@@ -408,7 +421,7 @@ impl Compiler<'_> {
                 let first = self.reserve(names.len());
                 self.emit(Op::Unpack(first, list, names.len() as u16), *span);
                 for (index, name) in names.iter().enumerate() {
-                    self.assign_name(name.symbol, first + index as Reg, name.span);
+                    give(self, *name, first + index as Reg);
                 }
             }
             Target::Map { names, span } => {
@@ -419,7 +432,7 @@ impl Compiler<'_> {
                 let entry = self.temporary();
                 for (key, name) in names {
                     self.emit_named(Op::GetProperty(entry, map), key.span, key.symbol, key.span);
-                    self.assign_name(name.symbol, entry, name.span);
+                    give(self, *name, entry);
                 }
             }
         }
@@ -537,7 +550,7 @@ impl Compiler<'_> {
     /// suggestions, unless it `sees_everything` and may use any of them.
     fn outside_names(&mut self, sees_everything: bool) -> Scope {
         if sees_everything {
-            return Scope { outer: None, names: self.everything_outside() };
+            return self.everything_outside();
         }
         let around = &self.functions[..self.functions.len() - 1];
         let names = around
@@ -547,6 +560,6 @@ impl Compiler<'_> {
             .filter(|variable| variable.name != Symbol::THIS)
             .map(|variable| (variable.name, crate::bytecode::Location::Outside, 0))
             .collect();
-        Scope { outer: None, names }
+        Scope { outer: None, names, constants: Vec::new() }
     }
 }

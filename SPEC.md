@@ -350,6 +350,9 @@ the version's release notes.
 
 ## 8. Core Language Reference
 
+> `let`, `const`, `;` and `export` are as the Rust implementation has them. The Go
+> one stays at 1.0 beta, without them. `ghost convert` rewrites older programs.
+
 ### 8.1 Lexical Structure
 
 - **Comments:** `#` and `//` for line comments; `/* ... */` for block comments
@@ -369,25 +372,17 @@ the version's release notes.
   scanner tracks brace depth per open interpolation so a `}` belonging to a
   nested map literal or block does not close the interpolation early.
 - **Keywords** (30, case-sensitive, all lowercase): `and as break case class
-  continue default else extends false for from function if import in new
-  null or return super switch this trait true use while`.
+  const continue default else export extends false for from function if import in
+  let new null or return super switch this trait true use while`. Each is an
+  ordinary name after a `.` and as the key of a map.
   `print` is **not** a keyword — see §13.9.
-- **Statement separation:** a trailing `;` is optional and consumed when
-  present, after *every* statement kind (§13.12, done) — not just an
-  assignment, which used to be the only one that reliably worked;
-  otherwise a statement simply ends where its grammar says it ends. There is
-  still no significant-newline rule and no automatic-semicolon-insertion
-  logic: two statements on separate lines with no `;` between them can still
-  parse as one when the second line opens with a token the first's
-  expression grammar can continue into (`[`, `(`, `.`, `++`/`--`, a binary
-  operator) — `x = 1` then `[10, 20, 30]` on the next line parses as
-  `x = 1[10, 20, 30]`, one statement, not two. This is deliberately left as
-  is (§13.12) rather than made newline-significant, which would be a much
-  larger grammar change with its own trade-offs (multi-line fluent method
-  chaining, `foo()\n  .bar()`, relies on a statement being able to continue
-  across a line break); ending a line with `;` whenever the next one could
-  be read as a continuation avoids it in practice, and now works reliably
-  everywhere it didn't before.
+- **Statement separation:** a statement ends with `;` (`RUST.md` D17). One that
+  ends with its own block needs none: `if`, `while`, `for`, `switch`, and a
+  function, class or trait that is declared rather than assigned. The last
+  statement before a `}` or the end of the text may leave it out. A `(` or `[`
+  that starts a line never continues the line before; other operators and `.` do,
+  so a chain of methods can be written one to a line. A missing `;` is reported
+  right after the statement it belongs to.
 
 ### 8.2 Values and Types
 
@@ -423,38 +418,45 @@ Small integers (`-128..1024`) are interned singletons.
 
 ### 8.3 Variables and Scoping
 
-There is no declaration keyword — `x = 5` both declares and assigns, and
-which of the two it does depends on whether the name is already in scope.
-**Assignment walks the enclosing chain**: it rebinds the nearest existing
-binding of the name, wherever that binding lives, and creates a new one — in
-the current scope — only when the name is bound nowhere. A function can
-therefore update a variable declared outside it, and a block can update one
-declared before it, while a genuinely new name stays local to where it first
-appears (§14 decision 9, §13.13). Every spelling of assignment follows this
-one rule: plain `=`, both destructuring forms, the compound operators, and
-`++`/`--`.
+`let` makes a variable and `const` one that cannot be assigned to again. What a
+`const` holds can still change inside: a list in one can grow. `let name;` is
+`null` until it is assigned. `=` only ever changes a variable that exists
+(`RUST.md` D16):
+
+```ghost
+const limit = 3;
+let count = 0;
+
+function add() { count = count + 1; }   // changes the one outside
+```
+
+These are faults found before anything runs: assigning to a name that nothing
+declares, declaring a name twice in one block, assigning to a `const`, and using a
+name in its own block before the line that declares it. A nearby name is suggested
+where there is one. A function may use what is declared below it, as long as that
+has run by the time of the call.
 
 Scoping is lexical: closures capture their defining environment, and blocks
 (the body of an `if` or `else`, a `while`, a `for`, a `for ... in`, a matched
 `switch` case, or a function) each introduce a new enclosed `Environment`
-chained to its parent. A name first assigned inside a block does not outlive
-it (§13.15) — to keep a value computed in a branch, assign the name before
-the branch:
+chained to its parent. What is declared inside a block does not outlive it, and may
+have the name of something outside, which it then hides in the whole block. To
+keep a value computed in a branch, declare the name before the branch:
 
 ```ghost
-result = null
-if (ready) { result = compute() } else { result = fallback() }
+let result;
+if (ready) { result = compute(); } else { result = fallback(); }
 ```
 
-A `for`/`for ... in` loop binds its control variable(s) **once per
-iteration**, in that iteration's own scope. Two things follow. The control
+A `for`/`for ... in` loop declares its control variable(s) with `let` or `const`
+and binds them **once per iteration**, in that iteration's own scope. Two things follow. The control
 variable neither leaks a stray binding into surrounding code nor disturbs an
 existing variable of the same name outside the loop. And a closure created in
 the loop body captures the value its own iteration ran with, rather than
 sharing one binding with every other iteration (§13.14).
 
-**Destructuring assignment** (§12) binds several names from one value in a
-single statement: `[a, b] = list` binds positionally (`b` is `null` if
+**Destructuring** (§12) binds several names from one value in a single statement,
+with `let` or `const` to make them or without to change them: `let [a, b] = list;` binds positionally (`b` is `null` if
 `list` has fewer than two elements, the same leniency `list[i]` itself has
 out of range); `{x, y} = map` binds each name from the identically-named map
 key (shorthand, matching map literal shorthand keys), and `{x: a} = map`
@@ -630,30 +632,30 @@ sum(...[1, 2, 3])                       // spread at a call site
 
 ```ghost
 trait Loud {
-    shout() { return this.speak().toUpperCase() }
+    shout() { return this.speak().toUpperCase(); }
 }
 
 class Animal {
-    legs = 4                       // field: re-evaluated per instance
+    legs = 4;                       // field: re-evaluated per instance
 
     constructor(name) {
-        this.name = name
+        this.name = name;
     }
 
-    speak() { return "..." }
+    speak() { return "..."; }
 }
 
 class Dog extends Animal {
-    use Loud
+    use Loud;
 
     constructor(name) {
-        super.constructor(name)
+        super.constructor(name);
     }
 
-    speak() { return super.speak() + " woof" }
+    speak() { return super.speak() + " woof"; }
 }
 
-new Dog("Fido").shout()
+new Dog("Fido").shout();
 ```
 
 - **`class Name [extends Super] { ... }`** — single inheritance only (no
@@ -717,25 +719,25 @@ new Dog("Fido").shout()
 Two things can appear on the right of an `import`, told apart by scheme:
 
 ```ghost
-import "helpers"                       // a .gs file, whole-file import for side effects
-import add, subtract from "math_ext"   // named imports from a .gs file
-import add as plus from "math_ext"     // aliased
-import * from "math_ext"               // everything
+import "helpers";                       // a .gs file, whole-file import for side effects
+import add, subtract from "math_ext";   // named imports from a .gs file
+import add as plus from "math_ext";     // aliased
+import * from "math_ext";               // everything
 
-import "ghost:math"                    // the whole standard library module, bound to `math`
-import "ghost:math" as m               // aliased
-import { pi, sqrt } from "ghost:math"  // named imports from the standard library
-import pi, sqrt from "ghost:math"      // unbraced named imports read the same way
+import "ghost:math";                    // the whole standard library module, bound to `math`
+import "ghost:math" as m;               // aliased
+import { pi, sqrt } from "ghost:math";  // named imports from the standard library
+import pi, sqrt from "ghost:math";      // unbraced named imports read the same way
 
-import "lumen:font"                    // an embedding host's own scheme, resolved the same way
-import { load } from "lumen:font"      // named imports work identically for any scheme
+import "lumen:font";                    // an embedding host's own scheme, resolved the same way
+import { load } from "lumen:font";      // named imports work identically for any scheme
 
-import { Audio } from "lumen:audio"    // a class exported from a module works the same way too
-new Audio("path/to/file.mp3")          // `new` on it works exactly like a Ghost-defined class
+import { Audio } from "lumen:audio";    // a class exported from a module works the same way too
+new Audio("path/to/file.mp3");          // `new` on it works exactly like a Ghost-defined class
 
-import image, { Spritesheet } from "lumen:image"  // JS-style: `image` *and* `Spritesheet`, one statement
-image.something()                                  // the whole module, same as `import "lumen:image" as image`
-new Spritesheet("sheet.png")                       // the named export, same as `import { Spritesheet } from ...`
+import image, { Spritesheet } from "lumen:image";  // JS-style: `image` *and* `Spritesheet`, one statement
+image.something();                                  // the whole module, same as `import "lumen:image" as image`
+new Spritesheet("sheet.png");                       // the named export, same as `import { Spritesheet } from ...`
 ```
 
 **File imports** (no scheme — any other string) name a `.gs` file:
@@ -751,6 +753,11 @@ new Spritesheet("sheet.png")                       // the named export, same as 
   describing the cycle, rather than infinite recursion.
 - A module's own parse or evaluation failure surfaces as the importer's
   failure, with a call frame naming the import that pulled it in.
+- A file offers only what it marks with `export`, as in TypeScript:
+  `export let x = 1;`, `export const`, `export function`, `export class`,
+  `export trait`, `export { a, b as c };`, and from another file
+  `export { a } from "path";` or `export * from "path";`. There is no
+  `export default` (`RUST.md` D7).
 - `import name from "..."` for a name the module does not export suggests
   the nearest name it does, the same typo-correction machinery used
   everywhere else (§8.11).
@@ -844,8 +851,8 @@ while a script is already running.
 ### 8.10 Template Literals
 
 ```ghost
-count = 3
-`there are ${count} item${count == 1 ? "" : "s"}`
+let count = 3;
+`there are ${count} item${count == 1 ? "" : "s"}`;
 ```
 
 Backtick strings interpolate `${expr}` (any expression, including nested
@@ -1481,6 +1488,7 @@ Reflective/meta operations over the running Ghost instance itself.
 
 ```
 ghost [flags] [file]
+ghost convert {files or folders}
 ```
 
 | Flag | Behavior | Status |
@@ -1491,6 +1499,10 @@ ghost [flags] [file]
 | `-v` | Prints the binary name and version. | Works. |
 | `-t` | Prints how long execution took. | Works, and documented in `helpCommand()`'s own printed help (§13.10, done). |
 | `-i` | Runs a file, then drops into a REPL with the script's environment intact — same `Scope`, so every binding the script made is there to inspect, even one made before a mid-script failure. Composes with `-t` (timing prints before the prompt starts); with no file argument it is a no-op, same as plain `ghost` alone. | Works (§13.4, done). |
+
+`ghost convert` rewrites programs from before `let` and `;` in place. A folder
+stands for every `.gs` file in it. What cannot be read as a program is reported and
+left alone.
 
 ### 10.2 REPL
 

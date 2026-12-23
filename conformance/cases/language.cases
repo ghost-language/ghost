@@ -1,713 +1,695 @@
 === error-handling-1
-5 + true
+5 + true;
 --- err
 type error: cannot use `+` between number and boolean
  --> main.gs:1:3
   |
-1 | 5 + true
+1 | 5 + true;
   |   ^
 
 === error-handling-2
-5 + true; 5
+5 + true; 5;
 --- err
 type error: cannot use `+` between number and boolean
  --> main.gs:1:3
   |
-1 | 5 + true; 5
+1 | 5 + true; 5;
   |   ^
 
 === error-handling-3
--true
+-true;
 --- err
 type error: cannot negate boolean
  --> main.gs:1:1
   |
-1 | -true
+1 | -true;
   | ^
 
 === error-handling-4
-true + false
+true + false;
 --- err
 type error: cannot use `+` between two booleans
  --> main.gs:1:6
   |
-1 | true + false
+1 | true + false;
   |      ^
 
 === error-handling-5
-5; true + false; 5
+5; true + false; 5;
 --- err
 type error: cannot use `+` between two booleans
  --> main.gs:1:9
   |
-1 | 5; true + false; 5
+1 | 5; true + false; 5;
   |         ^
 
 === error-handling-6
-if (10 > 1) { if (10 > 1) { return true + false } return 1 }
+if (10 > 1) { if (10 > 1) { return true + false; } return 1; }
 --- err
 type error: cannot use `+` between two booleans
  --> main.gs:1:41
   |
-1 | if (10 > 1) { if (10 > 1) { return true + false } return 1 }
+1 | if (10 > 1) { if (10 > 1) { return true + false; } return 1; }
   |                                         ^
 
 === error-handling-7
-foobar
+foobar;
 --- err
 name error: `foobar` is not defined
  --> main.gs:1:1
   |
-1 | foobar
+1 | foobar;
   | ^^^^^^
 
 === error-handling-8
-"Hello" - "World"
+"Hello" - "World";
 --- err
 type error: cannot use `-` between two strings
  --> main.gs:1:9
   |
-1 | "Hello" - "World"
+1 | "Hello" - "World";
   |         ^
 
 === error-handling-9
-{"name": "Ghost"}[function() { 123 }]
+{"name": "Ghost"}[function() { 123 }];
 --- err
 type error: function cannot be used as a map key
  --> main.gs:1:18
   |
-1 | {"name": "Ghost"}[function() { 123 }]
+1 | {"name": "Ghost"}[function() { 123 }];
   |                  ^
   |
   = help: a map key has to be a string, a number, or a boolean
 
 === error-handling-10 [L37]
-function foo() { a } foo()
+function foo() { a } foo();
 --- err
 name error: `a` is not defined
  --> main.gs:1:18
   |
-1 | function foo() { a } foo()
+1 | function foo() { a } foo();
   |                  ^
   |
   = in foo(), called at main.gs:1:22
---- go err
-name error: `a` is not defined
- --> main.gs:1:18
-  |
-1 | function foo() { a } foo()
-  |                  ^
-  |
-  = in foo(), called at main.gs:1:22
-  = help: did you mean `os`? import it: `import "ghost:os"`
 
 === error-handling-11 [L37]
-class Test { function foo() { a } } test = new Test() test.foo()
+class Test { function foo() { a } } let test = new Test(); test.foo();
 --- err
 name error: `a` is not defined
  --> main.gs:1:31
   |
-1 | class Test { function foo() { a } } test = new Test() test.foo()
+1 | class Test { function foo() { a } } let test = new Test(); test.foo();
   |                               ^
   |
-  = in Test.foo(), called at main.gs:1:60
---- go err
-name error: `a` is not defined
- --> main.gs:1:31
-  |
-1 | class Test { function foo() { a } } test = new Test() test.foo()
-  |                               ^
-  |
-  = in Test.foo(), called at main.gs:1:60
-  = help: did you mean `os`? import it: `import "ghost:os"`
+  = in Test.foo(), called at main.gs:1:65
 
 === function-arity-1
-function foo(a, b) { return a + b } foo(1)
+function foo(a, b) { return a + b; } foo(1);
 --- err
 argument error: `foo()` expects at least 2 arguments, got 1
- --> main.gs:1:37
+ --> main.gs:1:38
   |
-1 | function foo(a, b) { return a + b } foo(1)
-  |                                     ^^^
+1 | function foo(a, b) { return a + b; } foo(1);
+  |                                      ^^^
 
 === function-arity-2
-function foo(a, b = 1) { return a + b } foo()
+function foo(a, b = 1) { return a + b; } foo();
 --- err
 argument error: `foo()` expects at least 1 argument, got 0
- --> main.gs:1:41
+ --> main.gs:1:42
   |
-1 | function foo(a, b = 1) { return a + b } foo()
-  |                                         ^^^
+1 | function foo(a, b = 1) { return a + b; } foo();
+  |                                          ^^^
 
 === function-arity-3
-class Point { constructor(x, y) { this.x = x } add(other) { return this.x + other.x } } p = new Point(1, 2) p.add()
+class Point { constructor(x, y) { this.x = x; } add(other) { return this.x + other.x; } } let p = new Point(1, 2); p.add();
 --- err
 argument error: `Point.add()` expects at least 1 argument, got 0
- --> main.gs:1:111
+ --> main.gs:1:118
   |
-1 | ...ructor(x, y) { this.x = x } add(other) { return this.x + other.x } } p = new Point(1, 2) p.add()
-  |                                                                                               ^^^
+1 | ..., y) { this.x = x; } add(other) { return this.x + other.x; } } let p = new Point(1, 2); p.add();
+  |                                                                                              ^^^
 
 === function-arity-4
-class Point { constructor(x, y) { this.x = x } } new Point(1)
+class Point { constructor(x, y) { this.x = x; } } new Point(1);
 --- err
 argument error: `Point()` expects at least 2 arguments, got 1
- --> main.gs:1:50
+ --> main.gs:1:51
   |
-1 | class Point { constructor(x, y) { this.x = x } } new Point(1)
-  |                                                  ^^^
+1 | class Point { constructor(x, y) { this.x = x; } } new Point(1);
+  |                                                   ^^^
 
 === function-arity-allows-defaults-and-variety-1
-function greet(name, greeting = 1) { return greeting }
-result = (greet("a"))
-console.log(type(result), result)
+function greet(name, greeting = 1) { return greeting; }
+let result = (greet("a"));
+console.log(type(result), result);
 --- out
 number 1
 
 === function-arity-allows-defaults-and-variety-2
-function greet(name, greeting = 2) { return greeting }
-result = (greet("a", 5))
-console.log(type(result), result)
+function greet(name, greeting = 2) { return greeting; }
+let result = (greet("a", 5));
+console.log(type(result), result);
 --- out
 number 5
 
 === function-arity-allows-defaults-and-variety-3
-function noArgs() { return 3 }
-result = (noArgs())
-console.log(type(result), result)
+function noArgs() { return 3; }
+let result = (noArgs());
+console.log(type(result), result);
 --- out
 number 3
 
 === function-arity-allows-defaults-and-variety-4
-function foo(a, b) { return a + b }
-result = (foo(1, 2, 3))
-console.log(type(result), result)
+function foo(a, b) { return a + b; }
+let result = (foo(1, 2, 3));
+console.log(type(result), result);
 --- out
 number 3
 
 === function-arity-allows-defaults-and-variety-5
-function first(a) { return a }
-result = (first(1, 2, 3))
-console.log(type(result), result)
+function first(a) { return a; }
+let result = (first(1, 2, 3));
+console.log(type(result), result);
 --- out
 number 1
 
 === rest-parameters-1
-function sum(...nums) { total = 0
-for (n in nums) { total = total + n }
-return total }
-result = (sum(1, 2, 3))
-console.log(type(result), result)
+function sum(...nums) { let total = 0;
+for (let n in nums) { total = total + n; }
+return total; }
+let result = (sum(1, 2, 3));
+console.log(type(result), result);
 --- out
 number 6
 
 === rest-parameters-2
-function sum(...nums) { total = 0
-for (n in nums) { total = total + n }
-return total }
-result = (sum())
-console.log(type(result), result)
+function sum(...nums) { let total = 0;
+for (let n in nums) { total = total + n; }
+return total; }
+let result = (sum());
+console.log(type(result), result);
 --- out
 number 0
 
 === rest-parameters-3
-function f(a, b = 10, ...rest) { return a + b + rest.length() }
-result = (f(1, 2, 3, 4, 5))
-console.log(type(result), result)
+function f(a, b = 10, ...rest) { return a + b + rest.length(); }
+let result = (f(1, 2, 3, 4, 5));
+console.log(type(result), result);
 --- out
 number 6
 
 === rest-parameters-4
-function first(...args) { return args[0] }
-result = (first(...[7, 8, 9]))
-console.log(type(result), result)
+function first(...args) { return args[0]; }
+let result = (first(...[7, 8, 9]));
+console.log(type(result), result);
 --- out
 number 7
 
 === rest-parameters-5
-class Calc { sum(...nums) { total = 0
-for (n in nums) { total = total + n }
-return total } }
-result = (new Calc().sum(1, 2, 3, 4))
-console.log(type(result), result)
+class Calc { sum(...nums) { let total = 0;
+for (let n in nums) { total = total + n; }
+return total; } }
+let result = (new Calc().sum(1, 2, 3, 4));
+console.log(type(result), result);
 --- out
 number 10
 
 === rest-parameters-6
-function collect(...items) { items.push(99)
-return items }
-collect(1, 2)
-result = (collect(3, 4))
-console.log(type(result), result)
+function collect(...items) { items.push(99);
+return items; }
+collect(1, 2);
+let result = (collect(3, 4));
+console.log(type(result), result);
 --- out
 list [3, 4, 99]
 
 === spread-expressions-1
-function add(a, b, c) { return a + b + c }
-result = (add(...[1, 2, 3]))
-console.log(type(result), result)
+function add(a, b, c) { return a + b + c; }
+let result = (add(...[1, 2, 3]));
+console.log(type(result), result);
 --- out
 number 6
 
 === spread-expressions-2
-function add(a, b, c) { return a + b + c }
-result = (add(1, ...[2, 3]))
-console.log(type(result), result)
+function add(a, b, c) { return a + b + c; }
+let result = (add(1, ...[2, 3]));
+console.log(type(result), result);
 --- out
 number 6
 
 === spread-expressions-3
-list = [...[1, 2], ...[3, 4], 5]
-result = (list.length())
-console.log(type(result), result)
+let list = [...[1, 2], ...[3, 4], 5];
+let result = (list.length());
+console.log(type(result), result);
 --- out
 number 5
 
 === spread-expression-errors-1
-f = function(a) { return a }
-f(...5)
+let f = function(a) { return a; };
+f(...5);
 --- err
 type error: cannot spread number, only a list
  --> main.gs:2:3
   |
-2 | f(...5)
+2 | f(...5);
   |   ^^^
   |
   = help: `...` expands a list's elements in place, as in `f(...list)` or `[...list, 1]`
 
 === spread-expression-errors-2
-x = ...[1, 2]
+let x = ...[1, 2];
 --- err
 syntax error: `...` can only be used in a call's arguments or a list literal
- --> main.gs:1:5
+ --> main.gs:1:9
   |
-1 | x = ...[1, 2]
-  |     ^^^
+1 | let x = ...[1, 2];
+  |         ^^^
 
 === assign-1
-a = 5;
-result = (a)
-console.log(type(result), result)
+let a = 5;
+let result = (a);
+console.log(type(result), result);
 --- out
 number 5
 
 === assign-2
-a = 5 * 5;
-result = (a)
-console.log(type(result), result)
+let a = 5 * 5;
+let result = (a);
+console.log(type(result), result);
 --- out
 number 25
 
 === assign-3
-a = 5; b = a;
-result = (b)
-console.log(type(result), result)
+let a = 5; let b = a;
+let result = (b);
+console.log(type(result), result);
 --- out
 number 5
 
 === assign-4
-a = 5; b = a; c = a + b + 5;
-result = (c)
-console.log(type(result), result)
+let a = 5; let b = a; let c = a + b + 5;
+let result = (c);
+console.log(type(result), result);
 --- out
 number 15
 
 === assign-5
-a = 5; a = 10;
-result = (a)
-console.log(type(result), result)
+let a = 5; a = 10;
+let result = (a);
+console.log(type(result), result);
 --- out
 number 10
 
 === list-pattern-assignment-1
-[a, b] = [1, 2];
-result = (a)
-console.log(type(result), result)
+let [a, b] = [1, 2];
+let result = (a);
+console.log(type(result), result);
 --- out
 number 1
 
 === list-pattern-assignment-2
-[a, b] = [1, 2];
-result = (b)
-console.log(type(result), result)
+let [a, b] = [1, 2];
+let result = (b);
+console.log(type(result), result);
 --- out
 number 2
 
 === list-pattern-assignment-3
-a = 100; [a, b] = [1, 2];
-result = (a)
-console.log(type(result), result)
+let a = 100; let b; [a, b] = [1, 2];
+let result = (a);
+console.log(type(result), result);
 --- out
 number 1
 
 === list-pattern-assignment-4
-[a, b] = [1, 2, 3];
-result = (a + b)
-console.log(type(result), result)
+let [a, b] = [1, 2, 3];
+let result = (a + b);
+console.log(type(result), result);
 --- out
 number 3
 
 === list-pattern-assignment-5
-[a, b, c] = [1, 2];
-result = (c == null)
-console.log(type(result), result)
+let [a, b, c] = [1, 2];
+let result = (c == null);
+console.log(type(result), result);
 --- out
 boolean true
 
 === map-pattern-assignment-1
-{x, y} = {x: 100, y: 200};
-result = (x)
-console.log(type(result), result)
+let {x, y} = {x: 100, y: 200};
+let result = (x);
+console.log(type(result), result);
 --- out
 number 100
 
 === map-pattern-assignment-2
-{x, y} = {x: 100, y: 200};
-result = (y)
-console.log(type(result), result)
+let {x, y} = {x: 100, y: 200};
+let result = (y);
+console.log(type(result), result);
 --- out
 number 200
 
 === map-pattern-assignment-3
-{p: renamed} = {p: 5};
-result = (renamed)
-console.log(type(result), result)
+let {p: renamed} = {p: 5};
+let result = (renamed);
+console.log(type(result), result);
 --- out
 number 5
 
 === map-pattern-assignment-4
-{x, y} = {x: 1};
-result = (y == null)
-console.log(type(result), result)
+let {x, y} = {x: 1};
+let result = (y == null);
+console.log(type(result), result);
 --- out
 boolean true
 
 === destructuring-assignment-errors-1
-[a, b] = 5
+let [a, b] = 5;
 --- err
 type error: cannot destructure number as a list
- --> main.gs:1:1
+ --> main.gs:1:5
   |
-1 | [a, b] = 5
-  | ^
+1 | let [a, b] = 5;
+  |     ^
   |
   = help: a list pattern needs a list on the right of `=`
 
 === destructuring-assignment-errors-2
-{x, y} = 5
+let {x, y} = 5;
 --- err
 type error: cannot destructure number as a map
- --> main.gs:1:1
+ --> main.gs:1:5
   |
-1 | {x, y} = 5
-  | ^
+1 | let {x, y} = 5;
+  |     ^
   |
   = help: a map pattern needs a map on the right of `=`
 
 === numbers-1
-result = (5)
-console.log(type(result), result)
+let result = (5);
+console.log(type(result), result);
 --- out
 number 5
 
 === numbers-2
-result = (10)
-console.log(type(result), result)
+let result = (10);
+console.log(type(result), result);
 --- out
 number 10
 
 === numbers-3
-result = (-5)
-console.log(type(result), result)
+let result = (-5);
+console.log(type(result), result);
 --- out
 number -5
 
 === numbers-4
-result = (-10)
-console.log(type(result), result)
+let result = (-10);
+console.log(type(result), result);
 --- out
 number -10
 
 === numbers-5
-result = (5 + 5 + 5 + 5 - 10)
-console.log(type(result), result)
+let result = (5 + 5 + 5 + 5 - 10);
+console.log(type(result), result);
 --- out
 number 10
 
 === numbers-6
-result = (2 * 2 * 2 * 2 * 2)
-console.log(type(result), result)
+let result = (2 * 2 * 2 * 2 * 2);
+console.log(type(result), result);
 --- out
 number 32
 
 === numbers-7
-result = (-50 + 100 + -50)
-console.log(type(result), result)
+let result = (-50 + 100 + -50);
+console.log(type(result), result);
 --- out
 number 0
 
 === numbers-8
-result = (5 * 2 + 10)
-console.log(type(result), result)
+let result = (5 * 2 + 10);
+console.log(type(result), result);
 --- out
 number 20
 
 === numbers-9
-result = (5 + 2 * 10)
-console.log(type(result), result)
+let result = (5 + 2 * 10);
+console.log(type(result), result);
 --- out
 number 25
 
 === numbers-10
-result = (20 + 2 * -10)
-console.log(type(result), result)
+let result = (20 + 2 * -10);
+console.log(type(result), result);
 --- out
 number 0
 
 === numbers-11
-result = (50 / 2 * 2 + 10)
-console.log(type(result), result)
+let result = (50 / 2 * 2 + 10);
+console.log(type(result), result);
 --- out
 number 60
 
 === numbers-12
-result = (2 * (5 + 10))
-console.log(type(result), result)
+let result = (2 * (5 + 10));
+console.log(type(result), result);
 --- out
 number 30
 
 === numbers-13
-result = (3 * 3 * 3 + 10)
-console.log(type(result), result)
+let result = (3 * 3 * 3 + 10);
+console.log(type(result), result);
 --- out
 number 37
 
 === numbers-14
-result = (3 * (3 * 3) + 10)
-console.log(type(result), result)
+let result = (3 * (3 * 3) + 10);
+console.log(type(result), result);
 --- out
 number 37
 
 === numbers-15
-result = ((5 + 10 * 2 + 15 / 3) * 2 + -10)
-console.log(type(result), result)
+let result = ((5 + 10 * 2 + 15 / 3) * 2 + -10);
+console.log(type(result), result);
 --- out
 number 50
 
 === numbers-16
-x = 5; x += 1;
-result = (x)
-console.log(type(result), result)
+let x = 5; x += 1;
+let result = (x);
+console.log(type(result), result);
 --- out
 number 6
 
 === numbers-17
-x = 5; x -= 1;
-result = (x)
-console.log(type(result), result)
+let x = 5; x -= 1;
+let result = (x);
+console.log(type(result), result);
 --- out
 number 4
 
 === numbers-18
-x = 5; x *= 2;
-result = (x)
-console.log(type(result), result)
+let x = 5; x *= 2;
+let result = (x);
+console.log(type(result), result);
 --- out
 number 10
 
 === numbers-19
-x = 10; x /= 2;
-result = (x)
-console.log(type(result), result)
+let x = 10; x /= 2;
+let result = (x);
+console.log(type(result), result);
 --- out
 number 5
 
 === numbers-20
-x = 0; x++;
-result = (x)
-console.log(type(result), result)
+let x = 0; x++;
+let result = (x);
+console.log(type(result), result);
 --- out
 number 1
 
 === numbers-21
-x = 6; x--;
-result = (x)
-console.log(type(result), result)
+let x = 6; x--;
+let result = (x);
+console.log(type(result), result);
 --- out
 number 5
 
 === numbers-22
-class Counter { score = 0
+class Counter { score = 0;
 add() { this.score++ } }
-c = new Counter()
-c.add()
-c.add()
-c.add()
-result = (c.score)
-console.log(type(result), result)
+let c = new Counter();
+c.add();
+c.add();
+c.add();
+let result = (c.score);
+console.log(type(result), result);
 --- out
 number 3
 
 === numbers-23
-list = [5]; list[0]++;
-result = (list[0])
-console.log(type(result), result)
+let list = [5]; list[0]++;
+let result = (list[0]);
+console.log(type(result), result);
 --- out
 number 6
 
 === numbers-24
-x = 5;
-result = (x++)
-console.log(type(result), result)
+let x = 5;
+let result = (x++);
+console.log(type(result), result);
 --- out
 number 5
 
 === numbers-25
-x = 5;
-result = (x--)
-console.log(type(result), result)
+let x = 5;
+let result = (x--);
+console.log(type(result), result);
 --- out
 number 5
 
 === numbers-26
-x = 5; y = x++;
-result = (y)
-console.log(type(result), result)
+let x = 5; let y = x++;
+let result = (y);
+console.log(type(result), result);
 --- out
 number 5
 
 === numbers-27
-list = ["a", "b"]; i = 0; list[i++];
-result = (i)
-console.log(type(result), result)
+let list = ["a", "b"]; let i = 0; list[i++];
+let result = (i);
+console.log(type(result), result);
 --- out
 number 1
 
 === numbers-28
-list = [0]; for (i = 0; i < 3; list[0]++) { i++ };
-result = (list[0])
-console.log(type(result), result)
+let list = [0]; for (let i = 0; i < 3; list[0]++) { i++ };
+let result = (list[0]);
+console.log(type(result), result);
 --- out
 number 3
 
 === numbers-29
-class Counter { count = 0 }
-c = new Counter()
-for (i = 0; i < 3; c.count++) { i++ }
-result = (c.count)
-console.log(type(result), result)
+class Counter { count = 0; }
+let c = new Counter();
+for (let i = 0; i < 3; c.count++) { i++ }
+let result = (c.count);
+console.log(type(result), result);
 --- out
 number 3
 
 === numbers-30
-list = [0]; for (i = 0; i < 3; list[0] += 1) { i++ };
-result = (list[0])
-console.log(type(result), result)
+let list = [0]; for (let i = 0; i < 3; list[0] += 1) { i++ };
+let result = (list[0]);
+console.log(type(result), result);
 --- out
 number 3
 
 === map-shorthand-keys-1
-name = "Fido"; age = 3; pet = {name, age};
-result = (pet.get("age"))
-console.log(type(result), result)
+let name = "Fido"; let age = 3; let pet = {name, age};
+let result = (pet.get("age"));
+console.log(type(result), result);
 --- out
 number 3
 
 === map-shorthand-keys-2
-x = 1; y = 2; m = {x, y: 5};
-result = (m.get("y"))
-console.log(type(result), result)
+let x = 1; let y = 2; let m = {x, y: 5};
+let result = (m.get("y"));
+console.log(type(result), result);
 --- out
 number 5
 
 === map-shorthand-keys-3
-name = "Fido"; pet = {name};
-result = (pet.get("name"))
-console.log(type(result), result)
+let name = "Fido"; let pet = {name};
+let result = (pet.get("name"));
+console.log(type(result), result);
 --- out
 string Fido
 
 === class-statement-1
-result = (class Foo {})
-console.log(type(result), result)
+let result = (class Foo {});
+console.log(type(result), result);
 --- out
 class class
 
 === class-statement-2
-result = (class Foo {
+let result = (class Foo {
 			bar() {
-				true
+				true;
 			}
-		})
-console.log(type(result), result)
+		});
+console.log(type(result), result);
 --- out
 class class
 
 === for-expressions-1
-x = 10; for (x = y; x > 0; x = x - 1) { x }
+let x = 10; for (let x = y; x > 0; x = x - 1) { x }
 --- err
 name error: `y` is not defined
- --> main.gs:1:18
+ --> main.gs:1:26
   |
-1 | x = 10; for (x = y; x > 0; x = x - 1) { x }
-  |                  ^
+1 | let x = 10; for (let x = y; x > 0; x = x - 1) { x }
+  |                          ^
   |
   = help: did you mean `x`?
 
 === for-expressions-2
-for (x = 0; x < 10; x = x + 1) { y }
+for (let x = 0; x < 10; x = x + 1) { y }
 --- err
 name error: `y` is not defined
- --> main.gs:1:34
+ --> main.gs:1:38
   |
-1 | for (x = 0; x < 10; x = x + 1) { y }
-  |                                  ^
+1 | for (let x = 0; x < 10; x = x + 1) { y }
+  |                                      ^
   |
   = help: did you mean `x`?
 
 === for-expressions-3
-bar = true; for (x = 0; x < 10; x = x + 1) { y; print(bar) }
+let bar = true; for (let x = 0; x < 10; x = x + 1) { y; print(bar); }
 --- err
 name error: `y` is not defined
- --> main.gs:1:46
+ --> main.gs:1:54
   |
-1 | bar = true; for (x = 0; x < 10; x = x + 1) { y; print(bar) }
-  |                                              ^
+1 | let bar = true; for (let x = 0; x < 10; x = x + 1) { y; print(bar); }
+  |                                                      ^
   |
   = help: did you mean `x`?
 
 === for-in-expressions
-list = [1, 2, 3]; for(x in lists) { x }
+let list = [1, 2, 3]; for(let x in lists) { x }
 --- err
 name error: `lists` is not defined
- --> main.gs:1:28
+ --> main.gs:1:36
   |
-1 | list = [1, 2, 3]; for(x in lists) { x }
-  |                            ^^^^^
+1 | let list = [1, 2, 3]; for(let x in lists) { x }
+  |                                    ^^^^^
   |
   = help: did you mean `list`?
 
 === range-expressions-1
-result = (1 .. 0)
-console.log(type(result), result)
+let result = (1 .. 0);
+console.log(type(result), result);
 --- out
 list []
 
 === range-expressions-2
-result = (-1 .. 0)
-console.log(type(result), result)
+let result = (-1 .. 0);
+console.log(type(result), result);
 --- out
 list [-1, 0]
 
 === range-expressions-3
-result = (1 .. 1)
-console.log(type(result), result)
+let result = (1 .. 1);
+console.log(type(result), result);
 --- out
 list [1]
 
 === range-expressions-4
-result = (1 .. 5)
-console.log(type(result), result)
+let result = (1 .. 5);
+console.log(type(result), result);
 --- out
 list [1, 2, 3, 4, 5]
 
@@ -715,156 +697,156 @@ list [1, 2, 3, 4, 5]
 while (false) { }
 
 === while-expressions-2
-n = 0; while (n < 10) { n = n + 1 };
-result = (n)
-console.log(type(result), result)
+let n = 0; while (n < 10) { n = n + 1; };
+let result = (n);
+console.log(type(result), result);
 --- out
 number 10
 
 === while-expressions-3
-n = 10; while (n > 0) { n = n - 1 };
-result = (n)
-console.log(type(result), result)
+let n = 10; while (n > 0) { n = n - 1; };
+let result = (n);
+console.log(type(result), result);
 --- out
 number 0
 
 === while-expressions-4
-n = 0; while (n < 10) { n = n + 1 }
+let n = 0; while (n < 10) { n = n + 1; }
 
 === while-expressions-5
-n = 10; while (n > 0) { n = n - 1 }
+let n = 10; while (n > 0) { n = n - 1; }
 
 === while-expressions-6
 while (true) { break }
 
 === class-properties
-import "ghost:math"
+import "ghost:math";
 
 class Circle {
 	constructor(area) {
-		this.area = area
+		this.area = area;
 	}
 
 	area() {
-		return math.pi * this.area * this.area
+		return math.pi * this.area * this.area;
 	}
 }
 
-test = new Circle(10)
+let test = new Circle(10);
 
-return test.area()
+return test.area();
 
 === trait-method-lookup-1
 trait Greet {
 	greet() {
-		return 1
+		return 1;
 	}
 }
 
 class Person {
-	use Greet
+	use Greet;
 }
 
-p = new Person()
-result = (p.greet())
-console.log(type(result), result)
+let p = new Person();
+let result = (p.greet());
+console.log(type(result), result);
 --- out
 number 1
 
 === trait-method-lookup-2
 trait First {
 	first() {
-		return 1
+		return 1;
 	}
 }
 
 trait Second {
 	second() {
-		return 2
+		return 2;
 	}
 }
 
 class Thing {
-	use First
-	use Second
+	use First;
+	use Second;
 }
 
-t = new Thing()
-result = (t.second())
-console.log(type(result), result)
+let t = new Thing();
+let result = (t.second());
+console.log(type(result), result);
 --- out
 number 2
 
 === trait-method-lookup-3
 trait Add {
 	add() {
-		return 10
+		return 10;
 	}
 }
 
 trait Multiply {
 	multiply() {
-		return 20
+		return 20;
 	}
 }
 
 class Calculator {
-	use Add
-	use Multiply
+	use Add;
+	use Multiply;
 }
 
-c = new Calculator()
-result = (c.add() + c.multiply())
-console.log(type(result), result)
+let c = new Calculator();
+let result = (c.add() + c.multiply());
+console.log(type(result), result);
 --- out
 number 30
 
 === trait-method-lookup-4
 trait First {
 	first() {
-		return 1
+		return 1;
 	}
 }
 
 trait Second {
 	second() {
-		return 2
+		return 2;
 	}
 }
 
 trait Third {
 	third() {
-		return 3
+		return 3;
 	}
 }
 
 class Thing {
-	use First, Second, Third
+	use First, Second, Third;
 }
 
-t = new Thing()
-result = (t.first() + t.second() + t.third())
-console.log(type(result), result)
+let t = new Thing();
+let result = (t.first() + t.second() + t.third());
+console.log(type(result), result);
 --- out
 number 6
 
 === inherited-properties-1
 class Animal {
-	species = 42
+	species = 42;
 }
 
 class Dog extends Animal {
 }
 
-d = new Dog()
-result = (d.species)
-console.log(type(result), result)
+let d = new Dog();
+let result = (d.species);
+console.log(type(result), result);
 --- out
 number 42
 
 === inherited-properties-2
 class Animal {
-	legs = 4
+	legs = 4;
 }
 
 class Mammal extends Animal {
@@ -873,47 +855,47 @@ class Mammal extends Animal {
 class Dog extends Mammal {
 }
 
-d = new Dog()
-result = (d.legs)
-console.log(type(result), result)
+let d = new Dog();
+let result = (d.legs);
+console.log(type(result), result);
 --- out
 number 4
 
 === inherited-properties-3
 class Animal {
-	sound = 1
+	sound = 1;
 }
 
 class Dog extends Animal {
-	sound = 2
+	sound = 2;
 }
 
-d = new Dog()
-result = (d.sound)
-console.log(type(result), result)
+let d = new Dog();
+let result = (d.sound);
+console.log(type(result), result);
 --- out
 number 2
 
 === inherited-constructor-1
 class Animal {
 	constructor(legs) {
-		this.legs = legs
+		this.legs = legs;
 	}
 }
 
 class Dog extends Animal {
 }
 
-d = new Dog(4)
-result = (d.legs)
-console.log(type(result), result)
+let d = new Dog(4);
+let result = (d.legs);
+console.log(type(result), result);
 --- out
 number 4
 
 === inherited-constructor-2
 class Animal {
 	constructor(legs) {
-		this.legs = legs
+		this.legs = legs;
 	}
 }
 
@@ -923,863 +905,861 @@ class Mammal extends Animal {
 class Dog extends Mammal {
 }
 
-d = new Dog(4)
-result = (d.legs)
-console.log(type(result), result)
+let d = new Dog(4);
+let result = (d.legs);
+console.log(type(result), result);
 --- out
 number 4
 
 === inherited-constructor-3
 class Animal {
 	constructor(legs) {
-		this.legs = legs
+		this.legs = legs;
 	}
 }
 
 class Dog extends Animal {
 	constructor(legs) {
-		this.legs = legs * 2
+		this.legs = legs * 2;
 	}
 }
 
-d = new Dog(4)
-result = (d.legs)
-console.log(type(result), result)
+let d = new Dog(4);
+let result = (d.legs);
+console.log(type(result), result);
 --- out
 number 8
 
 === this-outside-class-1
-this
+this;
 --- err
 name error: `this` can only be used inside a class
  --> main.gs:1:1
   |
-1 | this
+1 | this;
   | ^^^^
 
 === this-outside-class-2
-function foo() { return this } foo()
+function foo() { return this; } foo();
 --- err
 name error: `this` can only be used inside a class
  --> main.gs:1:25
   |
-1 | function foo() { return this } foo()
+1 | function foo() { return this; } foo();
   |                         ^^^^
   |
-  = in foo(), called at main.gs:1:32
+  = in foo(), called at main.gs:1:33
 
 === this-outside-class-3
-this.name
+this.name;
 --- err
 name error: `this` can only be used inside a class
  --> main.gs:1:1
   |
-1 | this.name
+1 | this.name;
   | ^^^^
 
 === bang-operator-1
-result = (!true)
-console.log(type(result), result)
+let result = (!true);
+console.log(type(result), result);
 --- out
 boolean false
 
 === bang-operator-2
-result = (!false)
-console.log(type(result), result)
+let result = (!false);
+console.log(type(result), result);
 --- out
 boolean true
 
 === bang-operator-3
-result = (!null)
-console.log(type(result), result)
+let result = (!null);
+console.log(type(result), result);
 --- out
 boolean true
 
 === bang-operator-4
-result = (!!true)
-console.log(type(result), result)
+let result = (!!true);
+console.log(type(result), result);
 --- out
 boolean true
 
 === bang-operator-5
-result = (!!false)
-console.log(type(result), result)
+let result = (!!false);
+console.log(type(result), result);
 --- out
 boolean false
 
 === bang-operator-6
-result = (!("a" != "a"))
-console.log(type(result), result)
+let result = (!("a" != "a"));
+console.log(type(result), result);
 --- out
 boolean true
 
 === bang-operator-7
-result = (!("a" == "a"))
-console.log(type(result), result)
+let result = (!("a" == "a"));
+console.log(type(result), result);
 --- out
 boolean false
 
 === bang-operator-8
-result = (!("a" == "b"))
-console.log(type(result), result)
+let result = (!("a" == "b"));
+console.log(type(result), result);
 --- out
 boolean true
 
 === bang-operator-9
-result = (!(1 != 1))
-console.log(type(result), result)
+let result = (!(1 != 1));
+console.log(type(result), result);
 --- out
 boolean true
 
 === bang-operator-10
-result = (!(1 == 1))
-console.log(type(result), result)
+let result = (!(1 == 1));
+console.log(type(result), result);
 --- out
 boolean false
 
 === bang-operator-11
-result = (!("abc".startsWith("x")))
-console.log(type(result), result)
+let result = (!("abc".startsWith("x")));
+console.log(type(result), result);
 --- out
 boolean true
 
 === bang-operator-12
-result = (!("abc".startsWith("a")))
-console.log(type(result), result)
+let result = (!("abc".startsWith("a")));
+console.log(type(result), result);
 --- out
 boolean false
 
 === bang-operator-13
-result = (!5)
-console.log(type(result), result)
+let result = (!5);
+console.log(type(result), result);
 --- out
 boolean false
 
 === bang-operator-14
-result = (!0)
-console.log(type(result), result)
+let result = (!0);
+console.log(type(result), result);
 --- out
 boolean false
 
 === bang-operator-15
-result = (!"abc")
-console.log(type(result), result)
+let result = (!"abc");
+console.log(type(result), result);
 --- out
 boolean false
 
 === bang-operator-16
-result = (!"")
-console.log(type(result), result)
+let result = (!"");
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-1
-result = (1 + 2)
-console.log(type(result), result)
+let result = (1 + 2);
+console.log(type(result), result);
 --- out
 number 3
 
 === optimizer-preserves-semantics-2
-result = (10 - 4)
-console.log(type(result), result)
+let result = (10 - 4);
+console.log(type(result), result);
 --- out
 number 6
 
 === optimizer-preserves-semantics-3
-result = (6 * 7)
-console.log(type(result), result)
+let result = (6 * 7);
+console.log(type(result), result);
 --- out
 number 42
 
 === optimizer-preserves-semantics-4
-result = (7 % 3)
-console.log(type(result), result)
+let result = (7 % 3);
+console.log(type(result), result);
 --- out
 number 1
 
 === optimizer-preserves-semantics-5
-result = (-(3 * 4))
-console.log(type(result), result)
+let result = (-(3 * 4));
+console.log(type(result), result);
 --- out
 number -12
 
 === optimizer-preserves-semantics-6
-result = (2 * 3 + 4 * 5 - 6)
-console.log(type(result), result)
+let result = (2 * 3 + 4 * 5 - 6);
+console.log(type(result), result);
 --- out
 number 20
 
 === optimizer-preserves-semantics-7
-result = (1.5 + 2.5)
-console.log(type(result), result)
+let result = (1.5 + 2.5);
+console.log(type(result), result);
 --- out
 number 4
 
 === optimizer-preserves-semantics-8
-result = (1 + 2.5)
-console.log(type(result), result)
+let result = (1 + 2.5);
+console.log(type(result), result);
 --- out
 number 3.5
 
 === optimizer-preserves-semantics-9
-result = (6 / 3)
-console.log(type(result), result)
+let result = (6 / 3);
+console.log(type(result), result);
 --- out
 number 2
 
 === optimizer-preserves-semantics-10
-result = (7 / 2)
-console.log(type(result), result)
+let result = (7 / 2);
+console.log(type(result), result);
 --- out
 number 3.5
 
 === optimizer-preserves-semantics-11
-result = (2147483647 * 2147483647)
-console.log(type(result), result)
+let result = (2147483647 * 2147483647);
+console.log(type(result), result);
 --- out
 number 4611686014132420609
 
 === optimizer-preserves-semantics-12
-result = (-9223372036854775807 - 1)
-console.log(type(result), result)
+let result = (-9223372036854775807 - 1);
+console.log(type(result), result);
 --- out
 number -9223372036854775808
 
 === optimizer-preserves-semantics-13
-result = (1 < 2)
-console.log(type(result), result)
+let result = (1 < 2);
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-14
-result = (2 <= 2)
-console.log(type(result), result)
+let result = (2 <= 2);
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-15
-result = (3 > 4)
-console.log(type(result), result)
+let result = (3 > 4);
+console.log(type(result), result);
 --- out
 boolean false
 
 === optimizer-preserves-semantics-16
-result = (1 == 1)
-console.log(type(result), result)
+let result = (1 == 1);
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-17
-result = (1 != 1)
-console.log(type(result), result)
+let result = (1 != 1);
+console.log(type(result), result);
 --- out
 boolean false
 
 === optimizer-preserves-semantics-18
-result = (1.0 == 1)
-console.log(type(result), result)
+let result = (1.0 == 1);
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-19
-result = ("a" == "a")
-console.log(type(result), result)
+let result = ("a" == "a");
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-20
-result = ("a" < "b")
-console.log(type(result), result)
+let result = ("a" < "b");
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-21
-result = ("a" != "b")
-console.log(type(result), result)
+let result = ("a" != "b");
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-22
-result = (true and false)
-console.log(type(result), result)
+let result = (true and false);
+console.log(type(result), result);
 --- out
 boolean false
 
 === optimizer-preserves-semantics-23
-result = (true or false)
-console.log(type(result), result)
+let result = (true or false);
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-24
-result = (true == true)
-console.log(type(result), result)
+let result = (true == true);
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-25
-result = (false != true)
-console.log(type(result), result)
+let result = (false != true);
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-26
-result = (!(1 == 2))
-console.log(type(result), result)
+let result = (!(1 == 2));
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-27
-result = ("hello" + " " + "world")
-console.log(type(result), result)
+let result = ("hello" + " " + "world");
+console.log(type(result), result);
 --- out
 string hello world
 
 === optimizer-preserves-semantics-28
-result = ("" + "a")
-console.log(type(result), result)
+let result = ("" + "a");
+console.log(type(result), result);
 --- out
 string a
 
 === optimizer-preserves-semantics-29
-result = (`hello`)
-console.log(type(result), result)
+let result = (`hello`);
+console.log(type(result), result);
 --- out
 string hello
 
 === optimizer-preserves-semantics-30
-result = (`count: ${1 + 2}`)
-console.log(type(result), result)
+let result = (`count: ${1 + 2}`);
+console.log(type(result), result);
 --- out
 string count: 3
 
 === optimizer-preserves-semantics-31
-x = 5
-result = (`x is ${x}`)
-console.log(type(result), result)
+let x = 5;
+let result = (`x is ${x}`);
+console.log(type(result), result);
 --- out
 string x is 5
 
 === optimizer-preserves-semantics-32
-1 % 0
+1 % 0;
 --- err
 value error: cannot take the remainder of a division by zero
  --> main.gs:1:3
   |
-1 | 1 % 0
+1 | 1 % 0;
   |   ^
 
 === optimizer-preserves-semantics-33
-1.0 / 0.0
+1.0 / 0.0;
 --- err
 value error: cannot divide by zero
  --> main.gs:1:5
   |
-1 | 1.0 / 0.0
+1 | 1.0 / 0.0;
   |     ^
 
 === optimizer-preserves-semantics-34
-1 + true
+1 + true;
 --- err
 type error: cannot use `+` between number and boolean
  --> main.gs:1:3
   |
-1 | 1 + true
+1 | 1 + true;
   |   ^
 
 === optimizer-preserves-semantics-35
-"a" - "b"
+"a" - "b";
 --- err
 type error: cannot use `-` between two strings
  --> main.gs:1:5
   |
-1 | "a" - "b"
+1 | "a" - "b";
   |     ^
 
 === optimizer-preserves-semantics-36
-result = ((1 + 1) .. (2 + 3))
-console.log(type(result), result)
+let result = ((1 + 1) .. (2 + 3));
+console.log(type(result), result);
 --- out
 list [2, 3, 4, 5]
 
 === optimizer-preserves-semantics-37
-total = 0
-		 for (i = 0; i < 2 * 5; i = i + 1) { total = total + (3 * 4) }
-result = (total)
-console.log(type(result), result)
+let total = 0;
+		 for (let i = 0; i < 2 * 5; i = i + 1) { total = total + (3 * 4); }
+let result = (total);
+console.log(type(result), result);
 --- out
 number 120
 
 === optimizer-preserves-semantics-38
-function f(a = 2 * 3) { return a + (1 + 1) }
-result = (f())
-console.log(type(result), result)
+function f(a = 2 * 3) { return a + (1 + 1); }
+let result = (f());
+console.log(type(result), result);
 --- out
 number 8
 
 === optimizer-preserves-semantics-39
-result = (if (1 + 1 == 2) { "yes" } else { "no" })
-console.log(type(result), result)
+let result = (if (1 + 1 == 2) { "yes" } else { "no" });
+console.log(type(result), result);
 --- out
 string yes
 
 === optimizer-preserves-semantics-40
-x = 5 while (x > 5 - 5) { x = x - 1 }
-result = (x)
-console.log(type(result), result)
+let x = 5; while (x > 5 - 5) { x = x - 1; }
+let result = (x);
+console.log(type(result), result);
 --- out
 number 0
 
 === optimizer-preserves-semantics-41 [V11]
-result = ([1 + 1, 2 * 2, "a" + "b"])
-console.log(type(result), result)
+let result = ([1 + 1, 2 * 2, "a" + "b"]);
+console.log(type(result), result);
 --- out
 list [2, 4, "ab"]
---- go out
-list [2, 4, ab]
 
 === optimizer-preserves-semantics-42
-m = {"k": 3 * 3}
-result = (m["k"])
-console.log(type(result), result)
+let m = {"k": 3 * 3};
+let result = (m["k"]);
+console.log(type(result), result);
 --- out
 number 9
 
 === optimizer-preserves-semantics-43
-result = ((1 == 1) ? "t" : "f")
-console.log(type(result), result)
+let result = ((1 == 1) ? "t" : "f");
+console.log(type(result), result);
 --- out
 string t
 
 === optimizer-preserves-semantics-44
-import "ghost:math"
-result = (math.pi > 3)
-console.log(type(result), result)
+import "ghost:math";
+let result = (math.pi > 3);
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-45
-import "ghost:math"
-result = (math.floor(3.7))
-console.log(type(result), result)
+import "ghost:math";
+let result = (math.floor(3.7));
+console.log(type(result), result);
 --- out
 number 3
 
 === optimizer-preserves-semantics-46
-result = (type(5))
-console.log(type(result), result)
+let result = (type(5));
+console.log(type(result), result);
 --- out
 string number
 
 === optimizer-preserves-semantics-47
-result = (type("a"))
-console.log(type(result), result)
+let result = (type("a"));
+console.log(type(result), result);
 --- out
 string string
 
 === optimizer-preserves-semantics-48
-result = (type([1]))
-console.log(type(result), result)
+let result = (type([1]));
+console.log(type(result), result);
 --- out
 string list
 
 === optimizer-preserves-semantics-49
-import "ghost:math"
-result = (math.abs(-4))
-console.log(type(result), result)
+import "ghost:math";
+let result = (math.abs(-4));
+console.log(type(result), result);
 --- out
 number 4
 
 === optimizer-preserves-semantics-50
-import "ghost:math" x = math.pi
-result = (x > 3)
-console.log(type(result), result)
+import "ghost:math"; let x = math.pi;
+let result = (x > 3);
+console.log(type(result), result);
 --- out
 boolean true
 
 === optimizer-preserves-semantics-51
-type = 5 type("a")
+let type = 5; type("a");
 --- err
 type error: cannot call number, which is not a function
- --> main.gs:1:10
+ --> main.gs:1:15
   |
-1 | type = 5 type("a")
-  |          ^^^^
+1 | let type = 5; type("a");
+  |               ^^^^
 
 === new-expression-1
 class Counter {
-	value() { return 7 }
+	value() { return 7; }
 }
-result = (new Counter().value())
-console.log(type(result), result)
+let result = (new Counter().value());
+console.log(type(result), result);
 --- out
 number 7
 
 === new-expression-2
 class Point {
 	constructor(x, y) {
-		this.x = x
-		this.y = y
+		this.x = x;
+		this.y = y;
 	}
 }
 
-p = new Point(3, 4)
-result = (p.x + p.y)
-console.log(type(result), result)
+let p = new Point(3, 4);
+let result = (p.x + p.y);
+console.log(type(result), result);
 --- out
 number 7
 
 === new-expression-3
 class Counter {
-	value() { return 7 }
+	value() { return 7; }
 }
 
-c = new Counter
-result = (c.value())
-console.log(type(result), result)
+let c = new Counter;
+let result = (c.value());
+console.log(type(result), result);
 --- out
 number 7
 
 === new-on-a-dotted-class-1
-class Counter { value() { return 7 } }
-m = {"Counter": Counter}
-result = (new m.Counter().value())
-console.log(type(result), result)
+class Counter { value() { return 7; } }
+let m = {"Counter": Counter};
+let result = (new m.Counter().value());
+console.log(type(result), result);
 --- out
 number 7
 
 === new-on-a-dotted-class-2
-class Point { constructor(x) { this.x = x } double() { return this.x * 2 } }
-m = {"Point": Point}
-result = (new m.Point(3).double())
-console.log(type(result), result)
+class Point { constructor(x) { this.x = x; } double() { return this.x * 2; } }
+let m = {"Point": Point};
+let result = (new m.Point(3).double());
+console.log(type(result), result);
 --- out
 number 6
 
 === new-on-a-dotted-class-3
-class Point { constructor(x) { this.x = x } }
-m = {"Point": Point}
-result = (new m.Point(5).x)
-console.log(type(result), result)
+class Point { constructor(x) { this.x = x; } }
+let m = {"Point": Point};
+let result = (new m.Point(5).x);
+console.log(type(result), result);
 --- out
 number 5
 
 === new-on-a-dotted-class-4
-class Point { constructor(x) { this.x = x } add(n) { return this.x + n } }
-m = {"Point": Point}
-result = (new m.Point(1).add(2).toString().length())
-console.log(type(result), result)
+class Point { constructor(x) { this.x = x; } add(n) { return this.x + n; } }
+let m = {"Point": Point};
+let result = (new m.Point(1).add(2).toString().length());
+console.log(type(result), result);
 --- out
 number 1
 
 === new-on-a-dotted-class-5
-class Point { constructor(x) { this.x = x } double() { return this.x * 2 } }
-m = {"nested": {"Point": Point}}
-result = (new m.nested.Point(4).double())
-console.log(type(result), result)
+class Point { constructor(x) { this.x = x; } double() { return this.x * 2; } }
+let m = {"nested": {"Point": Point}};
+let result = (new m.nested.Point(4).double());
+console.log(type(result), result);
 --- out
 number 8
 
 === super-method-calls-1
 class Animal {
-	legs() { return 4 }
+	legs() { return 4; }
 }
 
 class Dog extends Animal {
-	legs() { return super.legs() + 1 }
+	legs() { return super.legs() + 1; }
 }
-result = (new Dog().legs())
-console.log(type(result), result)
+let result = (new Dog().legs());
+console.log(type(result), result);
 --- out
 number 5
 
 === super-method-calls-2
 class A {
-	value() { return 1 }
+	value() { return 1; }
 }
 
 class B extends A {
-	value() { return super.value() + 10 }
+	value() { return super.value() + 10; }
 }
 
 class C extends B {
-	value() { return super.value() + 100 }
+	value() { return super.value() + 100; }
 }
-result = (new C().value())
-console.log(type(result), result)
+let result = (new C().value());
+console.log(type(result), result);
 --- out
 number 111
 
 === super-method-calls-3
 class A {
-	value() { return 1 }
+	value() { return 1; }
 }
 
 class B extends A {
 }
 
 class C extends B {
-	value() { return super.value() + 10 }
+	value() { return super.value() + 10; }
 }
-result = (new C().value())
-console.log(type(result), result)
+let result = (new C().value());
+console.log(type(result), result);
 --- out
 number 11
 
 === super-method-calls-4
 class Animal {
 	constructor(legs) {
-		this.legs = legs
+		this.legs = legs;
 	}
 }
 
 class Dog extends Animal {
 	constructor() {
-		super.constructor(4)
-		this.tails = 1
+		super.constructor(4);
+		this.tails = 1;
 	}
 }
 
-d = new Dog()
-result = (d.legs + d.tails)
-console.log(type(result), result)
+let d = new Dog();
+let result = (d.legs + d.tails);
+console.log(type(result), result);
 --- out
 number 5
 
 === super-method-calls-5
 class Animal {
-	legs() { return 4 }
-	total() { return this.legs() }
+	legs() { return 4; }
+	total() { return this.legs(); }
 }
 
 class Dog extends Animal {
-	legs() { return super.legs() * 2 }
+	legs() { return super.legs() * 2; }
 }
-result = (new Dog().total())
-console.log(type(result), result)
+let result = (new Dog().total());
+console.log(type(result), result);
 --- out
 number 8
 
 === super-method-calls-6
 class Animal {
-	sound() { return 1 }
+	sound() { return 1; }
 }
 
 class Dog extends Animal {
-	sound() { return 2 }
-	parentSound() { return super.sound() }
+	sound() { return 2; }
+	parentSound() { return super.sound(); }
 }
-result = (new Dog().parentSound())
-console.log(type(result), result)
+let result = (new Dog().parentSound());
+console.log(type(result), result);
 --- out
 number 1
 
 === per-instance-fields-1
 class Bag {
-	items = []
+	items = [];
 
-	add(item) { this.items.push(item) }
+	add(item) { this.items.push(item); }
 }
 
-a = new Bag()
-b = new Bag()
+let a = new Bag();
+let b = new Bag();
 
-a.add(1)
-a.add(2)
-result = (a.items.length() * 10 + b.items.length())
-console.log(type(result), result)
+a.add(1);
+a.add(2);
+let result = (a.items.length() * 10 + b.items.length());
+console.log(type(result), result);
 --- out
 number 20
 
 === per-instance-fields-2
 class Counter {
-	count = 0
+	count = 0;
 
-	bump() { this.count = this.count + 1 }
+	bump() { this.count = this.count + 1; }
 }
 
-a = new Counter()
-b = new Counter()
+let a = new Counter();
+let b = new Counter();
 
-a.bump()
-a.bump()
-result = (a.count * 10 + b.count)
-console.log(type(result), result)
+a.bump();
+a.bump();
+let result = (a.count * 10 + b.count);
+console.log(type(result), result);
 --- out
 number 20
 
 === per-instance-fields-3
 class Animal {
-	legs = 4
-	total = 4
+	legs = 4;
+	total = 4;
 }
 
 class Dog extends Animal {
-	total = 5
+	total = 5;
 }
 
-d = new Dog()
-result = (d.legs * 10 + d.total)
-console.log(type(result), result)
+let d = new Dog();
+let result = (d.legs * 10 + d.total);
+console.log(type(result), result);
 --- out
 number 45
 
 === per-instance-fields-4
 trait Countable {
-	count = 0
+	count = 0;
 
-	bump() { this.count = this.count + 1 }
+	bump() { this.count = this.count + 1; }
 }
 
 class Widget {
-	use Countable
+	use Countable;
 }
 
-a = new Widget()
-b = new Widget()
+let a = new Widget();
+let b = new Widget();
 
-a.bump()
-result = (a.count * 10 + b.count)
-console.log(type(result), result)
+a.bump();
+let result = (a.count * 10 + b.count);
+console.log(type(result), result);
 --- out
 number 10
 
 === per-instance-fields-5
 class Animal {
-	sound = 1
+	sound = 1;
 }
 
 class Dog extends Animal {
-	sound = 2
+	sound = 2;
 }
-result = (new Dog().sound)
-console.log(type(result), result)
+let result = (new Dog().sound);
+console.log(type(result), result);
 --- out
 number 2
 
 === per-instance-fields-6
-base = 40
+let base = 40;
 
 class Thing {
-	value = base + 2
+	value = base + 2;
 }
-result = (new Thing().value)
-console.log(type(result), result)
+let result = (new Thing().value);
+console.log(type(result), result);
 --- out
 number 42
 
 === class-member-resolution-1
 class Math {
-	double(n) { return n * 2 }
-	quadruple(n) { return this.double(this.double(n)) }
+	double(n) { return n * 2; }
+	quadruple(n) { return this.double(this.double(n)); }
 }
-result = (new Math().quadruple(3))
-console.log(type(result), result)
+let result = (new Math().quadruple(3));
+console.log(type(result), result);
 --- out
 number 12
 
 === class-member-resolution-2
 class Counter {
-	count = 21
+	count = 21;
 
 	doubled() {
-		f = function() { return this.count * 2 }
+		let f = function() { return this.count * 2; };
 
-		return f()
+		return f();
 	}
 }
-result = (new Counter().doubled())
-console.log(type(result), result)
+let result = (new Counter().doubled());
+console.log(type(result), result);
 --- out
 number 42
 
 === class-member-resolution-3
 trait T {
-	value() { return 1 }
+	value() { return 1; }
 }
 
 class A {
-	use T
+	use T;
 
-	value() { return 2 }
+	value() { return 2; }
 }
-result = (new A().value())
-console.log(type(result), result)
+let result = (new A().value());
+console.log(type(result), result);
 --- out
 number 2
 
 === class-member-resolution-4
 trait T {
-	value() { return 2 }
+	value() { return 2; }
 }
 
 class A {
-	value() { return 1 }
+	value() { return 1; }
 }
 
 class B extends A {
-	use T
+	use T;
 }
-result = (new B().value())
-console.log(type(result), result)
+let result = (new B().value());
+console.log(type(result), result);
 --- out
 number 2
 
 === class-member-resolution-5
-name = 99
+let name = 99;
 
 class Thing {
 	value() {
 		if (this.name) {
-			return 0
+			return 0;
 		}
 
-		return 1
+		return 1;
 	}
 }
-result = (new Thing().value())
-console.log(type(result), result)
+let result = (new Thing().value());
+console.log(type(result), result);
 --- out
 number 1
 
 === class-member-resolution-6
 class Legacy {
-	function value() { return 5 }
+	function value() { return 5; }
 }
-result = (new Legacy().value())
-console.log(type(result), result)
+let result = (new Legacy().value());
+console.log(type(result), result);
 --- out
 number 5
 
 === class-member-resolution-7
 class Greeter {
-	value(n = 6) { return n }
+	value(n = 6) { return n; }
 }
-result = (new Greeter().value())
-console.log(type(result), result)
+let result = (new Greeter().value());
+console.log(type(result), result);
 --- out
 number 6
 
 === class-runtime-errors-1
-class A { value() { return 1 } }
-A.value
+class A { value() { return 1; } }
+A.value;
 --- err
 property error: class `A` has no property `value` to read on the class itself
  --> main.gs:2:2
   |
-2 | A.value
+2 | A.value;
   |  ^
   |
   = help: properties are read on instances: `new A().value`
 
 === class-runtime-errors-2
-class A { value() { return 1 } }
-A.value()
+class A { value() { return 1; } }
+A.value();
 --- err
 property error: class `A` has no method `value` to call on the class itself
  --> main.gs:2:3
   |
-2 | A.value()
+2 | A.value();
   |   ^^^^^
   |
   = help: methods are called on instances: `new A().value()`
@@ -1796,7 +1776,7 @@ name error: `Nope` is not defined
   = help: a class has to be declared before the class that extends it
 
 === class-runtime-errors-4
-x = 5
+let x = 5;
 class A extends x {}
 --- err
 type error: cannot extend `x`, which is a number, not a class
@@ -1806,261 +1786,253 @@ type error: cannot extend `x`, which is a number, not a class
   |                 ^
 
 === class-runtime-errors-5
-x = 5
-class A { use x }
+let x = 5;
+class A { use x; }
 --- err
 type error: cannot use `x`, which is a number, not a trait
  --> main.gs:2:15
   |
-2 | class A { use x }
+2 | class A { use x; }
   |               ^
 
 === class-runtime-errors-6
-class A { constructor = 5 }
+class A { constructor = 5; }
 --- err
 syntax error: `constructor` has to be declared as a method, not a field
  --> main.gs:1:23
   |
-1 | class A { constructor = 5 }
+1 | class A { constructor = 5; }
   |                       ^
   |
   = help: write `constructor(...) { ... }` rather than `constructor = ...`
 
 === class-runtime-errors-7
-x = 5
-new x()
+let x = 5;
+new x();
 --- err
 type error: cannot instantiate number, which is not a class
  --> main.gs:2:1
   |
-2 | new x()
+2 | new x();
   | ^^^
   |
   = help: `new` needs a class, as in `new Point(1, 2)`
 
 === class-runtime-errors-8
-super
+super;
 --- err
 name error: `super` can only be used inside a class
  --> main.gs:1:1
   |
-1 | super
+1 | super;
   | ^^^^^
 
 === class-runtime-errors-9 [L38]
-class A { value() { return super.value() } }
-new A().value()
+class A { value() { return super.value(); } }
+new A().value();
 --- err
 name error: class `A` has no superclass
  --> main.gs:1:28
   |
-1 | class A { value() { return super.value() } }
+1 | class A { value() { return super.value(); } }
   |                            ^^^^^
   |
   = in A.value(), called at main.gs:2:9
   = help: declare one with `class A extends Parent`
---- go err
-name error: class `A` has no superclass
- --> main.gs:1:28
-  |
-1 | class A { value() { return super.value() } }
-  |                            ^^^^^
-  |
-  = help: declare one with `class A extends Parent`
 
 === class-runtime-errors-10
 class A {}
-new A().nope()
+new A().nope();
 --- err
 property error: class `A` has no method `nope`
  --> main.gs:2:9
   |
-2 | new A().nope()
+2 | new A().nope();
   |         ^^^^
 
 === class-runtime-errors-11
-class A { value = 5 }
-new A().value()
+class A { value = 5; }
+new A().value();
 --- err
 property error: class `A` has no method `value`
  --> main.gs:2:9
   |
-2 | new A().value()
+2 | new A().value();
   |         ^^^^^
 
 === equality-comparisons-1
-result = (null == null)
-console.log(type(result), result)
+let result = (null == null);
+console.log(type(result), result);
 --- out
 boolean true
 
 === equality-comparisons-2
-result = (null != null)
-console.log(type(result), result)
+let result = (null != null);
+console.log(type(result), result);
 --- out
 boolean false
 
 === equality-comparisons-3
-x = null
-result = (x == null)
-console.log(type(result), result)
+let x = null;
+let result = (x == null);
+console.log(type(result), result);
 --- out
 boolean true
 
 === equality-comparisons-4
-result = (5 == null)
-console.log(type(result), result)
+let result = (5 == null);
+console.log(type(result), result);
 --- out
 boolean false
 
 === equality-comparisons-5
-result = (5 != null)
-console.log(type(result), result)
+let result = (5 != null);
+console.log(type(result), result);
 --- out
 boolean true
 
 === equality-comparisons-6
-result = (null != 5)
-console.log(type(result), result)
+let result = (null != 5);
+console.log(type(result), result);
 --- out
 boolean true
 
 === equality-comparisons-7
 class A {}
-a = new A()
-result = (a == a)
-console.log(type(result), result)
+let a = new A();
+let result = (a == a);
+console.log(type(result), result);
 --- out
 boolean true
 
 === equality-comparisons-8
 class A {}
-a = new A()
-b = a
-result = (a == b)
-console.log(type(result), result)
+let a = new A();
+let b = a;
+let result = (a == b);
+console.log(type(result), result);
 --- out
 boolean true
 
 === equality-comparisons-9
-class A { constructor(n) { this.n = n } }
-result = (new A(1) == new A(1))
-console.log(type(result), result)
+class A { constructor(n) { this.n = n; } }
+let result = (new A(1) == new A(1));
+console.log(type(result), result);
 --- out
 boolean false
 
 === equality-comparisons-10
 class A {}
-result = (new A() != new A())
-console.log(type(result), result)
+let result = (new A() != new A());
+console.log(type(result), result);
 --- out
 boolean true
 
 === equality-comparisons-11
 class A {}
-result = (new A() == null)
-console.log(type(result), result)
+let result = (new A() == null);
+console.log(type(result), result);
 --- out
 boolean false
 
 === equality-comparisons-12
 class A {}
-result = (new A().missing == null)
-console.log(type(result), result)
+let result = (new A().missing == null);
+console.log(type(result), result);
 --- out
 boolean true
 
 === equality-comparisons-13
-class A { value = 5 }
-result = (new A().value == null)
-console.log(type(result), result)
+class A { value = 5; }
+let result = (new A().value == null);
+console.log(type(result), result);
 --- out
 boolean false
 
 === equality-comparisons-14
-result = ({x: 1, y: 2} == {x: 1, y: 2})
-console.log(type(result), result)
+let result = ({x: 1, y: 2} == {x: 1, y: 2});
+console.log(type(result), result);
 --- out
 boolean true
 
 === equality-comparisons-15
-result = ({x: 1} == {x: 2})
-console.log(type(result), result)
+let result = ({x: 1} == {x: 2});
+console.log(type(result), result);
 --- out
 boolean false
 
 === equality-comparisons-16
-result = ({x: 1} == {y: 1})
-console.log(type(result), result)
+let result = ({x: 1} == {y: 1});
+console.log(type(result), result);
 --- out
 boolean false
 
 === equality-comparisons-17
-result = ({x: [1, 2], y: {z: 3}} == {x: [1, 2], y: {z: 3}})
-console.log(type(result), result)
+let result = ({x: [1, 2], y: {z: 3}} == {x: [1, 2], y: {z: 3}});
+console.log(type(result), result);
 --- out
 boolean true
 
 === equality-comparisons-18
-result = ({x: 1} == null)
-console.log(type(result), result)
+let result = ({x: 1} == null);
+console.log(type(result), result);
 --- out
 boolean false
 
 === equality-comparisons-19
-f = function() { return 1 }
-g = f
-result = (f == g)
-console.log(type(result), result)
+let f = function() { return 1; };
+let g = f;
+let result = (f == g);
+console.log(type(result), result);
 --- out
 boolean true
 
 === equality-comparisons-20
-f = function() { return 1 }
-g = function() { return 1 }
-result = (f == g)
-console.log(type(result), result)
+let f = function() { return 1; };
+let g = function() { return 1; };
+let result = (f == g);
+console.log(type(result), result);
 --- out
 boolean false
 
 === equality-comparisons-21
 class A {}
-result = (A == A)
-console.log(type(result), result)
+let result = (A == A);
+console.log(type(result), result);
 --- out
 boolean true
 
 === equality-comparisons-22
 class A {}
 class B {}
-result = (A != B)
-console.log(type(result), result)
+let result = (A != B);
+console.log(type(result), result);
 --- out
 boolean true
 
 === equality-type-mismatch-1
-1 == "a"
+1 == "a";
 --- err
 type error: cannot use `==` between number and string
  --> main.gs:1:3
   |
-1 | 1 == "a"
+1 | 1 == "a";
   |   ^^
 
 === equality-type-mismatch-2
-[1, 2] == {x: 1}
+[1, 2] == {x: 1};
 --- err
 type error: cannot use `==` between list and map
  --> main.gs:1:8
   |
-1 | [1, 2] == {x: 1}
+1 | [1, 2] == {x: 1};
   |        ^^
 
 === equality-type-mismatch-3
-function() {} == class A {}
+function() {} == class A {};
 --- err
 type error: cannot use `==` between function and class
  --> main.gs:1:15
   |
-1 | function() {} == class A {}
+1 | function() {} == class A {};
   |               ^^

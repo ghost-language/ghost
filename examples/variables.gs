@@ -1,6 +1,6 @@
-foo = "bar"
-three = 3
+let foo = "bar";
+let three = 3;
 
-console.log(3 * three)
+console.log(3 * three);
 
-console.log(foo)
+console.log(foo);

@@ -1,4 +1,4 @@
-therapist = [
+export let therapist = [
     {
         "pattern": "i need (.*)",
         "responses": [
@@ -304,4 +304,4 @@ therapist = [
             "How do you feel when you say that?"
         ]
     }
-]
+];

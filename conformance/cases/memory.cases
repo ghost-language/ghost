@@ -3,301 +3,293 @@
 // mean the most to a build with the feature `stress`: see `RUST.md`.
 
 === a-map-lets-go-of-a-value-that-is-kept
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
 function check() {
-	bad = 0
-	map = {"a": [0, [0]], "b": [0, [0]], "c": [0, [0]]}
-	for (n = 1; n < 400; n++) {
-		one = map["a"]
-		map["a"] = [n, [n]]
-		two = map.b
-		map.b = [n, [n]]
-		three = map.get("c")
-		map.set("c", [n, [n]])
-		churn(n % 7)
+	let bad = 0;
+	let map = {"a": [0, [0]], "b": [0, [0]], "c": [0, [0]]};
+	for (let n = 1; n < 400; n++) {
+		let one = map["a"];
+		map["a"] = [n, [n]];
+		let two = map.b;
+		map.b = [n, [n]];
+		let three = map.get("c");
+		map.set("c", [n, [n]]);
+		churn(n % 7);
 		if (one[1][0] != n - 1 or two[1][0] != n - 1 or three[1][0] != n - 1) { bad++ }
 	}
-	return bad
+	return bad;
 }
-console.log(check())
+console.log(check());
 --- out
 0
 
 === a-map-lets-go-of-a-pair-that-is-kept
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
 function check() {
-	bad = 0
-	map = {}
-	for (n = 0; n < 400; n++) {
-		map.set(`key ${n}`, [n, [n]])
-		churn(n % 3)
-		keys = map.keys()
-		value = map.remove(`key ${n}`)
-		churn(n % 7)
+	let bad = 0;
+	let map = {};
+	for (let n = 0; n < 400; n++) {
+		map.set(`key ${n}`, [n, [n]]);
+		churn(n % 3);
+		let keys = map.keys();
+		let value = map.remove(`key ${n}`);
+		churn(n % 7);
 		if (keys[0] != "key " + n.toString() or value[1][0] != n) { bad++ }
 	}
-	return bad
+	return bad;
 }
-console.log(check())
+console.log(check());
 --- out
 0
 
 === a-large-map-closes-its-gaps
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
-map = {}
-for (n = 0; n < 6000; n++) { map.set(n, [n, [n]]) }
-for (n = 0; n < 5990; n++) {
-	map.remove(n)
-	if (n % 200 == 0) { churn(30) }
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
+let map = {};
+for (let n = 0; n < 6000; n++) { map.set(n, [n, [n]]); }
+for (let n = 0; n < 5990; n++) {
+	map.remove(n);
+	if (n % 200 == 0) { churn(30); }
 }
-churn(2000)
-sum = 0
-for (key, value in map) { sum = sum + value[1][0] - key + 1 }
-console.log(sum)
+churn(2000);
+let sum = 0;
+for (let key, value in map) { sum = sum + value[1][0] - key + 1; }
+console.log(sum);
 --- out
 10
 
 === a-large-list-is-taken-from-the-front
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
-list = []
-for (n = 0; n < 6000; n++) { list.push([n, [n]]) }
-bad = 0
-for (n = 0; n < 5000; n++) {
-	first = list.shift()
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
+let list = [];
+for (let n = 0; n < 6000; n++) { list.push([n, [n]]); }
+let bad = 0;
+for (let n = 0; n < 5000; n++) {
+	let first = list.shift();
 	if (n % 100 == 0) {
-		churn(10)
-		list.unshift(first)
-		list.insertAt(700, [0, [0]])
-		list.removeAt(700)
-		first = list.shift()
+		churn(10);
+		list.unshift(first);
+		list.insertAt(700, [0, [0]]);
+		list.removeAt(700);
+		first = list.shift();
 	}
 	if (first[1][0] != n) { bad++ }
 }
-churn(2000)
-for (index, item in list) { if (item[1][0] != 5000 + index) { bad++ } }
-console.log(bad, list.length())
+churn(2000);
+for (let index, item in list) { if (item[1][0] != 5000 + index) { bad++ } }
+console.log(bad, list.length());
 --- out
 0 1000
 
 === a-variable-of-the-file-lets-go-of-a-value-that-is-kept
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
-function replace(value) { if (value != null) { late = value } }
-kept = [0, [0]]
-late = [0, [0]]
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
+function replace(value) { if (value != null) { late = value; } }
+let kept = [0, [0]];
+let late = [0, [0]];
 function check() {
-	bad = 0
-	for (n = 1; n < 400; n++) {
-		one = kept
-		kept = [n, [n]]
-		two = late
-		replace([n, [n]])
-		churn(n % 7)
+	let bad = 0;
+	for (let n = 1; n < 400; n++) {
+		let one = kept;
+		kept = [n, [n]];
+		let two = late;
+		replace([n, [n]]);
+		churn(n % 7);
 		if (one[1][0] != n - 1 or two[1][0] != n - 1) { bad++ }
 	}
-	return bad
+	return bad;
 }
-console.log(check())
+console.log(check());
 --- out
 0
 
 === what-ended-calls-leave-behind
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
-function last(a, b, c, d, e, f) { return f[0] }
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
+function last(a, b, c, d, e, f) { return f[0]; }
 function check(n) {
-	sum = last([n], [n], [n], [n], [n], [last([n], [n], [n], [n], [n], [n])])
-	churn(20)
-	for (i = 0; i < 20; i++) { sum += [1][0] }
-	return sum
+	let sum = last([n], [n], [n], [n], [n], [last([n], [n], [n], [n], [n], [n])]);
+	churn(20);
+	for (let i = 0; i < 20; i++) { sum += [1][0]; }
+	return sum;
 }
-total = 0
-for (n = 0; n < 200; n++) { total += check(n) }
-console.log(total)
+let total = 0;
+for (let n = 0; n < 200; n++) { total += check(n); }
+console.log(total);
 --- out
 23900
 
 === a-method-read-from-an-instance-keeps-it [L39]
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
 class Box {
-	constructor(item) { this.item = item }
-	get() { return this.item[1][0] }
+	constructor(item) { this.item = item; }
+	get() { return this.item[1][0]; }
 }
-bad = 0
-for (n = 0; n < 200; n++) {
-	get = new Box([n, [n]]).get
-	churn(n % 30)
+let bad = 0;
+for (let n = 0; n < 200; n++) {
+	let get = new Box([n, [n]]).get;
+	churn(n % 30);
 	if (get() != n) { bad++ }
 }
-console.log(bad)
+console.log(bad);
 --- out
 0
---- go err
-name error: `this` can only be used inside a class
- --> main.gs:4:17
-  |
-4 |     get() { return this.item[1][0] }
-  |                    ^^^^
-  |
-  = in get(), called at main.gs:10:6
 
 === a-class-keeps-what-it-was-made-of
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
 function make(n) {
-	trait Named { names = [n, [n]] }
-	trait Loud { shout() { return "loud" } }
-	class First { say() { return n } }
+	trait Named { names = [n, [n]]; }
+	trait Loud { shout() { return "loud"; } }
+	class First { say() { return n; } }
 	class Second extends First {
-		use Named
-		use Loud
-		say() { return super.say() + 1 }
+		use Named;
+		use Loud;
+		say() { return super.say() + 1; }
 	}
-	return Second
+	return Second;
 }
 function extend(parent) {
 	class Third extends parent {
-		size = 3
-		say() { return super.say() + this.size }
+		size = 3;
+		say() { return super.say() + this.size; }
 	}
-	return new Third()
+	return new Third();
 }
-bad = 0
-for (n = 0; n < 150; n++) {
-	made = make(n)
-	churn(n % 40)
+let bad = 0;
+for (let n = 0; n < 150; n++) {
+	let made = make(n);
+	churn(n % 40);
 	if (new made().names[1][0] != n or new made().say() != n + 1) { bad++ }
-	churn(n % 30)
-	third = extend(made)
+	churn(n % 30);
+	let third = extend(made);
 	if (third.say() != n + 4 or third.shout() != "loud") { bad++ }
 }
-console.log(bad)
+console.log(bad);
 --- out
 0
 
 === classes-that-come-and-go
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
 function one(n) {
 	class One {
-		x = n
-		y = "wrong"
-		name() { return "one" }
+		x = n;
+		y = "wrong";
+		name() { return "one"; }
 	}
-	return new One()
+	return new One();
 }
 function two(n) {
 	class Two {
-		y = "wrong"
-		z = "wrong"
-		x = n
-		name() { return "two" }
+		y = "wrong";
+		z = "wrong";
+		x = n;
+		name() { return "two"; }
 	}
-	return new Two()
+	return new Two();
 }
-function read(object) { return object.x }
-function name(object) { return object.name() }
-function write(object, value) { object.x = value }
-bad = 0
-for (n = 0; n < 600; n++) {
-	object = n % 2 == 0 ? one(n) : two(n)
+function read(object) { return object.x; }
+function name(object) { return object.name(); }
+function write(object, value) { object.x = value; }
+let bad = 0;
+for (let n = 0; n < 600; n++) {
+	let object = n % 2 == 0 ? one(n) : two(n);
 	if (read(object) != n or name(object) != (n % 2 == 0 ? "one" : "two")) { bad++ }
-	write(object, n + 1)
+	write(object, n + 1);
 	if (object.x != n + 1) { bad++ }
-	object = null
-	churn(n % 9)
+	object = null;
+	churn(n % 9);
 }
-console.log(bad)
+console.log(bad);
 --- out
 0
 
 === functions-inside-functions-that-come-and-go
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
 function make(n) {
-	class One { x = n; y = "wrong" }
-	class Two { y = "wrong"; z = "wrong"; x = n }
-	return n % 2 == 0 ? new One() : new Two()
+	class One { x = n; y = "wrong"; }
+	class Two { y = "wrong"; z = "wrong"; x = n; }
+	return n % 2 == 0 ? new One() : new Two();
 }
 function read(object) {
-	inner = function() { return function() { return object.x } }
-	return inner()()
+	let inner = function() { return function() { return object.x; }; };
+	return inner()();
 }
-bad = 0
-for (n = 0; n < 600; n++) {
+let bad = 0;
+for (let n = 0; n < 600; n++) {
 	if (read(make(n)) != n) { bad++ }
-	churn(n % 9)
+	churn(n % 9);
 }
-console.log(bad)
+console.log(bad);
 --- out
 0
 
 === fields-are-added-again-later
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
-class One { a = 1 }
-class Two { b = 2 }
-function add(object, value) { object.late = value; return object.late }
-bad = 0
-for (n = 0; n < 300; n++) {
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
+class One { a = 1; }
+class Two { b = 2; }
+function add(object, value) { object.late = value; return object.late; }
+let bad = 0;
+for (let n = 0; n < 300; n++) {
 	if (add(new One(), n) != n) { bad++ }
-	churn(n % 5)
+	churn(n % 5);
 	if (add(new Two(), n) != n) { bad++ }
-	churn(n % 40)
+	churn(n % 40);
 }
-console.log(bad)
+console.log(bad);
 --- out
 0
 
 === a-file-keeps-what-it-declares
-import * from "first"
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
-churn(3000)
-import { value } from "second"
-console.log(first, value)
+import * from "first";
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
+churn(3000);
+import { value } from "second";
+console.log(first, value);
 +++ first.gs
-import { list } from "shared"
-first = list[0]
+import { list } from "shared";
+export let first = list[0];
 +++ second.gs
-import { list, get } from "shared"
-value = [list[1][0], get()]
+import { list, get } from "shared";
+export let value = [list[1][0], get()];
 +++ shared.gs
-list = [1, [2]]
-hidden = [3, [4]]
-function get() { return hidden[1][0] }
+export let list = [1, [2]];
+export let hidden = [3, [4]];
+export function get() { return hidden[1][0]; }
 --- out
 1 [2, 4]
 
 === callbacks-keep-what-a-method-works-on
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
 function numbers(count) {
-	list = []
-	for (n = 0; n < count; n++) { list.push([n, [n]]) }
-	return list
+	let list = [];
+	for (let n = 0; n < count; n++) { list.push([n, [n]]); }
+	return list;
 }
-bad = 0
-for (round = 0; round < 20; round++) {
-	list = numbers(50)
-	doubled = numbers(50).map(function(item) { churn(5); return [item[0] * 2, [item[1][0] * 2]] })
-	odd = numbers(50).filter(function(item) { churn(5); return item[1][0] % 2 == 1 })
-	flat = numbers(50).flatMap(function(item) { churn(5); return [item, item] })
-	sorted = numbers(50).sort(function(a, b) { churn(1); return b[1][0] - a[1][0] })
-	last = numbers(50).reduce(function(best, item) { churn(5); return [item[0], best[1]] })
-	list.each(function(item) { list = null; churn(5) })
-	churn(50)
+let bad = 0;
+for (let round = 0; round < 20; round++) {
+	let list = numbers(50);
+	let doubled = numbers(50).map(function(item) { churn(5); return [item[0] * 2, [item[1][0] * 2]]; });
+	let odd = numbers(50).filter(function(item) { churn(5); return item[1][0] % 2 == 1; });
+	let flat = numbers(50).flatMap(function(item) { churn(5); return [item, item]; });
+	let sorted = numbers(50).sort(function(a, b) { churn(1); return b[1][0] - a[1][0]; });
+	let last = numbers(50).reduce(function(best, item) { churn(5); return [item[0], best[1]]; });
+	list.each(function(item) { list = null; churn(5); });
+	churn(50);
 	if (doubled[49][1][0] != 98 or odd[24][1][0] != 49 or flat[99][1][0] != 49) { bad++ }
 	if (sorted[0][1][0] != 49 or last[0] != 49 or last[1][0] != 0) { bad++ }
 }
-console.log(bad)
+console.log(bad);
 --- out
 0
 
 === text-that-is-run-shares-variables
-import "ghost:ghost"
-function churn(count) { for (i = 0; i < count; i++) { garbage = [i, [i]] } }
+import "ghost:ghost";
+function churn(count) { for (let i = 0; i < count; i++) { let garbage = [i, [i]]; } }
 function check(n) {
-	kept = [n, [n]]
-	old = kept
-	ghost.execute("kept = [n + 1, [n + 1]]; churn(20)")
-	churn(20)
-	return kept[1][0] + old[1][0]
+	let kept = [n, [n]];
+	let old = kept;
+	ghost.execute("kept = [n + 1, [n + 1]]; churn(20)");
+	churn(20);
+	return kept[1][0] + old[1][0];
 }
-sum = 0
-for (n = 0; n < 50; n++) { sum += check(n) }
-console.log(sum)
+let sum = 0;
+for (let n = 0; n < 50; n++) { sum += check(n); }
+console.log(sum);
 --- out
 2500

@@ -208,6 +208,8 @@ pub(crate) struct Scope {
     pub outer: Option<u32>,
     /// Each name, where it is, and the first instruction that could see it.
     pub names: Vec<(Symbol, Location, u32)>,
+    /// Which of them cannot be assigned to.
+    pub constants: Vec<Symbol>,
 }
 
 /// A compiled function.

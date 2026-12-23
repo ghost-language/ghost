@@ -73,17 +73,29 @@ impl Parser<'_> {
         if !self.expect(TokenKind::LeftParen) {
             return self.missing();
         }
-        let read = if self.next_is(TokenKind::Semicolon) {
-            self.counting_loop(None)
+        let constant = self.next_is(TokenKind::Const);
+        let made = constant || self.next_is(TokenKind::Let);
+        if made {
+            self.advance();
+        }
+        let read = if !made && self.next_is(TokenKind::Semicolon) {
+            self.counting_loop(None, false)
         } else if self.expect(TokenKind::Name) {
             let name = self.name();
+            if !made && self.older {
+                self.unsaid.loops.push(name.span.start);
+            } else if !made {
+                let text = self.text(name.symbol);
+                self.report(name.span, "the variable of a loop needs `let` or `const`").help =
+                    Some(format!("write `for (let {text} …`"));
+            }
             if self.next_is(TokenKind::Equal) {
                 self.advance();
                 self.advance();
                 let first = self.expression(Level::Lowest);
-                self.counting_loop(Some((name, first)))
+                self.counting_loop(Some((name, first)), constant)
             } else {
-                self.loop_over_items(name)
+                self.loop_over_items(name, constant)
             }
         } else {
             None
@@ -94,8 +106,8 @@ impl Parser<'_> {
         }
     }
 
-    /// Reads the rest of `for (i = 0; i < 3; i++) {…}`, from the first `;` on.
-    fn counting_loop(&mut self, start: Option<(Name, ExprId)>) -> Option<ExprKind> {
+    /// Reads the rest of `for (let i = 0; i < 3; i++) {…}`, from the first `;` on.
+    fn counting_loop(&mut self, start: Option<(Name, ExprId)>, constant: bool) -> Option<ExprKind> {
         if !self.expect(TokenKind::Semicolon) {
             return None;
         }
@@ -110,7 +122,7 @@ impl Parser<'_> {
         }
         if self.next_is(TokenKind::RightParen) {
             self.report(self.next.span, "a `for` loop needs a second `;` before its increment").help =
-                Some("write `for (i = 0; i < 10; i++)`, or leave the increment empty: `for (i = 0; i < 10;)`".into());
+                Some("write `for (let i = 0; i < 10; i++)`, or leave the increment empty: `for (let i = 0; i < 10;)`".into());
             return None;
         }
         if !self.expect(TokenKind::Semicolon) {
@@ -130,11 +142,11 @@ impl Parser<'_> {
             return None;
         }
         let body = self.loop_body();
-        Some(ExprKind::For(Box::new(For { start, condition, step, body })))
+        Some(ExprKind::For(Box::new(For { start, constant, condition, step, body })))
     }
 
-    /// Reads the rest of `for (key, value in items) {…}`, from the first name on.
-    fn loop_over_items(&mut self, first: Name) -> Option<ExprKind> {
+    /// Reads the rest of `for (let key, value in items) {…}`, from the first name on.
+    fn loop_over_items(&mut self, first: Name, constant: bool) -> Option<ExprKind> {
         let (mut key, mut value) = (None, first);
         if self.next_is(TokenKind::Comma) {
             self.advance();
@@ -155,7 +167,7 @@ impl Parser<'_> {
             return None;
         }
         let body = self.loop_body();
-        Some(ExprKind::ForIn(Box::new(ForIn { key, value, items, body })))
+        Some(ExprKind::ForIn(Box::new(ForIn { key, value, constant, items, body })))
     }
 
     pub(super) fn switch(&mut self) -> ExprId {

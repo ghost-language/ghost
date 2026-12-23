@@ -1,28 +1,26 @@
 Bugs S1 to S26 of RUST.md section 4.4.
 
 === an-error-in-a-handler-is-reported [S1]
-import "ghost:http"
-http.handle("/", function(request) { nope() })
-http.listen({{port}}, function() { })
+import "ghost:http";
+http.handle("/", function(request) { nope(); });
+http.listen({{port}}, function() { });
 --- request GET /
 --- out
 GET / -> 500
 --- fault name error at 2:38
 --- exit 0
---- go out
-GET / -> 200
 
 === handlers-take-turns [S2]
-import "ghost:http"
-import "ghost:os"
-n = 0
+import "ghost:http";
+import "ghost:os";
+let n = 0;
 http.handle("/", function(request) {
-	seen = n
-	os.sleep(20)
-	n = seen + 1
-	console.log(n)
-})
-http.listen({{port}}, function() { })
+	let seen = n;
+	os.sleep(20);
+	n = seen + 1;
+	console.log(n);
+});
+http.listen({{port}}, function() { });
 --- note One request at a time cannot show the race; it does show that state lasts between requests.
 --- request GET /
 --- request GET /
@@ -34,177 +32,129 @@ GET / -> 200
 2
 GET / -> 200
 3
---- go varies
 
 === ready-is-not-called-when-the-port-is-taken [S3]
-import "ghost:http"
-http.listen({{busy-port}}, function() { console.log("ready") })
+import "ghost:http";
+http.listen({{busy-port}}, function() { console.log("ready"); });
 --- fault system error at 2:6
---- go out
-ready
---- go err
-system error: `http.listen()` could not listen on port <port>: listen tcp :<port>: bind: address already in use
- --> main.gs:2:6
-  |
-2 | http.listen(<port>, function() { console.log("ready") })
-  |      ^^^^^^
 
 === decoded-keys-keep-their-order [S4]
-import "ghost:json"
-console.log(json.decode("{\"z\": 1, \"a\": 2, \"m\": 3, \"b\": 4, \"y\": 5}").keys())
+import "ghost:json";
+console.log(json.decode("{\"z\": 1, \"a\": 2, \"m\": 3, \"b\": 4, \"y\": 5}").keys());
 --- out
 ["z", "a", "m", "b", "y"]
---- go varies
 
 === decoded-integers-are-exact [S5]
-import "ghost:json"
-console.log(json.decode("[9007199254740993]"))
+import "ghost:json";
+console.log(json.decode("[9007199254740993]"));
 --- out
 [9007199254740993]
---- go out
-[9007199254740992]
 
 === an-empty-list-encodes-as-a-list [S6]
-import "ghost:json"
-console.log(json.encode({a: []}))
+import "ghost:json";
+console.log(json.encode({a: []}));
 --- out
 {"a":[]}
---- go out
-{"a":null}
 
 === a-date-encodes-as-text [S7]
-import "ghost:json"
-import "ghost:date"
-console.log(json.encode([date.of(2024, 1, 2), date.duration(0, 0, 1)]))
+import "ghost:json";
+import "ghost:date";
+console.log(json.encode([date.of(2024, 1, 2), date.duration(0, 0, 1)]));
 --- out
 ["2024-01-02T00:00:00Z","P1D"]
---- go out
-[null,null]
 
 === a-function-does-not-encode [S7]
-import "ghost:json"
-json.encode([type])
+import "ghost:json";
+json.encode([type]);
 --- fault type error at 2:6
---- go silent
 
 === encoding-keeps-order-and-text [S8]
-import "ghost:json"
-console.log(json.encode({z: 1, a: "<&>"}))
+import "ghost:json";
+console.log(json.encode({z: 1, a: "<&>"}));
 --- out
 {"z":1,"a":"<&>"}
---- go out
-{"a":"\u003c\u0026\u003e","z":1}
 
 === random-honours-negative-bounds [S9]
-import "ghost:random"
-ok = true
-for (i = 0; i < 100; i++) {
-	x = random.random(-5, -1)
-	y = random.random(-10)
-	if (x < -5 or x > -1 or y < -10 or y > 0) { ok = false }
+import "ghost:random";
+let ok = true;
+for (let i = 0; i < 100; i++) {
+	let x = random.random(-5, -1);
+	let y = random.random(-10);
+	if (x < -5 or x > -1 or y < -10 or y > 0) { ok = false; }
 }
-console.log(ok)
+console.log(ok);
 --- out
 true
---- go out
-false
 
 === nan-wins-wherever-it-is [S10]
-import "ghost:math"
-console.log(math.min(math.nan, 1), math.min(1, math.nan), math.max(1, math.nan))
+import "ghost:math";
+console.log(math.min(math.nan, 1), math.min(1, math.nan), math.max(1, math.nan));
 --- out
 NaN NaN NaN
---- go out
-NaN 1 1
 
 === transpose-keeps-integers [S11]
-import "ghost:math"
-console.log(math.transpose([[9007199254740993, 2]]))
+import "ghost:math";
+console.log(math.transpose([[9007199254740993, 2]]));
 --- out
 [[9007199254740993], [2]]
---- go out
-[[9007199254740992], [2]]
 
 === matmul-names-itself [S12]
-import "ghost:math"
-math.matmul([1, 2], [3])
+import "ghost:math";
+math.matmul([1, 2], [3]);
 --- err
 value error: `math.matmul()` expects the width of the first operand to match the height of the second, got 2 and 1
  --> main.gs:2:6
   |
-2 | math.matmul([1, 2], [3])
-  |      ^^^^^^
---- go err
-value error: `math.dot()` expects the width of the first operand to match the height of the second, got 2 and 1
- --> main.gs:2:6
-  |
-2 | math.matmul([1, 2], [3])
+2 | math.matmul([1, 2], [3]);
   |      ^^^^^^
 
 === a-machine-dependent-zone [S13]
-import "ghost:date"
-date.ofInZone(2024, 1, 1, "Local")
+import "ghost:date";
+date.ofInZone(2024, 1, 1, "Local");
 --- fault value error at 2:6
---- go silent
 
 === an-empty-zone [S13]
-import "ghost:date"
-date.ofInZone(2024, 1, 1, "")
+import "ghost:date";
+date.ofInZone(2024, 1, 1, "");
 --- fault value error at 2:6
---- go silent
 
 === days-across-a-thousand-years [S14]
-import "ghost:date"
-console.log(date.differenceInDays(date.of(2024, 1, 1), date.of(1000, 1, 1)))
+import "ghost:date";
+console.log(date.differenceInDays(date.of(2024, 1, 1), date.of(1000, 1, 1)));
 --- out
 374008
---- go out
-106751
 
 === nanoseconds-that-do-not-fit [S14]
-import "ghost:date"
-date.toUnixNano(date.of(1000, 1, 1))
+import "ghost:date";
+date.toUnixNano(date.of(1000, 1, 1));
 --- fault value error at 2:6
---- go silent
 
 === too-many-hours [S15]
-import "ghost:date"
-date.addHours(date.of(2024, 1, 1), 9223372036854775807)
+import "ghost:date";
+date.addHours(date.of(2024, 1, 1), 9223372036854775807);
 --- fault value error at 2:6
---- go silent
 
 === too-many-months [S15]
-import "ghost:date"
-date.addMonths(date.of(2024, 1, 31), 9223372036854775807)
+import "ghost:date";
+date.addMonths(date.of(2024, 1, 31), 9223372036854775807);
 --- fault value error at 2:6
---- go silent
 
 === literal-text-in-a-date-format [S16]
-import "ghost:date"
-console.log(date.format(date.of(2024, 1, 2), "yyyy-MM-dd 'at' HH:mm"))
+import "ghost:date";
+console.log(date.format(date.of(2024, 1, 2), "yyyy-MM-dd 'at' HH:mm"));
 --- out
 2024-01-02 at 00:00
---- go out
-2024-01-02 'AMt' 00:00
 
 === a-time-without-seconds [S17]
-import "ghost:date"
-console.log(date.parseISO("2024-01-15T09:30"))
+import "ghost:date";
+console.log(date.parseISO("2024-01-15T09:30"));
 --- out
 2024-01-15T09:30:00Z
---- go err
-value error: `date.parseISO()` cannot read `2024-01-15T09:30` as an ISO 8601 date
- --> main.gs:2:18
-  |
-2 | console.log(date.parseISO("2024-01-15T09:30"))
-  |                  ^^^^^^^^
-  |
-  = help: an ISO date looks like 2024-01-15 or 2024-01-15T09:30:00Z
 
 === reading-several-lines [S18]
-console.log(console.read())
-console.log(console.read("prompt> "))
-console.log(console.read())
+console.log(console.read());
+console.log(console.read("prompt> "));
+console.log(console.read());
 --- stdin
 ada
 lovelace
@@ -212,212 +162,162 @@ lovelace
 ada
 prompt> lovelace
 null
---- go out
-ada
-prompt> null
-null
 
 === a-request-prints-in-order [S19]
-import "ghost:http"
-http.handle("/", function(request) { console.log(request) })
-http.listen({{port}}, function() { })
+import "ghost:http";
+http.handle("/", function(request) { console.log(request); });
+http.listen({{port}}, function() { });
 --- request GET /
 --- out
 GET / -> 200
 {method: "GET", host: "ghost.test", contentLength: 0, protocol: "HTTP/1.1", protocolMajor: 1, protocolMinor: 1, body: ""}
---- go varies
 
 === nan-is-not-lost-in-statistics [S10]
-import "ghost:math"
-nan = math.nan
-console.log(math.maximum(1, nan), math.minimum([1, nan], [nan, 1]), math.argmax(3, nan, 5))
-console.log(math.median(1, nan, 5), math.percentile([1, nan, 5], 50), math.mode(1, 1, nan), math.sign(nan))
-console.log(math.sort([3, nan, 1]), math.sort([3, nan, 1], true), math.unique(nan, 1, nan))
+import "ghost:math";
+let nan = math.nan;
+console.log(math.maximum(1, nan), math.minimum([1, nan], [nan, 1]), math.argmax(3, nan, 5));
+console.log(math.median(1, nan, 5), math.percentile([1, nan, 5], 50), math.mode(1, 1, nan), math.sign(nan));
+console.log(math.sort([3, nan, 1]), math.sort([3, nan, 1], true), math.unique(nan, 1, nan));
 --- out
 NaN [NaN, NaN] 1
 NaN NaN NaN NaN
 [1, 3, NaN] [3, 1, NaN] [NaN, 1]
---- go out
-1 [1, NaN] 2
-1 1 1 0
-[3, NaN, 1] [3, NaN, 1] [NaN, 1, NaN]
 
 === an-error-in-the-second-matrix [S12]
-import "ghost:math"
-math.dot([[1, 2]], [["a"], [1]])
+import "ghost:math";
+math.dot([[1, 2]], [["a"], [1]]);
 --- err
 argument error: `math.dot()` expects argument 2 to be a list of numbers, got string at index 0
  --> main.gs:2:6
   |
-2 | math.dot([[1, 2]], [["a"], [1]])
-  |      ^^^
---- go err
-argument error: `math.dot()` expects argument 1 to be a list of numbers, got string at index 0
- --> main.gs:2:6
-  |
-2 | math.dot([[1, 2]], [["a"], [1]])
+2 | math.dot([[1, 2]], [["a"], [1]]);
   |      ^^^
 
 === many-ways-to-choose [S20]
-import "ghost:math"
-console.log(math.combinations(62, 31), math.combinations(66, 33))
-console.log(math.combinations(100, 50).round(-20), math.permutations(30, 20).round(-14))
+import "ghost:math";
+console.log(math.combinations(62, 31), math.combinations(66, 33));
+console.log(math.combinations(100, 50).round(-20), math.permutations(30, 20).round(-14));
 --- out
 465428353255261088 7219428434016265740
 1.008913445e+29 7.30965773292e+25
---- go out
-465428353255270850 7219428434016017000
-100891344500000000000000000000 73096577329200000000000000
 
 === a-seeded-sequence [S21]
-import "ghost:math"
-import "ghost:random"
-random.seed(42)
-console.log(random.random(), random.random(5, 10), random.random(-1))
-console.log(math.randomInt(6), math.randomInt(-100, 100), math.randomInt(1, 1000000000))
-math.randomSeed(-1)
-console.log(random.random(), random.currentSeed)
+import "ghost:math";
+import "ghost:random";
+random.seed(42);
+console.log(random.random(), random.random(5, 10), random.random(-1));
+console.log(math.randomInt(6), math.randomInt(-100, 100), math.randomInt(1, 1000000000));
+math.randomSeed(-1);
+console.log(random.random(), random.currentSeed);
 --- out
 0.8143051451229099 6.594105200308306 -0.9838941681774888
 5 59 588098467
 0.33906512301887703 -1
---- go out
-0.3730283610466326 5.33000248396759 0.604093851558642
-6 -92 214237262
-0.3951876009960174 -1
 
 === copying-a-file-onto-itself [S22]
-import "ghost:file"
-file.copy("a.txt", "./a.txt")
-console.log(file.size("a.txt"))
+import "ghost:file";
+file.copy("a.txt", "./a.txt");
+console.log(file.size("a.txt"));
 +++ a.txt
 text
 --- out
 5
---- go out
-0
 
 === keys-that-json-cannot-tell-apart [S23]
-import "ghost:json"
-json.encode({1: "a", "1": "b"})
+import "ghost:json";
+json.encode({1: "a", "1": "b"});
 --- err
 value error: `json.encode()` cannot tell the keys `1` and `"1"` apart
  --> main.gs:2:6
   |
-2 | json.encode({1: "a", "1": "b"})
+2 | json.encode({1: "a", "1": "b"});
   |      ^^^^^^
   |
   = help: a JSON object has only strings for keys
---- go varies
 
 === every-name-in-scope [S24]
-import "ghost:ghost"
-y = 1
+import "ghost:ghost";
+let y = 1;
 function f(a) {
-	b = 2
-	return function(c) { return ghost.identifiers() }
+	let b = 2;
+	return function(c) { return ghost.identifiers(); };
 }
-console.log(f(1)(3))
-console.log(ghost.identifiers())
+console.log(f(1)(3));
+console.log(ghost.identifiers());
 --- out
 ["c", "a", "b", "ghost", "y", "f"]
 ["ghost", "y", "f"]
---- go varies
 
 === a-parsed-zone-of-this-machine [S13]
-import "ghost:date"
-console.log(`[${date.timeZone(date.parseISO("2024-01-15T09:30:00+00:00"))}]`)
+import "ghost:date";
+console.log(`[${date.timeZone(date.parseISO("2024-01-15T09:30:00+00:00"))}]`);
 --- out
 []
---- go varies
 
 === dates-end-with-the-year-9999 [S15]
-import "ghost:date"
-last = date.endOfYear(date.of(9999, 1, 1))
-console.log(last)
-date.addSeconds(last, 1)
+import "ghost:date";
+let last = date.endOfYear(date.of(9999, 1, 1));
+console.log(last);
+date.addSeconds(last, 1);
 --- out
 9999-12-31T23:59:59Z
 --- err
 value error: `date.addSeconds()` leads to a date outside the range of dates
  --> main.gs:4:6
   |
-4 | date.addSeconds(last, 1)
+4 | date.addSeconds(last, 1);
   |      ^^^^^^^^^^
   |
   = help: dates go from the year -9999 to the year 9999
---- go out
-9999-12-31T23:59:59Z
 
 === a-quote-in-a-date-format [S16]
-import "ghost:date"
-console.log(date.format(date.of(2024, 1, 2), "h 'o''clock' ''yy 'to the end"))
+import "ghost:date";
+console.log(date.format(date.of(2024, 1, 2), "h 'o''clock' ''yy 'to the end"));
 --- out
 12 o'clock '24 to the end
---- go out
-12 'o''clock' ''24 'to t12e en2
 
 === a-time-without-a-zone [S17]
-import "ghost:date"
-console.log(date.parseISO("2024-01-15T09:30:00"))
+import "ghost:date";
+console.log(date.parseISO("2024-01-15T09:30:00"));
 --- out
 2024-01-15T09:30:00Z
---- go err
-value error: `date.parseISO()` cannot read `2024-01-15T09:30:00` as an ISO 8601 date
- --> main.gs:2:18
-  |
-2 | console.log(date.parseISO("2024-01-15T09:30:00"))
-  |                  ^^^^^^^^
-  |
-  = help: an ISO date looks like 2024-01-15 or 2024-01-15T09:30:00Z
 
 === an-hour-of-one-digit [S17]
-import "ghost:date"
-date.parseISO("2024-01-15T9:30:00Z")
+import "ghost:date";
+date.parseISO("2024-01-15T9:30:00Z");
 --- fault value error at 2:6
---- go silent
 
 === times-the-clocks-skip-or-repeat [S25]
-import "ghost:date"
-for (zone in ["America/New_York", "Europe/Berlin"]) {
-	day = zone == "Europe/Berlin" ? 31 : 10
-	console.log(date.ofInZone(2024, 3, day, 2, 30, 0, zone))
+import "ghost:date";
+for (let zone in ["America/New_York", "Europe/Berlin"]) {
+	let day = zone == "Europe/Berlin" ? 31 : 10;
+	console.log(date.ofInZone(2024, 3, day, 2, 30, 0, zone));
 }
-console.log(date.ofInZone(2024, 11, 3, 1, 30, 0, "America/New_York"), date.ofInZone(2024, 10, 27, 2, 30, 0, "Europe/Berlin"))
+console.log(date.ofInZone(2024, 11, 3, 1, 30, 0, "America/New_York"), date.ofInZone(2024, 10, 27, 2, 30, 0, "Europe/Berlin"));
 --- out
 2024-03-10T03:30:00-04:00
 2024-03-31T03:30:00+02:00
 2024-11-03T01:30:00-04:00 2024-10-27T02:30:00+02:00
---- go out
-2024-03-10T01:30:00-05:00
-2024-03-31T03:30:00+02:00
-2024-11-03T01:30:00-04:00 2024-10-27T02:30:00+01:00
 
 === a-day-that-starts-at-one [S25]
-import "ghost:date"
-d = date.ofInZone(2018, 11, 4, 12, 0, 0, "America/Sao_Paulo")
-console.log(date.startOfDay(d), date.isSameDay(d, date.startOfDay(d)))
+import "ghost:date";
+let d = date.ofInZone(2018, 11, 4, 12, 0, 0, "America/Sao_Paulo");
+console.log(date.startOfDay(d), date.isSameDay(d, date.startOfDay(d)));
 --- out
 2018-11-04T01:00:00-02:00 true
---- go out
-2018-11-03T23:00:00-03:00 false
 
 === adding-nothing-to-a-repeated-time [S25]
-import "ghost:date"
-second = date.addHours(date.ofInZone(2024, 11, 3, 1, 30, 0, "America/New_York"), 1)
-console.log(second == date.addDays(second, 0), date.addDuration(second, date.duration(0, 0, 0, 0, 0, 1)))
+import "ghost:date";
+let second = date.addHours(date.ofInZone(2024, 11, 3, 1, 30, 0, "America/New_York"), 1);
+console.log(second == date.addDays(second, 0), date.addDuration(second, date.duration(0, 0, 0, 0, 0, 1)));
 --- out
 true 2024-11-03T01:30:01-05:00
---- go out
-false 2024-11-03T01:30:01-04:00
 
 === a-duration-back-in-time-leads-there [S26]
-import "ghost:date"
-a = date.of(2023, 3, 1)
-b = date.of(2023, 1, 30)
-back = date.durationBetween(b, a)
-console.log(back, date.addDuration(a, back) == b)
+import "ghost:date";
+let a = date.of(2023, 3, 1);
+let b = date.of(2023, 1, 30);
+let back = date.durationBetween(b, a);
+console.log(back, date.addDuration(a, back) == b);
 --- out
 P-1M-2D true
---- go out
-P-1M-1D false

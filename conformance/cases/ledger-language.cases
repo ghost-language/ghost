@@ -1,350 +1,233 @@
 Bugs L1 to L34 of RUST.md section 4.1.
 
 === compound-assignment-takes-the-whole-right-side [L1]
-x = 1
-x += 1 + 2
-console.log(x)
+let x = 1;
+x += 1 + 2;
+console.log(x);
 --- out
 4
---- go err
-type error: cannot use `+` when one side is null
- --> main.gs:2:8
-  |
-2 | x += 1 + 2
-  |        ^
 
 === compound-multiply-takes-the-whole-right-side [L1]
-x = 2
-x *= 3 + 4
-console.log(x)
+let x = 2;
+x *= 3 + 4;
+console.log(x);
 --- out
 14
---- go err
-type error: cannot use `+` when one side is null
- --> main.gs:2:8
-  |
-2 | x *= 3 + 4
-  |        ^
 
 === compound-assignment-takes-a-comparison [L1]
-x = 1
-x += 2 == 2 ? 10 : 20
-console.log(x)
+let x = 1;
+x += 2 == 2 ? 10 : 20;
+console.log(x);
 --- out
 11
---- go err
-type error: cannot use `==` when one side is null
- --> main.gs:2:8
-  |
-2 | x += 2 == 2 ? 10 : 20
-  |        ^^
 
 === a-callback-keeps-this [L2]
 class Counter {
-	constructor() { this.total = 0 }
+	constructor() { this.total = 0; }
 	add(numbers) {
-		numbers.each(function(n) { this.total = this.total + n })
-		return this.total
+		numbers.each(function(n) { this.total = this.total + n; });
+		return this.total;
 	}
 }
-console.log(new Counter().add([1, 2, 3]))
+console.log(new Counter().add([1, 2, 3]));
 --- out
 6
---- go err
-name error: `this` can only be used inside a class
- --> main.gs:4:30
-  |
-4 |         numbers.each(function(n) { this.total = this.total + n })
-  |                                    ^^^^
-  |
-  = in Counter.add(), called at main.gs:8:27
 
 === ternary-binds-below-and [L3]
-x = 9
-console.log(x > 0 and x < 5 ? "in" : "out")
+let x = 9;
+console.log(x > 0 and x < 5 ? "in" : "out");
 --- out
 out
---- go err
-type error: cannot use `and` with string on the right
- --> main.gs:2:19
-  |
-2 | console.log(x > 0 and x < 5 ? "in" : "out")
-  |                   ^^^
 
 === ternary-binds-below-or [L3]
-console.log(true or false ? "A" : "B")
+console.log(true or false ? "A" : "B");
 --- out
 A
---- go out
-true
 
 === remainder-is-level-with-times [L3]
-console.log(2 * 7 % 4)
+console.log(2 * 7 % 4);
 --- out
 2
---- go out
-6
 
 === ternaries-nest-to-the-right [L3]
-n = 2
-console.log(n == 1 ? "one" : n == 2 ? "two" : "many")
+let n = 2;
+console.log(n == 1 ? "one" : n == 2 ? "two" : "many");
 --- out
 two
---- go err
-syntax error: expected `)`, found `two`
- --> main.gs:2:39
-  |
-2 | console.log(n == 1 ? "one" : n == 2 ? "two" : "many")
-  |                                       ^^^^^
 
 === an-assignment-target-is-evaluated-once [L4]
-calls = 0
+let calls = 0;
 class Box { }
-box = new Box()
+let box = new Box();
 function find() {
-	calls++
-	return box
+	calls++;
+	return box;
 }
-find().x = 1
-console.log(calls, box.x)
+find().x = 1;
+console.log(calls, box.x);
 --- out
 1 1
---- go out
-2 1
 
 === an-index-target-is-evaluated-once [L4]
-l = [0, 0, 0]
-i = 0
-l[i++] = 9
-console.log(i, l)
+let l = [0, 0, 0];
+let i = 0;
+l[i++] = 9;
+console.log(i, l);
 --- out
 1 [9, 0, 0]
---- go out
-2 [0, 9, 0]
 
 === a-compound-index-target-is-evaluated-once [L4]
-calls = 0
-x = [1, 2]
+let calls = 0;
+let x = [1, 2];
 function idx() {
-	calls++
-	return 0
+	calls++;
+	return 0;
 }
-x[idx()] += 10
-console.log(calls, x)
+x[idx()] += 10;
+console.log(calls, x);
 --- out
 1 [11, 2]
---- go out
-2 [11, 2]
 
 === a-map-entry-wins-over-a-map-method [L5]
-m = {a: 1, remove: function(key) { return "mine" }}
-console.log(m.remove("a"))
-console.log(m.has("a"))
+let m = {a: 1, remove: function(key) { return "mine"; }};
+console.log(m.remove("a"));
+console.log(m.has("a"));
 --- out
 mine
 true
---- go out
-mine
-false
 
 === a-map-of-data-keeps-its-methods [L5]
-sizes = {length: 3, keys: 4}
-console.log(sizes.length(), sizes.keys())
+let sizes = {length: 3, keys: 4};
+console.log(sizes.length(), sizes.keys());
 --- out
 2 ["length", "keys"]
---- go err
-type error: cannot call number, which is not a function
- --> main.gs:2:19
-  |
-2 | console.log(sizes.length(), sizes.keys())
-  |                   ^^^^^^
 
 === a-module-may-export-a-map-method-name [L5]
-import "store"
-console.log(store.get())
+import "store";
+console.log(store.get());
 +++ store.gs
-function get() { return 42 }
+export function get() { return 42; }
 --- out
 42
---- go err
-argument error: `map.get()` expects between 1 and 2 arguments, got 0
- --> main.gs:2:19
-  |
-2 | console.log(store.get())
-  |                   ^^^
 
 === a-default-sees-earlier-parameters [L6]
-function g(a, b = a) { return b }
-console.log(g(7))
+function g(a, b = a) { return b; }
+console.log(g(7));
 --- out
 7
---- go err
-name error: `a` is not defined
- --> main.gs:1:19
-  |
-1 | function g(a, b = a) { return b }
-  |                   ^
-  |
-  = in g(), called at main.gs:2:13
-  = help: did you mean `g`?
 
 === a-default-sees-this [L6]
 class A {
-	n = 3
-	m(x = this.n) { return x }
+	n = 3;
+	m(x = this.n) { return x; }
 }
-console.log(new A().m())
+console.log(new A().m());
 --- out
 3
---- go err
-name error: `this` can only be used inside a class
- --> main.gs:3:8
-  |
-3 |     m(x = this.n) { return x }
-  |           ^^^^
 
 === a-default-is-skipped-when-the-argument-is-given [L7]
 function say() {
-	console.log("evaluated")
-	return 1
+	console.log("evaluated");
+	return 1;
 }
-function g(a = say()) { return a }
-console.log(g(5))
+function g(a = say()) { return a; }
+console.log(g(5));
 --- out
-5
---- go out
-evaluated
 5
 
 === an-error-in-a-default-is-raised-at-the-call [L8]
-function g(a = missing) { return 1 }
-g()
+function g(a = missing) { return 1; }
+g();
 --- fault name error at 1:16
---- go silent
 
 === defaults-run-in-order [L9]
 function say(n) {
-	console.log(n)
-	return n
+	console.log(n);
+	return n;
 }
-function g(a = say(1), b = say(2), c = say(3), d = say(4)) { return a }
-g()
+function g(a = say(1), b = say(2), c = say(3), d = say(4)) { return a; }
+g();
 --- out
 1
 2
 3
 4
---- go varies
 
 === a-required-parameter-after-a-default [L10]
-function g(a = 1, b) { return b }
-g(5)
+function g(a = 1, b) { return b; }
+g(5);
 --- fault argument error at 2:1
---- go err
-name error: `b` is not defined
- --> main.gs:1:31
-  |
-1 | function g(a = 1, b) { return b }
-  |                               ^
-  |
-  = in g(), called at main.gs:2:1
-  = help: did you mean `a`?
 
 === a-callback-takes-rest-parameters [L11]
-console.log([5, 6].map(function(...xs) { return xs }))
+console.log([5, 6].map(function(...xs) { return xs; }));
 --- out
 [[5, 0], [6, 1]]
---- go out
-[5, 6]
 
 === a-callback-checks-its-arguments [L11]
-[1].each(function(a, b, c) { console.log("ran") })
+[1].each(function(a, b, c) { console.log("ran"); });
 --- fault argument error
---- go out
-ran
 
 === a-native-function-as-a-callback [L12]
-console.log([1, "a"].map(type))
+console.log([1, "a"].map(type));
 --- note A native function receives as many arguments as it takes, as a Ghost function does.
 --- out
 ["number", "string"]
---- go err
-argument error: `list.map()` expects argument 1 to be a function, got library_function
- --> main.gs:1:22
-  |
-1 | console.log([1, "a"].map(type))
-  |                      ^^^
 
 === a-module-function-is-a-value [L13]
-import "ghost:math"
-root = math.sqrt
-console.log(root(9), type(root))
+import "ghost:math";
+let root = math.sqrt;
+console.log(root(9), type(root));
 --- out
 3 function
---- go err
-property error: module `math` has no property `sqrt`
- --> main.gs:2:13
-  |
-2 | root = math.sqrt
-  |             ^^^^
-  |
-  = help: did you mean `math.sqrt2`?
 
 === break-at-the-top-level [L14]
-break
-console.log("after")
+break;
+console.log("after");
 --- err
 syntax error: `break` can only appear inside a loop
  --> main.gs:1:1
   |
-1 | break
+1 | break;
   | ^^^^^
---- go out
-after
 
 === break-in-a-function [L14]
 function f() {
-	break
-	return 1
+	break;
+	return 1;
 }
-console.log(f())
+console.log(f());
 --- err
 syntax error: `break` can only appear inside a loop
  --> main.gs:2:2
   |
-2 |     break
+2 |     break;
   |     ^^^^^
---- go out
-null
 
 === break-in-a-callback [L14]
 while (true) {
-	[1, 2].each(function(n) { break })
-	break
+	[1, 2].each(function(n) { break; });
+	break;
 }
 --- err
 syntax error: `break` can only appear inside a loop
  --> main.gs:2:28
   |
-2 |     [1, 2].each(function(n) { break })
+2 |     [1, 2].each(function(n) { break; });
   |                               ^^^^^
---- go silent
 
 === continue-outside-a-loop [L14]
-continue
-console.log("after")
+continue;
+console.log("after");
 --- err
 syntax error: `continue` can only appear inside a loop
  --> main.gs:1:1
   |
-1 | continue
+1 | continue;
   | ^^^^^^^^
---- go out
-after
 
 === an-unclosed-block [L15]
 if (true) {
-	console.log(1)
+	console.log(1);
 --- err
 syntax error: this `{` is never closed
  --> main.gs:1:11
@@ -353,28 +236,24 @@ syntax error: this `{` is never closed
   |           ^
   |
   = help: add the missing `}`
---- go out
-1
 
 === a-missing-comma-between-parameters [L16]
-function f(a b) { return a }
+function f(a b) { return a; }
 --- err
 syntax error: expected `,` or `)` after a parameter, found `b`
  --> main.gs:1:14
   |
-1 | function f(a b) { return a }
+1 | function f(a b) { return a; }
   |              ^
---- go silent
 
 === a-repeated-parameter [L16]
-function f(a, a) { return a }
+function f(a, a) { return a; }
 --- err
 syntax error: there are two parameters called `a`
  --> main.gs:1:15
   |
-1 | function f(a, a) { return a }
+1 | function f(a, a) { return a; }
   |               ^
---- go silent
 
 === a-class-named-by-a-number [L16]
 class 5 { }
@@ -384,19 +263,16 @@ syntax error: expected a name, found `5`
   |
 1 | class 5 { }
   |       ^
---- go silent
 
 === a-missing-comma-between-imports [L16]
-import { sin cos } from "ghost:math"
-console.log("after")
+import { sin cos } from "ghost:math";
+console.log("after");
 --- err
 syntax error: expected `,` or `}`, found `cos`
  --> main.gs:1:14
   |
-1 | import { sin cos } from "ghost:math"
+1 | import { sin cos } from "ghost:math";
   |              ^^^
---- go out
-after
 
 === a-loose-expression-in-a-class [L17]
 class A { 5 }
@@ -406,308 +282,172 @@ syntax error: expected a field, a method or `use`, found `5`
   |
 1 | class A { 5 }
   |           ^
---- go silent
 
 === a-loose-expression-in-a-switch [L17]
-switch (1) { 5 { console.log("five") } }
-console.log("after")
+switch (1) { 5 { console.log("five"); } }
+console.log("after");
 --- err
 syntax error: expected `case` or `default`, found `5`
  --> main.gs:1:14
   |
-1 | switch (1) { 5 { console.log("five") } }
+1 | switch (1) { 5 { console.log("five"); } }
   |              ^
---- go out
-after
 
 === the-wrong-separators-in-a-for-loop [L17]
-for (i = 0 i < 3, i++) { console.log(i) }
+for (let i = 0 i < 3, i++) { console.log(i); }
 --- err
 syntax error: expected `;`, found `i`
- --> main.gs:1:12
+ --> main.gs:1:16
   |
-1 | for (i = 0 i < 3, i++) { console.log(i) }
-  |            ^
---- go out
-0
-1
-2
+1 | for (let i = 0 i < 3, i++) { console.log(i); }
+  |                ^
 
 === a-for-loop-without-an-increment [L18]
-for (i = 0; i < 3) { console.log(i) }
+for (let i = 0; i < 3) { console.log(i); }
 --- err
 syntax error: a `for` loop needs a second `;` before its increment
- --> main.gs:1:18
+ --> main.gs:1:22
   |
-1 | for (i = 0; i < 3) { console.log(i) }
-  |                  ^
+1 | for (let i = 0; i < 3) { console.log(i); }
+  |                      ^
   |
-  = help: write `for (i = 0; i < 10; i++)`, or leave the increment empty: `for (i = 0; i < 10;)`
---- go err
-syntax error: expected `:`, found `}`
- --> main.gs:1:37
-  |
-1 | for (i = 0; i < 3) { console.log(i) }
-  |                                     ^
+  = help: write `for (let i = 0; i < 10; i++)`, or leave the increment empty: `for (let i = 0; i < 10;)`
 
 === empty-for-clauses [L18]
-i = 0
+let i = 0;
 for (;;) {
-	i++
+	i++;
 	if (i == 3) { break }
 }
-console.log(i)
+console.log(i);
 --- out
 3
---- go err
-syntax error: `)` cannot start an expression
- --> main.gs:2:8
-  |
-2 | for (;;) {
-  |        ^
-  |
-  = help: check for a missing opening `(` or an extra `)`
-syntax error: `}` cannot start an expression
- --> main.gs:5:1
-  |
-5 | }
-  | ^
-  |
-  = help: check for a missing opening `{` or an extra `}`
 
 === a-trait-using-a-trait [L19]
 trait A { }
-trait B { use A }
+trait B { use A; }
 --- err
 syntax error: `use` can only appear inside a class
  --> main.gs:2:11
   |
-2 | trait B { use A }
-  |           ^^^
---- go err
-syntax error: `use` can only appear inside a class or a trait
- --> main.gs:2:11
-  |
-2 | trait B { use A }
+2 | trait B { use A; }
   |           ^^^
 
 === a-ternary-without-spaces [L20]
-x = true
-console.log(x?1:2)
+let x = true;
+console.log(x?1:2);
 --- out
 1
---- go err
-syntax error: expected `)`, found `:`
- --> main.gs:2:16
-  |
-2 | console.log(x?1:2)
-  |                ^
 
 === double-ampersand [L20]
-a = true
-b = false
-console.log(a&&b)
+let a = true;
+let b = false;
+console.log(a&&b);
 --- err
 syntax error: `&&` is not an operator
  --> main.gs:3:14
   |
-3 | console.log(a&&b)
+3 | console.log(a&&b);
   |              ^^
   |
   = help: write `and`
---- go err
-name error: `a&&b` is not defined
- --> main.gs:3:13
-  |
-3 | console.log(a&&b)
-  |             ^^^^
 
 === double-bar [L20]
-a = false
-b = true
-console.log(a||b)
+let a = false;
+let b = true;
+console.log(a||b);
 --- err
 syntax error: `||` is not an operator
  --> main.gs:3:14
   |
-3 | console.log(a||b)
+3 | console.log(a||b);
   |              ^^
   |
   = help: write `or`
---- go err
-name error: `a||b` is not defined
- --> main.gs:3:13
-  |
-3 | console.log(a||b)
-  |             ^^^^
 
 === a-nul-byte [L21]
-console.log("a"){{repeat 1 \0}}console.log("b")
+console.log("a");{{repeat 1 \0}}console.log("b");
 --- err
 syntax error: unexpected character `\0`
- --> main.gs:1:17
-  |
-1 | console.log("a")␀console.log("b")
-  |                 ^
---- go out
-a
-
-=== a-byte-order-mark [L22]
-{{repeat 1 \ufeff}}console.log("a")
---- out
-a
---- go err
-syntax error: unexpected character `﻿`
- --> main.gs:1:1
-  |
-1 | ﻿console.log("a")
-  | ^
-
-=== exponent-spellings [L23]
-console.log(1e+5, 1E5)
---- out
-100000 100000
---- go err
-syntax error: `1e` is not a valid number
- --> main.gs:1:13
-  |
-1 | console.log(1e+5, 1E5)
-  |             ^^
-syntax error: expected `)`, found `E5`
- --> main.gs:1:20
-  |
-1 | console.log(1e+5, 1E5)
-  |                    ^^
-
-=== the-smallest-integer [L23]
-console.log(-9223372036854775808)
---- out
--9223372036854775808
---- go err
-syntax error: `9223372036854775808` is not a valid number
- --> main.gs:1:14
-  |
-1 | console.log(-9223372036854775808)
-  |              ^^^^^^^^^^^^^^^^^^^
-  |
-  = help: this is outside the range Ghost can hold; the largest whole number is 9223372036854775807
-
-=== a-trailing-comma-in-a-list [L24]
-console.log([1, 2,])
---- out
-[1, 2]
---- go err
-syntax error: `]` cannot start an expression
- --> main.gs:1:19
-  |
-1 | console.log([1, 2,])
-  |                   ^
-  |
-  = help: check for a missing opening `[` or an extra `]`
-syntax error: expected `]`, found `)`
- --> main.gs:1:20
-  |
-1 | console.log([1, 2,])
-  |                    ^
-
-=== a-trailing-comma-in-a-call [L24]
-console.log(1, 2,)
---- out
-1 2
---- go err
-syntax error: `)` cannot start an expression
  --> main.gs:1:18
   |
-1 | console.log(1, 2,)
+1 | console.log("a");␀console.log("b");
   |                  ^
-  |
-  = help: check for a missing opening `(` or an extra `)`
-syntax error: expected `)`, found the end of the file
- --> main.gs:2:1
+
+=== a-byte-order-mark [L22]
+{{repeat 1 \ufeff}}console.log("a");
+--- out
+a
+
+=== exponent-spellings [L23]
+console.log(1e+5, 1E5);
+--- out
+100000 100000
+
+=== the-smallest-integer [L23]
+console.log(-9223372036854775808);
+--- out
+-9223372036854775808
+
+=== a-trailing-comma-in-a-list [L24]
+console.log([1, 2,]);
+--- out
+[1, 2]
+
+=== a-trailing-comma-in-a-call [L24]
+console.log(1, 2,);
+--- out
+1 2
 
 === a-loop-that-never-ran [L25]
-z = while (false) { 1 }
-console.log(z)
+let z = while (false) { 1 };
+console.log(z);
 --- out
 null
---- go err
-internal error: Ghost stopped unexpectedly: runtime error: invalid memory address or nil pointer dereference
-  = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include
 
 === a-library-function-that-answers-nothing [L26]
-x = console.log("a")
-console.log(x, x == null, [x])
-if (x) { console.log("truthy") }
+let x = console.log("a");
+console.log(x, x == null, [x]);
+if (x) { console.log("truthy"); }
 --- out
 a
 null true [null]
---- go out
-a
---- go err
-type error: cannot use `==` when one side is null
- --> main.gs:2:18
-  |
-2 | console.log(x, x == null, [x])
-  |                  ^^
 
 === interpolating-nothing [L26]
-console.log(`<${console.log("a")}>`)
+console.log(`<${console.log("a")}>`);
 --- out
 a
 <null>
---- go out
-a
---- go err
-type error: cannot interpolate a value that produced nothing into a template literal
- --> main.gs:1:13
-  |
-1 | console.log(`<${console.log("a")}>`)
-  |             ^^^^^
 
 === file-operations-answer-null [L26]
-import "ghost:file"
-console.log(file.write("a.txt", "x"), file.delete("a.txt"))
+import "ghost:file";
+console.log(file.write("a.txt", "x"), file.delete("a.txt"));
 +++ a.txt
 old
 --- out
 null null
---- go err
-internal error: Ghost stopped unexpectedly: runtime error: invalid memory address or nil pointer dereference
-  = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include
 
 === a-block-comment-before-code [L28]
-/* c */x = 1
-/* one *//* two */console.log(x)
+/* c */let x = 1;
+/* one *//* two */console.log(x);
 --- out
 1
---- go err
-syntax error: `=` cannot start an expression
- --> main.gs:1:10
-  |
-1 | /* c */x = 1
-  |          ^
 
 === a-block-comment-keeps-the-line-count [L28]
 /* one */
-console.log(missing)
+console.log(missing);
 --- err
 name error: `missing` is not defined
  --> main.gs:2:13
   |
-2 | console.log(missing)
+2 | console.log(missing);
   |             ^^^^^^^
---- go err
-name error: `missing` is not defined
- --> main.gs:1:23
-  |
-1 | /* one */
-  |          ^
 
 === a-backslash-at-the-end-of-a-line [L29]
-a = "one \
-two"
-console.log(a)
-console.log(missing)
+let a = "one \
+two";
+console.log(a);
+console.log(missing);
 --- out
 one \
 two
@@ -715,467 +455,255 @@ two
 name error: `missing` is not defined
  --> main.gs:4:13
   |
-4 | console.log(missing)
+4 | console.log(missing);
   |             ^^^^^^^
---- go out
-one \
-two
---- go err
-name error: `missing` is not defined
- --> main.gs:3:13
-  |
-3 | console.log(a)
-  |             ^^
 
 === a-chained-assignment-to-a-property [L30]
-a = {b: 1}
-x = a.b = 5
-console.log(x, a)
+let a = {b: 1};
+let x = a.b = 5;
+console.log(x, a);
 --- err
-syntax error: `=` cannot start an expression
- --> main.gs:2:9
+syntax error: an assignment cannot be part of an expression
+ --> main.gs:2:13
   |
-2 | x = a.b = 5
-  |         ^
---- go out
-1 {b: 5}
+2 | let x = a.b = 5;
+  |             ^
+  |
+  = help: an assignment has no value: give it a statement of its own
 
 === a-compound-assignment-as-a-value [L30]
-x = 1
-y = x += 1
-console.log(y)
+let x = 1;
+let y = x += 1;
+console.log(y);
 --- err
-syntax error: `+=` cannot start an expression
- --> main.gs:2:7
+syntax error: an assignment cannot be part of an expression
+ --> main.gs:2:11
   |
-2 | y = x += 1
-  |       ^^
---- go err
-internal error: Ghost stopped unexpectedly: runtime error: invalid memory address or nil pointer dereference
-  = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include
+2 | let y = x += 1;
+  |           ^^
+  |
+  = help: an assignment has no value: give it a statement of its own
 
 === a-step-on-a-number [L31]
-console.log("ran")
-5++
+console.log("ran");
+5++;
 --- err
 syntax error: cannot assign to this expression with `++`
  --> main.gs:2:2
   |
-2 | 5++
-  |  ^^
-  |
-  = help: only a variable, a list or map entry, or a property can be assigned to
---- go out
-ran
---- go err
-syntax error: cannot assign to this expression with `++`
- --> main.gs:2:2
-  |
-2 | 5++
+2 | 5++;
   |  ^^
   |
   = help: only a variable, a list or map entry, or a property can be assigned to
 
 === a-spread-on-its-own [L31]
-console.log("ran")
-x = ...[1]
+console.log("ran");
+let x = ...[1];
 --- err
 syntax error: `...` can only be used in a call's arguments or a list literal
- --> main.gs:2:5
+ --> main.gs:2:9
   |
-2 | x = ...[1]
-  |     ^^^
---- go out
-ran
---- go err
-syntax error: `...` can only be used in a call's arguments or a list literal
- --> main.gs:2:5
-  |
-2 | x = ...[1]
-  |     ^^^
+2 | let x = ...[1];
+  |         ^^^
 
 === a-property-named-by-a-string [L31]
-console.log("ran")
-a = {}
-a."b"
+console.log("ran");
+let a = {};
+a."b";
 --- err
 syntax error: a property has to be named
  --> main.gs:3:2
   |
-3 | a."b"
-  |  ^
---- go out
-ran
---- go err
-syntax error: a property has to be named
- --> main.gs:3:2
-  |
-3 | a."b"
+3 | a."b";
   |  ^
 
 === a-constructor-that-is-a-field [L31]
-console.log("ran")
-class A { constructor = 5 }
+console.log("ran");
+class A { constructor = 5; }
 --- err
 syntax error: `constructor` has to be declared as a method, not a field
  --> main.gs:2:23
   |
-2 | class A { constructor = 5 }
-  |                       ^
-  |
-  = help: write `constructor(...) { ... }` rather than `constructor = ...`
---- go out
-ran
---- go err
-syntax error: `constructor` has to be declared as a method, not a field
- --> main.gs:2:23
-  |
-2 | class A { constructor = 5 }
+2 | class A { constructor = 5; }
   |                       ^
   |
   = help: write `constructor(...) { ... }` rather than `constructor = ...`
 
 === a-field-and-a-method-of-one-name [L31]
-console.log("ran")
+console.log("ran");
 class A {
-	size = 1
-	size() { return 2 }
+	size = 1;
+	size() { return 2; }
 }
 --- err
 syntax error: `size` is already declared as a field in this body
  --> main.gs:4:2
   |
-4 |     size() { return 2 }
-  |     ^^^^
-  |
-  = help: rename one of them; otherwise `size` reads the field and `size()` calls the method, which is not a difference a reader will predict
---- go out
-ran
---- go err
-syntax error: `size` is already declared as a field in this body
- --> main.gs:4:2
-  |
-4 |     size() { return 2 }
+4 |     size() { return 2; }
   |     ^^^^
   |
   = help: rename one of them; otherwise `size` reads the field and `size()` calls the method, which is not a difference a reader will predict
 
 === use-outside-a-class [L31]
-console.log("ran")
+console.log("ran");
 trait A { }
-use A
+use A;
 --- err
 syntax error: `use` can only appear inside a class
  --> main.gs:3:1
   |
-3 | use A
-  | ^^^
---- go out
-ran
---- go err
-syntax error: `use` can only appear inside a class or a trait
- --> main.gs:3:1
-  |
-3 | use A
+3 | use A;
   | ^^^
 
 === one-report-for-one-place [L32]
-x = [f([1, 2;
+let x = [f([1, 2;
 --- err
 syntax error: expected `]`, found `;`
- --> main.gs:1:13
+ --> main.gs:1:17
   |
-1 | x = [f([1, 2;
-  |             ^
---- go err
-syntax error: expected `]`, found `;`
- --> main.gs:1:13
-  |
-1 | x = [f([1, 2;
-  |             ^
-syntax error: expected `)`, found `;`
- --> main.gs:1:13
-  |
-1 | x = [f([1, 2;
-  |             ^
-syntax error: expected `]`, found `;`
- --> main.gs:1:13
-  |
-1 | x = [f([1, 2;
-  |             ^
+1 | let x = [f([1, 2;
+  |                 ^
 
 === one-report-for-an-unfinished-file [L32]
 console.log(f(1, [
 --- err
 syntax error: the end of the file cannot start an expression
  --> main.gs:2:1
---- go err
-syntax error: The end of the file cannot start an expression
- --> main.gs:2:1
-syntax error: expected `]`, found the end of the file
- --> main.gs:2:2
-syntax error: expected `)`, found the end of the file
- --> main.gs:2:2
-syntax error: expected `)`, found the end of the file
- --> main.gs:2:2
 
 === reserved-words-after-a-dot [L33]
 class A {
-	constructor() { this.default = 1 }
+	constructor() { this.default = 1; }
 }
-a = new A()
-a.class = 2
-console.log(a.default + a.class)
+let a = new A();
+a.class = 2;
+console.log(a.default + a.class);
 --- out
 3
---- go err
-syntax error: `default` cannot start an expression
- --> main.gs:2:23
-  |
-2 |     constructor() { this.default = 1 }
-  |                          ^^^^^^^
-syntax error: `default` cannot start an expression
- --> main.gs:6:15
-  |
-6 | console.log(a.default + a.class)
-  |               ^^^^^^^
-syntax error: expected `{`, found the end of the file
- --> main.gs:7:1
-syntax error: expected `)`, found the end of the file
- --> main.gs:7:1
 
 === reserved-words-as-map-keys [L33]
-m = {from: 1, in: 2, class: 3}
-console.log(m, m.from + m.in)
-console.log({true: 1, false: 2}[true])
+let m = {from: 1, in: 2, class: 3};
+console.log(m, m.from + m.in);
+console.log({true: 1, false: 2}[true]);
 --- out
 {from: 1, in: 2, class: 3} 3
 1
---- go err
-syntax error: `from` cannot start an expression
- --> main.gs:1:6
-  |
-1 | m = {from: 1, in: 2, class: 3}
-  |      ^^^^
-syntax error: `in` cannot start an expression
- --> main.gs:1:15
-  |
-1 | m = {from: 1, in: 2, class: 3}
-  |               ^^
-syntax error: expected `{`, found `3`
- --> main.gs:1:29
-  |
-1 | m = {from: 1, in: 2, class: 3}
-  |                             ^
-syntax error: expected `:`, found `3`
- --> main.gs:1:29
-  |
-1 | m = {from: 1, in: 2, class: 3}
-  |                             ^
 
 === a-method-named-by-a-reserved-word [L33]
-class A { default() { return 1 } }
+class A { default() { return 1; } }
 --- err
 syntax error: expected a field, a method or `use`, found `default`
  --> main.gs:1:11
   |
-1 | class A { default() { return 1 } }
+1 | class A { default() { return 1; } }
   |           ^^^^^^^
   |
   = help: `default` is a reserved word, so nothing can be declared with that name
---- go err
-syntax error: `default` cannot start an expression
- --> main.gs:1:11
-  |
-1 | class A { default() { return 1 } }
-  |           ^^^^^^^
-syntax error: `)` cannot start an expression
- --> main.gs:1:19
-  |
-1 | class A { default() { return 1 } }
-  |                   ^
-  |
-  = help: check for a missing opening `(` or an extra `)`
-syntax error: expected `)`, found `{`
- --> main.gs:1:21
-  |
-1 | class A { default() { return 1 } }
-  |                     ^
-syntax error: `return` cannot start an expression
- --> main.gs:1:23
-  |
-1 | class A { default() { return 1 } }
-  |                       ^^^^^^
-syntax error: expected `:`, found `1`
- --> main.gs:1:30
-  |
-1 | class A { default() { return 1 } }
-  |                              ^
 
 === compound-remainder [L34]
-x = 17
-x %= 3 + 2
-console.log(x)
+let x = 17;
+x %= 3 + 2;
+console.log(x);
 --- out
 2
---- go err
-syntax error: `=` cannot start an expression
- --> main.gs:2:4
-  |
-2 | x %= 3 + 2
-  |    ^
 
 === a-misspelled-name-is-looked-for-outside-the-block [L35]
-counter = 1
+let counter = 1;
 function f() {
-	if (true) { return countr }
+	if (true) { return countr; }
 }
-f()
+f();
 --- err
 name error: `countr` is not defined
  --> main.gs:3:21
   |
-3 |     if (true) { return countr }
+3 |     if (true) { return countr; }
   |                        ^^^^^^
   |
   = in f(), called at main.gs:5:1
   = help: did you mean `counter`?
---- go err
-name error: `countr` is not defined
- --> main.gs:3:21
-  |
-3 |     if (true) { return countr }
-  |                        ^^^^^^
-  |
-  = in f(), called at main.gs:5:1
 
 === a-loop-starts-from-an-outer-variable-of-the-same-name [L36]
-i = 5
-for (i = i; i < 7; i++) { console.log(i) }
-console.log(i)
+let i = 5;
+for (let i = i; i < 7; i++) { console.log(i); }
+console.log(i);
 --- out
 5
 6
 5
---- go err
-type error: cannot use `<` between null and number
- --> main.gs:2:15
-  |
-2 | for (i = i; i < 7; i++) { console.log(i) }
-  |               ^
 
 === a-returned-error-names-the-method [L38]
-class A { v() { return 1 + "a" } }
-new A().v()
+class A { v() { return 1 + "a"; } }
+new A().v();
 --- err
 type error: cannot use `+` between number and string
  --> main.gs:1:26
   |
-1 | class A { v() { return 1 + "a" } }
+1 | class A { v() { return 1 + "a"; } }
   |                          ^
   |
   = in A.v(), called at main.gs:2:9
---- go err
-type error: cannot use `+` between number and string
- --> main.gs:1:26
-  |
-1 | class A { v() { return 1 + "a" } }
-  |                          ^
 
 === a-method-can-be-a-callback [L39]
 class Scale {
-	constructor(by) { this.by = by }
-	apply(n) { return n * this.by }
+	constructor(by) { this.by = by; }
+	apply(n) { return n * this.by; }
 }
-double = new Scale(2)
-console.log([1, 2, 3].map(double.apply))
-console.log(double.apply == double.apply, double.apply == new Scale(2).apply)
+let double = new Scale(2);
+console.log([1, 2, 3].map(double.apply));
+console.log(double.apply == double.apply, double.apply == new Scale(2).apply);
 --- out
 [2, 4, 6]
 true false
---- go err
-name error: `this` can only be used inside a class
- --> main.gs:3:24
-  |
-3 |     apply(n) { return n * this.by }
-  |                           ^^^^
 
 === super-stands-before-a-dot [L40]
 class P { }
-class D extends P { v() { x = super return x } }
-console.log(new D().v())
+class D extends P { v() { let x = super; return x; } }
+console.log(new D().v());
 --- err
 syntax error: `super` has to be followed by a method or property
- --> main.gs:2:31
+ --> main.gs:2:35
   |
-2 | class D extends P { v() { x = super return x } }
-  |                               ^^^^^
+2 | class D extends P { v() { let x = super; return x; } }
+  |                                   ^^^^^
   |
   = help: write `super.name()`
---- go out
-super
 
 === arguments-are-counted-before-fields-are-set [L41]
-class D { a = console.log("set") constructor(n) { } }
-new D()
+class D { a = console.log("set"); constructor(n) { } }
+new D();
 --- err
 argument error: `D()` expects at least 1 argument, got 0
  --> main.gs:2:1
   |
-2 | new D()
-  | ^^^
---- go out
-set
---- go err
-argument error: `D()` expects at least 1 argument, got 0
- --> main.gs:2:1
-  |
-2 | new D()
+2 | new D();
   | ^^^
 
 === a-function-in-a-field-can-be-called [L42]
-class Button { constructor() { this.click = function(n) { return n + 1 } } }
-console.log(new Button().click(1))
+class Button { constructor() { this.click = function(n) { return n + 1; }; } }
+console.log(new Button().click(1));
 --- out
 2
---- go err
-property error: class `Button` has no method `click`
- --> main.gs:2:26
-  |
-2 | console.log(new Button().click(1))
-  |                          ^^^^^
 
 === super-cannot-be-called [L40]
 class P { constructor(a) { } }
-class C extends P { constructor(a) { super(a) } }
-new C(1)
+class C extends P { constructor(a) { super(a); } }
+new C(1);
 --- err
 syntax error: `super` has to be followed by a method or property
  --> main.gs:2:38
   |
-2 | class C extends P { constructor(a) { super(a) } }
+2 | class C extends P { constructor(a) { super(a); } }
   |                                      ^^^^^
   |
   = help: write `super.constructor()`
---- go err
-type error: cannot call super, which is not a function
- --> main.gs:2:43
-  |
-2 | class C extends P { constructor(a) { super(a) } }
-  |                                           ^
-  |
-  = in C(), called at main.gs:3:1
 
 === an-import-has-no-value [L25]
 function load() {
-	x = if (true) { import "lib" }
-	return x
+	let x = if (true) { import "lib" };
+	return x;
 }
-console.log(load())
+console.log(load());
 +++ lib.gs
-a = 1
+export let a = 1;
 --- out
 null
---- go err
-internal error: Ghost stopped unexpectedly: runtime error: invalid memory address or nil pointer dereference
-  = help: this is a bug in Ghost, not in your program; please report it, and set GHOST_DEBUG=1 for the details to include

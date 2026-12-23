@@ -5,7 +5,7 @@
 //!
 //! ```
 //! let mut ghost = ghost_lang::Interpreter::new(std::io::stdout());
-//! if let Err(faults) = ghost.run("main.gs", "console.log(1 + 1)") {
+//! if let Err(faults) = ghost.run("main.gs", "console.log(1 + 1);") {
 //!     for fault in &faults {
 //!         eprintln!("{}", ghost.render(fault, ghost_lang::color::Profile::Plain));
 //!     }
@@ -17,6 +17,7 @@ mod bytecode;
 mod class;
 pub mod color;
 mod compiler;
+pub mod convert;
 mod date;
 mod display;
 pub mod fault;

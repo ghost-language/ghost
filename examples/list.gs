@@ -1,3 +1,3 @@
-example = ["one", "two", "three"]
+let example = ["one", "two", "three"];
 
-console.log(example[1])
+console.log(example[1]);

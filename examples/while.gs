@@ -1,15 +1,15 @@
-glossary = [
+let glossary = [
     "abductive reasoning",
     "algorithm",
     "approximation error",
     "artificial neural network",
     "autonomous robot"
-]
+];
 
-index = 0
+let index = 0;
 
 while (index < 5) {
-    console.log(glossary[index])
+    console.log(glossary[index]);
 
-    index = index + 1
+    index = index + 1;
 }

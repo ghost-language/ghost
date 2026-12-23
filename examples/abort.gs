@@ -1,18 +1,18 @@
-import "ghost:ghost"
+import "ghost:ghost";
 
 function abort() {
-    ghost.abort("abort example failed")
+    ghost.abort("abort example failed");
 }
 
-console.log("hello")
-console.log("world")
+console.log("hello");
+console.log("world");
 
-ghost.abort(null)
+ghost.abort(null);
 
-console.log(123)
-console.log(456)
+console.log(123);
+console.log(456);
 
-abort()
+abort();
 
-console.log("foo")
-console.log("bar")
+console.log("foo");
+console.log("bar");

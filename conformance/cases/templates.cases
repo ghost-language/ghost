@@ -1,84 +1,84 @@
 === template-string-1
-result = (``)
-console.log(type(result), result)
+let result = (``);
+console.log(type(result), result);
 --- out
 string 
 
 === template-string-2
-result = (`count: ${41 + 1}`)
-console.log(type(result), result)
+let result = (`count: ${41 + 1}`);
+console.log(type(result), result);
 --- out
 string count: 42
 
 === template-string-3
-result = (`ready: ${true}`)
-console.log(type(result), result)
+let result = (`ready: ${true}`);
+console.log(type(result), result);
 --- out
 string ready: true
 
 === template-string-4
-result = (`items: ${[1, 2, 3]}`)
-console.log(type(result), result)
+let result = (`items: ${[1, 2, 3]}`);
+console.log(type(result), result);
 --- out
 string items: [1, 2, 3]
 
 === template-string-5
-result = (`value: ${null}`)
-console.log(type(result), result)
+let result = (`value: ${null}`);
+console.log(type(result), result);
 --- out
 string value: null
 
 === template-string-6
-name = "Fido" age = 3
-result = (`${name} is ${age}`)
-console.log(type(result), result)
+let name = "Fido"; let age = 3;
+let result = (`${name} is ${age}`);
+console.log(type(result), result);
 --- out
 string Fido is 3
 
 === template-string-7
-result = (`${ {"a": 1}["a"] }`)
-console.log(type(result), result)
+let result = (`${ {"a": 1}["a"] }`);
+console.log(type(result), result);
 --- out
 string 1
 
 === template-string-8
-result = (`outer ${ `inner ${1 + 1}` }`)
-console.log(type(result), result)
+let result = (`outer ${ `inner ${1 + 1}` }`);
+console.log(type(result), result);
 --- out
 string outer inner 2
 
 === template-string-9
-result = (`price: \${5}`)
-console.log(type(result), result)
+let result = (`price: \${5}`);
+console.log(type(result), result);
 --- out
 string price: ${5}
 
 === template-string-10
-result = (`it\`s here`)
-console.log(type(result), result)
+let result = (`it\`s here`);
+console.log(type(result), result);
 --- out
 string it`s here
 
 === template-string-11
-result = (`a
-b`)
-console.log(type(result), result)
+let result = (`a
+b`);
+console.log(type(result), result);
 --- out
 string a
 b
 
 === template-string-propagates-errors
-`bad: ${1 + true}`
+`bad: ${1 + true}`;
 --- err
 type error: cannot use `+` between number and boolean
  --> main.gs:1:11
   |
-1 | `bad: ${1 + true}`
+1 | `bad: ${1 + true}`;
   |           ^
 
 === template-string-interpolates-instances-like-console-log
-class Dog {} d = new Dog()
-result = (`dog: ${d}`)
-console.log(type(result), result)
+class Dog {} let d = new Dog();
+let result = (`dog: ${d}`);
+console.log(type(result), result);
 --- out
 string dog: class instance Dog

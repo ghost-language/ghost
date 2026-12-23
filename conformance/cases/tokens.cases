@@ -47,56 +47,6 @@ syntax error: expected a name to import, found `from`
   |
 1 | ...ello1 true false class trait use whilefoo こんにちは 世界 += -= *= /= import from as .. index++ index--
   |                                                                          ^^^^
---- go err
-syntax error: `)` cannot start an expression
- --> main.gs:1:3
-  |
-1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
-  |   ^
-  |
-  = help: check for a missing opening `(` or an extra `)`
-syntax error: expected `)`, found `[`
- --> main.gs:1:5
-  |
-1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
-  |     ^
-syntax error: `]` cannot start an expression
- --> main.gs:1:7
-  |
-1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
-  |       ^
-  |
-  = help: check for a missing opening `[` or an extra `]`
-syntax error: expected `]`, found `{`
- --> main.gs:1:9
-  |
-1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
-  |         ^
-syntax error: `*` cannot start an expression
- --> main.gs:1:23
-  |
-1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
-  |                       ^
-syntax error: expected `{`, found `use`
- --> main.gs:1:126
-  |
-1 | ...8e-11 foo foobar hello1 true false class trait use whilefoo こんにちは 世界 += -= *= /= import from as ...
-  |                                                   ^^^
-syntax error: `-=` cannot start an expression
- --> main.gs:1:151
-  |
-1 | ...ello1 true false class trait use whilefoo こんにちは 世界 += -= *= /= import from as .. index++ index--
-  |                                                          ^^
-syntax error: `/=` cannot start an expression
- --> main.gs:1:157
-  |
-1 | ...ello1 true false class trait use whilefoo こんにちは 世界 += -= *= /= import from as .. index++ index--
-  |                                                                ^^
-syntax error: expected a name to import, found `from`
- --> main.gs:1:167
-  |
-1 | ...ello1 true false class trait use whilefoo こんにちは 世界 += -= *= /= import from as .. index++ index--
-  |                                                                          ^^^^
 
 === scan-ellipsis-1
 .
@@ -121,9 +71,6 @@ syntax error: `..` cannot start an expression
 --- err
 syntax error: the end of the file cannot start an expression
  --> main.gs:2:1
---- go err
-syntax error: The end of the file cannot start an expression
- --> main.gs:2:1
 
 === scan-ellipsis-4
 ...a
@@ -135,43 +82,43 @@ syntax error: `...` can only be used in a call's arguments or a list literal
   | ^^^
 
 === scan-ellipsis-5
-result = (1..3)
-console.log(type(result), result)
+let result = (1..3);
+console.log(type(result), result);
 --- out
 list [1, 2, 3]
 
 === token-positions-1
-total = count + 1
+let total = count + 1;
 --- err
 name error: `count` is not defined
- --> main.gs:1:9
+ --> main.gs:1:13
   |
-1 | total = count + 1
-  |         ^^^^^
+1 | let total = count + 1;
+  |             ^^^^^
 
 === token-positions-2
-x = 3.25
+let x = 3.25;
 
 === token-positions-3
-name = "ghost"
+let name = "ghost";
 
 === token-positions-4
-a = 1
-bb = 2
+let a = 1;
+let bb = 2;
 
 === scanner-reports-lexical-faults-1
-x = "ghost
+let x = "ghost
 --- err
 syntax error: unterminated string
- --> main.gs:1:5
+ --> main.gs:1:9
   |
-1 | x = "ghost
-  |     ^^^^^^
+1 | let x = "ghost
+  |         ^^^^^^
   |
   = help: add a closing `"` before the end of the file
 
 === scanner-reports-lexical-faults-2
-x = 1
+let x = 1;
 /* forever
 --- err
 syntax error: unterminated block comment
@@ -183,24 +130,14 @@ syntax error: unterminated block comment
   = help: add a closing `*/` before the end of the file
 
 === scanner-reports-lexical-faults-3 [L27]
-x = 1
-y = @
+let x = 1;
+let y = @;
 --- err
 syntax error: unexpected character `@`
- --> main.gs:2:5
+ --> main.gs:2:9
   |
-2 | y = @
-  |     ^
-syntax error: the end of the file cannot start an expression
- --> main.gs:3:1
---- go err
-syntax error: unexpected character `@`
- --> main.gs:2:5
-  |
-2 | y = @
-  |     ^
-syntax error: The end of the file cannot start an expression
- --> main.gs:3:1
+2 | let y = @;
+  |         ^
 
 === scanning-continues-past-a-stray-character
 @ total
@@ -212,26 +149,18 @@ syntax error: unexpected character `@`
   | ^
 
 === multi-line-strings-advance-the-line
-x = "one
-two"
-y = 1
+let x = "one
+two";
+let y = 1;
 
 === template-literal-tokens [L37]
-`${a} units`
+`${a} units`;
 --- err
 name error: `a` is not defined
  --> main.gs:1:4
   |
-1 | `${a} units`
+1 | `${a} units`;
   |    ^
---- go err
-name error: `a` is not defined
- --> main.gs:1:4
-  |
-1 | `${a} units`
-  |    ^
-  |
-  = help: did you mean `os`? import it: `import "ghost:os"`
 
 === template-literal-unterminated
 `hello
@@ -245,11 +174,11 @@ syntax error: unterminated template literal
   = help: add a closing "`" before the end of the file
 
 === scanning-registers-the-source
-first
-second
+first;
+second;
 --- err
 name error: `first` is not defined
  --> main.gs:1:1
   |
-1 | first
+1 | first;
   | ^^^^^

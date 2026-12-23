@@ -71,11 +71,11 @@ fn every_case_is_read_as_expected() {
 }
 
 /// Pieces that open, close or join things, which is where a parser goes wrong.
-const PIECES: [&str; 48] = [
+const PIECES: [&str; 51] = [
     "(", ")", "{", "}", "[", "]", ",", ";", ".", "..", "...", ":", "?", "=", "+=", "++", "-", "%",
     "`", "${", "\"", "'", "\\", "/*", "*/", "//", "\n", "\0", "é", "1e", "if", "else", "for", "in",
     "while", "switch", "case", "default", "function", "class", "trait", "extends", "use", "import",
-    "from", "new", "return", "break",
+    "from", "new", "return", "break", "let", "const", "export",
 ];
 
 /// Damages every program in the suite in a few places, over and over. Whatever

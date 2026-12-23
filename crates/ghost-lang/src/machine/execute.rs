@@ -28,7 +28,7 @@ impl Machine {
         self.files.belongs_with(source, function.chunk.source);
         let tree = parser::parse(&self.sources, source, &mut self.names)
             .map_err(|faults| Box::new(faults.into_iter().next().expect("there was a fault")))?;
-        let names: Vec<_> = variables.iter().map(|variable| variable.0).collect();
+        let names: Vec<_> = variables.iter().map(|variable| (variable.0, variable.2)).collect();
         let whole = if inside { Whole::Inside(&names) } else { Whole::Text };
         let chunk = self.compile(&tree, whole, function.globals)?;
 
@@ -66,12 +66,12 @@ impl Machine {
 
     /// The variables of functions and blocks that the call on top can use where
     /// it has got to, and whether it is inside one at all.
-    fn caller_variables(&self) -> (Vec<(Symbol, Location)>, bool) {
+    fn caller_variables(&self) -> (Vec<(Symbol, Location, bool)>, bool) {
         let chunk = &self.frames[self.frames.len() - 1].function.chunk;
         let (mut variables, inside) = self.visible_variables(self.reached());
         variables.retain(|variable| variable.1 != Location::Outside);
         if chunk.is_method {
-            variables.push((Symbol::THIS, Location::Register(0)));
+            variables.push((Symbol::THIS, Location::Register(0), false));
         }
         let mut seen = HashSet::new();
         variables.retain(|variable| seen.insert(variable.0));

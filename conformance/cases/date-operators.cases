@@ -1,109 +1,109 @@
 === date-comparisons-1
-import "ghost:date"
-result = (date.of(2024, 1, 1) < date.of(2024, 1, 2))
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.of(2024, 1, 1) < date.of(2024, 1, 2));
+console.log(type(result), result);
 --- out
 boolean true
 
 === date-comparisons-2
-import "ghost:date"
-result = (date.of(2024, 1, 2) < date.of(2024, 1, 1))
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.of(2024, 1, 2) < date.of(2024, 1, 1));
+console.log(type(result), result);
 --- out
 boolean false
 
 === date-comparisons-3
-import "ghost:date"
-result = (date.of(2024, 1, 2) > date.of(2024, 1, 1))
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.of(2024, 1, 2) > date.of(2024, 1, 1));
+console.log(type(result), result);
 --- out
 boolean true
 
 === date-comparisons-4
-import "ghost:date"
-result = (date.of(2024, 1, 1) <= date.of(2024, 1, 1))
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.of(2024, 1, 1) <= date.of(2024, 1, 1));
+console.log(type(result), result);
 --- out
 boolean true
 
 === date-comparisons-5
-import "ghost:date"
-result = (date.of(2024, 1, 1) >= date.of(2024, 1, 1))
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.of(2024, 1, 1) >= date.of(2024, 1, 1));
+console.log(type(result), result);
 --- out
 boolean true
 
 === date-comparisons-6
-import "ghost:date"
-result = (date.of(2024, 1, 1) == date.of(2024, 1, 1))
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.of(2024, 1, 1) == date.of(2024, 1, 1));
+console.log(type(result), result);
 --- out
 boolean true
 
 === date-comparisons-7
-import "ghost:date"
-result = (date.of(2024, 1, 1, 9, 0, 0) == date.of(2024, 1, 1, 9, 0, 1))
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.of(2024, 1, 1, 9, 0, 0) == date.of(2024, 1, 1, 9, 0, 1));
+console.log(type(result), result);
 --- out
 boolean false
 
 === date-comparisons-8
-import "ghost:date"
-result = (date.of(2024, 1, 1) != date.of(2024, 1, 2))
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.of(2024, 1, 1) != date.of(2024, 1, 2));
+console.log(type(result), result);
 --- out
 boolean true
 
 === date-comparisons-9
-import "ghost:date"
-result = (date.now() > date.fromUnix(0))
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.now() > date.fromUnix(0));
+console.log(type(result), result);
 --- out
 boolean true
 
 === date-arithmetic-operators-are-rejected
-import "ghost:date"
-date.now() + date.now()
+import "ghost:date";
+date.now() + date.now();
 --- err
 type error: cannot use `+` between two dates
  --> main.gs:2:12
   |
-2 | date.now() + date.now()
+2 | date.now() + date.now();
   |            ^
   |
   = help: date arithmetic goes through the date module - addDays, differenceInDays, and the rest
 
 === date-to-string
-import "ghost:date"
-result = (date.of(2024, 6, 15, 9, 30, 0).toString())
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.of(2024, 6, 15, 9, 30, 0).toString());
+console.log(type(result), result);
 --- out
 string 2024-06-15T09:30:00Z
 
 === date-zoned-to-string
-import "ghost:date"
-result = (date.inTimeZone(date.of(2024, 1, 15, 9, 30, 0), "America/New_York").toString())
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.inTimeZone(date.of(2024, 1, 15, 9, 30, 0), "America/New_York").toString());
+console.log(type(result), result);
 --- out
 string 2024-01-15T04:30:00-05:00
 
 === date-comparisons-are-zone-independent-1
-import "ghost:date"
-result = (date.of(2024, 1, 15, 9, 30, 0) == date.inTimeZone(date.of(2024, 1, 15, 9, 30, 0), "America/New_York"))
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.of(2024, 1, 15, 9, 30, 0) == date.inTimeZone(date.of(2024, 1, 15, 9, 30, 0), "America/New_York"));
+console.log(type(result), result);
 --- out
 boolean true
 
 === date-comparisons-are-zone-independent-2
-import "ghost:date"
-result = (date.inTimeZone(date.of(2024, 1, 15, 9, 30, 0), "America/New_York") < date.of(2024, 1, 15, 9, 30, 1))
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.inTimeZone(date.of(2024, 1, 15, 9, 30, 0), "America/New_York") < date.of(2024, 1, 15, 9, 30, 1));
+console.log(type(result), result);
 --- out
 boolean true
 
 === date-comparisons-are-zone-independent-3
-import "ghost:date"
-result = (date.ofInZone(2024, 7, 15, 9, 30, 0, "America/New_York") == date.of(2024, 7, 15, 9, 30, 0))
-console.log(type(result), result)
+import "ghost:date";
+let result = (date.ofInZone(2024, 7, 15, 9, 30, 0, "America/New_York") == date.of(2024, 7, 15, 9, 30, 0));
+console.log(type(result), result);
 --- out
 boolean false

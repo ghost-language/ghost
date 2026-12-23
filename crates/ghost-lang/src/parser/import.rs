@@ -9,14 +9,15 @@
 //! import name, { a, b } from "path"
 //! ```
 //!
-//! and of `export`, which is only a word of its own in front of these:
+//! and of `export`:
 //!
 //! ```ghost
-//! export name = value
+//! export let name = value;
+//! export const name = value;
 //! export function name() {}
 //! export class Name {}
 //! export trait Name {}
-//! export { a, b as c }
+//! export { a, b as c };
 //! ```
 
 use super::Parser;
@@ -174,17 +175,6 @@ impl Parser<'_> {
         Some(())
     }
 
-    /// Whether the current token is an `export` that marks something. Anywhere
-    /// else it is a name like any other.
-    pub(super) fn at_export(&mut self) -> bool {
-        use TokenKind::{Class, Function, Import, LeftBrace, Name, Trait};
-        let (word, next) = (self.current, self.next);
-        word.kind == Name
-            && matches!(next.kind, Class | Function | Import | LeftBrace | Name | Trait)
-            && self.scanner.names().text(word.text) == "export"
-            && !self.scanner.text()[word.span.end as usize..next.span.start as usize].contains('\n')
-    }
-
     pub(super) fn export(&mut self) -> Stmt {
         let export = self.current.span;
         if self.blocks > 0 {
@@ -203,9 +193,22 @@ impl Parser<'_> {
             }
             _ => {}
         }
-        let statement = self.assignment_or_expression();
+        let reported = self.faults.len();
+        let statement = self.statement();
         let declared = match &statement {
-            Stmt::Assign { target: Target::Place(Place::Name(name)), .. } => Some(*name),
+            Stmt::Declare { target, .. } => {
+                let names: Vec<Name> = match target {
+                    Target::Place(Place::Name(name)) => vec![*name],
+                    Target::Place(_) => Vec::new(),
+                    Target::List { names, .. } => names.clone(),
+                    Target::Map { names, .. } => names.iter().map(|name| name.1).collect(),
+                };
+                names.into_iter().for_each(|name| self.mark_exported(name, name));
+                return statement;
+            }
+            Stmt::Assign { target: Target::Place(Place::Name(name)), .. } if self.older => {
+                Some(*name)
+            }
             Stmt::Expression(id) => match self.kind(*id) {
                 ExprKind::Class(class) => Some(class.name),
                 ExprKind::Trait(declared) => Some(declared.name),
@@ -217,12 +220,9 @@ impl Parser<'_> {
         match declared {
             Some(name) => self.mark_exported(name, name),
             // Whatever went wrong comes after the `export`.
-            None if self.faults.iter().all(|fault| {
-                fault.position.is_none_or(|position| position.span.start < export.start)
-            }) =>
-            {
+            None if self.faults.len() == reported => {
                 self.report(export, "`export` needs something that declares a name").help = Some(
-                    "write `export name = value`, or `export { name }` for one declared elsewhere"
+                    "write `export let name = value`, or `export { name }` for one declared elsewhere"
                         .into(),
                 );
             }

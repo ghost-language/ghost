@@ -30,13 +30,13 @@ impl Printer<'_> {
     fn statement(&self, statement: &Stmt) -> String {
         match statement {
             Stmt::Expression(value) => self.expression(*value),
+            Stmt::Declare { target, value, constant } => {
+                let word = if *constant { "const" } else { "let" };
+                let value = value.map(|value| format!(" := {}", self.expression(value)));
+                format!("{word} {}{}", self.target(target), value.unwrap_or_default())
+            }
             Stmt::Assign { target, value, .. } => {
-                let target = match target {
-                    Target::Place(place) => self.place(*place),
-                    Target::List { names, .. } => format!("list of {}", names.len()),
-                    Target::Map { names, .. } => format!("map of {}", names.len()),
-                };
-                format!("{target} := {}", self.expression(*value))
+                format!("{} := {}", self.target(target), self.expression(*value))
             }
             Stmt::Compound { target, operator, value, .. } => {
                 let operator = symbol(*operator);
@@ -46,6 +46,14 @@ impl Printer<'_> {
                 Some(value) => format!("return {}", self.expression(*value)),
                 None => "return".to_string(),
             },
+        }
+    }
+
+    fn target(&self, target: &Target) -> String {
+        match target {
+            Target::Place(place) => self.place(*place),
+            Target::List { names, .. } => format!("list of {}", names.len()),
+            Target::Map { names, .. } => format!("map of {}", names.len()),
         }
     }
 
@@ -231,14 +239,64 @@ fn an_assignment_takes_the_whole_right_side() {
 #[test]
 fn statements_end_where_they_can_go_no_further() {
     check(&[
-        ("a b", "a; b"),
+        ("a; b", "a; b"),
+        ("a; b;", "a; b"),
         ("a\n-b", "(a - b)"),
         ("a; -b", "a; (-b)"),
-        ("a\n[b]", "a[b]"),
+        ("a[b]\n.c", "a[b].c"),
+        ("if (a) {}\n[b]", "if a {} ; [b]"),
+        ("if (a) {} (b)", "if a {} ; b"),
         ("if (a) { b } else if (c) { d } else { e }", "if a {b} if c {d} else {e}"),
-        ("for (i = 0; i < 3; i += 2) { a }", "for i := 0; (i < 3); i += 2 {a}"),
+        ("for (let i = 0; i < 3; i += 2) { a }", "for i := 0; (i < 3); i += 2 {a}"),
         ("for (;;) { return }", "for ; ;  {return}"),
     ]);
+}
+
+#[test]
+fn a_missing_semicolon_is_reported_after_the_statement() {
+    for (text, places) in [
+        ("a b", "1:2"),
+        ("let a = 1\nlet b = 2", "1:10"),
+        ("a\n[b]", "1:2"),
+        ("a\n(b)", "1:2"),
+        ("let f = function() {}\nf()", "1:22"),
+        ("class A { b = 1\nc = 2 }", "1:16"),
+        // No more than three are named, however many there are.
+        ("a\nb\nc\nd\ne\nf", "1:2 2:2 3:2"),
+    ] {
+        let report = read(text).unwrap_err();
+        let found: Vec<_> = report
+            .lines()
+            .filter_map(|line| line.trim_start().strip_prefix("--> main.gs:"))
+            .collect();
+        assert_eq!(found.join(" "), places, "{text}");
+        assert!(report.starts_with("syntax error: this statement has to end with `;`"), "{report}");
+    }
+}
+
+#[test]
+fn variables_are_declared() {
+    check(&[
+        ("let a", "let a"),
+        ("let a = 1; const b = a", "let a := 1; const b := a"),
+        ("let [a, b] = c", "let list of 2 := c"),
+        ("const { a, b: c } = d", "const map of 2 := d"),
+        ("a.let.const.export", "a.let.const.export"),
+        ("({let: 1, const: 2, export: 3})", "{let: 1, const: 2, export: 3}"),
+    ]);
+    for (text, problem) in [
+        ("const a;", "a `const` needs its value where it is made"),
+        ("let [a, b];", "a pattern needs something to take apart"),
+        ("let [a, b.c] = d;", "a list pattern can only bind plain names"),
+        ("let 5 = a;", "expected a name, found `5`"),
+        ("let let = 1;", "expected a name, found `let`"),
+        ("let a.b = 1;", "this statement has to end with `;`"),
+        ("for (i in a) {}", "the variable of a loop needs `let` or `const`"),
+    ] {
+        let report = read(text).unwrap_err();
+        assert!(report.contains(problem), "{text}\n{report}");
+        assert_eq!(report.matches("syntax error").count(), 1, "{text}\n{report}");
+    }
 }
 
 #[test]
@@ -300,7 +358,7 @@ fn nesting_has_a_limit_and_reaching_it_is_safe() {
         ("if (", "1", ") {}", 1),
         ("while (a) {", "1", "}", 2),
         ("for (;;) {", "1", "}", 2),
-        ("for (a in b) {", "1", "}", 2),
+        ("for (let a in b) {", "1", "}", 2),
         ("switch (a) { case b {", "1", "}}", 2),
         ("function() {", "1", "}", 2),
         ("function(a = ", "1", ") {}", 1),
@@ -339,7 +397,7 @@ fn a_long_program_is_not_a_deep_one() {
     let long = if cfg!(miri) { 500 } else { 100_000 };
     for text in [
         "/* a */ // b\n# c\n".repeat(long),
-        "x = 1\n".repeat(long),
+        "x = 1;\n".repeat(long),
         "a.b(c)".to_string() + &".b(c)".repeat(long),
         "1".to_string() + &" + 1".repeat(long),
         "if (a) { b }".to_string() + &" else if (a) { b }".repeat(long),

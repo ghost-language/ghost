@@ -1,98 +1,98 @@
 === undefined-names-suggest-the-nearest-1
-name = "ghost" type(nmae)
+let name = "ghost"; type(nmae);
 --- err
 name error: `nmae` is not defined
- --> main.gs:1:21
+ --> main.gs:1:26
   |
-1 | name = "ghost" type(nmae)
-  |                     ^^^^
+1 | let name = "ghost"; type(nmae);
+  |                          ^^^^
   |
   = help: did you mean `name`?
 
 === undefined-names-suggest-the-nearest-2
-total = 1 type(totl)
+let total = 1; type(totl);
 --- err
 name error: `totl` is not defined
- --> main.gs:1:16
+ --> main.gs:1:21
   |
-1 | total = 1 type(totl)
-  |                ^^^^
+1 | let total = 1; type(totl);
+  |                     ^^^^
   |
   = help: did you mean `total`?
 
 === undefined-names-suggest-the-nearest-3
-typ(5)
+typ(5);
 --- err
 name error: `typ` is not defined
  --> main.gs:1:1
   |
-1 | typ(5)
+1 | typ(5);
   | ^^^
   |
   = help: did you mean `type`?
 
 === undefined-names-suggest-the-nearest-4
-mathh.abs(-1)
+mathh.abs(-1);
 --- err
 name error: `mathh` is not defined
  --> main.gs:1:1
   |
-1 | mathh.abs(-1)
+1 | mathh.abs(-1);
   | ^^^^^
   |
   = help: did you mean `math`? import it: `import "ghost:math"`
 
 === undefined-names-suggest-the-nearest-5
-class Point { distance() { return 1 } } new Point().distence()
+class Point { distance() { return 1; } } new Point().distence();
 --- err
 property error: class `Point` has no method `distence`
- --> main.gs:1:53
+ --> main.gs:1:54
   |
-1 | class Point { distance() { return 1 } } new Point().distence()
-  |                                                     ^^^^^^^^
+1 | class Point { distance() { return 1; } } new Point().distence();
+  |                                                      ^^^^^^^^
   |
   = help: did you mean `distance`?
 
 === undefined-names-suggest-the-nearest-6
-import "ghost:math"
-math.sqrtt(4)
+import "ghost:math";
+math.sqrtt(4);
 --- err
 property error: module `math` has no method `sqrtt`
  --> main.gs:2:6
   |
-2 | math.sqrtt(4)
+2 | math.sqrtt(4);
   |      ^^^^^
   |
   = help: did you mean `math.sqrt()`?
 
 === undefined-names-suggest-the-nearest-7
-import "ghost:math"
-math.pii
+import "ghost:math";
+math.pii;
 --- err
 property error: module `math` has no property `pii`
  --> main.gs:2:6
   |
-2 | math.pii
+2 | math.pii;
   |      ^^^
   |
   = help: did you mean `math.pi`?
 
 === unrelated-names-get-no-suggestion
-name = "ghost" type(quixotic)
+let name = "ghost"; type(quixotic);
 --- err
 name error: `quixotic` is not defined
- --> main.gs:1:21
+ --> main.gs:1:26
   |
-1 | name = "ghost" type(quixotic)
-  |                     ^^^^^^^^
+1 | let name = "ghost"; type(quixotic);
+  |                          ^^^^^^^^
 
 === runaway-recursion-is-reported
-function loop(n) { return loop(n + 1) } loop(0)
+function loop(n) { return loop(n + 1); } loop(0);
 --- err
 value error: call depth of 4096 exceeded
  --> main.gs:1:27
   |
-1 | function loop(n) { return loop(n + 1) } loop(0)
+1 | function loop(n) { return loop(n + 1); } loop(0);
   |                           ^^^^
   |
   = in loop(), called at main.gs:1:27
@@ -107,159 +107,159 @@ value error: call depth of 4096 exceeded
   = help: a function is almost certainly calling itself without ever stopping; check its base case
 
 === errors-carry-the-calls-they-passed-through
-function inner() { return missing }
-function outer() { return inner() }
-outer()
+function inner() { return missing; }
+function outer() { return inner(); }
+outer();
 --- err
 name error: `missing` is not defined
  --> main.gs:1:27
   |
-1 | function inner() { return missing }
+1 | function inner() { return missing; }
   |                           ^^^^^^^
   |
   = in inner(), called at main.gs:2:27
   = in outer(), called at main.gs:3:1
 
 === library-calls-do-not-add-a-frame
-type(1, 2)
+type(1, 2);
 --- err
 argument error: `type()` expects 1 argument, got 2
  --> main.gs:1:1
   |
-1 | type(1, 2)
+1 | type(1, 2);
   | ^^^^
 
 === value-methods-report-bad-arguments-1
-"a,b".split()
+"a,b".split();
 --- err
 argument error: `string.split()` expects 1 argument, got 0
  --> main.gs:1:7
   |
-1 | "a,b".split()
+1 | "a,b".split();
   |       ^^^^^
 
 === value-methods-report-bad-arguments-2
-"a,b".split(5)
+"a,b".split(5);
 --- err
 argument error: `string.split()` expects argument 1 to be a string, got number
  --> main.gs:1:7
   |
-1 | "a,b".split(5)
+1 | "a,b".split(5);
   |       ^^^^^
 
 === value-methods-report-bad-arguments-3
-[1, 2].join()
+[1, 2].join();
 --- err
 argument error: `list.join()` expects 1 argument, got 0
  --> main.gs:1:8
   |
-1 | [1, 2].join()
+1 | [1, 2].join();
   |        ^^^^
 
 === value-methods-report-bad-arguments-4
-[1, 2].join(5)
+[1, 2].join(5);
 --- err
 argument error: `list.join()` expects argument 1 to be a string, got number
  --> main.gs:1:8
   |
-1 | [1, 2].join(5)
+1 | [1, 2].join(5);
   |        ^^^^
 
 === value-methods-report-bad-arguments-5
-[1, 2].push()
+[1, 2].push();
 --- err
 argument error: `list.push()` expects 1 argument, got 0
  --> main.gs:1:8
   |
-1 | [1, 2].push()
+1 | [1, 2].push();
   |        ^^^^
 
 === value-methods-report-bad-arguments-6
-[1, 2].concat(3)
+[1, 2].concat(3);
 --- err
 argument error: `list.concat()` expects argument 1 to be a list, got number
  --> main.gs:1:8
   |
-1 | [1, 2].concat(3)
+1 | [1, 2].concat(3);
   |        ^^^^^^
   |
   = help: `concat` joins two lists; to repeat a list, multiply it
 
 === value-methods-report-bad-arguments-7
-[1, 2].length(3)
+[1, 2].length(3);
 --- err
 argument error: `list.length()` expects 0 arguments, got 1
  --> main.gs:1:8
   |
-1 | [1, 2].length(3)
+1 | [1, 2].length(3);
   |        ^^^^^^
 
 === value-methods-report-bad-arguments-8
-(1.5).round("two")
+(1.5).round("two");
 --- err
 argument error: `number.round()` expects argument 1 to be a number, got string
  --> main.gs:1:7
   |
-1 | (1.5).round("two")
+1 | (1.5).round("two");
   |       ^^^^^
 
 === bad-patterns-are-reported
-"x".matches("(")
+"x".matches("(");
 --- fault value error at 1:5
 
 === errors-are-classified-1
-missing
+missing;
 --- err
 name error: `missing` is not defined
  --> main.gs:1:1
   |
-1 | missing
+1 | missing;
   | ^^^^^^^
 
 === errors-are-classified-2
-1 + "a"
+1 + "a";
 --- err
 type error: cannot use `+` between number and string
  --> main.gs:1:3
   |
-1 | 1 + "a"
+1 | 1 + "a";
   |   ^
 
 === errors-are-classified-3
-1 / 0
+1 / 0;
 --- err
 value error: cannot divide by zero
  --> main.gs:1:3
   |
-1 | 1 / 0
+1 | 1 / 0;
   |   ^
 
 === errors-are-classified-4
-5.nope()
+5.nope();
 --- err
 property error: number has no method `nope`
  --> main.gs:1:3
   |
-1 | 5.nope()
+1 | 5.nope();
   |   ^^^^
 
 === errors-are-classified-5
-import "not-a-real-module"
+import "not-a-real-module";
 --- err
 import error: no module found at `not-a-real-module.gs`
  --> main.gs:1:1
   |
-1 | import "not-a-real-module"
+1 | import "not-a-real-module";
   | ^^^^^^
   |
   = help: modules are looked for next to the file importing them
 
 === errors-are-classified-6
-import "ghost:file"
-file.read("not-a-real-file")
+import "ghost:file";
+file.read("not-a-real-file");
 --- err
 system error: `file.read()` failed: open <dir>/not-a-real-file: no such file or directory
  --> main.gs:2:6
   |
-2 | file.read("not-a-real-file")
+2 | file.read("not-a-real-file");
   |      ^^^^

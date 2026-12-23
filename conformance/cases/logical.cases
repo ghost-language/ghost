@@ -1,154 +1,154 @@
 === logical-operators-answer-the-same-truth-table-1
-result = (true and true)
-console.log(type(result), result)
+let result = (true and true);
+console.log(type(result), result);
 --- out
 boolean true
 
 === logical-operators-answer-the-same-truth-table-2
-result = (false and true)
-console.log(type(result), result)
+let result = (false and true);
+console.log(type(result), result);
 --- out
 boolean false
 
 === logical-operators-answer-the-same-truth-table-3
-result = (false and false)
-console.log(type(result), result)
+let result = (false and false);
+console.log(type(result), result);
 --- out
 boolean false
 
 === logical-operators-answer-the-same-truth-table-4
-result = (true or true)
-console.log(type(result), result)
+let result = (true or true);
+console.log(type(result), result);
 --- out
 boolean true
 
 === logical-operators-answer-the-same-truth-table-5
-result = (false or true)
-console.log(type(result), result)
+let result = (false or true);
+console.log(type(result), result);
 --- out
 boolean true
 
 === logical-operators-answer-the-same-truth-table-6
-result = (false or false)
-console.log(type(result), result)
+let result = (false or false);
+console.log(type(result), result);
 --- out
 boolean false
 
 === logical-operators-answer-the-same-truth-table-7
-result = ((1 == 2) or (3 < 4))
-console.log(type(result), result)
+let result = ((1 == 2) or (3 < 4));
+console.log(type(result), result);
 --- out
 boolean true
 
 === logical-operators-answer-the-same-truth-table-8
-result = (false and true or true)
-console.log(type(result), result)
+let result = (false and true or true);
+console.log(type(result), result);
 --- out
 boolean true
 
 === logical-operators-short-circuit-1
-target = null
-result = (target == null or target.hint == "")
-console.log(type(result), result)
+let target = null;
+let result = (target == null or target.hint == "");
+console.log(type(result), result);
 --- out
 boolean true
 
 === logical-operators-short-circuit-2
-target = null
-result = (target != null and target.hint == "")
-console.log(type(result), result)
+let target = null;
+let result = (target != null and target.hint == "");
+console.log(type(result), result);
 --- out
 boolean false
 
 === logical-operators-short-circuit-3
-result = (false and (1 / 0) == 0)
-console.log(type(result), result)
+let result = (false and (1 / 0) == 0);
+console.log(type(result), result);
 --- out
 boolean false
 
 === logical-operators-short-circuit-4
-result = (true or (1 / 0) == 0)
-console.log(type(result), result)
+let result = (true or (1 / 0) == 0);
+console.log(type(result), result);
 --- out
 boolean true
 
 === logical-operators-short-circuit-5
-calls = []
-function touched() { calls.push(1) return true }
-false and touched()
-true or touched()
-result = (calls.length())
-console.log(type(result), result)
+let calls = [];
+function touched() { calls.push(1); return true; }
+false and touched();
+true or touched();
+let result = (calls.length());
+console.log(type(result), result);
 --- out
 number 0
 
 === logical-operators-short-circuit-6
-calls = []
-function touched() { calls.push(1) return true }
-true and touched()
-false or touched()
-result = (calls.length())
-console.log(type(result), result)
+let calls = [];
+function touched() { calls.push(1); return true; }
+true and touched();
+false or touched();
+let result = (calls.length());
+console.log(type(result), result);
 --- out
 number 2
 
 === logical-operators-short-circuit-7
-result = (false and 1)
-console.log(type(result), result)
+let result = (false and 1);
+console.log(type(result), result);
 --- out
 boolean false
 
 === logical-operators-short-circuit-8
-result = (true or 1)
-console.log(type(result), result)
+let result = (true or 1);
+console.log(type(result), result);
 --- out
 boolean true
 
 === logical-operand-errors-1
-x = null x and true
+let x = null; x and true;
 --- err
 type error: cannot use `and` with null on the left
- --> main.gs:1:12
+ --> main.gs:1:17
   |
-1 | x = null x and true
-  |            ^^^
+1 | let x = null; x and true;
+  |                 ^^^
   |
   = help: compare it first, as in `x != null`
 
 === logical-operand-errors-2
-1 and 2
+1 and 2;
 --- err
 type error: cannot use `and` with number on the left
  --> main.gs:1:3
   |
-1 | 1 and 2
+1 | 1 and 2;
   |   ^^^
 
 === logical-operand-errors-3
-"a" or false
+"a" or false;
 --- err
 type error: cannot use `or` with string on the left
  --> main.gs:1:5
   |
-1 | "a" or false
+1 | "a" or false;
   |     ^^
 
 === logical-operand-errors-4
-true and 1
+true and 1;
 --- err
 type error: cannot use `and` with number on the right
  --> main.gs:1:6
   |
-1 | true and 1
+1 | true and 1;
   |      ^^^
 
 === logical-operand-errors-5
-y = null false or y
+let y = null; false or y;
 --- err
 type error: cannot use `or` with null on the right
- --> main.gs:1:16
+ --> main.gs:1:21
   |
-1 | y = null false or y
-  |                ^^
+1 | let y = null; false or y;
+  |                     ^^
   |
   = help: compare it first, as in `x != null`

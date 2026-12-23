@@ -79,6 +79,15 @@ pub struct Block {
 pub enum Stmt {
     /// An expression on its own. The last one in a block is the block's value.
     Expression(ExprId),
+    /// `let target = value` or `const target = value`
+    Declare {
+        /// The names it makes. A place here is always a name.
+        target: Target,
+        /// Their value, which only a `let` may leave out.
+        value: Option<ExprId>,
+        /// Whether they can never be assigned to again.
+        constant: bool,
+    },
     /// `target = value`
     Assign {
         /// What is assigned to.
@@ -270,9 +279,9 @@ pub enum ExprKind {
         /// What repeats.
         body: Block,
     },
-    /// `for (i = 0; i < 3; i++) {…}`
+    /// `for (let i = 0; i < 3; i++) {…}`
     For(Box<For>),
-    /// `for (key, value in items) {…}`
+    /// `for (let key, value in items) {…}`
     ForIn(Box<ForIn>),
     /// `switch (…) {…}`
     Switch {
@@ -345,6 +354,8 @@ pub enum LogicalOp {
 pub struct For {
     /// The variable and its first value.
     pub start: Option<(Name, ExprId)>,
+    /// Whether the variable was made with `const`.
+    pub constant: bool,
     /// Checked before each turn. Without one the loop runs until `break`.
     pub condition: Option<ExprId>,
     /// Runs after each turn.
@@ -360,6 +371,8 @@ pub struct ForIn {
     pub key: Option<Name>,
     /// The element or value.
     pub value: Name,
+    /// Whether the variables were made with `const`.
+    pub constant: bool,
     /// What is walked.
     pub items: ExprId,
     /// What repeats.

@@ -1,3 +1,3 @@
-console.log("start a")
-import "b"
-console.log("end a")
+console.log("start a");
+import "b";
+console.log("end a");

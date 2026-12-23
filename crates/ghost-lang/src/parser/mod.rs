@@ -29,7 +29,31 @@ pub const MAX_NESTING: usize = 200;
 /// Reads a source, answering its tree or everything wrong with it in the order
 /// a reader would come across it.
 pub fn parse(sources: &Sources, source: SourceId, names: &mut Names) -> Result<Tree, Vec<Fault>> {
-    let mut parser = Parser::new(Scanner::new(sources, source, names));
+    read(Parser::new(Scanner::new(sources, source, names))).map(|read| read.0)
+}
+
+/// What a program from before 1.0 leaves unsaid.
+#[derive(Default)]
+pub(crate) struct Unsaid {
+    /// Where each `;` that was left out belongs.
+    pub semicolons: Vec<u32>,
+    /// Where a loop names a variable without a `let`.
+    pub loops: Vec<u32>,
+    /// Where each statement of the file itself begins.
+    pub starts: Vec<u32>,
+}
+
+/// Reads a program from before 1.0, which made its variables by assigning to them
+/// and could leave out every `;`.
+pub(crate) fn parse_older(
+    sources: &Sources,
+    source: SourceId,
+    names: &mut Names,
+) -> Result<(Tree, Unsaid), Vec<Fault>> {
+    read(Parser { older: true, ..Parser::new(Scanner::new(sources, source, names)) })
+}
+
+fn read(mut parser: Parser<'_>) -> Result<(Tree, Unsaid), Vec<Fault>> {
     let body = parser.program();
 
     let mut faults = parser.scanner.faults().to_vec();
@@ -44,8 +68,9 @@ pub fn parse(sources: &Sources, source: SourceId, names: &mut Names) -> Result<T
             !parser.expressions.iter().any(|e| matches!(e.kind, ExprKind::Missing)),
             "something could not be read and nobody said so"
         );
-        let Parser { expressions, exports, stars, .. } = parser;
-        Ok(Tree { source, body, exports, stars, expressions })
+        let source = parser.scanner.source();
+        let Parser { expressions, exports, stars, unsaid, .. } = parser;
+        Ok((Tree { source, body, exports, stars, expressions }, unsaid))
     } else {
         Err(faults)
     }
@@ -70,7 +95,18 @@ struct Parser<'a> {
     /// Set once nesting went too deep, to how many faults there were by then.
     /// Everything after that is a consequence.
     gave_up_after: Option<usize>,
+    /// Whether this is a program from before 1.0.
+    older: bool,
+    unsaid: Unsaid,
+    /// How many faults there were when a statement was last given up.
+    recovered: usize,
+    /// How many missing `;` were reported.
+    unended_count: usize,
 }
+
+/// How many missing `;` are reported. A program without any has one mistake, not
+/// hundreds.
+const UNENDED: usize = 3;
 
 impl<'a> Parser<'a> {
     fn new(mut scanner: Scanner<'a>) -> Self {
@@ -89,6 +125,10 @@ impl<'a> Parser<'a> {
             loops: 0,
             bodies: 0,
             gave_up_after: None,
+            older: false,
+            unsaid: Unsaid::default(),
+            recovered: 0,
+            unended_count: 0,
         }
     }
 
@@ -109,6 +149,12 @@ impl<'a> Parser<'a> {
 
     fn next_is(&self, kind: TokenKind) -> bool {
         self.next.kind == kind
+    }
+
+    /// Whether the next token is the first on its line.
+    fn next_starts_a_line(&self) -> bool {
+        let between = self.current.span.end as usize..self.next.span.start as usize;
+        self.scanner.text().get(between).is_some_and(|between| between.contains('\n'))
     }
 
     /// Steps onto the next token if it is the one wanted, and reports it if not.
@@ -213,28 +259,74 @@ impl<'a> Parser<'a> {
     fn program(&mut self) -> Block {
         let mut block = Block::default();
         while !self.at(TokenKind::EndOfFile) {
-            let reported = self.faults.len();
-            let statement = self.statement();
-            block.statements.push(statement);
-            if self.faults.len() > reported {
-                self.synchronize();
-            } else {
-                self.advance();
-            }
+            self.unsaid.starts.push(self.current.span.start);
+            self.next_statement(&mut block, false);
         }
         block
     }
 
+    /// Reads a statement and its `;`, stopping on what follows.
+    fn next_statement(&mut self, block: &mut Block, in_block: bool) {
+        let reported = self.faults.len();
+        let statement = self.statement();
+        if self.faults.len() == reported {
+            self.end_statement(&statement);
+        }
+        block.statements.push(statement);
+        // What went wrong inside its block has been dealt with there.
+        if self.faults.len() > reported.max(self.recovered) {
+            self.synchronize(in_block);
+            self.recovered = self.faults.len();
+            return;
+        }
+        if self.faults.len() > reported && self.next_is(TokenKind::Semicolon) {
+            self.advance();
+        }
+        self.advance();
+    }
+
     /// Skips to something that can begin a statement, so that one mistake is
-    /// not reported as a dozen.
-    fn synchronize(&mut self) {
+    /// not reported as a dozen. In a block, its `}` is as good.
+    fn synchronize(&mut self, in_block: bool) {
         use TokenKind::*;
+        let mut open = 0;
         while !self.at(EndOfFile) {
-            let found = self.at(Semicolon)
-                || matches!(
-                    self.next.kind,
-                    Class | Function | For | If | Return | Switch | Trait | While | Import | Use
-                );
+            let found = match self.current.kind {
+                LeftBrace => {
+                    open += 1;
+                    false
+                }
+                RightBrace if open == 0 && in_block => return,
+                RightBrace if open <= 1 => {
+                    let was_open = open == 1;
+                    open = 0;
+                    was_open && self.next_starts_a_line()
+                }
+                RightBrace => {
+                    open -= 1;
+                    false
+                }
+                Semicolon => open == 0,
+                _ => false,
+            };
+            let found = found
+                || open == 0
+                    && matches!(
+                        self.next.kind,
+                        Class
+                            | Const
+                            | Export
+                            | Function
+                            | For
+                            | If
+                            | Import
+                            | Let
+                            | Return
+                            | Switch
+                            | Trait
+                            | Use
+                            | While
+                    );
             self.advance();
             if found {
                 return;
@@ -251,9 +343,7 @@ impl<'a> Parser<'a> {
         if self.enter() {
             self.advance();
             while !self.at(TokenKind::RightBrace) && !self.at(TokenKind::EndOfFile) {
-                let statement = self.statement();
-                block.statements.push(statement);
-                self.advance();
+                self.next_statement(&mut block, true);
             }
             if self.at(TokenKind::EndOfFile) {
                 self.report_unclosed(open);
@@ -273,19 +363,126 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Reads a statement and the `;` after it, if there is one.
+    /// Reads a statement, stopping before its `;`.
     fn statement(&mut self) -> Stmt {
-        let statement = if self.at(TokenKind::Return) {
-            self.return_statement()
-        } else if self.at_export() {
-            self.export()
-        } else {
-            self.assignment_or_expression()
-        };
+        match self.current.kind {
+            TokenKind::Return => self.return_statement(),
+            TokenKind::Let | TokenKind::Const => self.declaration(),
+            TokenKind::Export => self.export(),
+            _ if self.at_block_statement() => {
+                let read = self.prefix();
+                Stmt::Expression(read.unwrap_or_else(|| self.missing()))
+            }
+            _ => self.assignment_or_expression(),
+        }
+    }
+
+    /// Whether a statement begins here that ends with its block, so that nothing
+    /// after it can belong to it.
+    fn at_block_statement(&self) -> bool {
+        use TokenKind::{Class, For, Function, If, Name, Switch, Trait, While};
+        match self.current.kind {
+            If | While | For | Switch | Class | Trait => !self.older,
+            Function => !self.older && self.next_is(Name),
+            _ => false,
+        }
+    }
+
+    /// Takes the `;` after a statement, or reports that there is none.
+    fn end_statement(&mut self, statement: &Stmt) {
         if self.next_is(TokenKind::Semicolon) {
             self.advance();
+            return;
         }
-        statement
+        if self.at(TokenKind::Semicolon) || self.ends_with_block(statement) {
+            return;
+        }
+        if self.older {
+            // `{ x * 2 }` is as good without one.
+            let is_answer = matches!(statement, Stmt::Expression(id)
+                if !matches!(self.kind(*id), ExprKind::Call { .. } | ExprKind::Method { .. }));
+            let closes = self.next_is(TokenKind::RightBrace) && !self.next_starts_a_line();
+            if !(is_answer && closes) {
+                self.unsaid.semicolons.push(self.current.span.end);
+            }
+        } else {
+            self.need_semicolon();
+        }
+    }
+
+    fn ends_with_block(&self, statement: &Stmt) -> bool {
+        let Stmt::Expression(id) = statement else { return false };
+        match self.kind(*id) {
+            ExprKind::If { .. }
+            | ExprKind::While { .. }
+            | ExprKind::For(_)
+            | ExprKind::ForIn(_)
+            | ExprKind::Switch { .. }
+            | ExprKind::Class(_)
+            | ExprKind::Trait(_) => true,
+            ExprKind::Function(function) => function.name.is_some(),
+            _ => false,
+        }
+    }
+
+    /// Reports that the current token should be followed by a `;`, unless it is the
+    /// last of its block or of the text.
+    fn need_semicolon(&mut self) {
+        if matches!(self.next.kind, TokenKind::RightBrace | TokenKind::EndOfFile) {
+            return;
+        }
+        let is_assignment = self.next_is(TokenKind::Equal) || self.compound().is_some();
+        if is_assignment {
+            let help = "an assignment has no value: give it a statement of its own";
+            self.report(self.next.span, "an assignment cannot be part of an expression").help =
+                Some(help.into());
+            return;
+        }
+        self.unended_count += 1;
+        if self.unended_count <= UNENDED {
+            let end = self.current.span.end as usize;
+            let after = self.scanner.text()[end..].chars().next().map_or(0, char::len_utf8);
+            self.report(Span::new(end, end + after), "this statement has to end with `;`");
+        }
+        if self.next_starts_a_line() {
+            // Nothing else is wrong: what follows is read as it stands.
+            self.recovered = self.faults.len();
+        }
+    }
+
+    /// Reads `let` or `const` and what it makes.
+    fn declaration(&mut self) -> Stmt {
+        let word = self.current;
+        let constant = word.kind == TokenKind::Const;
+        let nothing = |parser: &mut Self| Stmt::Expression(parser.missing());
+        let target = if matches!(self.next.kind, TokenKind::LeftBracket | TokenKind::LeftBrace) {
+            self.advance();
+            let pattern = self.prefix().unwrap_or_else(|| self.missing());
+            match self.target(pattern, true) {
+                Some(target) => target,
+                None => return nothing(self),
+            }
+        } else {
+            match self.new_name() {
+                Some(name) => Target::Place(Place::Name(name)),
+                None => return nothing(self),
+            }
+        };
+        if self.next_is(TokenKind::Equal) {
+            self.advance();
+            self.advance();
+            let value = Some(self.expression(Level::Lowest));
+            return Stmt::Declare { target, value, constant };
+        }
+        let why = match target {
+            Target::Place(_) if !constant => {
+                return Stmt::Declare { target, value: None, constant };
+            }
+            Target::Place(_) => "a `const` needs its value where it is made",
+            _ => "a pattern needs something to take apart",
+        };
+        self.report(word.span, why).help = Some("write `= value` after it".into());
+        nothing(self)
     }
 
     fn return_statement(&mut self) -> Stmt {
@@ -314,14 +511,7 @@ impl<'a> Parser<'a> {
             return Stmt::Assign { target, value: self.expression(Level::Lowest), span };
         }
 
-        let operator = match self.next.kind {
-            TokenKind::PlusEqual => BinaryOp::Add,
-            TokenKind::MinusEqual => BinaryOp::Subtract,
-            TokenKind::StarEqual => BinaryOp::Multiply,
-            TokenKind::SlashEqual => BinaryOp::Divide,
-            TokenKind::PercentEqual => BinaryOp::Remainder,
-            _ => return Stmt::Expression(left),
-        };
+        let Some(operator) = self.compound() else { return Stmt::Expression(left) };
         let Some(target) = self.place(left) else {
             if !self.is_missing(left) {
                 self.advance();
@@ -333,6 +523,18 @@ impl<'a> Parser<'a> {
         let span = self.current.span;
         self.advance();
         Stmt::Compound { target, operator, value: self.expression(Level::Lowest), span }
+    }
+
+    /// The operator of the next token, if that is one like `+=`.
+    fn compound(&self) -> Option<BinaryOp> {
+        Some(match self.next.kind {
+            TokenKind::PlusEqual => BinaryOp::Add,
+            TokenKind::MinusEqual => BinaryOp::Subtract,
+            TokenKind::StarEqual => BinaryOp::Multiply,
+            TokenKind::SlashEqual => BinaryOp::Divide,
+            TokenKind::PercentEqual => BinaryOp::Remainder,
+            _ => return None,
+        })
     }
 
     /// Reports the current operator for changing something that cannot change.

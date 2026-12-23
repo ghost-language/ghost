@@ -51,8 +51,8 @@ fn calls_nest_to_a_limit() {
     on_a_small_stack(|| {
         let nested = |depth: usize| {
             run(&format!(
-                "function down(n) {{ if (n > 1) {{ return down(n - 1) }} return 0 }}\n\
-                 console.log(down({depth}))"
+                "function down(n) {{ if (n > 1) {{ return down(n - 1); }} return 0; }}\n\
+                 console.log(down({depth}));"
             ))
         };
         assert_eq!(nested(4096), "0\n");
@@ -66,8 +66,8 @@ fn callbacks_nest_to_a_limit() {
     on_a_small_stack(|| {
         let nested = |depth: usize| {
             run(&format!(
-                "function down(n) {{ return n == 0 ? 0 : [n - 1].map(down)[0] }}\n\
-                 console.log(down({depth}))"
+                "function down(n) {{ return n == 0 ? 0 : [n - 1].map(down)[0]; }}\n\
+                 console.log(down({depth}));"
             ))
         };
         // A build that is not optimised runs out of its share of the stack first.
@@ -82,8 +82,8 @@ fn a_program_can_run_after_one_that_went_too_deep() {
     let output = Output::default();
     let mut ghost = Interpreter::new(output.clone());
     for _ in 0..3 {
-        ghost.run("deep.gs", "function f() { return f() }\nf()").unwrap_err();
-        ghost.run("fine.gs", "x = [1, 2]\nconsole.log(x)").unwrap();
+        ghost.run("deep.gs", "function f() { return f(); }\nf();").unwrap_err();
+        ghost.run("fine.gs", "let x = [1, 2];\nconsole.log(x);").unwrap();
     }
     assert_eq!(output.0.take(), b"[1, 2]\n[1, 2]\n[1, 2]\n");
 }
@@ -92,14 +92,14 @@ fn a_program_can_run_after_one_that_went_too_deep() {
 fn a_chain_of_operators_can_be_any_length() {
     let length = if cfg!(miri) { 500 } else { 100_000 };
     on_a_small_stack(move || {
-        let sum = run(&format!("x = 1\nconsole.log(x{})", " + x".repeat(length)));
+        let sum = run(&format!("let x = 1;\nconsole.log(x{});", " + x".repeat(length)));
         assert_eq!(sum, format!("{}\n", length + 1));
 
         let list = "x[0]".to_string() + &".push(1)".repeat(length);
-        let report = run(&format!("x = [[]]\n{list}"));
+        let report = run(&format!("let x = [[]];\n{list};"));
         assert!(report.contains("number has no method `push`"), "{report:.200}");
 
-        let both = run(&format!("x = true\nconsole.log(x{})", " and x".repeat(length)));
+        let both = run(&format!("let x = true;\nconsole.log(x{});", " and x".repeat(length)));
         assert_eq!(both, "true\n");
     });
 }
@@ -109,21 +109,21 @@ fn a_file_can_have_a_great_many_statements() {
     let count: u64 = if cfg!(miri) { 200 } else { 100_000 };
     // Different numbers, so that there are as many constants. All of it is
     // inside a loop, so that a jump has to cross it.
-    let mut text = "x = 0\nfor (i in 1 .. 2) {\n".to_string();
+    let mut text = "let x = 0;\nfor (let i in 1 .. 2) {\n".to_string();
     for number in 0..count {
-        text += &format!("x = x + {number}\n");
+        text += &format!("x = x + {number};\n");
     }
-    text += "}\nconsole.log(x)";
+    text += "}\nconsole.log(x);";
     assert_eq!(run(&text), format!("{}\n", count * (count - 1)));
 }
 
 #[test]
 fn a_function_that_is_too_big_is_refused() {
     let count = if cfg!(miri) { return } else { 70_000 };
-    let list = format!("x = [{}]\nconsole.log(x.length())", "1, ".repeat(count));
+    let list = format!("let x = [{}];\nconsole.log(x.length());", "1, ".repeat(count));
     assert_eq!(run(&list), format!("{count}\n"));
 
-    let arguments = format!("console.log(type({}))", "1, ".repeat(count));
+    let arguments = format!("console.log(type({}));", "1, ".repeat(count));
     assert!(run(&arguments).starts_with("value error: "), "{:.200}", run(&arguments));
 }
 
@@ -131,8 +131,8 @@ fn a_function_that_is_too_big_is_refused() {
 fn a_running_program_can_be_stopped() {
     let endless = [
         "while (true) {}",
-        "for (i = 0; true; i++) { x = i }",
-        "function a(n) { return n }\nwhile (true) { a(1) }",
+        "for (let i = 0; true; i++) { let x = i; }",
+        "function a(n) { return n; }\nwhile (true) { a(1); }",
     ];
     for text in endless {
         let mut ghost = Interpreter::new(io::sink());
@@ -150,15 +150,15 @@ fn a_running_program_can_be_stopped() {
         // It stays stopped until told otherwise.
         assert!(ghost.run("main.gs", text).is_err());
         stopper.reset();
-        ghost.run("main.gs", "for (i = 0; i < 10; i++) {}").unwrap();
+        ghost.run("main.gs", "for (let i = 0; i < 10; i++) {}").unwrap();
     }
 }
 
 #[test]
 fn programs_do_not_see_the_names_of_the_one_before() {
     let mut ghost = Interpreter::new(io::sink());
-    ghost.run("a.gs", "x = 1").unwrap();
-    let faults = ghost.run("b.gs", "console.log(x)").unwrap_err();
+    ghost.run("a.gs", "let x = 1;").unwrap();
+    let faults = ghost.run("b.gs", "console.log(x);").unwrap_err();
     assert_eq!(faults[0].kind, Kind::Name);
 }
 
@@ -166,8 +166,8 @@ fn programs_do_not_see_the_names_of_the_one_before() {
 fn checking_a_program_does_not_run_it() {
     let output = Output::default();
     let mut ghost = Interpreter::new(output.clone());
-    ghost.check("main.gs", "console.log(1)\nmissing").unwrap();
-    assert_eq!(ghost.check("main.gs", "x = = 1").unwrap_err()[0].kind, Kind::Syntax);
+    ghost.check("main.gs", "console.log(1);\nmissing;").unwrap();
+    assert_eq!(ghost.check("main.gs", "let x = = 1;").unwrap_err()[0].kind, Kind::Syntax);
     assert!(output.0.take().is_empty());
 }
 
@@ -175,26 +175,26 @@ fn checking_a_program_does_not_run_it() {
 #[test]
 fn values_survive_what_is_done_to_them() {
     let text = r#"
-hooks = []
-for (i = 0; i < 3; i++) {
-	n = i * 10
-	hooks.push(function(by = 1, ...rest) { n += by + rest.length(); i += 0; return n })
+let hooks = [];
+for (let i = 0; i < 3; i++) {
+	let n = i * 10;
+	hooks.push(function(by = 1, ...rest) { n += by + rest.length(); i += 0; return n; });
 }
-for (at, hook in hooks) { console.log(at, hook(), hook(5, 1, 2), hook(...[1, 2])) }
+for (let at, hook in hooks) { console.log(at, hook(), hook(5, 1, 2), hook(...[1, 2])); }
 
-counts = {a: 1, "b c": [1.5, null]}
-counts.a += 4
-counts["z"] = {deep: counts["b c"]}
-counts.z.deep[1] = "changed"
-for (key, value in counts) { console.log(`${key} is ${value}`) }
+let counts = {a: 1, "b c": [1.5, null]};
+counts.a += 4;
+counts["z"] = {deep: counts["b c"]};
+counts.z.deep[1] = "changed";
+for (let key, value in counts) { console.log(`${key} is ${value}`); }
 
-function up_from(x) { switch (x) { case 0, 1 { return x..3 } default { return null } } }
-one = 0; [first, second] = [up_from(1), "b" + "c"]
-one = 0; {a: one} = counts
-console.log(first, second, one, -one / 2, one % 2 == 1 and !(one > 9))
-grown = []
-for (i in 1 .. 40) { grown.push(grown.length()) }
-console.log(grown[39], grown[-1], grown[40])
+function up_from(x) { switch (x) { case 0, 1 { return x..3; } default { return null; } } }
+let one = 0; let [first, second] = [up_from(1), "b" + "c"];
+one = 0; {a: one} = counts;
+console.log(first, second, one, -one / 2, one % 2 == 1 and !(one > 9));
+let grown = [];
+for (let i in 1 .. 40) { grown.push(grown.length()); }
+console.log(grown[39], grown[-1], grown[40]);
 "#;
     let expected = "\
 0 1 8 10
@@ -213,22 +213,22 @@ z is {deep: [1.5, \"changed\"]}
 #[test]
 fn a_list_can_change_while_a_method_walks_it() {
     let text = r#"
-l = [1, 2, 3]
-console.log(l.map(function(x) { l.push(x * 10); return l.shift() }), l)
-console.log(l.filter(function(x) { l.pop(); return x > 10 }), l)
-m = [4, 3, 2, 1]
-console.log(m.sort(function(a, b) { m.pop(); return a - b }), m)
-n = [[1], 2]
-console.log(n.flatMap(function(x) { n.unshift([x]); return n }).length(), n.flatten())
-console.log([1, 2, 3].reduce(function(sum, x) { return [sum, x].map(function(y) { return y }) }))
-r = [5, 6]
-r.each(function(x) { r.insertAt(0, `${x}`.repeat(3)); r.removeAt(2) })
-console.log(r, [r, r].unique(), r.concat(r).indexOf("666"))
-console.log([[1, 2], [3, 4]] * [2] + [0.5, 1], "a-b".split("-").map(type))
-z = {}
-for (i in 1 .. 20) { z[i % 13] = `${i}` }
-for (i in 1 .. 9) { z.remove(i) }
-console.log(z, z.merge({b: z.keys()}).length())
+let l = [1, 2, 3];
+console.log(l.map(function(x) { l.push(x * 10); return l.shift(); }), l);
+console.log(l.filter(function(x) { l.pop(); return x > 10; }), l);
+let m = [4, 3, 2, 1];
+console.log(m.sort(function(a, b) { m.pop(); return a - b; }), m);
+let n = [[1], 2];
+console.log(n.flatMap(function(x) { n.unshift([x]); return n; }).length(), n.flatten());
+console.log([1, 2, 3].reduce(function(sum, x) { return [sum, x].map(function(y) { return y; }); }));
+let r = [5, 6];
+r.each(function(x) { r.insertAt(0, `${x}`.repeat(3)); r.removeAt(2); });
+console.log(r, [r, r].unique(), r.concat(r).indexOf("666"));
+console.log([[1, 2], [3, 4]] * [2] + [0.5, 1], "a-b".split("-").map(type));
+let z = {};
+for (let i in 1 .. 20) { z[i % 13] = `${i}`; }
+for (let i in 1 .. 9) { z.remove(i); }
+console.log(z, z.merge({b: z.keys()}).length());
 "#;
     let expected = "\
 [1, 2, 3] [10, 20, 30]
@@ -248,33 +248,33 @@ console.log(z, z.merge({b: z.keys()}).length())
 #[test]
 fn instances_change_while_their_methods_run() {
     let text = r#"
-trait Tagged { tags = [] tag(t) { this.tags.push(t) return this } }
+trait Tagged { tags = []; tag(t) { this.tags.push(t); return this; } }
 class Point {
-    x = 0
-    constructor(x, y = this.x) { this.x = x; this.y = y }
-    add(other) { return new Point(this.x + other.x, this.y + other.y) }
-    deep(n) { return n > 0 ? this.deep(n - 1) : this.x }
+    x = 0;
+    constructor(x, y = this.x) { this.x = x; this.y = y; }
+    add(other) { return new Point(this.x + other.x, this.y + other.y); }
+    deep(n) { return n > 0 ? this.deep(n - 1) : this.x; }
 }
 class Named extends Point {
-    use Tagged
-    label = `at ${this.x}`
-    copies = [1, 2].map(function(n) { return n + this.x })
-    constructor(...all) { super.constructor(...all) this.name = this.add(this).x }
-    deep(n) { f = function() { return super.deep(n) } return f() + 1 }
+    use Tagged;
+    label = `at ${this.x}`;
+    copies = [1, 2].map(function(n) { return n + this.x; });
+    constructor(...all) { super.constructor(...all); this.name = this.add(this).x; }
+    deep(n) { let f = function() { return super.deep(n); }; return f() + 1; }
 }
-points = []
-for (i in 1 .. 12) {
-    p = i % 3 == 0 ? new Point(i) : new Named(i, i * 2)
-    if (i % 4 == 0) { p.a = i p.b = p.a p.c = 3 p.d = 4 p.e = 5 p.f = 6 }
-    p.x += 1
-    points.push(p)
+let points = [];
+for (let i in 1 .. 12) {
+    let p = i % 3 == 0 ? new Point(i) : new Named(i, i * 2);
+    if (i % 4 == 0) { p.a = i; p.b = p.a; p.c = 3; p.d = 4; p.e = 5; p.f = 6; }
+    p.x += 1;
+    points.push(p);
 }
-sum = 0
-for (p in points) { sum += p.x + p.y p.y = p.add(p).y p.last = sum }
-console.log(sum, points.map(function(p) { return p.name }), points[3].f, points[0].f, points[11].last)
-n = points[0]
-console.log(n.deep(300), n.tag("a").tag("b").tags, points[1].tags, n.label, n.copies)
-console.log([1, 2].map(n.deep), n.deep == n.deep)
+let sum = 0;
+for (let p in points) { sum += p.x + p.y; p.y = p.add(p).y; p.last = sum; }
+console.log(sum, points.map(function(p) { return p.name; }), points[3].f, points[0].f, points[11].last);
+let n = points[0];
+console.log(n.deep(300), n.tag("a").tag("b").tags, points[1].tags, n.label, n.copies);
+console.log([1, 2].map(n.deep), n.deep == n.deep);
 "#;
     let expected = "\
 186 [2, 4, null, 8, 10, null, 14, 16, null, 20, 22, null] 6 null 186
@@ -296,24 +296,24 @@ fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
 
 #[test]
 fn an_interpreter_keeps_its_modules() {
-    let files = [("count.gs", "console.log(`ran`)\nn = 1"), ("broken.gs", "nope()")];
+    let files = [("count.gs", "console.log(`ran`);\nexport let n = 1;"), ("broken.gs", "nope();")];
     let folder = folder("keeps", &files);
     let output = Output::default();
     let mut ghost = Interpreter::new(output.clone());
     ghost.set_directory(&folder);
-    let program = "import { n } from \"count\"\nconsole.log(n)";
+    let program = "import { n } from \"count\";\nconsole.log(n);";
     ghost.run("main.gs", program).unwrap();
     ghost.run("main.gs", program).unwrap();
     assert_eq!(output.0.take(), b"ran\n1\n1\n");
 
     // One that failed is read again, and may be better by then.
     for _ in 0..2 {
-        let faults = ghost.run("main.gs", "import \"broken\"").unwrap_err();
+        let faults = ghost.run("main.gs", "import \"broken\";").unwrap_err();
         assert_eq!(faults[0].kind, Kind::Name);
         assert_eq!(faults[0].trace[0].name.as_deref(), Some("import of `broken`"));
     }
-    fs::write(folder.join("broken.gs"), "fine = true").unwrap();
-    ghost.run("main.gs", "import { fine } from \"broken\"\nconsole.log(fine)").unwrap();
+    fs::write(folder.join("broken.gs"), "export const fine = true;").unwrap();
+    ghost.run("main.gs", "import { fine } from \"broken\";\nconsole.log(fine);").unwrap();
     assert_eq!(output.0.take(), b"true\n");
     fs::remove_dir_all(folder).unwrap();
 }
@@ -323,8 +323,8 @@ fn imports_nest_without_using_the_stack() {
     let count = if cfg!(miri) { 20 } else { 1000 };
     let names: Vec<_> = (0..=count).map(|index| format!("m{index}.gs")).collect();
     let texts: Vec<_> = (0..count)
-        .map(|index| format!("import {{ last }} from \"m{}\"\nexport {{ last }}", index + 1))
-        .chain(["last = 7".to_string()])
+        .map(|index| format!("import {{ last }} from \"m{}\";\nexport {{ last }};", index + 1))
+        .chain(["export const last = 7;".to_string()])
         .collect();
     let files: Vec<_> =
         names.iter().zip(&texts).map(|(name, text)| (name.as_str(), text.as_str())).collect();
@@ -334,7 +334,7 @@ fn imports_nest_without_using_the_stack() {
         let output = Output::default();
         let mut ghost = Interpreter::new(output.clone());
         ghost.set_directory(&place);
-        ghost.run("main.gs", "import { last } from \"m0\"\nconsole.log(last)").unwrap();
+        ghost.run("main.gs", "import { last } from \"m0\";\nconsole.log(last);").unwrap();
         assert_eq!(output.0.take(), b"7\n");
     });
     fs::remove_dir_all(folder).unwrap();
@@ -348,7 +348,7 @@ fn an_import_can_be_cut_short() {
     let stopper = ghost.stopper();
     stopper.stop();
     for _ in 0..2 {
-        let faults = ghost.run("main.gs", "import \"slow\"").unwrap_err();
+        let faults = ghost.run("main.gs", "import \"slow\";").unwrap_err();
         assert_eq!(faults[0].message, "the program was stopped");
     }
     fs::remove_dir_all(folder).unwrap();
@@ -358,7 +358,7 @@ fn an_import_can_be_cut_short() {
 fn a_host_can_set_the_seed() {
     let output = Output::default();
     let mut ghost = Interpreter::new(output.clone());
-    let program = "import \"ghost:math\"\nconsole.log(math.randomInt(1000000))";
+    let program = "import \"ghost:math\";\nconsole.log(math.randomInt(1000000));";
     for _ in 0..2 {
         ghost.seed_random(7);
         ghost.run("main.gs", program).unwrap();
@@ -372,7 +372,7 @@ fn a_host_can_set_the_seed() {
 fn ending_a_program_does_not_end_the_host() {
     let output = Output::default();
     let mut ghost = Interpreter::new(output.clone());
-    let program = "import \"ghost:os\"\nconsole.log(os.args())\nos.exit(3, \"bye\")\nnope()";
+    let program = "import \"ghost:os\";\nconsole.log(os.args());\nos.exit(3, \"bye\");\nnope();";
     ghost.set_arguments(["main.gs", "a"]);
     assert_eq!(ghost.run("main.gs", program), Ok(()));
     assert_eq!(ghost.exit_status(), Some(3));
@@ -386,16 +386,16 @@ fn a_host_can_reclaim_memory_between_runs() {
     let output = Output::default();
     let mut ghost = Interpreter::new(output.clone());
     for _ in 0..3 {
-        let program = "class Node { constructor(next) { this.next = next } }
+        let program = "class Node { constructor(next) { this.next = next; } }
             function chain(length) {
-                node = null
-                for (i = 0; i < length; i++) { node = new Node(node) }
-                return node
+                let node = null;
+                for (let i = 0; i < length; i++) { node = new Node(node); }
+                return node;
             }
-            node = chain(1000)
-            length = 0
-            while (node != null) { length++; node = node.next }
-            console.log(length)";
+            let node = chain(1000);
+            let length = 0;
+            while (node != null) { length++; node = node.next; }
+            console.log(length);";
         ghost.run("main.gs", program).unwrap();
         while !ghost.collect_for(Duration::ZERO) {}
         assert!(ghost.collect_for(Duration::ZERO), "there is nothing left to do");
@@ -406,13 +406,15 @@ fn a_host_can_reclaim_memory_between_runs() {
 #[test]
 fn text_goes_on_where_a_program_ended() {
     let mut ghost = Interpreter::new(io::sink());
-    assert_eq!(ghost.evaluate("prompt", "x = [1]"), Ok(None));
+    assert_eq!(ghost.evaluate("prompt", "let x = [1];"), Ok(None));
     assert_eq!(ghost.evaluate("prompt", "x"), Ok(Some("[1]".to_owned())));
-    ghost.run("main.gs", "class A { get() { return n } }\nn = 1\na = new A()\nboom()").unwrap_err();
+    ghost
+        .run("main.gs", "class A { get() { return n; } }\nlet n = 1;\nlet a = new A();\nboom();")
+        .unwrap_err();
     // What only the session holds has to survive a collection.
     for want in ["2", "3"] {
         while !ghost.collect_for(Duration::ZERO) {}
-        assert_eq!(ghost.evaluate("prompt", "n += 1"), Ok(None));
+        assert_eq!(ghost.evaluate("prompt", "n += 1;"), Ok(None));
         assert_eq!(ghost.evaluate("prompt", "a.get()"), Ok(Some(want.to_owned())));
     }
     // A new program starts from nothing.
@@ -431,9 +433,9 @@ fn a_program_that_only_calls_back_can_be_stopped() {
         stopper.stop();
     });
     // Without a loop, the only place to notice is where a method calls it.
-    let program = "list = (1 .. 1000)
-        function all(next) { return function(n) { list.each(next) } }
-        all(all(all(all(function(n) { }))))(0)";
+    let program = "let list = (1 .. 1000);
+        function all(next) { return function(n) { list.each(next); }; }
+        all(all(all(all(function(n) { }))))(0);";
     let faults = ghost.run("main.gs", program).unwrap_err();
     assert_eq!(faults[0].kind, Kind::System, "{}", faults[0].message);
     timer.join().unwrap();
@@ -447,7 +449,7 @@ fn a_sleeping_program_can_be_stopped() {
         thread::sleep(Duration::from_millis(30));
         stopper.stop();
     });
-    let faults = ghost.run("main.gs", "import \"ghost:os\"\nos.sleep(60000)").unwrap_err();
+    let faults = ghost.run("main.gs", "import \"ghost:os\";\nos.sleep(60000);").unwrap_err();
     assert_eq!(faults[0].kind, Kind::System);
 }
 
@@ -459,7 +461,7 @@ fn a_file_that_is_not_text_is_refused() {
     fs::write(folder.join("data"), b"text\xff").unwrap();
     let mut ghost = Interpreter::new(io::sink());
     ghost.set_directory(&folder);
-    let faults = ghost.run("main.gs", "import \"ghost:file\"\nfile.read(\"data\")").unwrap_err();
+    let faults = ghost.run("main.gs", "import \"ghost:file\";\nfile.read(\"data\");").unwrap_err();
     fs::remove_dir_all(&folder).unwrap();
     assert!(faults[0].message.ends_with("it is not text from byte 4 on"), "{}", faults[0].message);
 }
@@ -510,12 +512,12 @@ fn a_host_can_end_a_server() {
     ghost.set_reports(reports.clone(), Profile::Plain);
     ghost.stop_serving_when(move || is_over.load(Ordering::Relaxed));
     let program = format!(
-        "import \"ghost:http\"
-        count = 0
-        http.handle(\"/page\", function(request) {{ count++; console.log(\"<p>\", count) }})
-        http.handle(\"/wrong\", function(request) {{ console.log(\"lost\"); missing() }})
-        http.listen({port}, function() {{ console.log(\"ready\") }})
-        console.log(\"after\", count)"
+        "import \"ghost:http\";
+        let count = 0;
+        http.handle(\"/page\", function(request) {{ count++; console.log(\"<p>\", count); }});
+        http.handle(\"/wrong\", function(request) {{ console.log(\"lost\"); missing(); }});
+        http.listen({port}, function() {{ console.log(\"ready\"); }});
+        console.log(\"after\", count);"
     );
     ghost.run("main.gs", &program).unwrap();
     assert_eq!(output.0.take(), b"ready\nafter 3\n");
@@ -542,15 +544,15 @@ fn a_server_stops_with_its_program() {
             .then(|| thread::spawn(move || ask(port, "GET / HTTP/1.1\r\nHost: x\r\n\r\n")));
         let mut ghost = Interpreter::new(Output::default());
         let program = format!(
-            "import \"ghost:http\"\nimport \"ghost:os\"
-            http.handle(\"/\", function(request) {{ {handler} }})
-            http.listen({port}, function() {{ {ready} }})"
+            "import \"ghost:http\";\nimport \"ghost:os\";
+            http.handle(\"/\", function(request) {{ {handler} }});
+            http.listen({port}, function() {{ {ready} }});"
         );
         let outcome = ghost.run("main.gs", &program);
         let answer = client.map(|client| client.join().unwrap());
         (outcome.err().map(|faults| faults[0].message.clone()), ghost.exit_status(), answer)
     };
-    assert_eq!(serve("os.exit(3)", ""), (None, Some(3), Some(String::new())));
+    assert_eq!(serve("os.exit(3);", ""), (None, Some(3), Some(String::new())));
     let fault = Some("`missing` is not defined".to_owned());
-    assert_eq!(serve("", "missing()"), (fault, None, None));
+    assert_eq!(serve("", "missing();"), (fault, None, None));
 }

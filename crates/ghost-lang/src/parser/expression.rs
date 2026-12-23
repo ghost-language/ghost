@@ -73,11 +73,19 @@ impl Parser<'_> {
 
     fn operators(&mut self, level: Level) -> ExprId {
         let Some(mut left) = self.prefix() else { return self.missing() };
-        while infix_level(self.next.kind) > level {
+        while infix_level(self.next.kind) > level && !self.next_begins_something_new() {
             self.advance();
             left = self.infix(left);
         }
         left
+    }
+
+    /// Whether the next token is a bracket that would open a call or an index if
+    /// it did not start a line. A list or a group is what it is meant to be.
+    fn next_begins_something_new(&self) -> bool {
+        matches!(self.next.kind, TokenKind::LeftParen | TokenKind::LeftBracket)
+            && !self.older
+            && self.next_starts_a_line()
     }
 
     /// Reports a `super` in a class that nothing is read from.
@@ -92,7 +100,7 @@ impl Parser<'_> {
 
     /// Reads what an expression can start with, or reports that it cannot start
     /// like this.
-    fn prefix(&mut self) -> Option<ExprId> {
+    pub(super) fn prefix(&mut self) -> Option<ExprId> {
         use TokenKind::*;
         let token = self.current;
         let simple = match token.kind {
@@ -137,6 +145,18 @@ impl Parser<'_> {
 
     fn cannot_start(&mut self) {
         let token = self.current;
+        // It may only be here because what stood before it could not be read. A
+        // second report in one place is left out.
+        let text = self.scanner.text();
+        let unread = self.scanner.faults().iter().rev().filter_map(|fault| fault.position);
+        let blank = |from: u32| text.get(from as usize..token.span.start as usize);
+        let before = unread
+            .map(|position| position.span)
+            .find(|span| blank(span.end).is_some_and(|between| between.trim().is_empty()));
+        if let Some(span) = before {
+            self.report(span, "something here cannot be read");
+            return;
+        }
         let closing = token.kind.spelling();
         // A closing bracket here nearly always means its opener was never there,
         // and saying so is more use than naming the token.
@@ -424,14 +444,15 @@ impl Parser<'_> {
                     self.advance();
                     class = self.member(class, false);
                 }
-                TokenKind::LeftBracket => {
+                TokenKind::LeftBracket if !self.next_begins_something_new() => {
                     self.advance();
                     class = self.index(class);
                 }
                 _ => break,
             }
         }
-        let arguments = if self.next_is(TokenKind::LeftParen) {
+        let called = self.next_is(TokenKind::LeftParen) && !self.next_begins_something_new();
+        let arguments = if called {
             self.advance();
             let Some(arguments) = self.items(TokenKind::RightParen) else { return self.missing() };
             arguments
