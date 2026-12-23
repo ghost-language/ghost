@@ -59,7 +59,7 @@ and §6 are chosen for frame time over simplicity.
 | **D4** | **What does integer overflow do?** Today it wraps. | Raise a `Value` error. An out-of-range literal and `math.lcm` already do. The alternative, promoting to a decimal as `math.pow` and `math.factorial` do, loses precision silently. |
 | **D5** | **Must seeded random sequences match Go's?** `random.seed(42)` exposes Go's `math/rand` algorithm, and `math.noise` and Lumen's fixed seed inherit it. | No. Name a small portable algorithm in the spec and promise its sequence from 1.0 onward. Existing seeded worlds and the outputs printed on the docs' neural-network page change once. |
 | **D6** | **What replaces `ghost.extend()`?** It loads Go plugins, which Rust cannot. It also fails in any binary built with the release configuration (T1). | Drop it from 1.0. Native extension happens through the embedding API. Revisit with WebAssembly modules, which are portable and sandboxed; a Rust dynamic-library version would inherit the same toolchain-matching problem. |
-| **D7** | **Module exports and resolution** (SPEC §13.16, §13.19, open decision 10). | Look next to the importing file first, and then where the path leads from the program's own folder, which is how larger programs write their imports. Nothing else is searched. `export` marks what a file offers; a module that marks nothing exports what it declares, but not what it imported. `private` was considered for this, and `export` kept: it is the other half of `import` (D15). |
+| **D7** | **Module exports and resolution** (SPEC §13.16, §13.19, open decision 10). | Look next to the importing file first, and then where the path leads from the program's own folder, which is how larger programs write their imports. Nothing else is searched. Only what a file marks with `export` can be imported, as in TypeScript. `export { a } from "path"` and `export * from "path"` pass on what another file offers. There is no `export default`: a thing has one name, and the file says what it is. |
 | **D8** | **How is memory reclaimed?** Go's collector handles cycles; plain `Rc` leaks them, and every named function forms one with its scope. | **An incremental tracing collector.** With 100,000 live objects its worst pause was 0.4 ms, against 2 to 13 ms for reference counting with a cycle collector, and it ran the benchmarks up to 1.5 times as fast. It uses more memory: up to 38 MB where counting used 20. |
 | **D9** | **Can a string hold bytes that are not UTF-8?** Go's can: `file.read` on a binary file and writing it back is lossless today. Rust's `String` cannot. | No. `file.read` raises a `System` error naming the offset. Binary data gets its own type later (issue #106 asks for binary support). This is a real, small loss of function. |
 | **D10** | **Which platforms ship?** Go builds nine, including 32-bit x86 and ARM Linux. | Keep all nine as a target, but make only 64-bit Linux, macOS and Windows block a release. |
@@ -68,6 +68,12 @@ and §6 are chosen for frame time over simplicity.
 | **D13** | **What can classes do?** SPEC called the small class model permanent. | It was not, and this replaces it: statics, `public` and `private`, `readonly`, interfaces, abstract classes, `is`, getters and setters, and fields declared by the constructor. An instance has the fields its class declares and no others. See *Classes* in §6. |
 | **D14** | **Are the other choices in `SPEC.md` closed?** Several are worded as permanent. | No. Until `1.0.0` any of them can be reopened for a better language. The wording records what was thought at the time, not a promise. A change is written down here before it is built. |
 | **D15** | **How are words chosen?** | So that they belong together. `import` and `export`, `public` and `private`, `get` and `set`: knowing one should suggest the other. One idea has one word wherever it appears, and two ideas do not share one. |
+| **D16** | **How are variables made?** `name = value` both made one and changed one, so a misspelling made a new variable, and a function could overwrite the file's by accident. | `let` and `const` make them, and `=` only changes one that exists. See *Variables and statements* in §6. |
+| **D17** | **Where does a statement end?** Only where the next word could not continue it, so a line starting with `[` was joined to the one before. | At a `;`, as in PHP and JavaScript as it is mostly written. |
+| **D18** | **Can a program handle an error?** SPEC said never. | Yes: `try`, `catch` and `throw`. A broken save file must not end a game. |
+| **D19** | **How does a program wait for something?** | `async` and `await`, as in JavaScript, on one thread. See *Waiting* in §6. |
+| **D20** | **What is the standard library for?** | Any kind of program: games, servers, command-line tools, desktop programs. See *A library for any program* in §6. |
+| **D21** | **What becomes of the comparison with Go?** | It has done its work: at `c9b6eda` all 2,421 cases agreed, or differed where §4 says they should. D16 and D17 make programs that Go cannot read, so from there the suite is Ghost's own. `ghost convert` turns older programs into new ones, the cases among them. |
 
 ## 3. What parity means
 
@@ -349,34 +355,164 @@ would have done.
   keeps shipping source, and the format stays free to change. A debug flag
   prints it for working on the compiler.
 
+### Variables and statements
+
+```ghost
+import { clamp } from "helpers";
+
+const LIMIT = 100;
+let total = 0;
+
+export function add(amount) {
+    total = clamp(total + amount, 0, LIMIT);
+    return total;
+}
+
+for (let i = 0; i < 3; i++) { add(i); }
+for (let name, score in scores) { console.log(name, score); }
+
+let [first, second] = pair;
+let { x, y: height } = point;
+```
+
+- **`let` makes a variable in its block, and `const` one that cannot be assigned
+  again.** What a `const` holds can still change inside, as in JavaScript.
+  `let name;` is `null` until it is assigned.
+- **Assigning to a name that was never made is a fault, found before the program
+  runs,** with the nearest name suggested. So is making one twice in one block, and
+  assigning to a `const`.
+- **An inner block may use a name again,** and has its own variable then. A name
+  means the inner one in the whole block: using it before its `let` is a fault,
+  not a look at the outer one.
+- **A loop says `let` or `const` too,** and each turn has its own variable.
+- **Statements end with `;`.** One that ends with a block needs none: `if`, loops,
+  `switch`, and functions, classes and traits that are declared rather than
+  assigned. The last statement before a `}` or the end of the text may leave it
+  out, so that `{ 1 }` can be a value and the prompt stays pleasant.
+- **A `(` or `[` that starts a line never belongs to the line before.** Without a
+  `;` in between, the report is that one is missing.
+- **`let`, `const` and `export` become reserved words.** They still work after a `.` and as
+  keys of a map.
+
+No instruction has to ask any more whether a variable exists yet, except where
+one is used by a function that may run before its `let`.
+
+### The rest of the language
+
+| Added | What it does |
+|---|---|
+| `(a, b) => a + b` | A function whose value is the expression. With a block, it uses `return`. |
+| `a?.b`, `a?.b()`, `a?.[b]` | `null` if `a` is `null` |
+| `a ?? b` | `b` if `a` is `null` |
+| `{...map, key: value}` | Spreads a map in a map |
+| `0..<n` | A range that stops before its end |
+| `function f({ a, b = 1 })` | Takes a map apart in the parameters |
+| `enum State { Idle, Running }` | A few named values. A misspelled one is a fault. |
+| `case is Type` | Chooses a `switch` case by type |
+| `try … catch (error) { … }`, `throw value` | Handles and raises errors. `try` gives back a value, as `if` does. |
+| `yield` | A function that gives its values one by one, for `for … in`. After `async`, whose machinery it shares. |
+
+- **Only `false` and `null` count as false,** for `if`, `!`, `and`, `or` and `? :`
+  alike. `and` and `or` take any value and answer `true` or `false`; `??` is for
+  defaults.
+- **Taken out:** `function` in front of a method, imports without braces, and
+  `math.randomInt` with its relatives, since `random` is a module of its own.
+- **Kept:** `if` and `switch` give back values, `5 == "5"` is a fault, `length()`
+  has its parentheses, and `list[-1]` is `null`.
+- **Types** such as `hit(target: Enemy, damage: number)` come after 1.0. Until
+  then a `:` in those places is reported as reserved for them.
+- **Tools:** `ghost fmt` writes one style, `ghost check` finds what can be found
+  without running, also as JSON for editors and agents, and `ghost test` runs
+  tests.
+
+### Waiting
+
+```ghost
+import { fetch } from "ghost:http";
+
+async function price(item) {
+    const answer = await fetch(`https://shop.example/${item}`);
+    return answer.json().price;
+}
+
+const [tea, cake] = await Promise.all([price("tea"), price("cake")]);
+```
+
+- **An `async` function answers a promise at once,** and `await` waits for one. A
+  file may use `await` outside any function.
+- **All of Ghost runs on one thread,** and other code only runs at an `await`. Two
+  functions can never change one thing at the same moment.
+- **What waits:** the network, other programs, timers and long file work. The work
+  itself happens on the system's side or on a helper thread that never sees a
+  Ghost value.
+- **An error in a promise is raised where it is awaited.** One that nobody waits
+  for is reported and ends the program, instead of vanishing.
+- **A paused function keeps its own piece of the stack,** set aside at an `await`
+  and put back afterwards. Functions that never wait pay nothing.
+- **The host owns the clock.** `ghost` runs until nothing is left to wait for. Lumen
+  gives waiting functions a turn each frame, so a scene can be written from
+  top to bottom: `await say("Hello"); await wait(2);`.
+
+### A library for any program
+
+What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`,
+`os`, `http`, `ghost`. In the order things are needed:
+
+| Step | Module | What for |
+|---|---|---|
+| **1. Foundations** | `bytes`, a type | Files, networks and pictures are not text (D9, issue #106) |
+| | `pattern` | Regular expressions kept as values, with what each group matched |
+| | `Set`, and `sortBy`, `groupBy`, `sum` and others on lists | What every program ends up writing |
+| | `encoding` | Base64, hex, addresses, CSV and TOML, beside `json` |
+| | `timer` | `wait`, `every`, `after` |
+| **2. Servers and the web** | `http` | `fetch`; a server with status, headers, cookies, routes, queries and files |
+| | `socket` | Web sockets, and plain TCP and UDP |
+| | `crypto` | Hashes, signatures, passwords, unguessable numbers |
+| | `database` | SQLite first, one set of functions for any other later |
+| **3. Tools** | `process` | Run other programs, read what they print |
+| | `terminal` | Flags, colour, keys, progress, tables |
+| | `archive` | Zip and gzip |
+| | `test`, `log` | For `ghost test`, and for programs that run for months |
+| **4. Desktop and games** | From Lumen and Rune | Windows, drawing, sound, input |
+
+- **Every module is audited like `math` and `date` were:** complete for its job,
+  named by the rules in SPEC §7, words in pairs (D15).
+- **Big parts are optional when building,** so that a game does not carry a
+  database, and Ghost stays small inside another program.
+- **Three of these should not be our own:** encryption for `https` (`rustls`),
+  password hashing, and SQLite, which is C. Each goes through the rules in
+  *Dependencies* when it is reached. The rest is `std` and our own code.
+- **What does not belong here comes from packages,** which need a design of their
+  own after 1.0.
+
 ### Classes
 
 D13. Go stays as it is, so everything here is Rust only.
 
 ```ghost
-interface Drawable { draw(canvas) }
+interface Drawable { draw(canvas); }
 
 abstract class Shape implements Drawable {
-    static count = 0
+    static count = 0;
 
-    constructor(public x = 0, public y = 0) { Shape.count++ }
+    constructor(public x = 0, public y = 0) { Shape.count++; }
 
-    area()                                  // no body: a subclass provides it
+    area();                                 // no body: a subclass provides it
 }
 
-class Rect extends Shape {
-    static square(size) { return new Rect(0, 0, size, size) }
+export class Rect extends Shape {
+    static square(size) { return new Rect(0, 0, size, size); }
 
-    constructor(x, y, private w, private h) { super.constructor(x, y) }
+    constructor(x, y, private w, private h) { super.constructor(x, y); }
 
-    get width() { return this.w }
-    set width(value) { this.w = math.max(0, value) }
+    get width() { return this.w; }
+    set width(value) { this.w = math.max(0, value); }
 
-    area() { return this.w * this.h }
-    draw(canvas) { canvas.fill(this.x, this.y, this.w, this.h) }
+    area() { return this.w * this.h; }
+    draw(canvas) { canvas.fill(this.x, this.y, this.w, this.h); }
 }
 
-Rect.square(10) is Drawable                 // true
+Rect.square(10) is Drawable;                // true
 ```
 
 - **Everything in a class is public unless it says `private`.** `public` can be
@@ -384,8 +520,8 @@ Rect.square(10) is Drawable                 // true
   later without breaking anything.
 - **A private member can be used by the code of the class or trait that declares
   it,** on any instance, and nowhere else: not by a subclass, and not through a
-  map-like access. Two classes in one chain may each have a private member of one
-  name, and they are two members.
+  map-like access. A subclass that declares a member of the same name is a fault,
+  as in TypeScript, so a name in one object always means one thing.
 - **`static` members belong to the class** and are reached through it, as
   `Rect.square(10)`, or through `this` inside a static method. A subclass inherits them. A
   static field has one value, held by the class that declared it, and is worked
@@ -821,7 +957,11 @@ Each phase ends on a check that either passes or does not.
 | **2b. Language core** *(done)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
 | **3. Standard library** *(done)* | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
 | **4. Command line** *(done on Linux; not yet run on macOS and Windows)* | Flags, exit codes, REPL with its own line editor, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
-| **4b. The language** | Classes as in D13 and *Classes* in §6. macOS and Windows join the checks at the same time. | Every rule in *Classes* has a case, the class page of the documentation is rewritten, and no benchmark is slower than before. |
+| **4b. Variables and statements** | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
+| **4c. Classes** | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
+| **4d. The rest of the language** | *The rest of the language* in §6: errors first, then short functions and `null`, then the others. `fmt`, `check` and `test`. | The same. |
+| **4e. Waiting** | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
+| **4f. The library** | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
 | **5. Embedding** | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
 | **7. Lumen** | The rest of the engine, in its own repository: audio, fonts, tilemaps, particles, collision, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |

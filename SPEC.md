@@ -160,6 +160,7 @@ Explicitly out of scope, so they are not mistaken for gaps:
   the Go host calling into Ghost from multiple goroutines (`http.handle` is
   the one built-in example) — Ghost code itself is single-threaded per call.
 
+The first and the last are already reversed (`RUST.md` D18 and D19).
 These are choices, not promises. Until `1.0.0` any of them can be reopened, here
 or in §14, however firmly it is worded (`RUST.md` D14).
 
