@@ -10,7 +10,7 @@ reproduced against a binary built from that commit; entries marked **read**
 come from the source and have not been reproduced. Nothing here changes the
 Go implementation.
 
-**Contents:** [1 Summary](#1-summary) · [2 Decisions](#2-decisions-needed) ·
+**Contents:** [1 Summary](#1-summary) · [2 Decisions](#2-decisions) ·
 [3 What parity means](#3-what-parity-means) · [4 Bug ledger](#4-bug-ledger-do-not-carry-over) ·
 [5 Docs corrections](#5-documentation-corrections) · [6 Architecture](#6-architecture) ·
 [7 Conformance](#7-conformance-suite) · [8 Phases](#8-phases) ·
@@ -25,7 +25,7 @@ Go implementation.
 - **Embedding is the hard part, not the interpreter.** Lumen is about 10,500
   lines of Go written against Ghost's Go types: 420 uses of `object.Object`,
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
-  be imported by it. That needs a decision before any code (D1).
+  be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
   §4 lists 68 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
@@ -43,15 +43,17 @@ Go implementation.
 - **Parity is therefore "matches `SPEC.md`, except where §4 says otherwise"**,
   not "matches the Go binary". §7 makes that checkable by machine.
 
-## 2. Decisions needed
+## 2. Decisions
 
-Each has a recommendation; the plan below assumes it. D1–D4 block Phase 1.
+Settled on 2026-12-23. D8 is the one that can still change: it names the
+expected answer, and the Phase 0 spike confirms or overturns it.
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 |---|---|---|
-| **D1** | **What happens to Go hosts?** SPEC §1 defines Ghost as "the scripting layer inside a larger Go program". | Make the Rust crate the primary embedding API, and port Lumen to Rust as the proof that the API is sufficient. Leave the Go module on a maintenance branch until Lumen has moved. Add a C ABI only if another Go host needs one: every callback would cross cgo, and Lumen makes them each frame. |
+| **D1** | **What happens to Go hosts?** SPEC §1 defines Ghost as "the scripting layer inside a larger Go program". | The Rust crate becomes the embedding API, and Lumen is ported to Rust on top of it. The Go module stays on a maintenance branch until Lumen has moved. No C ABI unless another Go host needs one. |
+| **D1a** | **Could Lumen be built into Ghost instead?** | No. It stays its own program in its own repository, depending on the `ghost-lang` crate. See *Lumen* in §6. |
 | **D2** | **Is 1.0 the Go release or the Rust one?** | Rust. Fixes such as L1 and L3 change what programs mean, so they belong before the stability promise. Go stays at `1.0.0-beta.x` and takes no fixes except security ones. |
-| **D3** | **Correct operator precedence?** `a and b ? x : y` parses as `a and (b ? x : y)`, `%` binds tighter than `*`, and nested ternaries are syntax errors. All are documented, so programs may rely on them. | Yes to all: ternary below `or`, `%` level with `*` and `/`, ternary nests to the right, assignment lowest. Emit a parser warning for affected expressions in the last Go beta if you want a migration aid. |
+| **D3** | **Correct operator precedence?** `a and b ? x : y` parses as `a and (b ? x : y)`, `%` binds tighter than `*`, and nested ternaries are syntax errors. All are documented, so programs may rely on them. | Yes to all: ternary below `or`, `%` level with `*` and `/`, ternary nests to the right, assignment lowest. |
 | **D4** | **What does integer overflow do?** Today it wraps. | Raise a `Value` error. An out-of-range literal and `math.lcm` already do. The alternative, promoting to a decimal as `math.pow` and `math.factorial` do, loses precision silently. |
 | **D5** | **Must seeded random sequences match Go's?** `random.seed(42)` exposes Go's `math/rand` algorithm, and `math.noise` and Lumen's fixed seed inherit it. | No. Name a small portable algorithm in the spec and promise its sequence from 1.0 onward. Existing seeded worlds and the outputs printed on the docs' neural-network page change once. |
 | **D6** | **What replaces `ghost.extend()`?** It loads Go plugins, which Rust cannot. It also fails in any binary built with the release configuration (T1). | Drop it from 1.0. Native extension happens through the embedding API. Revisit with WebAssembly modules, which are portable and sandboxed; a Rust dynamic-library version would inherit the same toolchain-matching problem. |
@@ -275,8 +277,28 @@ ghost.call("update", &[dt.into()])?;
 ```
 
 A host object implements a `NativeObject` trait, the counterpart of Go's
-`Object` interface: a type name, a display form and method dispatch. Lumen
-needs nothing beyond that, except access to faults to draw its error screen.
+`Object` interface: a type name, a display form, method dispatch, and property
+reads. Properties are new. Go hosts can only offer methods, which Lumen's
+README records as a limitation. Lumen also needs faults as data, to draw its
+error screen.
+
+### Lumen
+
+Lumen could be compiled into the `ghost` binary, and should not be:
+
+- **It would cost every Ghost user for the benefit of some.** Lumen links SDL2
+  and three companion libraries. Ghost today is one small self-contained
+  binary that cross-compiles to nine targets; Lumen has to be built on each
+  platform it ships for, and Linux players install SDL.
+- **It has a different shape.** Lumen owns the main loop, the window and the
+  error screen, and appends games to copies of its own binary. A script runner
+  does none of that.
+- **Ghost needs a real host.** A separate engine using only the public crate is
+  what shows that the embedding API is good enough for anyone else.
+
+Nothing a game sees changes either way: it still imports `lumen:canvas` and
+runs with `lumen`. Keep SDL2 for the port, so that rendering differences come
+from the port and not from a new library.
 
 ### Hazards that Go does not have
 
@@ -335,14 +357,18 @@ Each phase ends on a check that either passes or does not.
 
 | Phase | Work | Done when |
 |---|---|---|
-| **0. Groundwork** | Settle D1–D10. Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8). Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
+| **0. Groundwork** | Freeze Go. Build §7 and record Go's answers. Fix the † entries in §5. Run the memory spike (D8). Reserve the crate name. | The suite passes against Go, and every §4 entry marked *run* has a case. |
 | **1. Front end** | Scanner, parser, faults, renderer, colour, source registry. | Every syntax-error case matches byte for byte. The parser survives fuzzing without a panic. |
 | **2. Language core** | Values, `ops`, resolver, evaluator, the call path, classes and traits, modules, cycle collection, the crash limits in §4.2. Value methods. `console`, `type`. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. |
 | **3. Standard library** | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
 | **4. Command line** | Flags, exit codes, REPL, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
 | **5. Embedding** | The host API and its documentation. Port a slice of Lumen: window, canvas, image and one input module. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. |
-| **6. Hardening** | Differential fuzzing, long-running leak tests, performance. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. At least as fast as Go on the benchmarks. |
-| **7. Cutover** | See below. | `1.0.0` is tagged from Rust. |
+| **6. Lumen** | The rest of the engine, in its own repository: audio, fonts, joystick, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |
+| **7. Hardening** | Differential fuzzing, long-running leak tests, performance. Run Chisel's and Studio's suites. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. At least as fast as Go on the benchmarks. |
+| **8. Cutover** | See below. | `1.0.0` is tagged from Rust. |
+
+Lumen comes before cutover on purpose: `1.0.0` freezes the host API, and the
+largest host should have finished using it first.
 
 Phase 5 is late only because it depends on the others. **Sketch the host API
 against Lumen's code during Phase 2**, since it constrains how values are
@@ -361,7 +387,8 @@ implementations on one machine when it matters.
 3. Replace the workflows with `cargo fmt --check`, `clippy -D warnings`, tests
    on three platforms, and the conformance suite.
 4. Release with the **same archive names, `checksums.txt` and Homebrew cask**,
-   so `brew upgrade` works unchanged. Keep the check that the tag matches the
+   so `brew upgrade` works unchanged. Release Lumen's
+   port alongside it. Keep the check that the tag matches the
    version.
 5. Publish `ghost-lang`. Swap `go install` for `cargo install` on the site.
 6. Publish release notes built from the *Breaks* column of §4, with a before
@@ -371,8 +398,8 @@ implementations on one machine when it matters.
 
 | Risk | Response |
 |---|---|
-| Lumen is stranded between implementations | D1: it stays on the Go branch until its own port passes |
-| Fixes break existing scripts unnoticed | The *Breaks* column, and running Chisel and Studio's suites in Phase 6 |
+| Lumen is stranded between implementations | It stays on the Go branch until Phase 6 passes |
+| Fixes break existing scripts unnoticed | The *Breaks* column, and running Chisel's and Studio's suites in Phase 7 |
 | Two implementations drift while the port runs | Go is frozen from Phase 0 |
 | The value representation proves wrong late | The Phase 0 spike and the Phase 2 API sketch |
 
