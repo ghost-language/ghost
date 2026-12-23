@@ -1024,7 +1024,7 @@ case for each entry in §4.
 - **It was held to Go first.** Up to `c9b6eda` every case also ran against Go, and
   had to print what Go prints, including the recorded misbehaviour where the ledger
   says Go is wrong. That is where the answers come from. Then `let` and `;` made
-  programs Go cannot read (D21). `ghost convert` rewrote the cases, but for about 90
+  programs Go cannot read (D21). `ghost convert` rewrote the cases, but for 74
   that are broken on purpose, are typed at the prompt or run text, which were changed
   by hand. A script then compared each answer with the one Go had agreed to, leaving
   out positions and quoted lines. 15 differ, and each was read: 2 are the help text,
@@ -1066,7 +1066,7 @@ Each phase ends on a check that either passes or does not.
 | **2b. Language core** *(done)* | Classes and traits, modules, value methods, list arithmetic, dates as values, collection, the crash limits in §4.2. Shared layouts and cached lookups for instances and maps. A limit on library functions calling back into Ghost. | `lang/` and `errors/` pass. Every program in §4.2 returns a fault. Entities, allocation and the pause limit meet their targets. |
 | **3. Standard library** *(done)* | `math`, `random`, `json`, `path`, `file`, `os`, `date`, `ghost`, then `http`. They are independent, so this phase parallelises. | `stdlib/` passes, and every row in §9 has a case. |
 | **4. Command line** *(done on Linux; not yet run on macOS and Windows)* | Flags, exit codes, REPL with its own line editor, history (moved from the temp directory to the user's data directory), `-t`, `-i`. | `cli/` passes on Linux, macOS and Windows. |
-| **4b. Variables and statements** *(done)* | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
+| **4b. Variables and statements** *(done, but `grid` is 12% slower)* | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
 | **4c. Classes** | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
 | **4d. The rest of the language** | *The rest of the language* in §6: errors first, then short functions and `null`, then the others. `fmt`, `check` and `test`. | The same. |
 | **4e. Waiting** | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |

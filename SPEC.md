@@ -576,19 +576,19 @@ asked, including a `map`'s values and a `list` nested inside either.
 
 ```ghost
 function greet(name, greeting = "Hello") {
-    return `${greeting}, ${name}!`
+    return `${greeting}, ${name}!`;
 }
 
-add = function(a, b) { return a + b }   // anonymous, assignable
+let add = function(a, b) { return a + b; };   // anonymous, assignable
 
 function sum(...numbers) {              // rest parameter
-    total = 0
-    for (n in numbers) { total = total + n }
-    return total
+    let total = 0;
+    for (let n in numbers) { total = total + n; }
+    return total;
 }
 
-sum(...[1, 2, 3])                       // spread at a call site
-[0, ...[1, 2], 3]                       // spread in a list literal
+sum(...[1, 2, 3]);                      // spread at a call site
+[0, ...[1, 2], 3];                      // spread in a list literal
 ```
 
 - Functions are first-class values, close over their defining scope, and may
