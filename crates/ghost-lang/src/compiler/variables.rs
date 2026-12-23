@@ -67,11 +67,27 @@ impl Compiler<'_> {
         });
     }
 
+    /// Begins what is around some text that a program runs: a function that has
+    /// only the variables the text can use.
+    pub(super) fn open_outside(&mut self, names: &[Symbol]) {
+        let variables = names.iter().enumerate().map(|(index, name)| Variable {
+            name: *name,
+            register: index as Reg,
+            shared: true,
+            uncertain: false,
+            state: State::Set,
+        });
+        let variables = variables.collect();
+        self.building().chunk.is_method = names.contains(&Symbol::THIS);
+        self.building().scopes.push(OpenScope { variables, record: None, outer: None, mark: 1 });
+    }
+
     /// Begins a block, giving its variables registers. A loop's first variable
     /// already has one, because its first value was worked out outside.
     pub(super) fn open_scope(&mut self, first: Option<Reg>) {
         let mark = first.map_or_else(|| self.mark(), usize::from);
-        let declared = std::mem::take(&mut self.survey.scopes[self.next_scope].names);
+        let surveyed = std::mem::take(&mut self.survey.scopes[self.next_scope]);
+        let (declared, sees_everything) = (surveyed.names, surveyed.sees_everything);
         self.next_scope += 1;
         let of_function = self.building().scopes.is_empty();
         let mut variables = Vec::with_capacity(declared.len());
@@ -96,7 +112,7 @@ impl Compiler<'_> {
         }
 
         let around = if of_function && self.functions.len() > 1 {
-            let outside = self.outside_names();
+            let outside = self.outside_names(sees_everything);
             let scopes = &mut self.building().chunk.scopes;
             scopes.push(outside);
             Some(scopes.len() as u32 - 1)
@@ -196,6 +212,22 @@ impl Compiler<'_> {
         found.expect("the block declares it").register
     }
 
+    /// Shares every variable of the functions around with the one just begun, and
+    /// answers where each is, the nearest first.
+    pub(super) fn everything_outside(&mut self) -> Vec<(Symbol, Location, u32)> {
+        let mut found = Vec::new();
+        for level in (0..self.functions.len() - 1).rev() {
+            for scope in (0..self.functions[level].scopes.len()).rev() {
+                let variables = &self.functions[level].scopes[scope].variables;
+                found.extend(variables.iter().map(|known| (known.name, level, known.register)));
+            }
+        }
+        let shared = found.into_iter().map(|(name, level, register)| {
+            (name, Location::Upvalue(self.upvalue(level, register)), 0)
+        });
+        shared.collect()
+    }
+
     fn candidates(&mut self, name: Symbol) -> Candidates {
         let mut maybe = Vec::new();
         let innermost = self.functions.len() - 1;
@@ -222,8 +254,14 @@ impl Compiler<'_> {
                 maybe.push(access);
             }
         }
-        let Some(place) = self.globals.find(name) else {
-            return Candidates { maybe, certain: None };
+        let place = match self.globals.find(name) {
+            Some(place) => place,
+            // Text that has not been read yet may give it a value.
+            None if self.open => {
+                self.global_states.push(State::Maybe);
+                self.globals.place(name)
+            }
+            None => return Candidates { maybe, certain: None },
         };
         let access = Access::Global(place);
         match self.global_states[place as usize] {

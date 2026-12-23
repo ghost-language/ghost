@@ -248,6 +248,8 @@ fn mask_version(text: &str) -> String {
         banner if banner.starts_with("Ghost (") && banner.ends_with(')') => {
             Some("Ghost (<version>)\n")
         }
+        // As the example `ada` greets.
+        line if line.starts_with("  Ghost: v") => Some("  Ghost: v<version>\n"),
         version if version.strip_prefix("ghost ")?.starts_with(|c: char| c.is_ascii_digit()) => {
             Some("ghost <version>\n")
         }

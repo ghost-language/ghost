@@ -195,6 +195,8 @@ const _: () = assert!(size_of::<Op>() == 8);
 pub(crate) enum Location {
     Register(Reg),
     Cell(Reg),
+    /// Shared by a function around this one.
+    Upvalue(u16),
     /// In a function around this one, which may or may not have set it.
     Outside,
 }

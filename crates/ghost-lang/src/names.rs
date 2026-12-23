@@ -12,6 +12,11 @@ impl Symbol {
     /// The name every table has from the start.
     pub(crate) const THIS: Symbol = Symbol(0);
 
+    /// The next two: what a program calls to run text, and to ask which names it
+    /// can use.
+    pub(crate) const EXECUTE: Symbol = Symbol(1);
+    pub(crate) const IDENTIFIERS: Symbol = Symbol(2);
+
     /// Its number, counting from nought, for a table kept beside the names.
     pub(crate) fn index(self) -> usize {
         self.0 as usize
@@ -52,7 +57,12 @@ impl Default for Names {
     fn default() -> Names {
         let mut names = Names { all: Vec::new(), known: HashMap::new() };
         let this = names.intern("this");
-        debug_assert_eq!(this, Symbol::THIS);
+        let execute = names.intern("execute");
+        let identifiers = names.intern("identifiers");
+        debug_assert_eq!(
+            [this, execute, identifiers],
+            [Symbol::THIS, Symbol::EXECUTE, Symbol::IDENTIFIERS]
+        );
         names
     }
 }

@@ -40,12 +40,18 @@ pub(super) struct SurveyedScope {
     outer: Option<usize>,
     /// Whether this is a function's outermost block.
     is_function: bool,
+    /// Whether it is that of one which runs text, and so may use any variable
+    /// that it can see.
+    pub sees_everything: bool,
 }
 
 #[derive(Debug, Default)]
 pub(super) struct Survey {
     /// The first is the file itself.
     pub scopes: Vec<SurveyedScope>,
+    /// Whether anything in the program seems to run text, which can use names that
+    /// are nowhere in the program.
+    pub runs_text: bool,
     /// For each expression, whether working it out may assign to a variable.
     assigns: Vec<bool>,
 }
@@ -56,7 +62,12 @@ impl Survey {
         let mut surveyor = Surveyor {
             tree,
             stars,
-            survey: Survey { scopes: Vec::new(), assigns: vec![false; tree.expressions.len()] },
+            survey: Survey {
+                scopes: Vec::new(),
+                runs_text: false,
+                assigns: vec![false; tree.expressions.len()],
+            },
+            looks_around: Vec::new(),
             declared: HashMap::new(),
             uses: Vec::new(),
             scope: 0,
@@ -72,12 +83,22 @@ impl Survey {
     }
 }
 
+/// Whether something of this name may be `ghost.execute` or `ghost.identifiers`,
+/// which use names that the program does not mention there. Which it is cannot be
+/// known, and nothing goes wrong if it is something else.
+fn looks_around(name: Symbol) -> bool {
+    matches!(name, Symbol::EXECUTE | Symbol::IDENTIFIERS)
+}
+
 struct Surveyor<'a> {
     tree: &'a Tree,
     stars: &'a Stars,
     survey: Survey,
     /// Where each name of each scope is in the scope's list.
     declared: HashMap<(usize, Symbol), usize>,
+    /// What the functions of [`looks_around`] are called here, if a name of its
+    /// own was given to one.
+    looks_around: Vec<Symbol>,
     /// The names that functions use, and the scopes they use them in.
     uses: Vec<(Symbol, usize)>,
     scope: usize,
@@ -90,7 +111,8 @@ impl Surveyor<'_> {
         let before = (self.scope, std::mem::replace(&mut self.uncertain, false));
         let outer = (!self.survey.scopes.is_empty()).then_some(self.scope);
         self.scope = self.survey.scopes.len();
-        self.survey.scopes.push(SurveyedScope { names: Vec::new(), outer, is_function });
+        let scope = SurveyedScope { outer, is_function, ..SurveyedScope::default() };
+        self.survey.scopes.push(scope);
         before
     }
 
@@ -122,6 +144,18 @@ impl Surveyor<'_> {
         self.uses.push((name, self.scope));
     }
 
+    /// Notes that something here seems to run text.
+    fn run_text(&mut self) {
+        self.survey.runs_text = true;
+        let mut scope = self.scope;
+        while let (false, Some(outer)) =
+            (self.survey.scopes[scope].is_function, self.survey.scopes[scope].outer)
+        {
+            scope = outer;
+        }
+        self.survey.scopes[scope].sees_everything = true;
+    }
+
     /// Works out which variables are shared, now that every declaration is known.
     fn finish(mut self) -> Survey {
         for (name, scope) in std::mem::take(&mut self.uses) {
@@ -138,6 +172,13 @@ impl Surveyor<'_> {
                 }
                 crossed |= is_function;
                 inside = self.survey.scopes[scope].outer;
+            }
+        }
+        for scope in 0..self.survey.scopes.len() {
+            let mut outside = self.survey.scopes[scope].outer;
+            while let (true, Some(scope)) = (self.survey.scopes[scope].sees_everything, outside) {
+                self.survey.scopes[scope].names.iter_mut().for_each(|name| name.shared = true);
+                outside = self.survey.scopes[scope].outer;
             }
         }
         self.survey
@@ -234,8 +275,17 @@ impl Surveyor<'_> {
                 ExprKind::Binary(_, _, second) | ExprKind::Index { index: second, .. } => {
                     self.expression(*second)
                 }
-                ExprKind::Call { arguments, .. } | ExprKind::Method { arguments, .. } => {
-                    self.all(arguments)
+                ExprKind::Call { arguments, .. } => self.all(arguments),
+                ExprKind::Method { name, arguments, .. } => {
+                    let runs_text = looks_around(name.symbol);
+                    if runs_text {
+                        self.run_text();
+                    }
+                    self.all(arguments) | runs_text
+                }
+                ExprKind::Property { name, .. } if looks_around(name.symbol) => {
+                    self.run_text();
+                    false
                 }
                 ExprKind::Step { target: Place::Index { index, .. }, .. } => {
                     self.expression(*index)
@@ -291,7 +341,12 @@ impl Surveyor<'_> {
         match &tree[id].kind {
             ExprKind::Name(name) => {
                 self.refer(*name);
-                false
+                // It may be about to be called.
+                let runs_text = self.looks_around.contains(name);
+                if runs_text {
+                    self.run_text();
+                }
+                runs_text
             }
             ExprKind::Template { values, .. } => self.all(values),
             ExprKind::List(items) => self.all(items),
@@ -422,6 +477,8 @@ impl Surveyor<'_> {
                 true
             }
             ExprKind::Import(import) => {
+                let runs_text = import.names.iter().filter(|name| looks_around(name.0.symbol));
+                self.looks_around.extend(runs_text.map(|name| name.1.symbol));
                 let taken = import.names.iter().map(|(_, name)| name.symbol);
                 import.module_name().into_iter().chain(taken).for_each(|name| self.import(name));
                 if import.everything {

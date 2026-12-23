@@ -73,21 +73,37 @@ impl Strings {
     }
 }
 
-/// Compiles a file, adding the names it declares to `globals`.
+/// What is being compiled.
+#[derive(Clone, Copy)]
+pub(crate) enum Whole<'a> {
+    File,
+    /// Text for the outermost level of a file, which answers its last value.
+    Text,
+    /// The same for inside a function or block, with the names of the variables
+    /// there. Each one it uses is shared with it, by its place among them. What it
+    /// declares is its own.
+    Inside(&'a [Symbol]),
+}
+
+/// Compiles a file or some text, adding the names it declares to `globals`.
 pub(crate) fn compile(
     tree: &Tree,
+    whole: Whole<'_>,
     globals: &Globals,
     around: Surroundings<'_>,
 ) -> Outcome<Rc<Chunk>> {
     let survey = Survey::of(tree, around.stars);
+    let open = survey.runs_text || !matches!(whole, Whole::File);
+    let unset = if open { State::Maybe } else { State::Unset };
     // A name that has a value already never loses it.
     let mut states: Vec<State> = (0..globals.len() as u32)
-        .map(|place| if globals.is_set(place) { State::Set } else { State::Unset })
+        .map(|place| if globals.is_set(place) { State::Set } else { unset })
         .collect();
-    for declared in &survey.scopes[0].names {
+    let inside = matches!(whole, Whole::Inside(_));
+    for declared in survey.scopes[0].names.iter().filter(|_| !inside) {
         let place = globals.place(declared.name) as usize;
         if place >= states.len() {
-            states.push(State::Unset);
+            states.push(unset);
         }
         if declared.uncertain && states[place] == State::Unset {
             states[place] = State::Maybe;
@@ -99,6 +115,7 @@ pub(crate) fn compile(
         around,
         globals,
         global_states: states,
+        open,
         survey,
         next_scope: 0,
         functions: Vec::new(),
@@ -107,7 +124,7 @@ pub(crate) fn compile(
     };
     // A file that could not be read is reported when it is imported.
     let all_known = tree.stars.iter().all(|path| compiler.around.stars.contains_key(path));
-    for (_, name) in tree.exports.iter().filter(|_| all_known) {
+    for (_, name) in tree.exports.iter().filter(|_| all_known && !inside) {
         if globals.find(name.symbol).is_none() {
             let text = compiler.around.names.text(name.symbol);
             let message = format!("cannot export `{text}`, which this file does not define");
@@ -115,8 +132,20 @@ pub(crate) fn compile(
         }
     }
     compiler.functions.push(Building::new());
-    compiler.open_file();
-    compiler.statements(&tree.body, None);
+    if let Whole::Inside(names) = whole {
+        compiler.open_outside(names);
+        compiler.functions.push(Building::new());
+        compiler.open_scope(None);
+    } else {
+        compiler.open_file();
+    }
+    if matches!(whole, Whole::File) {
+        compiler.statements(&tree.body, None);
+    } else {
+        let answer = compiler.temporary();
+        compiler.statements(&tree.body, Some(answer));
+        compiler.emit(Op::Return(answer), Span::default());
+    }
     compiler.close_scope(1);
     let chunk = compiler.finish_function();
     match compiler.problem {
@@ -130,6 +159,9 @@ struct Compiler<'a> {
     around: Surroundings<'a>,
     globals: &'a Globals,
     global_states: Vec<State>,
+    /// Whether names may turn up that are nowhere in the program. One that is
+    /// not known gets a place among those of the file, and is looked for there.
+    open: bool,
     survey: Survey,
     /// The number of the next block in the survey.
     next_scope: usize,
@@ -505,8 +537,12 @@ impl Compiler<'_> {
         number
     }
 
-    /// The names of the functions around the one just begun, for suggestions.
-    fn outside_names(&self) -> Scope {
+    /// The names of the functions around the one just begun. They are only for
+    /// suggestions, unless it `sees_everything` and may use any of them.
+    fn outside_names(&mut self, sees_everything: bool) -> Scope {
+        if sees_everything {
+            return Scope { outer: None, names: self.everything_outside() };
+        }
         let around = &self.functions[..self.functions.len() - 1];
         let names = around
             .iter()

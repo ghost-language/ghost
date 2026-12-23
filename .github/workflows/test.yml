@@ -101,7 +101,7 @@ jobs:
     - name: Run the suite against Rust
       run: |
         cargo build --locked --release -p ghost-cli
-        cargo run --locked --release -p ghost-conformance -- --rust target/release/ghost --waiting 331
+        cargo run --locked --release -p ghost-conformance -- --rust target/release/ghost --waiting 312
 
   # The release workflow is only exercised when a release is published, by
   # which point the tag is already cut and a broken .goreleaser.yml is

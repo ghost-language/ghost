@@ -7,6 +7,7 @@
 pub(crate) mod arguments;
 mod console;
 mod file;
+mod ghost;
 mod json;
 mod list;
 mod map;
@@ -140,6 +141,7 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let math = module("math", &math::ALL, math::CONSTANTS, heap, names);
     let random = module("random", &[random::METHODS], random::PROPERTIES, heap, names);
     let file = module("file", &[file::METHODS], &[], heap, names);
+    let ghost = module("ghost", &[ghost::METHODS], ghost::PROPERTIES, heap, names);
     let json = module("json", &[json::METHODS], &[], heap, names);
     let os = module("os", &[os::METHODS], os::PROPERTIES, heap, names);
     let path = module("path", &[path::METHODS], &[], heap, names);
@@ -147,6 +149,7 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let globals = [("console", console), ("type", type_of)];
     let others = [
         ("file", file),
+        ("ghost", ghost),
         ("json", json),
         ("math", math),
         ("os", os),

@@ -7,7 +7,7 @@
 
 use super::Machine;
 use crate::bytecode::{Chunk, ImportPlan, Op, Reg};
-use crate::compiler::{self, NOT_YET, Stars, Surroundings};
+use crate::compiler::{self, NOT_YET, Stars, Surroundings, Whole};
 use crate::fault::{Fault, Frame, Kind};
 use crate::library::{self, SCHEME};
 use crate::names::Symbol;
@@ -63,6 +63,13 @@ impl Files {
             self.root = env::current_dir().unwrap_or_default();
         }
         &self.root
+    }
+
+    /// Makes a source count as part of the file that another one is.
+    pub fn belongs_with(&mut self, source: SourceId, other: Option<SourceId>) {
+        if let Some(file) = other.and_then(|other| self.by_source.get(&other)) {
+            self.by_source.insert(source, *file);
+        }
     }
 
     /// Forgets the file whose import has just failed, so that it can be tried
@@ -130,10 +137,17 @@ impl Machine {
     ) -> Result<(Rc<Chunk>, Gc<Globals>), Vec<Fault>> {
         let source = self.sources.add(name, text);
         let tree = parser::parse(&self.sources, source, &mut self.names)?;
-        self.compile(&tree).map_err(|fault| vec![*fault])
+        let globals = self.heap.add(Globals::default());
+        let chunk = self.compile(&tree, Whole::File, globals).map_err(|fault| vec![*fault])?;
+        Ok((chunk, globals))
     }
 
-    fn compile(&mut self, tree: &Tree) -> Outcome<(Rc<Chunk>, Gc<Globals>)> {
+    pub(super) fn compile(
+        &mut self,
+        tree: &Tree,
+        whole: Whole<'_>,
+        globals: Gc<Globals>,
+    ) -> Outcome<Rc<Chunk>> {
         let mut stars = Stars::default();
         for path in &tree.stars {
             // Anything wrong is reported when the import runs.
@@ -141,7 +155,6 @@ impl Machine {
                 stars.insert(*path, names);
             }
         }
-        let globals = self.heap.add(Globals::default());
         let around = Surroundings {
             names: &self.names,
             heap: &mut self.heap,
@@ -149,7 +162,7 @@ impl Machine {
             strings: &mut self.strings,
             stars: &stars,
         };
-        Ok((compiler::compile(tree, &globals, around)?, globals))
+        compiler::compile(tree, whole, &globals, around)
     }
 
     /// The names that `import *` would bring in, without running anything.
@@ -213,7 +226,8 @@ impl Machine {
             else {
                 unreachable!("it was read just now")
             };
-            self.compile(&tree)
+            let globals = self.heap.add(Globals::default());
+            Ok((self.compile(&tree, Whole::File, globals)?, globals))
         });
         let (chunk, globals) = started.map_err(|fault| self.failed_import(fault))?;
         let function = self.file(chunk, globals);

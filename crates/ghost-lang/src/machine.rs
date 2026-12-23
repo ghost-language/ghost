@@ -11,6 +11,7 @@
 #![allow(unsafe_code)]
 
 mod class;
+mod execute;
 pub(crate) mod import;
 
 use crate::broadcast::broadcast;
@@ -163,10 +164,7 @@ impl Machine {
             self.grow(start + given.len());
         }
         self.stack[start..start + given.len()].copy_from_slice(given);
-        let used = self.stack_start.abs_diff(stack_address());
-        if self.callbacks >= MAX_CALLBACKS || used > MAX_STACK {
-            return Err(too_many_callbacks(caller.name));
-        }
+        self.check_callbacks(caller)?;
         self.callbacks += 1;
         let answer = match callee {
             Value::Function(function) if given.len() < function.chunk.required => {
@@ -185,6 +183,16 @@ impl Machine {
         };
         self.callbacks -= 1;
         answer
+    }
+
+    /// Checks that there is room for a function written in Rust to call back into
+    /// the program.
+    fn check_callbacks(&self, caller: Args) -> Outcome<()> {
+        let used = self.stack_start.abs_diff(stack_address());
+        if self.callbacks >= MAX_CALLBACKS || used > MAX_STACK {
+            return Err(too_many_callbacks(caller.name));
+        }
+        Ok(())
     }
 
     /// Makes a list that is safe from being reclaimed until the function written
@@ -1344,13 +1352,19 @@ impl Machine {
         fault
     }
 
+    /// The instruction that the call on top has got to.
+    fn reached(&self) -> u32 {
+        let Some(frame) = self.frames.last() else { return u32::MAX };
+        // SAFETY: `pc` is inside the code of its own function, or just past it.
+        let next = unsafe { frame.pc.offset_from(frame.function.chunk.code.as_ptr()) };
+        // One that has not started has not got to any.
+        (next as u32).wrapping_sub(1)
+    }
+
     /// Where the call on top has got to.
     fn position(&self) -> Option<Position> {
-        let frame = self.frames.last()?;
-        let chunk = &frame.function.chunk;
-        // SAFETY: `pc` is inside the code of its own function, or just past it.
-        let next = unsafe { frame.pc.offset_from(chunk.code.as_ptr()) } as usize;
-        let span = *chunk.spans.get(next.checked_sub(1)?)?;
+        let chunk = &self.frames.last()?.function.chunk;
+        let span = *chunk.spans.get(self.reached() as usize)?;
         (span != Span::default()).then_some(Position { source: chunk.source?, span })
     }
 
@@ -1429,16 +1443,35 @@ impl Machine {
         let chunk = &frame.function.chunk;
         // SAFETY: `at` is the instruction the call has got to.
         let at = unsafe { at.offset_from(chunk.code.as_ptr()) } as u32;
-        let mut visible = Vec::new();
+        let (known, _) = self.visible_variables(at);
+        let mut visible: Vec<_> = known.into_iter().map(|variable| variable.0).collect();
+        visible.retain(|name| *name != Symbol::THIS);
 
+        let globals = frame.function.globals;
+        let set = (0..globals.len() as u32).filter(|place| globals.is_set(*place));
+        visible.extend(set.map(|place| globals.name(place)));
+        visible.extend(self.builtins.keys());
+        visible
+    }
+
+    /// The variables of functions and blocks that an instruction of the call on
+    /// top could use, the nearest first, and whether it is inside one at all.
+    fn visible_variables(&self, at: u32) -> (Vec<(Symbol, Location)>, bool) {
+        let frame = &self.frames[self.frames.len() - 1];
+        let chunk = &frame.function.chunk;
+        let mut visible = Vec::new();
         let starts = &chunk.scope_starts;
         let last = starts.partition_point(|start| start.0 <= at);
         let mut scope = last.checked_sub(1).and_then(|index| starts[index].1);
+        let inside = scope.is_some();
         while let Some(index) = scope {
             let found = &chunk.scopes[index as usize];
             for &(name, location, since) in &found.names {
                 let is_set = match location {
                     Location::Outside => true,
+                    Location::Upvalue(index) => {
+                        !frame.function.cells[index as usize].get().is_unset()
+                    }
                     _ if since > at => false,
                     Location::Register(register) => {
                         !self.stack[frame.base + register as usize].is_unset()
@@ -1449,17 +1482,12 @@ impl Machine {
                     },
                 };
                 if is_set {
-                    visible.push(name);
+                    visible.push((name, location));
                 }
             }
             scope = found.outer;
         }
-
-        let globals = frame.function.globals;
-        let set = (0..globals.len() as u32).filter(|place| globals.is_set(*place));
-        visible.extend(set.map(|place| globals.name(place)));
-        visible.extend(self.builtins.keys());
-        visible
+        (visible, inside)
     }
 }
 

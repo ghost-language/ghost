@@ -1,4 +1,4 @@
-Bugs S1 to S23 of RUST.md section 4.4.
+Bugs S1 to S24 of RUST.md section 4.4.
 
 === an-error-in-a-handler-is-reported [S1]
 import "ghost:http"
@@ -307,4 +307,18 @@ value error: `json.encode()` cannot tell the keys `1` and `"1"` apart
   |      ^^^^^^
   |
   = help: a JSON object has only strings for keys
+--- go varies
+
+=== every-name-in-scope [S24]
+import "ghost:ghost"
+y = 1
+function f(a) {
+	b = 2
+	return function(c) { return ghost.identifiers() }
+}
+console.log(f(1)(3))
+console.log(ghost.identifiers())
+--- out
+["c", "a", "b", "ghost", "y", "f"]
+["ghost", "y", "f"]
 --- go varies

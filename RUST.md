@@ -28,7 +28,7 @@ Go implementation.
   13 module registrations, 7 native-class registrations. A Rust Ghost cannot
   be imported by it, so Lumen is ported too (D1).
 - **The current implementation has more wrong than `SPEC.md` §13 records.**
-  §4 lists 98 entries. The ones that matter most:
+  §4 lists 100 entries. The ones that matter most:
   - `x += 1 + 2` is a type error, because compound assignment binds tighter
     than `+` (L1).
   - `this` is lost inside a callback in a method, so
@@ -205,6 +205,7 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | S21 | A seed gives the numbers of Go's `math/rand`. | D5: xoshiro256++, started by SplitMix64. `library/random.rs` says how its numbers are brought into a range, and none of it changes after 1.0. | yes | run |
 | S22 | `file.copy("a", "a")` empties the file. | Leave it as it is, also when the two names are links to one file. | | run |
 | S23 | `json.encode({1: "a", "1": "b"})` keeps one of the two, and not always the same one. | A `Value` error. | yes | run |
+| S24 | `ghost.identifiers()` answers only with the names of the innermost block, in any order. SPEC promises every name in scope. | Every name in scope, the nearest first. | yes | run |
 
 ### 4.5 Modules, tooling and embedding
 
@@ -215,10 +216,11 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 | T3 | Importing a module that failed once reports a circular import the second time (seen in the REPL). | Forget the failure. | | run |
 | T4 | An imported module prints its names in random order. | Declaration order. | | run |
 | T5 | `os.args()` includes Ghost's own flags: `ghost -t x.gs a` → `[-t, x.gs, a]`. The docs say element 0 is the script. | Start at the script. | yes | run |
-| T6 | After `ghost.execute(…)`, a report for the calling file quotes no source, because the string replaced it. | Give evaluated text its own source. | | run |
+| T6 | After `ghost.execute(…)`, a report for the calling file quotes no source, because the string replaced it, and a fault in the string claims to be in that file. | Give evaluated text its own source. | | run |
 | T7 | An unknown flag is reported in the format of Go's `flag` package, and the exit code is 0. | A Ghost message, exit code 2. | yes | run |
 | T8 | A module exports everything at its top level, its own imports included (SPEC §13.16). | D7: `export` in front of `name = value`, a function, a class or a trait, and `export { a, b as c }` for anything else, an import among them. `export` stays a name everywhere else. | yes | run |
 | T9 | `import *` takes whatever is there when it runs, even from a file that the program has only just written. | The names are read before the program starts (see *Compiler and machine* in §6). A file that is not there by then is an import error that says so. | yes | run |
+| T10 | A name that `ghost.execute` creates inside a function or block is a variable of it from then on. | D12: it lasts as long as that text runs. At the outermost level of a file it stays. | yes | run |
 
 ### 4.6 Intentional behaviour to keep
 
@@ -667,7 +669,7 @@ server are written on `std` alone.
 
 ## 7. Conformance suite
 
-Built, in `conformance/`: 2,370 cases that run in seconds. CI runs all of them
+Built, in `conformance/`: 2,377 cases that run in seconds. CI runs all of them
 against Go and against Rust. `conformance/README.md` describes the format.
 
 The Go tests assert on Go objects, so they do not carry over. Their *programs*

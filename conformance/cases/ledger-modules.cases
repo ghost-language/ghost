@@ -283,3 +283,51 @@ import error: `made` was not there to read before this file began
   = help: `import *` has to know the names by then; name what is needed instead
 --- go out
 1
+
+=== a-fault-in-text-says-where-it-is [T6]
+import "ghost:ghost"
+function run(text) { return ghost.execute(text) }
+run("\nmissing + 1")
+--- err
+name error: `missing` is not defined
+ --> ghost.execute:2:1
+  |
+2 | missing + 1
+  | ^^^^^^^
+  |
+  = in run(), called at main.gs:3:1
+--- go err
+name error: `missing` is not defined
+ --> main.gs:2:1
+  |
+2 | missing + 1
+  | ^^^^^^^
+  |
+  = in run(), called at main.gs:3:1
+
+=== text-inside-a-function-keeps-its-names [T10]
+import "ghost:ghost"
+function f() {
+	ghost.execute("made = 1")
+	return made
+}
+f()
+--- err
+name error: `made` is not defined
+ --> main.gs:4:9
+  |
+4 |     return made
+  |            ^^^^
+  |
+  = in f(), called at main.gs:6:1
+--- go silent
+
+=== text-inside-a-block-keeps-its-names [T10]
+import "ghost:ghost"
+if (true) {
+	ghost.execute("made = 1")
+	console.log(made)
+}
+--- fault name error at 4:14
+--- go out
+1

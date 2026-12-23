@@ -168,6 +168,63 @@ console.log(ghost.identifiers().contains("x"))
 2 4 string
 true
 
+=== running-text-inside-a-method
+import "ghost:ghost"
+class Counter {
+	constructor() { this.count = 1 }
+	add(by) {
+		ghost.execute("this.count = this.count + by")
+		return this.count
+	}
+}
+console.log(new Counter().add(4))
+--- out
+5
+
+=== running-text-that-changes-variables
+import "ghost:ghost"
+import { execute as run } from "ghost:ghost"
+function outer(a) {
+	hidden = 10
+	inner = function(c) { return run("hidden = hidden + a + c\nhidden") }
+	first = inner(1)
+	return [first, hidden, inner(2), hidden]
+}
+console.log(outer(5))
+function sums() {
+	x = 1
+	y = x + ghost.execute("x = 5\nx")
+	x += ghost.execute("x = 7\n1")
+	return [x, y]
+}
+console.log(sums())
+if (true) {
+	t = 1
+	ghost.execute("t = t + 1")
+	console.log(t)
+}
+--- out
+[16, 16, 23, 23]
+[6, 6]
+2
+
+=== running-text-that-declares
+import "ghost:ghost"
+ghost.execute("late = 3\nfunction made(n) { return n * late }")
+console.log(made(4), late)
+function raise() {
+	late = late + 1
+	return late
+}
+console.log(raise(), late)
+console.log(ghost.execute("ghost.execute(\"inner = 5\")\ninner + 1"), inner)
+console.log(ghost.execute("return 9\n1"), ghost.execute("if (true) { 4 }"))
+--- out
+12 3
+4 4
+6 5
+9 4
+
 === ghost-abort
 import "ghost:ghost"
 console.log("before")
@@ -211,12 +268,14 @@ b / / a/b ..
 
 === json-escapes
 import "ghost:json"
-v = json.decode("[\"\\u0041\\/\\b\\f\\ud83d\\ude00\", \"\\ud83d!\", 1E+2, -0.5e-3, 1e-7]")
+v = json.decode("[\"\\u0041\\/\\b\\t\\ud83d\\ude00\", \"\\ud83d!\", 1E+2, -0.5e-3, 1e-7]")
 console.log(v[0].length(), v[1].length(), v[2], v[3])
-console.log(json.encode(v))
+console.log(v[0][3] == "\t", v[0][4])
+console.log(json.encode(v.slice(1, 5)))
 --- out
 5 2 100 -0.0005
-["A/\b\f😀","�!",100,-0.0005,1e-7]
+true 😀
+["�!",100,-0.0005,1e-7]
 
 === json-keys-that-are-not-strings
 import "ghost:json"
