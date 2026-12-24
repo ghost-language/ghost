@@ -202,12 +202,11 @@ console.log(math.combinations(100, 50).round(-20), math.permutations(30, 20).rou
 1.008913445e+29 7.30965773292e+25
 
 === a-seeded-sequence [S21]
-import "ghost:math";
 import "ghost:random";
 random.seed(42);
 console.log(random.random(), random.random(5, 10), random.random(-1));
-console.log(math.randomInt(6), math.randomInt(-100, 100), math.randomInt(1, 1000000000));
-math.randomSeed(-1);
+console.log(random.integer(1, 6), random.integer(-100, 100), random.integer(1, 1000000000));
+random.seed(-1);
 console.log(random.random(), random.currentSeed);
 --- out
 0.8143051451229099 6.594105200308306 -0.9838941681774888

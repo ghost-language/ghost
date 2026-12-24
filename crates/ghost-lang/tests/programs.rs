@@ -452,7 +452,7 @@ fn an_import_can_be_cut_short() {
 fn a_host_can_set_the_seed() {
     let output = Output::default();
     let mut ghost = Interpreter::new(output.clone());
-    let program = "import \"ghost:math\";\nconsole.log(math.randomInt(1000000));";
+    let program = "import \"ghost:random\";\nconsole.log(random.integer(1, 1000000));";
     for _ in 0..2 {
         ghost.seed_random(7);
         ghost.run("main.gs", program).unwrap();

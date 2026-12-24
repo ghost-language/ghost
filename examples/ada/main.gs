@@ -1,5 +1,5 @@
-import Ada from 'ada';
-import therapist from 'modules/therapist';
+import { Ada } from 'ada';
+import { therapist } from 'modules/therapist';
 import "ghost:ghost";
 
 let version = '0.3';
@@ -13,13 +13,14 @@ console.log("  Speak with Ada in plain English, and they will reply.");
 console.log("=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=");
 console.log();
 
-let ada = Ada();
+let ada = new Ada();
 
 ada.load(therapist);
 ada.greet();
 
-while (true) {
-    let text = console.read("> ");
+let text = console.read("> ");
 
+while (text != null) {
     ada.respond(text);
+    text = console.read("> ");
 }

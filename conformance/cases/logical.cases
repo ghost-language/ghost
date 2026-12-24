@@ -93,66 +93,158 @@ console.log(type(result), result);
 number 2
 
 === logical-operators-short-circuit-7
-let result = (false and 1);
+let result = (false and [][0].x);
 console.log(type(result), result);
 --- out
 boolean false
 
 === logical-operators-short-circuit-8
-let result = (true or 1);
+let result = (true or [][0].x);
 console.log(type(result), result);
 --- out
 boolean true
 
-=== logical-operand-errors-1
-let x = null; x and true;
---- err
-type error: can't use `and` with null on the left
- --> main.gs:1:17
-  |
-1 | let x = null; x and true;
-  |                 ^^^
-  |
-  = `x` is null
-  = `x` was made null at main.gs:1:5
-  = help: compare it first, as in `x != null`
+=== any-value-counts-as-true-or-false
+let no = null;
+let yes = "a";
+console.log(no and true, yes and true, no or false, yes or false, false or yes, true and no);
+console.log([0, 0.0, "", [], {}, console, null, false].map(v => v or false));
+console.log(!no, !yes, !"", !0, no ? 1 : 2, "" ? 1 : 2);
+let empty = "";
+if (empty and yes) { console.log("an empty string is something"); }
+while (no or false) { }
+console.log(yes and yes.length() == 1, no and no.length() == 1);
+--- out
+false true false true true false
+[true, true, true, true, true, true, false, false]
+true false false false 2 1
+an empty string is something
+true false
 
-=== logical-operand-errors-2
-1 and 2;
---- err
-type error: can't use `and` with a number on the left
- --> main.gs:1:3
-  |
-1 | 1 and 2;
-  |   ^^^
+=== only-what-is-false-or-null-is-left-out
+console.log([0, "", null, [], false].filter(v => v));
+console.log(["", 0].every(v => v), [null, false].some(v => v), [null, "", 1].find(v => v) == "");
+--- out
+[0, "", []]
+true false true
 
-=== logical-operand-errors-3
-"a" or false;
---- err
-type error: can't use `or` with a string on the left
- --> main.gs:1:5
-  |
-1 | "a" or false;
-  |     ^^
+=== the-answer-is-always-a-boolean
+let name = "Ada";
+let nobody = null;
+console.log([name or nobody, nobody or name, name and nobody, name and name]);
+console.log(type(name and nobody), type(nobody or name));
+--- out
+[true, true, false, true]
+boolean boolean
 
-=== logical-operand-errors-4
-true and 1;
+=== a-value-beside-or-1
+let name = null;
+let shown = name or "nobody";
+let options = (name or {}).size;
 --- err
-type error: can't use `and` with a number on the right
- --> main.gs:1:6
+syntax error: `or` answers true or false, never the string on the right
+ --> main.gs:2:21
   |
-1 | true and 1;
-  |      ^^^
+2 | let shown = name or "nobody";
+  |                     ^^^^^^^^
+  |
+  = help: to use it instead of null, write `name ?? "nobody"`
+syntax error: `or` answers true or false, never the map on the right
+ --> main.gs:3:24
+  |
+3 | let options = (name or {}).size;
+  |                        ^^
+  |
+  = help: to use it instead of null, write `name ?? {}`
 
-=== logical-operand-errors-5
-let y = null; false or y;
+=== a-value-beside-or-2
+let name = "a";
+if (name == "b" or "c") { }
+if (name != "b" or `c`) { }
 --- err
-type error: can't use `or` with null on the right
- --> main.gs:1:21
+syntax error: `or` answers true or false, never the string on the right
+ --> main.gs:2:20
   |
-1 | let y = null; false or y;
-  |                     ^^
+2 | if (name == "b" or "c") { }
+  |                    ^^^
   |
-  = `y` is null
-  = `y` was made null at main.gs:1:5
-  = help: compare it first, as in `x != null`
+  = help: compare it too: `name == "c"`
+syntax error: `or` answers true or false, never the string on the right
+ --> main.gs:3:20
+  |
+3 | if (name != "b" or `c`) { }
+  |                    ^^^
+  |
+  = help: compare it too: `name != `c``
+
+=== a-value-beside-or-3
+let n = 1;
+let a = !n or 5;
+let b = n > 1 or [];
+let c = n or null;
+let d = "text" or n;
+--- err
+syntax error: `or` answers true or false, never the number on the right
+ --> main.gs:2:15
+  |
+2 | let a = !n or 5;
+  |               ^
+syntax error: `or` answers true or false, never the list on the right
+ --> main.gs:3:18
+  |
+3 | let b = n > 1 or [];
+  |                  ^^
+syntax error: `or` answers true or false, never null on the right
+ --> main.gs:4:14
+  |
+4 | let c = n or null;
+  |              ^^^^
+syntax error: `or` answers true or false, never the string on the left
+ --> main.gs:5:9
+  |
+5 | let d = "text" or n;
+  |         ^^^^^^
+
+=== a-value-beside-and
+let user = null;
+let shown = user and "yes";
+let run = user and () => 1;
+let all = user and user.name and 5;
+--- err
+syntax error: `and` answers true or false, never the string on the right
+ --> main.gs:2:22
+  |
+2 | let shown = user and "yes";
+  |                      ^^^^^
+  |
+  = help: to choose it, write `user ? "yes" : null`
+syntax error: `and` answers true or false, never the function on the right
+ --> main.gs:3:20
+  |
+3 | let run = user and () => 1;
+  |                    ^^^^^^^
+  |
+  = help: to choose it, write `user ? () => 1 : null`
+syntax error: `and` answers true or false, never the number on the right
+ --> main.gs:4:34
+  |
+4 | let all = user and user.name and 5;
+  |                                  ^
+
+=== a-long-value-beside-or
+let name = null;
+let a = name or { size: 10, colour: "blue", shape: "round" };
+let b = name or [
+    1,
+];
+--- err
+syntax error: `or` answers true or false, never the map on the right
+ --> main.gs:2:17
+  |
+2 | let a = name or { size: 10, colour: "blue", shape: "round" };
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+syntax error: `or` answers true or false, never the list on the right
+ --> main.gs:3:17
+  |
+3 | let b = name or [
+  |                 ^

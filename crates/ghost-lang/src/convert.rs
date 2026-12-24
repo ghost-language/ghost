@@ -1,6 +1,9 @@
 //! Turns a program from before 1.0 into one that says `let` and ends its
 //! statements.
 //!
+//! A method also loses the `function` in front of it, and the names of an import get
+//! their braces.
+//!
 //! Such a program made a variable by assigning to a name that nothing around it
 //! had. Where that happened a `let` goes, a `;` goes wherever one was left out, and
 //! the rest of the text stays as it was.
@@ -61,6 +64,9 @@ pub fn convert(
         .collect();
 
     let mut edits: Vec<(u32, &str)> = unsaid.semicolons.iter().map(|at| (*at, ";")).collect();
+    edits.extend(unsaid.imported.iter().flat_map(|names| [(names.start, "{ "), (names.end, " }")]));
+    // What it takes out it adds as nothing, and goes on after it.
+    edits.extend(unsaid.functions.iter().map(|word| (word.start, "")));
     if offers_everything && tree.exports.is_empty() && tree.stars.is_empty() {
         let statements = tree.body.statements.iter().zip(&unsaid.starts);
         let declares = |statement: &Stmt, start: &u32| match statement {
@@ -86,6 +92,10 @@ pub fn convert(
         converted += &text[done..at as usize];
         converted += addition;
         done = at as usize;
+        if addition.is_empty() {
+            done += "function".len();
+            done += text[done..].len() - text[done..].trim_start_matches([' ', '\t']).len();
+        }
     }
     converted += &text[done..];
 

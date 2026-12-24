@@ -1428,7 +1428,6 @@ import { sqrt, pi } from "ghost:math";
 import "ghost:math";                    // the whole module, bound to `math`
 import "ghost:math" as m;               // aliased
 import { pi, sqrt } from "ghost:math";  // named imports
-import pi, sqrt from "ghost:math";      // the same thing without the braces
 import * from "ghost:math";             // every method, property, and class
 
 === modules-2
@@ -2036,8 +2035,9 @@ list
 === values-2
 if (0) { console.log("runs"); }     // >> runs
 if ([]) { console.log("runs"); }    // >> runs
-if ("") { console.log("skipped"); } // (nothing)
+if ("") { console.log("runs"); }    // >> runs
 --- out
+runs
 runs
 runs
 
@@ -2347,6 +2347,24 @@ console.log(settings.name ?? "Player one"); // Player one
 Player one
 
 === short-forms-page-9
+let player = { name: "Ada", score: 0, weapon: null };
+
+if (player.score) { console.log("has a score"); }      // has a score
+if (!player.weapon) { console.log("has no weapon"); }  // has no weapon
+--- out
+has a score
+has no weapon
+
+=== short-forms-page-10
+let player = { name: "Ada", weapon: null };
+
+console.log(player.weapon and player.weapon.damage > 5); // false
+console.log(player.weapon or player.name);               // true
+--- out
+false
+true
+
+=== short-forms-page-11
 let defaults = { volume: 5, music: true };
 let chosen = { volume: 8 };
 
@@ -2354,7 +2372,7 @@ console.log({ ...defaults, ...chosen, name: "Ada" }); // {volume: 8, music: true
 --- out
 {volume: 8, music: true, name: "Ada"}
 
-=== short-forms-page-10
+=== short-forms-page-12
 let player = { name: "Ada", score: 40 };
 
 let { name, score } = player;
@@ -2364,7 +2382,7 @@ console.log(name, score, first, second); // Ada 40 3 5
 --- out
 Ada 40 3 5
 
-=== short-forms-page-11
+=== short-forms-page-13
 let settings = { volume: 8 };
 
 let { volume: loudness, theme = "dark" } = settings;
@@ -2373,7 +2391,7 @@ console.log(loudness, theme); // 8 dark
 --- out
 8 dark
 
-=== short-forms-page-12
+=== short-forms-page-14
 function button({ text, width = 80, color = "blue" }) {
     return `${text}: ${width} wide, ${color}`;
 }
@@ -2384,7 +2402,7 @@ console.log(button({ width: 120, text: "Quit" })); // Quit: 120 wide, blue
 Play: 80 wide, blue
 Quit: 120 wide, blue
 
-=== short-forms-page-13
+=== short-forms-page-15
 let players = [{ name: "Ada", score: 40 }, { name: "Bo", score: 12 }];
 
 console.log(players.map(({ name }) => name)); // ["Ada", "Bo"]
@@ -2399,7 +2417,7 @@ for (let { name, score } in players) {
 Ada 40
 Bo 12
 
-=== short-forms-page-14
+=== short-forms-page-16
 let names = ["Ada", "Bo"];
 
 for (let i in 0..<names.length()) {

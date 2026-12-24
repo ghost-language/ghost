@@ -678,6 +678,6 @@ pub enum ModuleName {
     FromPath(Symbol),
     /// `import "path" as name`, or `import name, {…} from "path"`.
     Given(Name),
-    /// `import a from "path"`: it does not.
+    /// `import { a } from "path"`: it does not.
     Unbound,
 }

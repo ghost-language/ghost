@@ -1,7 +1,7 @@
 === the-forms-of-an-import
 import "lib/shapes";
 import "lib/shapes" as s;
-import area, side as edge from "lib/shapes";
+import { area, side as edge } from "lib/shapes";
 import { area as size } from "lib/shapes";
 import again, { side } from "lib/shapes";
 import * from "lib/names";
@@ -441,3 +441,51 @@ console.log(show({"export": 2}));
 --- out
 2
 2
+
+=== names-without-braces
+import pi from "ghost:math";
+import pi as p from 'ghost:math';
+import sin, cos as c from "ghost:math";
+import a, { b } from "lib";
+--- err
+syntax error: the names an import takes have to be in braces
+ --> main.gs:1:8
+  |
+1 | import pi from "ghost:math";
+  |        ^^
+  |
+  = help: write `import { pi } from "ghost:math"`, or `import "ghost:math" as pi` for the whole module
+syntax error: the names an import takes have to be in braces
+ --> main.gs:2:8
+  |
+2 | import pi as p from 'ghost:math';
+  |        ^^^^^^^
+  |
+  = help: write `import { pi as p } from 'ghost:math'`
+syntax error: the names an import takes have to be in braces
+ --> main.gs:3:8
+  |
+3 | import sin, cos as c from "ghost:math";
+  |        ^^^^^^^^^^^^^
+  |
+  = help: write `import { sin, cos as c } from "ghost:math"`
+
+=== names-without-braces-or-a-path
+import a, b;
+--- err
+syntax error: expected a name to import, found `;`
+ --> main.gs:1:12
+  |
+1 | import a, b;
+  |            ^
+
+=== names-from-nowhere
+import a, b
+--- err
+syntax error: expected `from` after the names being imported
+ --> main.gs:1:1
+  |
+1 | import a, b
+  | ^^^^^^
+  |
+  = help: an import reads `import { name } from "module"`

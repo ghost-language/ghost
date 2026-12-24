@@ -30,12 +30,8 @@ value error: abort example failed
   Speak with Ada in plain English, and they will reply.
 =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 
---- err
-type error: can't call a class, which is not a function
-  --> ada.gs:83:11
-   |
-83 | let ada = Ada();
-   |           ^^^
+responding to: Hello, Ada...
+== Hello... I'm glad you could drop by today.
 
 === animal
 --- copy examples
@@ -169,12 +165,9 @@ Shiba Inu
 --- out
 hello world!
 greeting module runs hello
---- err
-type error: can't call a class, which is not a function
- --> module.gs:5:11
-  |
-5 | let dog = Animal();
-  |           ^^^^^^
+> The animal speaks.
+strUpper called
+strLower called
 
 === scratch
 --- copy examples
@@ -241,9 +234,13 @@ The zoo has 2 animals.
 > A person says hello.
 
 === ada-main
+import "ghost:random";
+random.seed(1);
+import "ada/main";
 --- copy examples
---- args ada/main.gs
---- out
+--- stdin
+I need a nap.
+--- out (no newline)
 =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
   Ada:   v0.3
   Ghost: v<version>
@@ -252,9 +249,6 @@ The zoo has 2 animals.
   Speak with Ada in plain English, and they will reply.
 =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 
---- err
-type error: can't call a class, which is not a function
-  --> main.gs:16:11
-   |
-16 | let ada = Ada();
-   |           ^^^
+== Hello, how are you feeling today?
+> == Are you sure you need {1}?
+> 

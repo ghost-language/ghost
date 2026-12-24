@@ -443,11 +443,16 @@ the cause and removed it (see *Performance*).
   one instance, so comparing two is as fast as anything is. Every case has a value, unlike
   in PHP, where a second sort of enum has them. Cases that carry data of their own, as
   in Rust, are left out: a few classes and `case is Type` do that.
-- **Only `false` and `null` count as false,** for `if`, `!`, `and`, `or` and `? :`
-  alike. `and` and `or` take any value and answer `true` or `false`; `??` is for
-  defaults.
-- **Taken out:** `function` in front of a method, imports without braces, and
-  `math.randomInt` with its relatives, since `random` is a module of its own.
+- **Only `false` and `null` count as false.** *Built,* for `if`, `!`, `and`, `or` and
+  `? :` alike. `and` and `or` take any value and answer `true` or `false`; `??` is for
+  defaults. Someone who comes from JavaScript will write `name or "nobody"` and would
+  get `true`, so a value written out beside `and` or `or` is a syntax error that says
+  what to write instead.
+- **Taken out.** *Done:* `function` in front of a method, imports without braces, and
+  `math.randomInt` with `math.randomSeed`, since `random` is a module of its own. It has
+  `random.integer(low, high)`, always with both bounds: `randomInt(6)` began at 1,
+  where `random.random(6)` begins at 0. Each is reported with what to
+  write now, and `ghost convert` rewrites the first two.
 - **Kept:** `if` and `switch` give back values, `5 == "5"` is a fault, `length()`
   has its parentheses, and `list[-1]` is `null`.
 - **Types** such as `hit(target: Enemy, damage: number)` are a step of their own,
@@ -1198,7 +1203,7 @@ Each phase ends on a check that either passes or does not.
 | **4b. Variables and statements** *(done)* | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
 | **4b½. Error reports** *(done)* | *What the terminal shows* in §6, but for what needs `ghost test` and `ghost check`. | What fails in the suite, and where, is as before, and each change of wording was compared. Every failure in the suite can be drawn at any width. |
 | **4c. Classes** *(done)* | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
-| **4d. The rest of the language** | *The rest of the language* in §6: errors, short functions and `null` *(all done)*, then the others. `fmt`, `check` and `test`. | The same. |
+| **4d. The rest of the language** | *The rest of the language* in §6 *(done)*. Then `fmt`, `check` and `test`. | The same. |
 | **4d½. Types** | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
 | **4f. The library** | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
@@ -1271,7 +1276,7 @@ represented.
 - [ ] `console` (8) and `type`, the only globals
 - [ ] `math`: scalar, predicates, statistics, arrays, linear algebra, constants, noise
 - [ ] `date`: construction, zones, calendar arithmetic, differences, durations, boundaries, formatting
-- [ ] `random`, sharing one generator with `math`
+- [ ] `random`, with one generator
 - [ ] `file` (11), relative to the script
 - [ ] `path`, `os`, `json`, `http`
 - [ ] `ghost`: `abort`, `execute`, `identifiers`, `version` (`extend` per D6)

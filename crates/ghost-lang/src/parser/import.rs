@@ -3,7 +3,6 @@
 //! ```ghost
 //! import "path"
 //! import "path" as name
-//! import a, b as c from "path"
 //! import { a, b as c } from "path"
 //! import * from "path"
 //! import name, { a, b } from "path"
@@ -23,7 +22,7 @@
 
 use super::Parser;
 use crate::source::Span;
-use crate::token::TokenKind;
+use crate::token::{Token, TokenKind};
 use crate::tree::{ExprId, ExprKind, Import, ModuleName, Name, Place, Stmt, Target};
 
 /// The names an import takes, and whether they came in braces.
@@ -97,7 +96,9 @@ impl Parser<'_> {
             }
         }
 
-        self.taken_names(import, &mut taken)?;
+        // In a list without braces the first name has been read by now.
+        let start = taken.names.first().map_or(self.current.span.start, |name| name.0.span.start);
+        let end = self.taken_names(import, &mut taken)?;
         if taken.braced {
             self.advance();
             if !self.at(TokenKind::From) {
@@ -115,6 +116,9 @@ impl Parser<'_> {
             return None;
         }
         let path = self.current;
+        if !taken.braced && !taken.everything {
+            self.report_no_braces(Span { start, end }, &taken.names, path);
+        }
         Some(Import {
             path: path.text,
             path_span: path.span,
@@ -124,9 +128,25 @@ impl Parser<'_> {
         })
     }
 
+    /// `import a, b as c from "path"`, as it could be written before 1.0.
+    fn report_no_braces(&mut self, span: Span, names: &[(Name, Name)], path: Token) {
+        if self.older {
+            self.unsaid.imported.push(span);
+            return;
+        }
+        let text = self.scanner.text();
+        let (written, path) = (span.of(text), path.span.of(text));
+        let mut help = format!("write `import {{ {written} }} from {path}`");
+        if names.len() == 1 && names[0].0 == names[0].1 {
+            help += &format!(", or `import {path} as {written}` for the whole module");
+        }
+        self.report(span, "the names an import takes have to be in braces").help = Some(help);
+    }
+
     /// Reads `a, b as c` with or without braces, stopping on the `}` or on the
-    /// `from`.
-    fn taken_names(&mut self, import: Span, taken: &mut Taken) -> Option<()> {
+    /// `from`. Answers where the last of them ends.
+    fn taken_names(&mut self, import: Span, taken: &mut Taken) -> Option<u32> {
+        let mut end = taken.names.last().map_or(self.current.span.end, |name| name.1.span.end);
         taken.braced = self.at(TokenKind::LeftBrace);
         if taken.braced {
             self.advance();
@@ -146,7 +166,7 @@ impl Parser<'_> {
                     self.report(import, "expected `}` to close the names being imported");
                 } else {
                     self.report(import, "expected `from` after the names being imported").help =
-                        Some("an import reads `import name from \"module\"`".into());
+                        Some("an import reads `import { name } from \"module\"`".into());
                 }
                 return None;
             }
@@ -165,15 +185,17 @@ impl Parser<'_> {
                 self.advance();
             }
             taken.names.push((name, alias));
+            end = alias.span.end;
 
             if self.at(TokenKind::Comma) {
+                end = self.current.span.end;
                 self.advance();
             } else if self.at(TokenKind::Name) {
                 self.expected(&format!("`,` or {}", stop.describe()), self.current);
                 return None;
             }
         }
-        Some(())
+        Some(end)
     }
 
     pub(super) fn export(&mut self) -> Stmt {

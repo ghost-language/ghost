@@ -440,6 +440,9 @@ impl Machine {
         let message = format!("module `{module}` does not define `{name}`");
         let meant = nearest(name, known.map(|name| self.names.text(name)));
         let fault = Fault::new(Kind::Import, message);
+        if let Some(help) = library::moved(module, name) {
+            return Box::new(fault.with_help(help));
+        }
         Box::new(match meant {
             Some(meant) => fault.meaning(meant),
             None if name == module && library::MODULES.contains(&name) => {

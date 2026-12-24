@@ -250,7 +250,7 @@ predictable coverage of the standard operations a language's users reach for.
 ### The rules
 
 **Names are `camelCase`.** Functions, methods, module names, and properties —
-`toLowerCase`, `randomInt`, `isPrime`. Classes are `StudlyCase`, matching the
+`toLowerCase`, `indexOf`, `isPrime`. Classes are `StudlyCase`, matching the
 JS/TS convention the class syntax already follows.
 
 **Actions are verbs.** `push`, `pop`, `split`, `trim`, `reshape` — not
@@ -283,7 +283,7 @@ name, they'd better mean the exact same operation with the exact same
 arguments — the way `a + b` and `math.add(a, b)` are one operation reached two
 ways (see `object.Broadcast`). If the arguments or the answer differ, the
 names have to differ too, however closely related the operations are.
-`math.randomInt()` and `random.random()` are the example this rule is named
+`random.integer()` and `random.random()` are the example this rule is named
 for: both draw from the same generator, but one always answers a whole number
 and the other a float, so they are not the same name.
 
@@ -490,7 +490,7 @@ apart a value of another sort is a type error. There is no chained assignment
 | Type | `is` | `value is Type`, for classes, traits and interfaces. See §8.8. Only in Rust. |
 | Comparison | `< <= > >=` | Numbers and strings only (strings compare lexicographically). **Not supported between two lists** — deliberately: neither an elementwise nor a lexicographic reading was judged obviously correct (`CLAUDE.md`). Dates support `< <= > >=` as instant ordering, independent of which time zone either `Date` is attached to (§9.5). |
 | Equality | `== !=` | See §8.5 — this is one of the language's most distinctive behaviors. |
-| Logical | `and`, `or`, `!` | Word operators, not `&& \|\|` — there is no `&&`/`\|\|` token at all. `!` is the only prefix logical operator. **`and` and `or` short-circuit**: the right operand is evaluated only when the left one leaves the answer open, so `false and x` is `false` and `true or x` is `true` without ever reaching `x` (§13.21, §14 decision 11). Both operands are still booleans — an operand that *is* reached and is not one raises a `Type` fault naming the side at fault — but an operand that is never reached is never type-checked. |
+| Logical | `and`, `or`, `!` | Words, not `&& \|\|`. `!` is the only prefix logical operator. They take any value (§8.5 says what counts as false) and always answer `true` or `false`, never one of their sides: `??` is for defaults. **`and` and `or` short-circuit**: the right side is worked out only when the left one leaves the answer open. So `user and user.isReady()` is safe when `user` is `null`. A value written out beside one, as in `name or "nobody"` and `x == 1 or 2`, can only be a mistake and is a syntax error that says what to write. In Go both sides have to be booleans. |
 | Unary | `-`, `!` | `-` negates a number only. `!` follows Ghost's truthiness rules (§8.5), not "must be boolean." |
 | Range | `a..b` | Inclusive integer range, producing a `list`: `1..5` → `[1, 2, 3, 4, 5]`. Descending (`a > b`) produces an empty list rather than counting down. Not foldable at compile time (would require a shared mutable literal). |
 | Range without its end | `a..<b` | `0..<3` → `[0, 1, 2]`, and empty when `b` is not above `a`, so that `0..<list.length()` is every place in a list. Only in Rust. |
@@ -519,22 +519,14 @@ Joining two lists end-to-end is a **method**, not `+` — `first.concat(second)`
 
 ### 8.5 Equality and Truthiness
 
-**Truthiness:** `null` and `false` are falsy; an **empty string is falsy**
-(the one type-specific truthiness rule beyond the two obvious ones); every
-other value — `0`, `0.0`, an empty list, an empty map — is truthy. This
-differs from JS (where `0` and `""` are both falsy) and from Python
-(where `0`, `""`, `[]`, and `{}` are all falsy); this is intentional and
-should be called out plainly wherever Ghost is introduced to someone arriving
-from either background.
+**What counts as false:** `false` and `null`, and nothing else. `0`, `""`, `[]` and
+`{}` count as true, unlike in JavaScript, Python and PHP, which each have a list of
+their own. The rule is the same for `if`, `while`, `for`, `? :`, `!`, `and`, `or`
+and what a function given to `filter`, `find`, `some` or `every` answers. A program
+that means "not empty" says so: `name != ""`, `list.length() > 0`.
 
-`object.IsTrue`/`IsFalse` (`object/boolean.go`) are the one place this rule
-is decided — `if`/`while`/`for`/the ternary all call `IsTrue` directly, and
-`!` (`evaluator/prefix.go`) answers `toBooleanValue(IsFalse(right))`, rather
-than any of them re-deriving the rule locally (§13.11, done). Before that
-fix, three independent copies of this same switch existed, and one had
-already silently drifted — `!` on an empty string answered `false` instead
-of `true` since `evaluator/prefix.go` was first written, caught only by the
-audit §13.11 called for, not by any test.
+In Go, and in Ghost before 1.0, an empty string counted as false as well.
+`ghost convert` can't tell where a program relied on that.
 
 **Equality (`==`/`!=`) is comparison, not coercion**, and behaves differently
 depending on the pair of types involved:
@@ -818,14 +810,13 @@ Two things can appear on the right of an `import`, told apart by scheme:
 
 ```ghost
 import "helpers";                       // a .gs file, whole-file import for side effects
-import add, subtract from "math_ext";   // named imports from a .gs file
-import add as plus from "math_ext";     // aliased
+import { add, subtract } from "math_ext"; // named imports from a .gs file
+import { add as plus } from "math_ext"; // aliased
 import * from "math_ext";               // everything
 
 import "ghost:math";                    // the whole standard library module, bound to `math`
 import "ghost:math" as m;               // aliased
 import { pi, sqrt } from "ghost:math";  // named imports from the standard library
-import pi, sqrt from "ghost:math";      // unbraced named imports read the same way
 
 import "lumen:font";                    // an embedding host's own scheme, resolved the same way
 import { load } from "lumen:font";      // named imports work identically for any scheme
@@ -856,7 +847,7 @@ new Spritesheet("sheet.png");                       // the named export, same as
   `export trait`, `export { a, b as c };`, and from another file
   `export { a } from "path";` or `export * from "path";`. There is no
   `export default` (`RUST.md` D7).
-- `import name from "..."` for a name the module does not export suggests
+- `import { name } from "..."` for a name the module does not export suggests
   the nearest name it does, the same typo-correction machinery used
   everywhere else (§8.11).
 - The combined form works here too: `import helpers, { greet } from
@@ -902,8 +893,7 @@ while a script is already running.
   (there is currently only `type` in the standard library, but an embedder
   can register more under its own scheme) it binds the function, directly
   callable.
-- The `from` forms — braced or not, `import { pi } from "ghost:math"` and
-  `import pi from "ghost:math"` mean the same thing — pull individual
+- The `from` form, `import { pi } from "ghost:math"`, pulls individual
   methods, properties, and classes out of a module by name, exactly like a
   named import from a `.gs` file. A property (`pi`) is evaluated once,
   immediately, at the import — there is no lazy getter to bind, so
@@ -925,11 +915,10 @@ while a script is already running.
   `image.something()` works, if the module has any methods of its own) and
   `Spritesheet` (so `new Spritesheet(...)` does too), where before this took
   two separate `import` lines naming the same path. `import name, { * } from
-  "path"` combines the whole module with every export. The named part has to
-  be braced here, the same as it does standing alone — a bare
-  `import a, b from "path"` (no brace after the comma) keeps its existing,
-  unrelated meaning of two named imports, told apart from the combined form
-  by that brace alone. Since a standalone function has nothing to pull a
+  "path"` combines the whole module with every export. Names always stand in
+  braces: `import a from "path"`, which older versions took for a named import and
+  JavaScript for a default one, is a syntax error that gives both ways to write it.
+  Since a standalone function has nothing to pull a
   name out of, naming one this way is rejected the same way
   `import { x } from "scheme:someFunction"` already is.
 - A name registered under exactly one scheme, written bare with no import
@@ -1314,11 +1303,8 @@ amount)`, `smoothstep(low, high, x)` (arity 3); `noise(x[, y])` (arity 1–2,
 smoothed value noise, deterministic per input — for terrain/organic
 variation, distinct from `random`).
 
-**Randomness sharing `random`'s generator** — `randomInt(n)` /
-`randomInt(low, high)` (arity 1–2, inclusive whole number; the one way to
-get a whole random number, since `random.random()` always answers a float),
-`randomSeed(n)` (arity 1, seeds the same generator `random.seed()` seeds —
-this shared state is safe for concurrent use, see §13.1).
+Random numbers are in `random` (§9.6). `math.randomInt` and `math.randomSeed` are only
+in Go.
 
 **Statistics** (reductions — each accepts a flat argument list, a single
 list, or a list of lists, flattened before reducing; arity ≥1) — `sum`,
@@ -1487,14 +1473,13 @@ Import: `import "ghost:random"` or `import { random, seed } from "ghost:random"`
 | Method/Property | Arity | Behavior |
 |---|---|---|
 | `random()` / `random(max)` / `random(min, max)` | 0–2 | Uniform float; no args → `[0, 1)`; one arg → `[0, max)`; two args → `[min, max)`. |
-| `seed([n])` | 0–1 | Reseeds the shared generator; no argument reseeds from the current time. |
+| `integer(low, high)` | 2 | A whole number, both bounds included. A `Value` error if `high` is below `low`. |
+| `seed([n])` | 0–1 | Reseeds the generator; no argument reseeds from the current time. |
 | `currentSeed` *(property)* | — | The seed currently driving the generator. |
 
 `SeedRandom` is also exported at the Go level so an embedding host can fix
-reproducibility before a script ever runs. This generator is shared with
-`math.randomInt`/`math.randomSeed`; both modules read and write it through
-the same mutex-guarded accessors, so it is safe for concurrent use (§13.1 —
-done).
+reproducibility before a script ever runs. `integer` is only in Rust; in Go it is
+`math.randomInt`, which shares the generator.
 
 ### 9.7 `os`
 
@@ -1628,7 +1613,8 @@ ghost convert {files or folders}
 | `-t` | Prints how long execution took. | Works, and documented in `helpCommand()`'s own printed help (§13.10, done). |
 | `-i` | Runs a file, then drops into a REPL with the script's environment intact — same `Scope`, so every binding the script made is there to inspect, even one made before a mid-script failure. Composes with `-t` (timing prints before the prompt starts); with no file argument it is a no-op, same as plain `ghost` alone. | Works (§13.4, done). |
 
-`ghost convert` rewrites programs from before `let` and `;` in place. A folder
+`ghost convert` rewrites programs from before 1.0 in place: it adds `let`, `;` and the
+braces of an import, and takes the `function` from in front of a method. A folder
 stands for every `.gs` file in it. What cannot be read as a program is reported and
 left alone.
 
@@ -3168,6 +3154,11 @@ targets.
     side at fault (`cannot use `and` with null on the left`). That reads
     better than what it replaced: the truthy-guard mistake now fails at the
     operator instead of at the null dereference downstream of it.
+
+    *Since then:* in Rust they take any value, and still answer `true` or `false`
+    (`RUST.md` §6). A fault for each side that is not a boolean mostly caught guards
+    like `user and user.isReady()`, which say what they mean. What it was good for,
+    `name or "nobody"`, is now reported before the program runs.
 
 12. **A method is a member, not a name in scope — decided, and done.**
     §13.17 and §13.22 were one question asked twice: *should a class's members
