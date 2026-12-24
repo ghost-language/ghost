@@ -236,7 +236,10 @@ impl Machine {
             }
             return placed(fault, source, name.span);
         }
-        let got = found.described();
+        let got = match found {
+            Value::Maker(_) => "a class that is not written in Ghost".into(),
+            _ => found.described(),
+        };
         let message = format!("can't {way} `{text}`, which is {got}, not {article} {wanted}");
         let mut fault = Fault::new(Kind::Type, message);
         let instead = match found {
@@ -309,6 +312,12 @@ impl Machine {
             Value::Class(class) => {
                 self.check_makeable(&class)?;
                 class
+            }
+            Value::Maker(class) => {
+                let start = self.base() + first as usize + 1;
+                let made = self.make_host(class, start, count)?;
+                self.set(to, made);
+                return Ok(());
             }
             other => {
                 let message = format!(
@@ -789,6 +798,9 @@ impl Machine {
         let wanted = match wanted {
             Value::Class(class) => class.body,
             Value::Trait(body) => body,
+            Value::Maker(class) => {
+                return Ok(matches!(value, Value::Object(object) if object.class == class));
+            }
             other => {
                 let message = format!(
                     "`is` needs a class, a trait, an interface or an enum on the right, got {}",

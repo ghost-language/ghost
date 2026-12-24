@@ -143,7 +143,10 @@ impl Writer<'_> {
                 self.out.push_str("module ");
                 self.out.push_str(module.name);
             }
-            Value::Class(_) | Value::Trait(_) => self.out.push_str(value.type_name()),
+            Value::Class(_) | Value::Trait(_) | Value::Maker(_) => {
+                self.out.push_str(value.type_name())
+            }
+            Value::Object(object) => self.out.push_str(&object.text()),
             Value::Date(date) => {
                 write!(self.out, "{}", *date).expect("writing to a string does not fail");
             }

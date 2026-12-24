@@ -31,7 +31,7 @@ use crate::fault::{Fault, Kind};
 use crate::machine::Machine;
 use crate::names::{Names, Symbol};
 use crate::ops::{self, fault};
-use crate::value::{Arity, Gc, Heap, List, Map, Member, Module, Native, Outcome, Str, Value};
+use crate::value::{Arity, Gc, Heap, List, Map, Member, Module, Native, Outcome, Run, Str, Value};
 use std::collections::HashMap;
 
 /// The modules a program can import as `ghost:name`.
@@ -169,10 +169,10 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let type_of = Native {
         name: "type()",
         arity: Arity(1, 1),
-        run: |machine, args| {
+        run: Run::Own(|machine, args| {
             let name = machine.argument(args, 0).type_name();
             Ok(machine.heap.string(name))
-        },
+        }),
     };
     let console = module("console", &[console::METHODS], &[], heap, names);
     let math = module("math", &math::ALL, math::CONSTANTS, heap, names);
@@ -212,7 +212,7 @@ fn module(
     names: &mut Names,
 ) -> Value {
     let methods = methods.iter().copied().flatten().map(|&(short, name, arity, run)| {
-        (short, Member::Method(heap.add_permanent(Native { name, arity, run })))
+        (short, Member::Method(heap.add_permanent(Native { name, arity, run: Run::Own(run) })))
     });
     let properties = properties.iter().map(|&(name, get)| (name, Member::Property(get)));
     let members =

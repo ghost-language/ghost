@@ -37,9 +37,12 @@
 //! A part with nothing to say is left out.
 
 mod drawn;
+mod parts;
 mod plain;
 
-use crate::color::Profile;
+pub use parts::{Advice, Call, Cause, Excerpt, Line, Mark, Origin, Parts};
+
+use crate::color::{self, Profile, Role, Stream};
 use crate::fault::Fault;
 use crate::source::Sources;
 
@@ -69,6 +72,16 @@ pub struct Look {
 const WIDTH: usize = 80;
 
 impl Look {
+    /// The right look for a stream: drawn as wide as the terminal it is, and plain if it
+    /// is anything else.
+    pub fn detect(stream: &impl Stream) -> Look {
+        let profile = Profile::detect(stream);
+        let is_dumb = std::env::var_os("TERM").is_some_and(|term| term == "dumb");
+        let can_draw = profile == Profile::Colored || stream.is_terminal() && !is_dumb;
+        let layout = if can_draw { Layout::Drawn } else { Layout::Plain };
+        Look { layout, profile, width: color::width(stream).unwrap_or(WIDTH) }
+    }
+
     /// What to print before and after reports, so that a drawing has some room
     /// around it.
     pub fn room(self) -> &'static str {
@@ -122,4 +135,66 @@ fn visible(character: char) -> char {
 /// The same for some text that is not a line of code.
 fn cleaned(text: &str) -> String {
     text.chars().map(|c| if c == '\n' { c } else { visible(c) }).collect()
+}
+
+// Text in columns
+
+/// Characters, each with its part. Wide ones are followed by [`BESIDE`], so that
+/// counting what is here counts columns.
+type Cells = Vec<(char, Role)>;
+
+/// The second half of a character that takes up two columns.
+const BESIDE: char = '\0';
+
+/// How many columns a character takes up: two for most of what is written in
+/// Chinese, Japanese and Korean, and for pictures.
+fn columns(character: char) -> usize {
+    match character as u32 {
+        0x1100..=0x115f
+        | 0x2e80..=0x303e
+        | 0x3041..=0xa4cf
+        | 0xac00..=0xd7a3
+        | 0xf900..=0xfaff
+        | 0xfe30..=0xfe6f
+        | 0xff00..=0xff60
+        | 0xffe0..=0xffe6
+        | 0x1f300..=0x1f64f
+        | 0x1f680..=0x1f6ff
+        | 0x1f900..=0x1f9ff
+        | 0x20000..=0x3fffd => 2,
+        // Marks that go on the character before them.
+        0x0300..=0x036f | 0x200b..=0x200f | 0xfe00..=0xfe0f => 0,
+        _ => 1,
+    }
+}
+
+/// How many columns a text takes up in letters that are all as wide.
+pub fn width_of(text: &str) -> usize {
+    text.chars().map(columns).sum()
+}
+
+/// A line of code as it is shown, with the part each character plays.
+fn expanded(text: &str, start: usize, role: impl Fn(usize) -> Role) -> Cells {
+    let mut cells = Cells::new();
+    for (at, character) in text.char_indices() {
+        if character == '\t' {
+            let stop = cells.len() + TAB - cells.len() % TAB;
+            cells.resize(stop, (' ', Role::Normal));
+            continue;
+        }
+        let role = role(start + at);
+        cells.push((visible(character), role));
+        match columns(character) {
+            // Nothing can be drawn under it by itself, so it is left out.
+            0 => drop(cells.pop()),
+            2 => cells.push((BESIDE, role)),
+            _ => {}
+        }
+    }
+    cells
+}
+
+/// The parts of a line that have one colour each.
+fn runs(cells: &[(char, Role)]) -> impl Iterator<Item = &[(char, Role)]> {
+    cells.chunk_by(|a, b| a.1 == b.1)
 }

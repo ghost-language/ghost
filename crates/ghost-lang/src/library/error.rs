@@ -9,7 +9,7 @@ use crate::fault::{Fault, Kind};
 use crate::heap::{Marker, Trace};
 use crate::machine::Machine;
 use crate::ops::fault;
-use crate::value::{Arity, Gc, Instance, Native, Outcome, Value};
+use crate::value::{Arity, Gc, Instance, Native, Outcome, Run, Value};
 use std::cell::RefCell;
 
 /// The class, whose functions use the ones below.
@@ -99,7 +99,7 @@ impl Machine {
     pub fn make_error_class(&mut self) {
         let mut helpers = std::collections::HashMap::new();
         for &(name, full, arity, run) in FUNCTIONS {
-            let native = Native { name: full, arity, run };
+            let native = Native { name: full, arity, run: Run::Own(run) };
             helpers.insert(self.names.intern(name), Value::Native(self.heap.add_permanent(native)));
         }
         let class = self.run_hidden("Error", CLASS, &helpers);

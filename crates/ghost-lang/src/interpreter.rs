@@ -4,9 +4,11 @@ use crate::color::Profile;
 use crate::explain::explain;
 use crate::fault::{Fault, Kind};
 use crate::heap::STOP;
+use crate::host::{self, Kept, Module};
 use crate::library::random::Random;
 use crate::machine::Machine;
 use crate::render::Look;
+use crate::source::Sources;
 use crate::value::Value;
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -139,6 +141,69 @@ impl Interpreter {
         self.machine.collect_for(time)
     }
 
+    /// Adds a module that programs import as `scheme:name`. It has to be added before
+    /// the first program that imports it is run.
+    ///
+    /// # Panics
+    ///
+    /// If there is one of that name, if a type has a class already, or if the scheme
+    /// is Ghost's own.
+    pub fn add_module(&mut self, scheme: &'static str, module: Module) {
+        self.machine.add_module(scheme, module);
+    }
+
+    /// Whether the last program declared a function by a name, outside any other.
+    pub fn declares(&self, name: &str) -> bool {
+        self.machine.declared(name).is_some()
+    }
+
+    /// A function that the last program declared, to be called whenever the host
+    /// likes, even once another program has run.
+    pub fn function(&self, name: &str) -> Option<Kept> {
+        self.machine.keep_declared(name)
+    }
+
+    /// Calls a function that the last program declared. The program's variables are
+    /// as it left them.
+    ///
+    /// ```
+    /// use ghost_lang::{Interpreter, host::Value};
+    ///
+    /// let mut ghost = Interpreter::new(std::io::stdout());
+    /// ghost.run("main.gs", "let x = 0; function move(by) { x += by; return x; }").unwrap();
+    /// ghost.call("move", &[2.into()]).unwrap();
+    /// assert_eq!(ghost.call("move", &[3.into()]).unwrap(), Value::Integer(5));
+    /// ```
+    ///
+    /// As with [`Interpreter::run`], a program that ends itself has not failed. The
+    /// answer is then null.
+    pub fn call(&mut self, name: &str, given: &[host::Value]) -> host::Answer {
+        self.calling(|machine| machine.call_declared(name, given))
+    }
+
+    /// Calls a function that the host keeps.
+    pub fn call_kept(&mut self, function: &Kept, given: &[host::Value]) -> host::Answer {
+        self.calling(|machine| machine.call_kept(function, given))
+    }
+
+    fn calling(&mut self, work: impl FnOnce(&mut Machine) -> host::Answer) -> host::Answer {
+        let answer = self.guarded(|machine| {
+            machine.exit = None;
+            match work(machine) {
+                Err(_) if machine.exit.is_some() => Ok(host::Value::Null),
+                answer => answer.map_err(|fault| vec![*fault]),
+            }
+        });
+        self.machine.flush();
+        answer.map_err(|mut faults| Box::new(faults.swap_remove(0)))
+    }
+
+    /// The text of every file read so far, which is what the positions in faults
+    /// refer to.
+    pub fn sources(&self) -> &Sources {
+        &self.machine.sources
+    }
+
     /// Reads a program without running it, answering what [`Interpreter::run`]
     /// would find wrong before the first statement.
     pub fn check(&mut self, name: &str, text: &str) -> Result<(), Vec<Fault>> {
@@ -167,6 +232,11 @@ impl Interpreter {
     /// A fault as its reader sees it. There is no newline at the end.
     pub fn render(&self, fault: &Fault, look: impl Into<Look>) -> String {
         fault.render(&self.machine.sources, look)
+    }
+
+    /// What a report says of a fault, for a host that draws it itself.
+    pub fn parts(&self, fault: &Fault) -> crate::render::Parts {
+        crate::render::Parts::new(fault, &self.machine.sources)
     }
 
     /// Everything that is wrong with a program, in one report.
