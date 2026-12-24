@@ -110,7 +110,7 @@ export function twice(n) { return n * helper; }
 export class Shape { sides = 4; }
 export { con, helper as factor };
 --- out
-{pi: 3.14, twice: function, Shape: class, con: module console, factor: 2}
+{pi: 3.14, twice: function, Shape: class Shape, con: module console, factor: 2}
 4 3.14
 8
 --- err

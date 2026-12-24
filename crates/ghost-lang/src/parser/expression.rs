@@ -1,6 +1,7 @@
 //! Expressions, by operator precedence.
 
 use super::Parser;
+use super::types::is_type_before_arrow;
 use crate::names::Symbol;
 use crate::source::Span;
 use crate::token::TokenKind;
@@ -377,7 +378,9 @@ impl Parser<'_> {
     fn ternary(&mut self, condition: ExprId) -> ExprId {
         let span = self.current.span;
         self.advance();
+        let before_colon = std::mem::replace(&mut self.before_colon, true);
         let then = self.expression(Level::Lowest);
+        self.before_colon = before_colon;
         if !self.expect(TokenKind::Colon) {
             return self.missing();
         }
@@ -448,8 +451,9 @@ impl Parser<'_> {
 
     /// Whether `=>` comes after the `)` that closes the current `(`.
     fn is_arrow_ahead(&mut self) -> bool {
+        let before_colon = self.before_colon;
         use TokenKind::{
-            Arrow, EndOfFile, LeftBrace, LeftBracket, LeftParen, RightBrace, RightBracket,
+            Arrow, Colon, EndOfFile, LeftBrace, LeftBracket, LeftParen, RightBrace, RightBracket,
             RightParen,
         };
         self.scanner.ahead(|scanner| {
@@ -463,29 +467,34 @@ impl Parser<'_> {
                     _ => {}
                 }
             }
-            scanner.token().kind == Arrow
+            match scanner.token().kind {
+                Colon => !before_colon && is_type_before_arrow(scanner),
+                after => after == Arrow,
+            }
         })
     }
 
     /// An expression in brackets, or the parameters of a short function. Which it is
     /// shows after the first name, or with the `=>`.
     fn group(&mut self) -> ExprId {
-        use TokenKind::{Arrow, Comma, Ellipsis, Equal, Name, RightParen};
+        use TokenKind::{Arrow, Colon, Comma, Ellipsis, Equal, Name, RightParen};
         let open = self.current.span;
         let is_empty = self.next_is(RightParen);
         let begins =
             is_empty || self.next_is(Ellipsis) || self.next_is_pattern() && self.is_arrow_ahead();
         self.advance();
-        if begins || self.at(Name) && matches!(self.next.kind, Comma | Equal) {
+        let is_typed = self.at(Name) && self.next_is(Colon) && !self.older;
+        if begins || is_typed || self.at(Name) && matches!(self.next.kind, Comma | Equal) {
             let reported = self.faults.len();
             let after = self.next;
             let read = self.parameter_list(None);
+            let gives = if self.faults.len() > reported { None } else { self.result_type() };
             if self.next_is(Arrow) || self.faults.len() > reported {
                 let Some((parameters, rest)) = read else { return self.missing() };
                 if self.faults.len() > reported && !self.next_is(Arrow) {
                     return self.missing();
                 }
-                return self.arrow(open.start, parameters, rest);
+                return self.arrow(open.start, parameters, rest, gives);
             }
             if after.kind == Equal {
                 self.report_assignment(after.span);
@@ -497,9 +506,18 @@ impl Parser<'_> {
             }
             return self.missing();
         }
+        let before_colon = std::mem::take(&mut self.before_colon);
         let inside = self.expression(Level::Lowest);
+        self.before_colon = before_colon;
         if !self.expect(RightParen) {
             return self.missing();
+        }
+        let mut gives = None;
+        if self.next_is(Colon)
+            && !(before_colon || self.older)
+            && self.scanner.ahead(is_type_before_arrow)
+        {
+            gives = self.result_type();
         }
         if self.next_is(Arrow) {
             let name = match self.place(inside) {
@@ -511,7 +529,7 @@ impl Parser<'_> {
                     return self.missing();
                 }
             };
-            return self.arrow(open.start, vec![Parameter::plain(name)], false);
+            return self.arrow(open.start, vec![Parameter::plain(name)], false, gives);
         }
         let whole = Span { start: open.start, end: self.current.span.end };
         self.expressions[inside.0 as usize].whole = whole;
@@ -524,6 +542,7 @@ impl Parser<'_> {
     /// It starts on the opening one.
     fn items(&mut self, end: TokenKind) -> Option<Vec<ExprId>> {
         let mut items = Vec::new();
+        let before_colon = std::mem::take(&mut self.before_colon);
         while !self.next_is(end) {
             self.advance();
             let item = if self.at(TokenKind::Ellipsis) {
@@ -537,6 +556,7 @@ impl Parser<'_> {
             }
             self.advance();
         }
+        self.before_colon = before_colon;
         self.expect(end).then_some(items)
     }
 

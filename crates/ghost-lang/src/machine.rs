@@ -15,6 +15,7 @@ mod class;
 mod collect;
 mod execute;
 pub(crate) mod import;
+mod types;
 
 use crate::broadcast::broadcast;
 use crate::bytecode::{Chunk, Handler, Location, NO_REGISTER, Op, Reg, Shared};
@@ -37,8 +38,8 @@ use crate::source::{Position, Sources, Span};
 use crate::suggest::nearest;
 use crate::tree::BinaryOp;
 use crate::value::{
-    Function, Gc, Globals, Heap, Instance, Key, List, Map, Member, Module, Native, Outcome, Run,
-    Str, Value, whole,
+    Function, Gc, Globals, Heap, Instance, Key, Kinds, List, Map, Member, Module, Native, Outcome,
+    Run, Str, Value, whole,
 };
 use class::Called;
 use import::Files;
@@ -48,6 +49,7 @@ use std::io::Write;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{self, AtomicU8};
+use types::fits;
 
 /// Finds the first number of a range and how many there are.
 type Counted = fn(Value, Value) -> Outcome<(i64, i64)>;
@@ -421,7 +423,7 @@ impl Machine {
                 ($outcome:expr) => {
                     match $outcome {
                         Ok(value) => value,
-                        Err(fault) => break fault,
+                        Err(fault) => break Some(fault),
                     }
                 };
             }
@@ -431,7 +433,7 @@ impl Machine {
                     pc = unsafe { pc.offset(distance as isize) };
                     // Whatever runs for long goes backwards.
                     if distance < 0 && self.is_signalled() && self.attend() {
-                        break stopped();
+                        break Some(stopped());
                     }
                 }};
             }
@@ -532,7 +534,7 @@ impl Machine {
                     // Its arguments are safe in its registers now.
                     if self.is_signalled() && self.attend() {
                         self.frames.pop();
-                        break stopped();
+                        break Some(stopped());
                     }
                     let chunk = &*callee.chunk;
                     pc = chunk.code.as_ptr();
@@ -599,7 +601,7 @@ impl Machine {
                     let globals = frame!().function.globals;
                     let value = unsafe { globals.at(place) };
                     if unsafe { *value }.is_unset() {
-                        break self.undefined(globals.name(place), at);
+                        break Some(self.undefined(globals.name(place), at));
                     }
                     copy!(to, value);
                 }
@@ -638,15 +640,18 @@ impl Machine {
                     let cells = &frame!().function.cells;
                     self.heap.assign(unsafe { cells.get_unchecked(index as usize) }, value);
                 }
-                Op::Undefined(name) => break self.undefined(name, at),
-                Op::Throw(from) => break self.throw(get!(from)),
-                Op::Unmet(left, right, wanted) => break unmet(get!(left), get!(right), wanted),
+                Op::Undefined(name) => break Some(self.undefined(name, at)),
+                Op::Throw(from) => break Some(self.throw(get!(from))),
+                Op::Unmet(left, right, wanted) => {
+                    break Some(unmet(get!(left), get!(right), wanted));
+                }
                 Op::Untrue(value, object) => {
                     let object = if object == NO_REGISTER { None } else { Some(get!(object)) };
-                    break untrue(get!(value), object);
+                    break Some(untrue(get!(value), object));
                 }
                 Op::Fail(index) => {
-                    break fault(Kind::Name, frame!().function.chunk.failures[index as usize]);
+                    let why = frame!().function.chunk.failures[index as usize];
+                    break Some(fault(Kind::Name, why));
                 }
 
                 Op::Add(to, a, b) => arithmetic!(to, at!(a), at!(b), checked_add, +, BinaryOp::Add),
@@ -794,6 +799,15 @@ impl Machine {
                         {
                             instance.set(&mut self.heap, place, get!(value));
                         }
+                        Value::Instance(instance)
+                            if let Some((place, kinds)) = site.typed_place(instance.class)
+                                && kinds.has(Kinds::of(unsafe { &*at!(value) })) =>
+                        {
+                            instance.set(&mut self.heap, place, get!(value));
+                        }
+                        Value::Instance(instance)
+                            if site.is_typed(instance.class)
+                                && self.set_fitting(instance, site, get!(value)) => {}
                         Value::Map(map)
                             if let Some((name, place)) = site.entry()
                                 && map.set_at(&mut self.heap, place, name, get!(value)) => {}
@@ -808,6 +822,23 @@ impl Machine {
                 }
                 Op::Unpack(first, from, count) => attempt!(self.unpack(first, from, count)),
                 Op::ExpectMap(register) => attempt!(self.expect_map(register)),
+                Op::Expect(register, kinds) => {
+                    if !kinds.has(Kinds::of(unsafe { &*at!(register) })) {
+                        break None;
+                    }
+                }
+                Op::ExpectType(register, plan) => {
+                    let function = frame!().function;
+                    let plan = unsafe { function.chunk.types.get_unchecked(plan as usize) };
+                    if !fits(&function, plan, get!(register)) {
+                        break None;
+                    }
+                }
+                Op::ExpectAll(list, plan) => {
+                    if !self.are_fit(list, plan) {
+                        break None;
+                    }
+                }
 
                 Op::Walk(place, from) => attempt!(self.walk(place, from)),
                 Op::WalkRange(place, first, last) => {
@@ -858,7 +889,7 @@ impl Machine {
                 }
                 Op::New(to, first, _) | Op::NewSpread(to, first) => {
                     if self.is_signalled() && self.attend() {
-                        break stopped();
+                        break Some(stopped());
                     }
                     let count = match unsafe { *at } {
                         Op::New(_, _, count) => count as usize,
@@ -869,6 +900,22 @@ impl Machine {
                     load!();
                 }
                 Op::Return(from) => {
+                    copy!(0, at!(from));
+                    finish!();
+                }
+                Op::ReturnKind(from, kinds) => {
+                    if !kinds.has(Kinds::of(unsafe { &*at!(from) })) {
+                        break None;
+                    }
+                    copy!(0, at!(from));
+                    finish!();
+                }
+                Op::ReturnType(from, plan) => {
+                    let function = frame!().function;
+                    let plan = unsafe { function.chunk.types.get_unchecked(plan as usize) };
+                    if !fits(&function, plan, get!(from)) {
+                        break None;
+                    }
                     copy!(0, at!(from));
                     finish!();
                 }
@@ -923,6 +970,8 @@ impl Machine {
             }
         };
 
+        // Only a check of a type leaves it to this to say what was wrong.
+        let Some(fault) = fault else { return Err(self.unfit(at, floor)) };
         frame!().pc = unsafe { at.add(1) };
         Err(fault)
     }

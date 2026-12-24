@@ -445,6 +445,11 @@ impl Writer {
     fn key(&mut self, map: Gc<Map>, key: Value) -> Outcome<()> {
         if let Value::String(text) = key {
             self.string(&text);
+        } else if matches!(key, Value::Class(_) | Value::Trait(_) | Value::Maker(_)) {
+            let message =
+                format!("`{}` can't encode a map with {} as a key", self.name, key.described());
+            let help = "a JSON object has only strings for keys";
+            return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
         } else {
             let written = |key: Value| match key {
                 Value::Instance(case) => display::text(case.get(CASE_VALUE)),

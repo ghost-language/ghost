@@ -132,6 +132,7 @@ impl<'a> Scanner<'a> {
                 '>' => Greater,
                 '&' if self.take("&") => self.borrowed_operator("&&", And),
                 '|' if self.take("|") => self.borrowed_operator("||", Or),
+                '|' => Bar,
                 '"' | '\'' => return self.string(character),
                 '`' => return self.template(),
                 '0'..='9' => return self.number(),

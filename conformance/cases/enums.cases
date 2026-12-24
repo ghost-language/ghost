@@ -7,7 +7,7 @@ let names = { Suit.Hearts: "red" }; console.log(names[Suit.Hearts], names[Suit.S
 console.log(Suit.Hearts == Suit.Spades, Suit.Hearts == Suit.Hearts, Suit.Hearts is Suit, 5 is Suit);
 --- out
 Suit.Hearts Hearts H [Suit.Hearts, Suit.Spades] Suit.Hearts Suit.Spades
-red black Hearts! enum instance enum Suit.Hearts
+red black Hearts! enum instance enum Suit Suit.Hearts
 {"s":"H","l":["H","S"]}
 red null {Suit.Hearts: "red"} {"H":"red"}
 false true true false

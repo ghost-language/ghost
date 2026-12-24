@@ -7,7 +7,7 @@ use ghost_lang::parser::{self, MAX_NESTING};
 use ghost_lang::source::Sources;
 use ghost_lang::tree::{
     BinaryOp, Block, Case, ExprId, ExprKind, Item, LogicalOp, MapKey, Member, MemberKind, Name,
-    Place, Stmt, Target, Test, Tree, UnaryOp,
+    Place, Stmt, Target, Test, Tree, Type, UnaryOp,
 };
 
 struct Printer<'a> {
@@ -138,6 +138,10 @@ impl Printer<'_> {
                         Some(pattern) => self.target(pattern),
                         None => self.text(parameter.name.symbol).to_string(),
                     };
+                    let name = match &parameter.wanted {
+                        Some(wanted) => format!("{name}: {}", self.wanted(wanted)),
+                        None => name,
+                    };
                     let default = parameter.default.map(|value| self.expression(value));
                     default.map_or(name.clone(), |value| format!("{name} = {value}"))
                 });
@@ -145,7 +149,10 @@ impl Printer<'_> {
                 if function.rest {
                     parameters.last_mut().unwrap().insert_str(0, "...");
                 }
-                format!("({} => {{{}}})", parameters.join(", "), self.block(&function.body))
+                let gives = function.gives.as_ref().map(|gives| self.wanted(gives));
+                let gives = gives.map_or(String::new(), |gives| format!(": {gives}"));
+                let parameters = parameters.join(", ");
+                format!("({parameters}{gives} => {{{}}})", self.block(&function.body))
             }
             ExprKind::Ternary { condition, then, otherwise } => {
                 let [condition, then, otherwise] =
@@ -226,6 +233,13 @@ impl Printer<'_> {
             }
             other => panic!("the printer cannot show {other:?}"),
         }
+    }
+}
+
+impl Printer<'_> {
+    fn wanted(&self, wanted: &Type) -> String {
+        let names: Vec<_> = wanted.names.iter().map(|name| self.text(name.symbol)).collect();
+        format!("{}{}", names.join("|"), if wanted.or_null { "?" } else { "" })
     }
 }
 
@@ -527,6 +541,26 @@ fn short_functions_go_on_for_as_long_as_they_can() {
         ("x => {}", "(x => {})"),
         ("() => ({ a })", "( => {return {a: a}})"),
         ("(a)\n=> a", "(a => {return a})"),
+    ]);
+}
+
+#[test]
+fn types_belong_to_what_is_before_them() {
+    check(&[
+        ("(a: number) => a", "(a: number => {return a})"),
+        (
+            "(a: number | string? = 1, ...b: A): list => a",
+            "(a: number|string? = 1, ...b: A: list => {return a})",
+        ),
+        ("(a) : B | C => { }", "(a: B|C => {})"),
+        ("function({ x }: map?): null {}", "({x: x}: map?: null => {})"),
+        ("a ? (b) : c", "(a ? b : c)"),
+        ("a ? (b) => b : c", "(a ? (b => {return b}) : c)"),
+        ("a ? ((b): c => d) : e", "(a ? (b: c => {return d}) : e)"),
+        ("a ? (b) : (c) => d", "(a ? b : (c => {return d}))"),
+        ("a ? b ? (c) : d : (e): f => g", "(a ? (b ? c : d) : (e: f => {return g}))"),
+        ("a ? [(b): c => d] : e", "(a ? [(b: c => {return d})] : e)"),
+        ("a ? (b: c) => d : e", "(a ? (b: c => {return d}) : e)"),
     ]);
 }
 

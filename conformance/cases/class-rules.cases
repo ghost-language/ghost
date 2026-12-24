@@ -1089,7 +1089,7 @@ class Cube implements Solid {
 let cube = new Cube();
 console.log(cube is Shape, cube is Solid, cube.volume(2), type(Shape), Shape);
 --- out
-true true 2 interface interface
+true true 2 interface interface Shape
 
 === an-interface-is-met-by-what-is-inherited
 interface Named { title(); }
@@ -1443,8 +1443,6 @@ argument error: `json.encode()` expects argument 1 to be a list or a map, got an
   |
 3 | json.encode(new Point());
   |      ^^^^^^
-  |
-  = `new Point()` is an instance of `Point`
 
 === words-that-are-names-elsewhere
 let interface = 1; let abstract = 2; let is = 3; let get = 4; let static = 5;

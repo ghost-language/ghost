@@ -2515,6 +2515,172 @@ console.log(speed[Tile.Water]); // 0.4
 --- out
 0.4
 
+=== types-page-1
+class Enemy {
+    health: number = 100;
+
+    hit(damage: number): boolean {
+        this.health -= damage;
+        return this.health <= 0;
+    }
+}
+
+const enemy = new Enemy();
+console.log(enemy.hit(30)); // false
+enemy.hit("70");            // type error: `Enemy.hit()` expects `damage` to be a number
+--- out
+false
+--- err
+type error: `Enemy.hit()` expects `damage` to be a number, got a string
+  --> main.gs:12:7
+   |
+12 | enemy.hit("70");            // type error: `Enemy.hit()` expects `damage` to be a number
+   |       ^^^
+   |
+   = `damage` is declared at main.gs:4:17
+   = help: `toNumber()` makes a number of "70"
+
+=== types-page-2
+function label(value: number | string, unit: string?): string {
+    return unit == null ? `${value}` : `${value} ${unit}`;
+}
+
+console.log(label(3, "km"), label("far", null)); // 3 km far
+--- out
+3 km far
+
+=== types-page-3
+class Tower {
+    range: number = 3;
+    target: string? = null;
+}
+
+const tower = new Tower();
+tower.range = 4.5;
+tower.target = "dragon";
+tower.range = "far"; // type error: `range` has to be a number
+--- err
+type error: `range` has to be a number, got a string
+ --> main.gs:9:6
+  |
+9 | tower.range = "far"; // type error: `range` has to be a number
+  |      ^
+  |
+  = `range` is declared at main.gs:2:12
+
+=== types-page-4
+class Player {
+    name: string;
+    level: number = 1;
+
+    constructor(name: string) { this.name = name; }
+}
+
+console.log(new Player("Ada").name); // Ada
+--- out
+Ada
+
+=== types-page-5
+function total(...numbers: number): number {
+    return numbers.reduce((sum, n) => sum + n, 0);
+}
+
+console.log(total(1, 2, 3)); // 6
+--- out
+6
+
+=== types-page-6
+interface Shape {
+    grow(by: number): Shape;
+}
+
+class Circle implements Shape {
+    size = 1;
+
+    // Takes strings as well, and always gives back a circle.
+    grow(by: number | string): Circle {
+        this.size += type(by) == "string" ? by.toNumber() : by;
+        return this;
+    }
+}
+
+console.log(new Circle().grow("2").size); // 3
+--- out
+3
+
+=== types-page-7
+class Enemy {
+    health: number = 100;
+}
+
+function aim(at: Enemy): number {
+    return at.helth;
+}
+
+function start(): null {
+    aim("dragon");
+}
+--- args check main.gs
+--- out
+2 problems in 1 file
+--- err
+property error: class `Enemy` has no property `helth`
+ --> main.gs:6:15
+  |
+6 |     return at.helth;
+  |               ^^^^^
+  |
+  = help: did you mean `health`?
+type error: `aim()` expects `at` to be an `Enemy`, got a string
+  --> main.gs:10:5
+   |
+10 |     aim("dragon");
+   |     ^^^
+   |
+   = `at` is declared at main.gs:5:18
+
+=== types-page-8
+import "ghost:reflect";
+
+class Clock { now(): number { return 12; } }
+
+class Greeter {
+    constructor(private clock: Clock, private name: string = "Ada") {}
+
+    greet(): string { return `${this.clock.now()}: hello ${this.name}`; }
+}
+
+// Makes a class, and first whatever its constructor asks for.
+function make(wanted) {
+    const needed = reflect.parameters(wanted).filter(parameter => !parameter.optional);
+    return new wanted(...needed.map(parameter => make(parameter.types[0])));
+}
+
+console.log(make(Greeter).greet()); // 12: hello Ada
+--- out
+12: hello Ada
+
+=== types-page-9
+import "ghost:reflect";
+
+class Enemy {
+    health: number = 100;
+    private secret = "weak spot";
+
+    hit(damage: number) { this.health -= damage; }
+}
+
+for (let member in reflect.members(Enemy)) {
+    console.log(member.kind, member.name, member.types, member.private);
+}
+// field health ["number"] false
+// field secret [] true
+// method hit [] false
+--- out
+field health ["number"] false
+field secret [] true
+method hit [] false
+
 === formatting-page-1
 let total = 0;
 for (let i = 0; i < 3; i++) { total += i; }

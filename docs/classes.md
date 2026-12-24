@@ -46,6 +46,8 @@ mine.itmes = ["map"]; // property error: class `Backpack` has no property `itmes
 
 When the names are only known while the program runs, use a map.
 
+A field can also say what it holds, as in `items: list = [];`. See [Types](types.md).
+
 ## The constructor
 
 `constructor` runs when an instance is made. What it assigns to `this` is a field too.

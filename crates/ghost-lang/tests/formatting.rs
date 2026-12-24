@@ -33,6 +33,9 @@ fn spaces_go_where_they_belong() {
         ("import \"a\";import{b as c}from\"d\";", "import \"a\";\nimport { b as c } from \"d\";\n"),
         ("enum E{A,B=2;get x(){return 1}}", "enum E { A, B = 2; get x() { return 1; } }\n"),
         ("assert(a)==b ;assert!a;assert[1];", "assert (a) == b;\nassert !a;\nassert [1];\n"),
+        ("function f(a:A ?,b : c|d ?=null) :e ?{}", "function f(a: A?, b: c | d? = null): e? {}\n"),
+        ("let f=(a:b) :c=>a?b:c;", "let f = (a: b): c => a ? b : c;\n"),
+        ("class A{x:b ?;y : c=1;get z() :d{}}", "class A { x: b?; y: c = 1; get z(): d {} }\n"),
         ("a . class . if ( 1 ) [ 2 ];", "a.class.if(1)[2];\n"),
     ]);
 }

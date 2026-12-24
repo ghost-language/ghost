@@ -101,6 +101,14 @@ no report and no program may ever see. An enum is a class with `Sort::Enum`, who
 cases `make_cases` puts in readonly static members. `conformance/cases/patterns.cases`,
 `enums.cases` and `docs/enums.md` go with these.
 
+A type is a `Type` in the tree and a `TypePlan` in the chunk of the function it is in: a set
+of `Kinds` and the classes it names. `Op::Expect` and `Op::ExpectType` check it, and
+`Op::ReturnKind` and `Op::ReturnType` do so while they return. `machine/types.rs` has the
+checks and their reports, `machine/check/types.rs` what `ghost check` makes of types, and
+`library/reflect.rs` is `ghost:reflect`. What a type costs is counted, so measure after
+changing these. `conformance/cases/types.cases`, `reflect.cases` and `docs/types.md` go with
+them.
+
 Only `false` and `null` count as false. `and` and `or` take any value and answer a
 boolean, and `Parser::check_sides` reports `name or "nobody"`.
 

@@ -130,7 +130,7 @@ function f() { }
 console.log({a: 1}.toString(), f.toString(), Plain.toString());
 console.log(new Plain().toString(), new Named().toString());
 --- out
-{a: 1} function class
+{a: 1} function class Plain
 class instance Plain mine
 
 === strings-in-collections-are-quoted [V11]

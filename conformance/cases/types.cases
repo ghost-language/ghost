@@ -1,0 +1,1065 @@
+=== every-kind-of-value
+class A {} enum E { One } trait T {} class B { use T; } interface I { go(); } class C implements I { go() {} }
+import "ghost:date";
+function f(a: null, b: boolean, c: number, d: string, e: list, f: map, g: function, h: date, i: duration, j: A, k: E, l: T, m: I) { return "fine"; }
+console.log(f(null, true, 1, "x", [], {}, f, date.now(), date.duration(0, 0, 1), new A(), E.One, new B(), new C()));
+console.log(f(null, false, 1.5, "", [], {}, console.log, date.now(), date.duration(0, 0, 1), new A(), E.One, new B(), new C()));
+--- out
+fine
+fine
+
+=== every-kind-that-does-not-fit
+class A {} enum E { One } enum F { One } trait T {} interface I { go(); }
+let tries = [
+    (a: null) => a, (a: boolean) => a, (a: number) => a, (a: string) => a, (a: list) => a, (a: map) => a,
+    (a: function) => a, (a: date) => a, (a: duration) => a, (a: A) => a, (a: E) => a, (a: T) => a, (a: I) => a,
+];
+for (let i, f in tries) {
+    try { f(i == 2 ? "1" : F.One); } catch (error) { console.log(error.message); }
+}
+--- out
+`f()` expects `a` to be null, got `F.One`
+`f()` expects `a` to be a boolean, got `F.One`
+`f()` expects `a` to be a number, got a string
+`f()` expects `a` to be a string, got `F.One`
+`f()` expects `a` to be a list, got `F.One`
+`f()` expects `a` to be a map, got `F.One`
+`f()` expects `a` to be a function, got `F.One`
+`f()` expects `a` to be a date, got `F.One`
+`f()` expects `a` to be a duration, got `F.One`
+`f()` expects `a` to be an `A`, got `F.One`
+`f()` expects `a` to be an `E`, got `F.One`
+`f()` expects `a` to be a `T`, got `F.One`
+`f()` expects `a` to be an `I`, got `F.One`
+
+=== nothing-is-converted
+class Enemy { hp = 3; hurt(by: number): Enemy { this.hp -= by; return this; } }
+function f(a: number) { return a; }
+f("5");
+--- err
+type error: `f()` expects `a` to be a number, got a string
+ --> main.gs:3:1
+  |
+3 | f("5");
+  | ^
+  |
+  = `a` is declared at main.gs:2:15
+  = help: `toNumber()` makes a number of "5"
+
+=== null-only-with-a-question-mark
+class Enemy { hp = 3; hurt(by: number): Enemy { this.hp -= by; return this; } }
+function f(a: number) { return a; }
+f(null);
+--- err
+type error: `f()` expects `a` to be a number, got null
+ --> main.gs:3:1
+  |
+3 | f(null);
+  | ^
+  |
+  = `a` is declared at main.gs:2:15
+  = help: if it can be null, write `number?` as its type
+
+=== a-class-is-not-its-instance
+class Enemy { hp = 3; hurt(by: number): Enemy { this.hp -= by; return this; } }
+function f(a: Enemy) { return a; }
+f(Enemy);
+--- err
+type error: `f()` expects `a` to be an `Enemy`, got a class
+ --> main.gs:3:1
+  |
+3 | f(Enemy);
+  | ^
+  |
+  = `a` is declared at main.gs:2:15
+  = help: `new Enemy()` makes one
+
+=== a-question-mark-takes-null
+function f(a: number?, b: string | list?) { return [a, b]; }
+console.log(f(null, null), f(1, "x"), f(1, [2]));
+f(1, 2);
+--- out
+[null, null] [1, "x"] [1, [2]]
+--- err
+type error: `f()` expects `b` to be a string, a list or null, got a number
+ --> main.gs:3:1
+  |
+3 | f(1, 2);
+  | ^
+  |
+  = `b` is declared at main.gs:1:27
+  = help: `toString()` makes a string of it
+
+=== a-question-mark-does-not-make-it-optional
+function f(a: number?) { return a; }
+f();
+--- err
+argument error: `f()` expects at least 1 argument, got 0
+ --> main.gs:2:1
+  |
+2 | f();
+  | ^
+
+=== either-of-several
+class Enemy { hp = 3; hurt(by: number): Enemy { this.hp -= by; return this; } }
+function f(a: number | string | Enemy) { return a; }
+console.log(f(1), f("x"), f(new Enemy()));
+f([]);
+--- out
+1 x class instance Enemy
+--- err
+type error: `f()` expects `a` to be a number, a string or an `Enemy`, got a list
+ --> main.gs:4:1
+  |
+4 | f([]);
+  | ^
+  |
+  = `a` is declared at main.gs:2:15
+
+=== a-subclass-fits
+class Enemy { hp = 3; hurt(by: number): Enemy { this.hp -= by; return this; } }
+class Boss extends Enemy {}
+function f(a: Enemy) { return a.hp; }
+function g(a: Boss) { return a.hp; }
+console.log(f(new Boss()), g(new Boss()));
+g(new Enemy());
+--- out
+3 3
+--- err
+type error: `g()` expects `a` to be a `Boss`, got an instance of `Enemy`
+ --> main.gs:6:1
+  |
+6 | g(new Enemy());
+  | ^
+  |
+  = `a` is declared at main.gs:4:15
+
+=== another-class-of-the-same-name
+function made() { class A {} return new A(); }
+class A {}
+function f(a: A) { return "fine"; }
+console.log(f(new A()));
+f(made());
+--- out
+fine
+--- err
+type error: `f()` expects `a` to be an `A`, got an instance of `A`
+ --> main.gs:5:1
+  |
+5 | f(made());
+  | ^
+  |
+  = `made()` is an instance of `A`
+  = `a` is declared at main.gs:3:15
+
+=== many-classes-at-one-place
+class Enemy { hp = 3; hurt(by: number): Enemy { this.hp -= by; return this; } }
+class A extends Enemy {} class B extends Enemy {} class C extends Enemy {} class D {}
+function f(a: Enemy) { return type(a); }
+for (let i in 0..<3) { for (let e in [new A(), new B(), new C(), new Enemy()]) { f(e); } }
+f(new D());
+--- err
+type error: `f()` expects `a` to be an `Enemy`, got an instance of `D`
+ --> main.gs:5:1
+  |
+5 | f(new D());
+  | ^
+  |
+  = `a` is declared at main.gs:3:15
+
+=== defaults
+function f(a: number = 1, b: string? = null, c: list = [a], d = 5) { return [a, b, c, d]; }
+console.log(f(), f(2, "x"), f(3, null, [], null));
+f(1, 2);
+--- out
+[1, null, [1], 5] [2, "x", [2], 5] [3, null, [], null]
+--- err
+type error: `f()` expects `b` to be a string or null, got a number
+ --> main.gs:3:1
+  |
+3 | f(1, 2);
+  | ^
+  |
+  = `b` is declared at main.gs:1:30
+  = help: `toString()` makes a string of it
+
+=== null-is-not-a-missing-argument
+function f(a: number = 1) { return a; }
+f(null);
+--- err
+type error: `f()` expects `a` to be a number, got null
+ --> main.gs:2:1
+  |
+2 | f(null);
+  | ^
+  |
+  = `a` is declared at main.gs:1:15
+  = help: if it can be null, write `number?` as its type
+
+=== a-default-that-can-not-fit
+function f(a: number = "x", b: string = null, c: list = {}, d: Enemy = 3) {}
+class Enemy {}
+--- err
+type error: `a` has to be a number, but its default is a string
+ --> main.gs:1:24
+  |
+1 | function f(a: number = "x", b: string = null, c: list = {}, d: Enemy = 3) {}
+  |                        ^^^
+
+=== a-default-that-turns-out-wrong
+function g() { return "x"; }
+function f(a: number = g()) { return a; }
+console.log(f(3));
+f();
+--- out
+3
+--- err
+type error: `a` has to be a number, but its default is a string
+ --> main.gs:2:24
+  |
+2 | function f(a: number = g()) { return a; }
+  |                        ^^^
+  |
+  = `a` is declared at main.gs:2:15
+  = in f(), called at main.gs:4:1
+
+=== every-argument-of-the-rest
+function f(first, ...more: number) { return more; }
+console.log(f(1), f(1, 2, 3));
+f(1, 2, "3");
+--- out
+[] [2, 3]
+--- err
+type error: `f()` expects each of `more` to be a number, got a string
+ --> main.gs:3:1
+  |
+3 | f(1, 2, "3");
+  | ^
+  |
+  = `more` is declared at main.gs:1:28
+  = help: `toNumber()` makes a number of "3"
+
+=== a-pattern-with-a-type
+function f({ x, y = 2 }: map, [a]: list?) { return x + y; }
+console.log(f({ x: 1 }, []));
+f(3, []);
+--- out
+3
+--- err
+type error: `f()` expects its argument to be a map, got a number
+ --> main.gs:3:1
+  |
+3 | f(3, []);
+  | ^
+
+=== in-an-arrow
+let double = (n: number): number => n * 2;
+let none = (): null => { console.log("none"); };
+let both = (a: number, b: string?): list => [a, b];
+console.log(double(4), none(), both(1, null));
+console.log([1, 2].map((n: number): number => n + 1));
+["1"].map((n: number) => n);
+--- out
+none
+8 null [1, null]
+[2, 3]
+--- err
+type error: the function given to `map()` expects `n` to be a number, got a string
+ --> main.gs:6:7
+  |
+6 | ["1"].map((n: number) => n);
+  |       ^^^
+  |
+  = `n` is declared at main.gs:6:15
+  = help: `toNumber()` makes a number of "1"
+
+=== an-arrow-in-a-choice
+let a = 1; let b = 2;
+let f = true ? (a) : (b);
+let g = true ? (a) => a : (b) => b;
+let h = true ? ((a: number): number => a) : null;
+let i = true ? (n) => n ? 1 : 2 : 3;
+console.log(f, g(5), h(6), i(true));
+--- out
+1 5 6 1
+
+=== names-of-types-are-names
+let number = 1; let string = "s"; let list = [number, string]; let date = 3; let m = { number: number, list };
+function f(number: number, map: map) { return number + map.length(); }
+console.log(list, m, f(1, {}), date);
+--- out
+[1, "s"] {number: 1, list: [1, "s"]} 1 3
+
+=== what-a-function-gives-back
+function f(a): number { if (a) { return 1; } return "x"; }
+console.log(f(true));
+f(false);
+--- out
+1
+--- err
+type error: `f()` has to give back a number, got a string
+ --> main.gs:1:53
+  |
+1 | function f(a): number { if (a) { return 1; } return "x"; }
+  |                                                     ^^^
+  |
+  = `f()` is declared at main.gs:1:16
+  = in f(), called at main.gs:3:1
+
+=== a-function-that-gives-nothing-back
+function f(a): number { if (a) { return 1; } }
+console.log(f(true));
+f(false);
+--- out
+1
+--- err
+type error: `f()` has to give back a number, but gives nothing back
+ --> main.gs:1:46
+  |
+1 | function f(a): number { if (a) { return 1; } }
+  |                                              ^
+  |
+  = `f()` is declared at main.gs:1:16
+  = in f(), called at main.gs:3:1
+  = help: if it can be null, write `number?` as its type
+
+=== a-return-without-a-value
+function f(a): number { if (a) { return; } return 1; }
+console.log(f(false));
+f(true);
+--- out
+1
+--- err
+type error: `f()` has to give back a number, but gives nothing back
+ --> main.gs:1:34
+  |
+1 | function f(a): number { if (a) { return; } return 1; }
+  |                                  ^^^^^^
+  |
+  = `f()` is declared at main.gs:1:16
+  = in f(), called at main.gs:3:1
+  = help: if it can be null, write `number?` as its type
+
+=== nothing-is-null
+function f(): null { console.log("f"); }
+function g(): number? { }
+console.log(f(), g());
+function h(): null { return 1; }
+h();
+--- out
+f
+null null
+--- err
+type error: `h()` has to give back null, got a number
+ --> main.gs:4:29
+  |
+4 | function h(): null { return 1; }
+  |                             ^
+  |
+  = `h()` is declared at main.gs:4:15
+  = in h(), called at main.gs:5:1
+
+=== a-result-from-inside-a-try
+function f(a): number { try { if (a) { return 1; } throw new Error("x"); } catch (e) { return e.message; } }
+console.log(f(true));
+try { f(false); } catch (error) { console.log(error.kind, "-", error.message); }
+--- out
+1
+type error - `f()` has to give back a number, got a string
+
+=== a-type-error-can-be-caught
+class Enemy { hp = 3; hurt(by: number): Enemy { this.hp -= by; return this; } }
+function f(a: Enemy, b: number) { return b; }
+for (let i in 0..<3) {
+    try { f(new Enemy(), i == 1 ? "x" : i); console.log("fine"); } catch (error) { console.log(error.kind, "-", error.message); }
+}
+let e = new Enemy();
+try { e.hurt("x"); } catch (error) { console.log(e.hurt(1).hp); }
+--- out
+fine
+type error - `f()` expects `b` to be a number, got a string
+fine
+2
+
+=== fields
+class Tower { range: number = 3; target: string? = null; items: list = []; static made: number = 0; }
+let tower = new Tower();
+tower.range = 4.5; tower.range += 1; tower.range++; tower.target = "x"; tower.target = null; Tower.made += 1;
+console.log(tower, Tower.made);
+tower.range = "far";
+--- out
+class instance Tower 1
+--- err
+type error: `range` has to be a number, got a string
+ --> main.gs:5:6
+  |
+5 | tower.range = "far";
+  |      ^
+  |
+  = `range` is declared at main.gs:1:22
+
+=== a-field-that-is-changed-in-place
+class A { n: number = 1; text: string = "a"; static s: string = "s"; }
+let a = new A();
+try { a.n = null; } catch (e) { console.log(e.message); }
+try { a.text = a.text.length(); } catch (e) { console.log(e.message); }
+try { A.s = 1; } catch (e) { console.log(e.message); }
+try { a.n += "x"; } catch (e) { console.log(e.message); }
+console.log(a, A.s);
+--- out
+`n` has to be a number, got null
+`text` has to be a string, got a number
+`s` has to be a string, got a number
+can't add a number and a string
+class instance A s
+
+=== a-private-field
+class A { private n: number = 1; set(to) { this.n = to; return this.n; } }
+let a = new A();
+console.log(a.set(2));
+a.set("x");
+--- out
+2
+--- err
+type error: `n` has to be a number, got a string
+ --> main.gs:1:48
+  |
+1 | class A { private n: number = 1; set(to) { this.n = to; return this.n; } }
+  |                                                ^
+  |
+  = `to` is the string "x"
+  = `n` is declared at main.gs:1:22
+  = in A.set(), called at main.gs:4:3
+
+=== a-field-without-a-value
+class A { n: number; }
+--- err
+syntax error: `n` has no value to begin with, and can't be null
+ --> main.gs:1:11
+  |
+1 | class A { n: number; }
+  |           ^
+  |
+  = help: give it one, set it in the constructor, or let it be null: `n: number?`
+
+=== a-field-that-the-constructor-sets
+class A { n: number; m: string; constructor(a) { if (a) { this.n = 1; } else { this.n = 2; } this.m = "x"; } }
+console.log(new A(true), new A(false));
+--- out
+class instance A class instance A
+
+=== a-field-that-is-not-set-every-time
+class A { n: number; constructor(a) { if (a) { this.n = 1; } } }
+--- err
+syntax error: `n` has no value to begin with, and can't be null
+ --> main.gs:1:11
+  |
+1 | class A { n: number; constructor(a) { if (a) { this.n = 1; } } }
+  |           ^
+  |
+  = help: give it one, set it in the constructor, or let it be null: `n: number?`
+
+=== a-field-that-is-set-too-late
+class A { n: number; constructor(a) { if (a) { return; } this.n = 1; } }
+--- err
+syntax error: `n` has no value to begin with, and can't be null
+ --> main.gs:1:11
+  |
+1 | class A { n: number; constructor(a) { if (a) { return; } this.n = 1; } }
+  |           ^
+  |
+  = help: give it one, set it in the constructor, or let it be null: `n: number?`
+
+=== a-field-with-the-wrong-value
+class A { n: number = "x"; m: list = null; static s: string = 1; }
+--- err
+type error: `n` has to be a number, but it begins as a string
+ --> main.gs:1:23
+  |
+1 | class A { n: number = "x"; m: list = null; static s: string = 1; }
+  |                       ^^^
+
+=== a-field-whose-value-turns-out-wrong
+function g() { return "x"; }
+class A { n: number = g(); }
+new A();
+--- err
+type error: `n` has to be a number, got a string
+ --> main.gs:2:11
+  |
+2 | class A { n: number = g(); }
+  |           ^
+  |
+  = `n` is declared at main.gs:2:14
+
+=== a-static-field-whose-value-turns-out-wrong
+function g() { return "x"; }
+class A { static n: number = g(); }
+--- err
+type error: `n` has to be a number, got a string
+ --> main.gs:2:18
+  |
+2 | class A { static n: number = g(); }
+  |                  ^
+  |
+  = `n` is declared at main.gs:2:21
+
+=== fields-from-parameters
+class A { constructor(readonly x: number, private y: string? = null, z: list = []) { this.z = z; } }
+let a = new A(1);
+console.log(a.x, a.z);
+new A("1");
+--- out
+1 []
+--- err
+type error: `A()` expects `x` to be a number, got a string
+ --> main.gs:4:1
+  |
+4 | new A("1");
+  | ^^^
+  |
+  = `x` is declared at main.gs:1:35
+  = help: `toNumber()` makes a number of "1"
+
+=== a-field-from-a-parameter-keeps-its-type
+class A { constructor(x: number) { this.x = x; } }
+class B { constructor(readonly y: number, private x: number) {} go() { this.x = "s"; } }
+let a = new A(1); a.x = "any";
+console.log(a);
+new B(1, 2).go();
+--- out
+class instance A
+--- err
+type error: `x` has to be a number, got a string
+ --> main.gs:2:76
+  |
+2 | class B { constructor(readonly y: number, private x: number) {} go() { this.x = "s"; } }
+  |                                                                            ^
+  |
+  = `x` is declared at main.gs:2:54
+  = in B.go(), called at main.gs:5:13
+
+=== fields-of-a-trait
+trait Alive { hp: number = 10; name: string; }
+class A { use Alive; name = "x"; }
+--- err
+syntax error: `name` has no value to begin with, and can't be null
+ --> main.gs:1:32
+  |
+1 | trait Alive { hp: number = 10; name: string; }
+  |                                ^^^^
+  |
+  = help: give it one, or let it be null: `name: string?`
+
+=== a-field-of-a-trait-keeps-its-type
+trait Alive { hp: number = 10; }
+class A { use Alive; }
+let a = new A(); a.hp = 5;
+console.log(a);
+a.hp = "x";
+--- out
+class instance A
+--- err
+type error: `hp` has to be a number, got a string
+ --> main.gs:5:2
+  |
+5 | a.hp = "x";
+  |  ^
+  |
+  = `hp` is declared at main.gs:1:19
+
+=== getters-and-setters
+class A { get x(): number { return "one"; } get y(): number { return 1; } set y(to: number) { console.log("set", to); } }
+let a = new A();
+a.y = a.y + 1;
+try { a.y = "x"; } catch (e) { console.log(e.message); }
+a.x;
+--- out
+set 2
+`A.y` expects `to` to be a number, got a string
+--- err
+type error: `A.x` has to give back a number, got a string
+ --> main.gs:1:36
+  |
+1 | class A { get x(): number { return "one"; } get y(): number { return 1; } set y(to: number) { co...
+  |                                    ^^^^^
+  |
+  = `A.x` is declared at main.gs:1:20
+  = in A.x, called at main.gs:5:3
+
+=== methods
+class Enemy { hp = 3; hurt(by: number): Enemy { this.hp -= by; return this; } }
+let e = new Enemy();
+console.log(e.hurt(1).hp);
+e.hurt("x");
+--- out
+2
+--- err
+type error: `Enemy.hurt()` expects `by` to be a number, got a string
+ --> main.gs:4:3
+  |
+4 | e.hurt("x");
+  |   ^^^^
+  |
+  = `by` is declared at main.gs:1:32
+
+=== static-methods
+class A { static make(n: number): A { return n > 0 ? new A() : null; } }
+console.log(A.make(1));
+A.make(0);
+--- out
+class instance A
+--- err
+type error: `A.make()` has to give back an `A`, got null
+ --> main.gs:1:46
+  |
+1 | class A { static make(n: number): A { return n > 0 ? new A() : null; } }
+  |                                              ^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = `A.make()` is declared at main.gs:1:35
+  = in A.make(), called at main.gs:3:3
+  = help: if it can be null, write `A?` as its type
+
+=== a-class-in-its-own-types
+class Node { next: Node? = null; add(next: Node): Node { this.next = next; return next; } }
+let a = new Node(); a.add(new Node()).add(new Node());
+console.log(a.next.next.next);
+a.add(1);
+--- out
+null
+--- err
+type error: `Node.add()` expects `next` to be a `Node`, got a number
+ --> main.gs:4:3
+  |
+4 | a.add(1);
+  |   ^^^
+  |
+  = `next` is declared at main.gs:1:44
+
+=== a-class-that-comes-later
+function f(a: Later): Later { return a; }
+class Later {}
+console.log(f(new Later()));
+--- out
+class instance Later
+
+=== a-class-that-is-not-there-yet
+function f(a: Later) { return a; }
+f(1);
+class Later {}
+--- err
+name error: `Later` is used before it is declared
+ --> main.gs:1:15
+  |
+1 | function f(a: Later) { return a; }
+  |               ^^^^^
+  |
+  = in f(), called at main.gs:2:1
+  = help: a type has to be there by the time the function is called
+
+=== a-class-inside-a-function
+function f() { class Inner {} function g(a: Inner) { return "fine"; } console.log(g(new Inner())); g(3); }
+f();
+--- out
+fine
+--- err
+type error: `g()` expects `a` to be an `Inner`, got a number
+ --> main.gs:1:100
+  |
+1 | ...() { class Inner {} function g(a: Inner) { return "fine"; } console.log(g(new Inner())); g(3); }
+  |                                                                                             ^
+  |
+  = `a` is declared at main.gs:1:45
+  = in f(), called at main.gs:2:1
+
+=== an-imported-class
+import { Ball, roll } from "./ball";
+function f(a: Ball) { return a.size; }
+console.log(f(new Ball()), roll(new Ball()));
+roll(1);
++++ ball.gs
+export class Ball { size: number = 3; }
+export function roll(ball: Ball): string { return "rolls"; }
+--- out
+3 rolls
+--- err
+type error: `roll()` expects `ball` to be a `Ball`, got a number
+ --> main.gs:4:1
+  |
+4 | roll(1);
+  | ^^^^
+  |
+  = `ball` is declared at ball.gs:2:28
+
+=== a-type-that-does-not-exist
+function f(a: Enemi) {}
+function g(a: integer, b: bool, c: any): void {}
+function h(a: object, b: array, c: float) {}
+class Enemy {}
+--- err
+name error: there is no type called `Enemi`
+ --> main.gs:1:15
+  |
+1 | function f(a: Enemi) {}
+  |               ^^^^^
+  |
+  = help: did you mean `Enemy`?
+
+=== a-variable-is-no-type
+let size = 3;
+function f(a: size) {}
+f(1);
+--- err
+type error: `size` is a number, so it can't be a type
+ --> main.gs:2:15
+  |
+2 | function f(a: size) {}
+  |               ^^^^
+  |
+  = in f(), called at main.gs:3:1
+  = help: a type is a class, a trait, an interface or an enum
+
+=== a-type-stands-for-what-it-does-then
+class A {}
+function f(a: A) { return "fine"; }
+let old = new A();
+console.log(f(old));
+try { f(1); } catch (e) { console.log(e.message); }
+--- out
+fine
+`f()` expects `a` to be an `A`, got a number
+
+=== a-method-may-take-more
+class A { go(a: number): number? { return a; } }
+class B extends A { go(a: number | string, more = 1): number { return 1; } }
+class C extends A { go(a) { return null; } }
+console.log(new B().go("x"), new C().go([]));
+--- out
+1 null
+
+=== a-method-may-not-take-less
+class A { go(a: number | string) {} }
+class B extends A { go(a: number) {} }
+--- err
+type error: `a` has to be a number here, but `A` promises that `go()` takes a number or a string
+ --> main.gs:2:27
+  |
+2 | class B extends A { go(a: number) {} }
+  |                           ^^^^^^
+  |
+  = `go` is declared at main.gs:1:11
+
+=== a-method-may-not-give-back-more
+class A { go(): number { return 1; } }
+class B extends A { go(): number? { return null; } }
+--- err
+type error: `go()` gives back a number or null here, but `A` promises a number
+ --> main.gs:2:27
+  |
+2 | class B extends A { go(): number? { return null; } }
+  |                           ^^^^^^^
+  |
+  = `go` is declared at main.gs:1:11
+
+=== what-an-interface-promises
+interface Drawable { draw(scale: number): string; }
+class A implements Drawable { draw(scale: number): string { return "a"; } }
+class B implements Drawable { draw(scale) { return "b"; } }
+console.log(new A().draw(1), new B().draw(2));
+class C implements Drawable { draw(scale: string): string { return "c"; } }
+--- out
+a b
+--- err
+type error: `scale` has to be a string here, but `Drawable` promises that `draw()` takes a number
+ --> main.gs:5:31
+  |
+5 | class C implements Drawable { draw(scale: string): string { return "c"; } }
+  |                               ^^^^
+  |
+  = `draw` is declared at main.gs:1:22
+
+=== an-answer-narrower-than-promised
+class Enemy { hp = 3; hurt(by: number): Enemy { this.hp -= by; return this; } }
+class Boss extends Enemy {}
+interface Maker { make(): Enemy; }
+class A implements Maker { make(): Boss { return new Boss(); } }
+console.log(new A().make());
+class B { make(): Boss { return new Boss(); } }
+class C extends B { make(): Enemy { return new Enemy(); } }
+--- out
+class instance Boss
+--- err
+type error: `make()` gives back an `Enemy` here, but `B` promises a `Boss`
+ --> main.gs:7:29
+  |
+7 | class C extends B { make(): Enemy { return new Enemy(); } }
+  |                             ^^^^^
+  |
+  = `make` is declared at main.gs:6:11
+
+=== a-field-keeps-the-type-of-its-parent
+class A { n: number = 1; readonly r: number | string = 1; }
+class B extends A { n = 2; readonly r: number = 3; }
+console.log(new B());
+try { new B().n = "x"; } catch (e) { console.log(e.message); }
+class C extends A { n: number? = 2; }
+--- out
+class instance B
+`n` has to be a number, got a string
+--- err
+type error: `n` is a number on `A`, so it can't be a number or null here
+ --> main.gs:5:24
+  |
+5 | class C extends A { n: number? = 2; }
+  |                        ^^^^^^^
+  |
+  = `n` is declared at main.gs:1:11
+
+=== where-a-value-came-from
+class Enemy { hp = 3; hurt(by: number): Enemy { this.hp -= by; return this; } }
+function find(name) { return [].first(); }
+function aim(at: Enemy) { return at.hp; }
+const enemy = find("x");
+aim(enemy);
+--- err
+type error: `aim()` expects `at` to be an `Enemy`, got null
+ --> main.gs:5:1
+  |
+5 | aim(enemy);
+  | ^^^
+  |
+  = `enemy` is null
+  = `enemy` got its value at main.gs:4:15
+  = help: if it can be null, write `Enemy?` as its type
+
+=== a-number-that-is-text
+const age = "12";
+function f(age: number) { return age; }
+f(age);
+--- err
+type error: `f()` expects `age` to be a number, got a string
+ --> main.gs:3:1
+  |
+3 | f(age);
+  | ^
+  |
+  = `age` is the string "12"
+  = `age` is declared at main.gs:2:17
+  = help: `toNumber()` makes a number of "12"
+
+=== a-wrong-value-for-a-setter-in-a-chain
+class Pos { x: number = 0; } class A { pos: Pos = new Pos(); }
+let a = new A();
+a.pos.x = 5;
+console.log(a.pos.x);
+a.pos.x = "5";
+--- out
+5
+--- err
+type error: `x` has to be a number, got a string
+ --> main.gs:5:6
+  |
+5 | a.pos.x = "5";
+  |      ^
+  |
+  = `x` is declared at main.gs:1:16
+  = help: `toNumber()` makes a number of "5"
+
+=== called-by-the-library
+[3, 1].sort((a: number, b: number): string => a - b);
+--- err
+type error: this function has to give back a string, got a number
+ --> main.gs:1:47
+  |
+1 | [3, 1].sort((a: number, b: number): string => a - b);
+  |                                               ^^^^^
+  |
+  = help: `toString()` makes a string of it
+
+=== deep-in-calls
+function a(n: number) { return b(n); }
+function b(n: string) { return n; }
+a(1);
+--- err
+type error: `b()` expects `n` to be a string, got a number
+ --> main.gs:1:32
+  |
+1 | function a(n: number) { return b(n); }
+  |                                ^
+  |
+  = `n` is the number 1
+  = `n` is declared at main.gs:2:15
+  = in a(), called at main.gs:3:1
+  = help: `toString()` makes a string of it
+
+=== a-generated-call-from-text
+function f(a: number): number { return a; }
+let arguments = [1];
+console.log(f(...arguments));
+f(...["x"]);
+--- out
+1
+--- err
+type error: `f()` expects `a` to be a number, got a string
+ --> main.gs:4:1
+  |
+4 | f(...["x"]);
+  | ^
+  |
+  = `a` is declared at main.gs:1:15
+
+=== a-variable-has-no-type
+let x: number = 3;
+const y: string = "a";
+--- err
+syntax error: a variable has no type of its own
+ --> main.gs:1:6
+  |
+1 | let x: number = 3;
+  |      ^^^^^^^^
+  |
+  = help: leave it out: parameters, fields and what a function gives back can
+syntax error: a variable has no type of its own
+ --> main.gs:2:8
+  |
+2 | const y: string = "a";
+  |        ^^^^^^^^
+  |
+  = help: leave it out: parameters, fields and what a function gives back can
+
+=== a-constructor-has-no-type
+class A { constructor(): A {} }
+--- err
+syntax error: a constructor gives nothing back, so it has no type
+ --> main.gs:1:26
+  |
+1 | class A { constructor(): A {} }
+  |                          ^
+  |
+  = help: leave it out
+
+=== a-setter-has-no-result
+class A { set x(v): number {} }
+--- err
+syntax error: a setter gives nothing back, so it has no type
+ --> main.gs:1:21
+  |
+1 | class A { set x(v): number {} }
+  |                     ^^^^^^
+  |
+  = help: leave it out
+
+=== the-question-mark-comes-last
+function f(a: ?string, b: number? | string, c?: number) {}
+--- err
+syntax error: the `?` of a type comes after it
+ --> main.gs:1:15
+  |
+1 | function f(a: ?string, b: number? | string, c?: number) {}
+  |               ^
+  |
+  = help: write `Type?` for something that can be null
+
+=== null-is-a-question-mark
+function f(a: number | null) {}
+--- err
+syntax error: a type that can be null is written with a `?`
+ --> main.gs:1:15
+  |
+1 | function f(a: number | null) {}
+  |               ^^^^^^^^^^^^^
+  |
+  = help: write `number?`
+
+=== a-type-is-there-once
+function f(a: string | string) {}
+--- err
+syntax error: `string` is in this type twice
+ --> main.gs:1:24
+  |
+1 | function f(a: string | string) {}
+  |                        ^^^^^^
+
+=== types-have-no-parts
+function f(a: list[number]) {}
+function g(a: {}) {}
+--- err
+syntax error: a type can't say what is in a list or a map
+ --> main.gs:1:19
+  |
+1 | function f(a: list[number]) {}
+  |                   ^
+  |
+  = help: write `list`
+syntax error: expected a type, found `{`
+ --> main.gs:2:15
+  |
+2 | function g(a: {}) {}
+  |               ^
+  |
+  = help: a map is a `map`, and a class can say what is in it
+
+=== a-type-is-a-single-name
+import "./shapes";
+function f(a: shapes.Circle) {}
+--- err
+syntax error: a type has to be a single name
+ --> main.gs:2:21
+  |
+2 | function f(a: shapes.Circle) {}
+  |                     ^
+  |
+  = help: import it by that: `import { Circle } from …`
+
+=== the-type-comes-after-the-name
+function f(number a, b) {}
+--- err
+syntax error: the type of a parameter comes after its name
+ --> main.gs:1:19
+  |
+1 | function f(number a, b) {}
+  |                   ^
+  |
+  = help: write `a: number`
+
+=== a-type-is-missing
+function f(a: ) {}
+--- err
+syntax error: expected a type, found `)`
+ --> main.gs:1:15
+  |
+1 | function f(a: ) {}
+  |               ^
+
+=== a-text-is-no-type
+function f(a: "left") {}
+--- err
+syntax error: expected a type, found `left`
+ --> main.gs:1:15
+  |
+1 | function f(a: "left") {}
+  |               ^^^^^^
+  |
+  = help: an `enum` can say which texts are allowed
+
+=== a-field-with-a-type-of-its-own-kind
+class A { x?: number; }
+--- err
+syntax error: the `?` belongs to the type, and comes after it
+ --> main.gs:1:12
+  |
+1 | class A { x?: number; }
+  |            ^
+  |
+  = help: write `x: Type?` for something that can be null
+
+=== a-field-in-an-interface
+interface I { x: number; }
+--- err
+syntax error: an interface can only have methods
+ --> main.gs:1:15
+  |
+1 | interface I { x: number; }
+  |               ^
+  |
+  = help: a trait or an abstract class can have fields

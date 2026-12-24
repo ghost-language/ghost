@@ -1,0 +1,219 @@
+=== parameters
+import "ghost:reflect";
+function f(a, b: number, c: string | list? = null, d = 1 + 1, e = [], ...more: number) {}
+for (let parameter in reflect.parameters(f)) { console.log(parameter); }
+console.log(reflect.parameters(() => 1), reflect.parameters(({ x }: map) => x));
+--- out
+{name: "a", types: [], nullable: true, optional: false, rest: false}
+{name: "b", types: ["number"], nullable: false, optional: false, rest: false}
+{name: "c", types: ["string", "list"], nullable: true, optional: true, default: null, rest: false}
+{name: "d", types: [], nullable: true, optional: true, rest: false}
+{name: "e", types: [], nullable: true, optional: true, rest: false}
+{name: "more", types: ["number"], nullable: false, optional: false, rest: true}
+[] [{name: null, types: ["map"], nullable: false, optional: false, rest: false}]
+
+=== a-type-is-the-class-itself
+import "ghost:reflect";
+class Enemy {} trait Alive {} interface Named { name(); } enum Kind { One }
+function f(a: Enemy, b: Alive | Named, c: Kind) {}
+let types = reflect.parameters(f).map(parameter => parameter.types);
+const Found = types[0][0];
+console.log(types, Found == Enemy, new Found() is Enemy);
+--- out
+[[class Enemy], [trait Alive, interface Named], [enum Kind]] true true
+
+=== the-constructor-of-a-class
+import "ghost:reflect";
+class A { constructor(readonly name: string, size = 3) {} } class B extends A {} class C {}
+console.log(reflect.parameters(A).map(p => p.name), reflect.parameters(B).map(p => p.name), reflect.parameters(C));
+--- out
+["name", "size"] ["name", "size"] []
+
+=== results
+import "ghost:reflect";
+console.log(reflect.result((a): number | string? => a), reflect.result((): null => null), reflect.result(() => 1));
+--- out
+{types: ["number", "string"], nullable: true} {types: ["null"], nullable: true} {types: [], nullable: true}
+
+=== members
+import "ghost:reflect";
+class A {
+    hp: number = 1;
+    readonly id = 2;
+    private secret: string? = null;
+    static made: number = 0;
+    static make(): A { return new A(); }
+    constructor(readonly name: string = "a") { this.late = 1; }
+    get size(): number { return 1; }
+    set size(to: number) {}
+    get area() { return 1; }
+    set only(to: list) {}
+    go(by: number, far = true): A { return this; }
+}
+for (let member in reflect.members(A)) { console.log(member); }
+--- out
+{name: "hp", kind: "field", static: false, private: false, readonly: false, abstract: false, types: ["number"], nullable: false}
+{name: "id", kind: "field", static: false, private: false, readonly: true, abstract: false, types: [], nullable: true}
+{name: "secret", kind: "field", static: false, private: true, readonly: false, abstract: false, types: ["string"], nullable: true}
+{name: "made", kind: "field", static: true, private: false, readonly: false, abstract: false, types: ["number"], nullable: false}
+{name: "make", kind: "method", static: true, private: false, readonly: false, abstract: false, types: [class A], nullable: false, parameters: []}
+{name: "size", kind: "getter", static: false, private: false, readonly: false, abstract: false, types: ["number"], nullable: false}
+{name: "area", kind: "getter", static: false, private: false, readonly: true, abstract: false, types: [], nullable: true}
+{name: "only", kind: "setter", static: false, private: false, readonly: false, abstract: false, types: ["list"], nullable: false}
+{name: "go", kind: "method", static: false, private: false, readonly: false, abstract: false, types: [class A], nullable: false, parameters: [{name: "by", types: ["number"], nullable: false, optional: false, rest: false}, {name: "far", types: [], nullable: true, optional: true, default: true, rest: false}]}
+{name: "name", kind: "field", static: false, private: false, readonly: true, abstract: false, types: ["string"], nullable: false}
+{name: "late", kind: "field", static: false, private: false, readonly: false, abstract: false, types: [], nullable: true}
+
+=== members-of-parents-and-traits
+import "ghost:reflect";
+interface Named { name(): string; }
+trait Loud { volume = 1; shout() {} }
+abstract class A implements Named { use Loud; x: number = 1; go(a) {} stop(); }
+class B extends A { x = 2; go(a: number) {} name(): string { return "b"; } stop() {} own() {} }
+function show(what) { return reflect.members(what).map(m => `${m.kind} ${m.name}${m.abstract ? " abstract" : ""} ${m.types}`); }
+console.log(show(B));
+console.log(show(A));
+console.log(show(Named), show(Loud));
+--- out
+["field volume []", "method shout []", "method name [\"string\"]", "field x [\"number\"]", "method go []", "method stop []", "method own []"]
+["field volume []", "method shout []", "method name abstract [\"string\"]", "field x [\"number\"]", "method go []", "method stop abstract []"]
+["method name abstract [\"string\"]"] ["field volume []", "method shout []"]
+
+=== members-of-an-enum
+import "ghost:reflect";
+enum Suit { Hearts, Spades; color(): string { return "red"; } }
+console.log(reflect.members(Suit).map(m => [m.kind, m.name, m.static]));
+--- out
+[["case", "Hearts", true], ["case", "Spades", true], ["method", "color", false]]
+
+=== a-container
+import "ghost:reflect";
+class Mailer { send(to: string) { return `sent to ${to}`; } }
+class Clock { now: number = 5; }
+class Log { constructor(private clock: Clock) {} line(text) { return `${this.clock.now}: ${text}`; } }
+class Users {
+    constructor(private mailer: Mailer, private log: Log, readonly limit: number = 10) {}
+    invite(who: string) { return this.log.line(this.mailer.send(who)); }
+}
+class Container {
+    private made: map = {};
+    get(wanted) {
+        if (this.made[wanted] == null) {
+            const needed = reflect.parameters(wanted).filter(parameter => !parameter.optional);
+            this.made[wanted] = new wanted(...needed.map(parameter => this.get(parameter.types[0])));
+        }
+        return this.made[wanted];
+    }
+}
+const app = new Container();
+console.log(app.get(Users).invite("Ada"), app.get(Users).limit, app.get(Users) == app.get(Users));
+--- out
+5: sent to Ada 10 true
+
+=== kinds-of-classes-as-keys
+interface Store { load(); } class Files implements Store { load() { return "files"; } } trait T {} enum E { One }
+const made = { Store: Files, Files: 1 };
+made[Store] = Files; made[Files] = 2; made[T] = 3; made[E] = 4; made[E.One] = 5;
+for (let i in 0..<20) { made[i] = i; }
+const Found = made[Store];
+console.log(new Found().load(), made[Files], made[T], made[E], made[E.One], made.has(Store), made.length());
+class Other {}
+console.log(made[Other], { Other: 1 }, [Files, T, E, Store]);
+made.remove(Files);
+console.log(made[Files], made.keys().first());
+--- out
+files 2 3 4 5 true 27
+null {Other: 1} [class Files, trait T, enum E, interface Store]
+null Store
+
+=== a-class-is-no-key-in-json
+import "ghost:json";
+class A {}
+let map = {}; map[A] = 1;
+json.encode(map);
+--- err
+type error: `json.encode()` can't encode a map with a class as a key
+ --> main.gs:4:6
+  |
+4 | json.encode(map);
+  |      ^^^^^^
+  |
+  = help: a JSON object has only strings for keys
+
+=== a-type-that-is-not-there-yet
+import "ghost:reflect";
+function f(a: Later) {}
+reflect.parameters(f);
+class Later {}
+--- err
+name error: `Later` is used before it is declared
+ --> main.gs:2:15
+  |
+2 | function f(a: Later) {}
+  |               ^^^^^
+  |
+  = help: a type has to be there by the time the function is called
+
+=== not-a-class
+import "ghost:reflect";
+reflect.members(3);
+--- err
+argument error: `reflect.members()` expects argument 1 to be a class, a trait, an interface or an enum, got a number
+ --> main.gs:2:9
+  |
+2 | reflect.members(3);
+  |         ^^^^^^^
+
+=== an-instance-is-not-a-class
+import "ghost:reflect";
+class A {}
+reflect.members(new A());
+--- err
+argument error: `reflect.members()` expects argument 1 to be a class, a trait, an interface or an enum, got an instance of `A`
+ --> main.gs:3:9
+  |
+3 | reflect.members(new A());
+  |         ^^^^^^^
+
+=== no-parameters-of-a-value
+import "ghost:reflect";
+reflect.parameters("x");
+--- err
+argument error: `reflect.parameters()` expects argument 1 to be a class or a function of the program, got a string
+ --> main.gs:2:9
+  |
+2 | reflect.parameters("x");
+  |         ^^^^^^^^^^
+
+=== a-function-of-ghost-says-nothing
+import "ghost:reflect";
+reflect.parameters(console.log);
+--- err
+argument error: `reflect.parameters()` expects argument 1 to be a class or a function of the program, got one that is part of Ghost
+ --> main.gs:2:9
+  |
+2 | reflect.parameters(console.log);
+  |         ^^^^^^^^^^
+  |
+  = `console.log` is a function
+
+=== a-class-has-no-result
+import "ghost:reflect";
+class A {}
+reflect.result(A);
+--- err
+argument error: `reflect.result()` expects argument 1 to be a function of the program, got a class
+ --> main.gs:3:9
+  |
+3 | reflect.result(A);
+  |         ^^^^^^
+
+=== too-many-arguments
+import "ghost:reflect";
+reflect.members(1, 2);
+--- err
+argument error: `reflect.members()` expects 1 argument, got 2
+ --> main.gs:2:9
+  |
+2 | reflect.members(1, 2);
+  |         ^^^^^^^

@@ -144,7 +144,14 @@ impl Writer<'_> {
                 self.out.push_str(module.name);
             }
             Value::Class(_) | Value::Trait(_) | Value::Maker(_) => {
-                self.out.push_str(value.type_name())
+                self.out.push_str(value.type_name());
+                self.out.push(' ');
+                match value {
+                    Value::Class(class) => self.out.push_str(&class.body.name),
+                    Value::Trait(body) => self.out.push_str(&body.name),
+                    Value::Maker(class) => self.out.push_str(class.name),
+                    _ => unreachable!("it is one of these"),
+                }
             }
             Value::Object(object) => self.out.push_str(&object.text()),
             Value::Date(date) => {

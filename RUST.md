@@ -774,7 +774,8 @@ they have to notice `this.items.push(x)` as well as `this.items = …`.
 
 ### Types
 
-D24. The direction is decided. The details are a proposal until this is built.
+*Done.* D24. The code is in `parser/types.rs`, `compiler/types.rs`, `machine/types.rs` and
+`machine/check/types.rs`, and `docs/types.md` is the page.
 
 ```ghost
 class Tower {
@@ -818,10 +819,18 @@ value, and one for a class that was met there before. Fields and parameters whos
 is known save the machine code of a later phase that check. It is measured before
 the syntax is settled: a benchmark with types everywhere may not be more than 5% slower.
 
+*Measured* with types on everything: `entities` and `particles` run 2% more instructions and
+`calls` 8%, with no difference in time that can be told from noise. Checking a class costs
+about 2 ns, which shows where a program does little else: one that only makes small objects
+and hands them on takes a quarter longer.
+
 **Types that can be read** (D22). A module, `ghost:reflect`, answers what a class
 declares: its members, and the names, types and defaults of parameters. With
 `constructor(private mailer: Mailer)` that is what a container needs to make a `Users`
-with a `Mailer` by itself, and one is then a few lines in a program or a package.
+with a `Mailer` by itself, and one is then a few lines in a program or a package. *Done:*
+`a-container` in `conformance/cases/reflect.cases` is one. A container looks things up by
+class, so classes, traits, interfaces and enums can now be the keys of a map, and are shown
+with their names.
 
 ### Performance
 
@@ -1260,8 +1269,8 @@ Each phase ends on a check that either passes or does not.
 | **4b. Variables and statements** *(done)* | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
 | **4b½. Error reports** *(done)* | *What the terminal shows* in §6, but for what needs `ghost test` and `ghost check`. | What fails in the suite, and where, is as before, and each change of wording was compared. Every failure in the suite can be drawn at any width. |
 | **4c. Classes** *(done)* | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
-| **4d. The rest of the language** | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` *(done)* and `test` *(done)*. | The same. |
-| **4d½. Types** | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
+| **4d. The rest of the language** *(done)* | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` *(done)* and `test` *(done)*. | The same. |
+| **4d½. Types** *(done)* | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
 | **4f. The library** | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
 | **5. Embedding** *(done, but for trying a sound card and a gamepad)* | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |

@@ -85,7 +85,7 @@ fn every_program_can_be_formatted() {
 
 /// Programs in the suite that run although something in them would fail if they ever
 /// got there, or that catch what does.
-const UNREACHED: [&str; 7] = [
+const UNREACHED: [&str; 10] = [
     "catching/catch-does-not-need-the-error",
     "catching/making-an-instance-can-fail",
     "catching/an-import-that-fails-is-caught",
@@ -93,6 +93,9 @@ const UNREACHED: [&str; 7] = [
     "documentation/classes-9",
     "short-forms/a-fallback-is-for-null-alone",
     "short-forms/a-chain-in-every-place",
+    "types/a-field-that-is-changed-in-place",
+    "types/a-type-error-can-be-caught",
+    "types/a-type-stands-for-what-it-does-then",
 ];
 
 /// What `ghost check` reports has to be a mistake, and most mistakes it should report.

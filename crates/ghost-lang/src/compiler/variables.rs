@@ -2,7 +2,7 @@
 
 use super::survey::Given;
 use super::{Compiler, Unknown};
-use crate::bytecode::{Location, Op, Reg, Scope};
+use crate::bytecode::{Location, Op, Reg, Scope, Subject, Wanted};
 use crate::fault::{Clue, Fault, Kind};
 use crate::names::Symbol;
 use crate::source::Span;
@@ -414,7 +414,7 @@ impl Compiler<'_> {
     }
 
     /// The names of every variable that can be seen here, set or not.
-    fn visible_names(&self) -> Vec<Symbol> {
+    pub(super) fn visible_names(&self) -> Vec<Symbol> {
         let scopes = self.functions.iter().flat_map(|function| &function.scopes);
         let locals = scopes.flat_map(|scope| &scope.variables).map(|known| known.name);
         let globals = (0..self.globals.len() as u32).map(|place| self.globals.name(place));
@@ -520,6 +520,49 @@ impl Compiler<'_> {
         self.release(mark);
     }
 
+    /// Checks the type of the argument that is at a place of the innermost block.
+    pub(super) fn expect_argument(&mut self, index: usize, plan: u32, name: Name, is_rest: bool) {
+        let mark = self.mark();
+        let register = match self.own_at(index) {
+            Access::Register(register) => register,
+            other => {
+                let register = self.temporary();
+                self.fetch(other, register, Span::default());
+                register
+            }
+        };
+        let number = index as u16;
+        let subject = if is_rest { Subject::Rest(number) } else { Subject::Argument(number) };
+        self.expect(register, plan, subject, name.symbol, name.span);
+        self.release(mark);
+    }
+
+    /// Where a type finds what a name in it stands for: outside of the function that is
+    /// being compiled, whose own names are no part of what others see of it.
+    pub(super) fn wanted(&mut self, name: Symbol) -> Option<Wanted> {
+        let innermost = self.functions.len() - 1;
+        for level in (0..innermost).rev() {
+            for scope in self.functions[level].scopes.iter().rev() {
+                let found = scope.variables.iter().find(|variable| variable.name == name);
+                if let Some(Variable { register, .. }) = found {
+                    let register = *register;
+                    return Some(Wanted::Upvalue(self.upvalue(level, register)));
+                }
+            }
+        }
+        if let Some(place) = self.globals.find(name) {
+            return Some(Wanted::Global(place));
+        }
+        if let Some(known) = self.around.builtins.get(&name) {
+            return Some(Wanted::Known(*known));
+        }
+        if self.open {
+            self.global_states.push(State::Maybe);
+            return Some(Wanted::Global(self.globals.place(name)));
+        }
+        None
+    }
+
     /// The innermost block's own variable of a name it declares.
     fn own(&mut self, name: Symbol) -> Access {
         match self.innermost().iter().position(|variable| variable.name == name) {
@@ -566,7 +609,12 @@ impl Compiler<'_> {
     }
 
     /// Fills in a parameter that no argument was given for.
-    pub(super) fn default_value(&mut self, index: usize, value: ExprId) {
+    pub(super) fn default_value(
+        &mut self,
+        index: usize,
+        value: ExprId,
+        wanted: Option<(u32, Name)>,
+    ) {
         let own = self.own_at(index);
         let mark = self.mark();
         let register = match own {
@@ -579,7 +627,14 @@ impl Compiler<'_> {
         };
         let given = self.emit(Op::JumpSet(register, 0), Span::default());
         self.release(mark);
+        let place = self.tree[value].whole;
+        if let Some((plan, name)) = wanted {
+            self.check_default(value, plan, name);
+        }
         let value = self.value(value, None);
+        if let Some((plan, name)) = wanted {
+            self.expect(value, plan, Subject::Default(index as u16), name.symbol, place);
+        }
         self.store(own, value, Span::default());
         self.aim_here(vec![given]);
         self.release(mark);

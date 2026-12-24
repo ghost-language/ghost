@@ -168,7 +168,7 @@ type error: `map.remove()` can't use a list as a map key
 1 | {}.remove([1]);
   |    ^^^^^^
   |
-  = help: a map key has to be a string, a number, a boolean, a date or a case of an enum
+  = help: a map key has to be a string, a number, a boolean, a date, a class or a case of an enum
 
 === map-method-errors-6
 {}.entries(1);

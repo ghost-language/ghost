@@ -7,9 +7,12 @@ use crate::source::Span;
 use crate::tree::{ExprId, ExprKind, Function, Member, MemberKind, Name, Sort};
 use crate::value::Value;
 
-/// The functions a body declares, in order.
+/// The functions a body declares, in order, those without a body among them.
 pub(super) fn functions(members: &[Member]) -> impl Iterator<Item = &Function> {
-    members.iter().filter_map(Member::function)
+    members.iter().filter_map(|member| match &member.kind {
+        MemberKind::Required(function) => Some(function),
+        _ => member.function(),
+    })
 }
 
 /// The traits a body uses, in order.
@@ -115,7 +118,15 @@ impl Compiler<'_> {
                 MemberKind::Set(function) => {
                     Planned::Set(self.function_in(function, Job::Accessor))
                 }
-                MemberKind::Required(function) => Planned::Required(super::required(function)),
+                MemberKind::Required(function) => {
+                    Planned::Required(self.function_in(function, Job::Method))
+                }
+                // An outline has nothing where values were, which says nothing about them.
+                MemberKind::Field { value: Some(value), .. }
+                    if self.tree[*value].whole == Span::default() =>
+                {
+                    Planned::Field(None)
+                }
                 MemberKind::Field { value: Some(value), .. } => Planned::Field(self.known(*value)),
                 MemberKind::Field { value: None, .. } | MemberKind::Given(_) => {
                     Planned::Field(Some(Value::Null))
@@ -128,10 +139,11 @@ impl Compiler<'_> {
                 MemberKind::Use(_) => continue,
             };
             let Member { private, is_static, readonly, .. } = *member;
-            compiled.push(MemberPlan { name, what, private, is_static, readonly });
+            compiled.push(MemberPlan { name, what, private, is_static, readonly, wanted: None });
         }
-        let initializer = self.initializer(&fields(members, false));
-        let statics = self.initializer(&fields(members, true));
+        let types = self.field_types(members, &mut compiled);
+        let initializer = self.initializer(members, false);
+        let statics = self.initializer(members, true);
         let plan = ClassPlan {
             sort,
             name,
@@ -142,6 +154,7 @@ impl Compiler<'_> {
             members: compiled,
             initializer,
             statics,
+            types,
         };
         let classes = &mut self.building().chunk.classes;
         classes.push(plan);
@@ -155,9 +168,32 @@ impl Compiler<'_> {
         first
     }
 
+    /// Gathers the types of the fields in a function that is never called, so that their
+    /// names are found as those are that a method names.
+    fn field_types(&mut self, members: &[Member], compiled: &mut [MemberPlan]) -> Option<u32> {
+        if members.iter().all(|member| member.wanted.is_none()) {
+            return None;
+        }
+        self.functions.push(Building::new());
+        let declared = members.iter().filter(|member| member.name().is_some());
+        for (member, made) in declared.zip(compiled) {
+            let Some(wanted) = &member.wanted else { continue };
+            let plan = self.type_plan(wanted);
+            made.wanted = Some(plan);
+            if let MemberKind::Field { name, value: Some(value) } = member.kind {
+                self.check_known(value, plan, name, "it begins as");
+            }
+        }
+        Some(self.finish_inner_function())
+    }
+
     /// Compiles the function that sets a new instance's fields, or the static ones
     /// of a class.
-    fn initializer(&mut self, fields: &[(Name, Option<ExprId>)]) -> Option<u32> {
+    fn initializer(&mut self, members: &[Member], is_static: bool) -> Option<u32> {
+        let fields = &fields(members, is_static);
+        let is_certain = |member: &&Member| member.wanted.as_ref().is_some_and(|w| !w.takes_null());
+        let certain = members.iter().filter(is_certain).filter_map(|member| member.name());
+        let certain: Vec<Symbol> = certain.map(|name| name.symbol).collect();
         if fields.is_empty() {
             return None;
         }
@@ -166,6 +202,10 @@ impl Compiler<'_> {
         (chunk.is_method, chunk.is_initializer) = (true, true);
         self.open_scope(None);
         for (name, value) in fields {
+            // The constructor is sure to give this one a value.
+            if value.is_none() && certain.contains(&name.symbol) {
+                continue;
+            }
             let mark = self.mark();
             let value = match value {
                 Some(value) => self.value(*value, None),
@@ -183,7 +223,7 @@ impl Compiler<'_> {
     }
 
     /// The value of an expression that is one written out.
-    fn known(&mut self, id: ExprId) -> Option<Value> {
+    pub(super) fn known(&mut self, id: ExprId) -> Option<Value> {
         match self.tree[id].kind {
             ExprKind::Null => Some(Value::Null),
             ExprKind::Bool(value) => Some(Value::Bool(value)),
