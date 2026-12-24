@@ -65,6 +65,7 @@ impl Machine {
         marker.mark_all(&self.error);
         marker.mark_all(&self.thrown);
         self.files.trace(marker);
+        self.host.trace(marker);
         marker.mark_all(self.session.iter());
         #[cfg(feature = "http")]
         self.serving.trace(marker);

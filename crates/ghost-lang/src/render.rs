@@ -37,11 +37,16 @@
 //! A part with nothing to say is left out.
 
 mod drawn;
+mod json;
+mod parts;
 mod plain;
 
-use crate::color::Profile;
+pub(crate) use json::json;
+pub use parts::{Advice, Call, Cause, Excerpt, Line, Mark, Origin, Parts};
+
+use crate::color::{self, Profile, Role, Stream};
 use crate::fault::Fault;
-use crate::source::{Position, Sources};
+use crate::source::Sources;
 
 /// How reports are laid out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +74,16 @@ pub struct Look {
 const WIDTH: usize = 80;
 
 impl Look {
+    /// The right look for a stream: drawn as wide as the terminal it is, and plain if it
+    /// is anything else.
+    pub fn detect(stream: &impl Stream) -> Look {
+        let profile = Profile::detect(stream);
+        let is_dumb = std::env::var_os("TERM").is_some_and(|term| term == "dumb");
+        let can_draw = profile == Profile::Colored || stream.is_terminal() && !is_dumb;
+        let layout = if can_draw { Layout::Drawn } else { Layout::Plain };
+        Look { layout, profile, width: color::width(stream).unwrap_or(WIDTH) }
+    }
+
     /// What to print before and after reports, so that a drawing has some room
     /// around it.
     pub fn room(self) -> &'static str {
@@ -124,53 +139,64 @@ fn cleaned(text: &str) -> String {
     text.chars().map(|c| if c == '\n' { c } else { visible(c) }).collect()
 }
 
-/// Faults for programs that read reports: `{"problems": […]}`, on one line. Lines and
-/// columns count from one, and columns and lengths are in characters.
-pub(crate) fn json(faults: &[Fault], sources: &Sources) -> String {
-    let problems: Vec<String> = faults
-        .iter()
-        .map(|fault| {
-            let mut fields = vec![("kind", quoted(&fault.label().to_string()))];
-            fields.push(("message", quoted(&fault.message)));
-            fields.extend(fault.position.and_then(|at| place(at, sources)).unwrap_or_default());
-            fields.extend(fault.help.as_ref().map(|help| ("help", quoted(help))));
-            let origin = fault.origin.as_ref().map(|origin| origin.label.position);
-            if let Some(place) = origin.or(fault.meant).and_then(|at| place(at, sources)) {
-                fields.push(("related", object(&place)));
-            }
-            object(&fields)
-        })
-        .collect();
-    format!("{{\"problems\":[{}]}}", problems.join(","))
+// Text in columns
+
+/// Characters, each with its part. Wide ones are followed by [`BESIDE`], so that
+/// counting what is here counts columns.
+type Cells = Vec<(char, Role)>;
+
+/// The second half of a character that takes up two columns.
+const BESIDE: char = '\0';
+
+/// How many columns a character takes up: two for most of what is written in
+/// Chinese, Japanese and Korean, and for pictures.
+fn columns(character: char) -> usize {
+    match character as u32 {
+        0x1100..=0x115f
+        | 0x2e80..=0x303e
+        | 0x3041..=0xa4cf
+        | 0xac00..=0xd7a3
+        | 0xf900..=0xfaff
+        | 0xfe30..=0xfe6f
+        | 0xff00..=0xff60
+        | 0xffe0..=0xffe6
+        | 0x1f300..=0x1f64f
+        | 0x1f680..=0x1f6ff
+        | 0x1f900..=0x1f9ff
+        | 0x20000..=0x3fffd => 2,
+        // Marks that go on the character before them.
+        0x0300..=0x036f | 0x200b..=0x200f | 0xfe00..=0xfe0f => 0,
+        _ => 1,
+    }
 }
 
-type Fields = Vec<(&'static str, String)>;
-
-fn object(fields: &[(&str, String)]) -> String {
-    let fields: Vec<_> = fields.iter().map(|(name, value)| format!("\"{name}\":{value}")).collect();
-    format!("{{{}}}", fields.join(","))
+/// How many columns a text takes up in letters that are all as wide.
+pub fn width_of(text: &str) -> usize {
+    text.chars().map(columns).sum()
 }
 
-fn place(position: Position, sources: &Sources) -> Option<Fields> {
-    let place = sources.locate(position)?;
-    Some(vec![
-        ("file", quoted(place.name)),
-        ("line", place.line.to_string()),
-        ("column", place.column.to_string()),
-        ("length", place.length.to_string()),
-    ])
-}
-
-fn quoted(text: &str) -> String {
-    let mut quoted = String::from('"');
-    for character in text.chars() {
-        match character {
-            '"' | '\\' => quoted.extend(['\\', character]),
-            '\n' => quoted.push_str("\\n"),
-            '\0'..='\x1f' => quoted.push_str(&format!("\\u{:04x}", character as u32)),
-            _ => quoted.push(character),
+/// A line of code as it is shown, with the part each character plays.
+fn expanded(text: &str, start: usize, role: impl Fn(usize) -> Role) -> Cells {
+    let mut cells = Cells::new();
+    for (at, character) in text.char_indices() {
+        if character == '\t' {
+            let stop = cells.len() + TAB - cells.len() % TAB;
+            cells.resize(stop, (' ', Role::Normal));
+            continue;
+        }
+        let role = role(start + at);
+        cells.push((visible(character), role));
+        match columns(character) {
+            // Nothing can be drawn under it by itself, so it is left out.
+            0 => drop(cells.pop()),
+            2 => cells.push((BESIDE, role)),
+            _ => {}
         }
     }
-    quoted.push('"');
-    quoted
+    cells
+}
+
+/// The parts of a line that have one colour each.
+fn runs(cells: &[(char, Role)]) -> impl Iterator<Item = &[(char, Role)]> {
+    cells.chunk_by(|a, b| a.1 == b.1)
 }

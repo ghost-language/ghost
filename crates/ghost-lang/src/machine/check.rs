@@ -104,6 +104,16 @@ impl Checker {
         self.root = std::path::absolute(directory).unwrap_or_else(|_| directory.into());
     }
 
+    /// Adds a module that programs can import, as [`crate::Interpreter::add_module`] does.
+    /// Nothing of it is called.
+    ///
+    /// # Panics
+    ///
+    /// For the same reasons.
+    pub fn add_module(&mut self, scheme: &'static str, module: crate::host::Module) {
+        self.machine.add_module(scheme, module);
+    }
+
     /// Adds a program that is not in a file, or not yet.
     pub fn add_text(&mut self, name: &str, text: &str) {
         self.guarded(|checker| {
@@ -814,7 +824,7 @@ impl<'a> Declared<'a> {
                 }
                 Known::Module(module) => match module.member(name.symbol)? {
                     ModuleMember::Method(native) => Some(Known::Native(native)),
-                    ModuleMember::Property(_) => None,
+                    _ => None,
                 },
                 _ => None,
             },

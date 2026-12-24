@@ -5,11 +5,15 @@
 //! taken as one piece, however many lines it has.
 
 use crate::history::History;
-use crate::terminal::{self, Raw, Stream};
+use crate::terminal::Raw;
+use ghost_lang::color;
 use std::io::{self, BufRead, IsTerminal, Write};
 
 /// What stands before every line but the first of a piece of text.
 const MORE: &str = ".. ";
+
+/// The width of a terminal that does not say.
+const WIDTH: usize = 80;
 
 /// What a terminal is asked to put around pasted text, and asked to stop.
 const PASTE_ON: &str = "\x1b[?2004h";
@@ -24,7 +28,9 @@ pub fn read(prompt: &str, history: &History) -> io::Result<Option<String>> {
         && std::env::var_os("TERM").is_none_or(|term| term != "dumb");
     if let Some(_raw) = can_edit.then(Raw::new).flatten() {
         write!(out, "{PASTE_ON}")?;
-        let line = edit(prompt, history, &mut keys, &mut out, || terminal::width(Stream::Output));
+        let line = edit(prompt, history, &mut keys, &mut out, || {
+            color::width(&io::stdout()).unwrap_or(WIDTH)
+        });
         write!(out, "{PASTE_OFF}\r\n")?;
         out.flush()?;
         return line;

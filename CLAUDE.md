@@ -45,6 +45,9 @@ use. `heap.rs` is the memory values live in and its collector,
 which works in small steps between instructions. Code that overwrites or removes
 a value inside an object has to tell `Heap::lose`, and code in Rust that calls
 back into the program keeps what it needs in `Machine::hold`.
+`host.rs` is what programs in Rust use to add modules and classes and to call programs:
+`docs/embedding.md` is its page, whose examples run as tests, and Lumen is its largest
+user. `crates/ghost-lang/tests/host.rs` tests it.
 `machine/import.rs` finds and runs the files a program
 imports, and `machine/execute.rs` the text it gives to `ghost.execute()`.
 Everything that is true of an operator, whoever applies it, is in `ops.rs`.
@@ -100,9 +103,10 @@ one that exists. New reports go through `Fault`, one for each mistake.
 Reports: a `Fault` says what kind of failure it is, in a sentence, and where. Code
 that fails because of a value adds `about(part, value)`, which is all the machine
 does. `explain.rs` later reads the source again and works out what the value was
-called, where it came from and what would fix it. `render/drawn.rs` draws that for a
-terminal and `render/plain.rs` writes it for a file or a pipe, which is what
-`conformance/` compares. Messages start lower-case, say "can't", name values with
+called, where it came from and what would fix it. `render/parts.rs` puts that together
+as `Parts`, which `render/drawn.rs` draws for a terminal and Lumen in its window, so
+what a report says is only decided there. `render/plain.rs` writes it for a file or a
+pipe, which is what `conformance/` compares. Messages start lower-case, say "can't", name values with
 their article ("a number") and quote code in backticks. All colour is a `Role` in
 `color.rs`.
 

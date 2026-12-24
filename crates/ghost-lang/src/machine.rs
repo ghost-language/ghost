@@ -24,6 +24,7 @@ use crate::compiler::Strings;
 use crate::display;
 use crate::fault::{Clue, Fault, Frame as TraceFrame, Kind, Part};
 use crate::heap::STOP;
+use crate::host::Host;
 use crate::library::arguments::check_count;
 use crate::library::random::Random;
 use crate::library::{self, Args, Methods, Patterns, Scheme};
@@ -35,8 +36,8 @@ use crate::source::{Position, Sources, Span};
 use crate::suggest::nearest;
 use crate::tree::BinaryOp;
 use crate::value::{
-    Function, Gc, Globals, Heap, Instance, Key, List, Map, Member, Module, Native, Outcome, Str,
-    Value, whole,
+    Function, Gc, Globals, Heap, Instance, Key, List, Map, Member, Module, Native, Outcome, Run,
+    Str, Value, whole,
 };
 use class::Called;
 use import::Files;
@@ -81,7 +82,8 @@ pub(crate) struct Machine {
     pub strings: Strings,
     pub builtins: HashMap<Symbol, Value>,
     /// What can be imported as `scheme:name`.
-    schemes: Vec<Scheme>,
+    pub schemes: Vec<Scheme>,
+    pub host: Host,
     /// What random numbers come from.
     pub random: Random,
     /// The files that have been imported.
@@ -136,6 +138,7 @@ impl Machine {
             signal: heap.signal.clone(),
             builtins,
             schemes: vec![library],
+            host: Host::default(),
             random: Random::default(),
             files: Files::default(),
             session: None,
@@ -171,6 +174,12 @@ impl Machine {
     /// an answer.
     pub fn execute(&mut self, chunk: Rc<Chunk>, globals: Gc<Globals>) -> Outcome {
         let file = self.file(chunk, globals);
+        self.start(Value::Function(file), "the program", &[])
+    }
+
+    /// Calls something with nothing else in progress. `name` is what messages call
+    /// it.
+    pub fn start(&mut self, callee: Value, name: &str, given: &[Value]) -> Outcome {
         // The last program may have been cut short.
         self.frames.clear();
         self.files.forget_unfinished();
@@ -178,8 +187,24 @@ impl Machine {
         self.thrown = None;
         self.callbacks = 0;
         self.stack_start = stack_address();
-        self.enter::<false>(file, 0, 0)?;
-        self.run(0)
+        if given.len() >= self.stack.len() {
+            self.grow(given.len() + 1);
+        }
+        self.stack[1..=given.len()].copy_from_slice(given);
+        match callee {
+            Value::Function(function) if given.len() < function.chunk.required => {
+                Err(library::arguments::too_few(name, given.len(), function.chunk.required))
+            }
+            Value::Function(function) => {
+                self.enter::<false>(function, 0, given.len())?;
+                self.run(0)
+            }
+            Value::Native(native) => {
+                let args = Args { name: native.name, start: 1, count: given.len() };
+                self.call_rust(&native, args)
+            }
+            other => Err(not_callable(other)),
+        }
     }
 
     /// The function that runs a file.
@@ -1164,11 +1189,17 @@ impl Machine {
                     let value = match member {
                         Member::Method(native) => Value::Native(native),
                         Member::Property(get) => get(self)?,
+                        Member::Host(get) => self.read_from_host(get)?,
+                        Member::Class(class) => Value::Maker(class),
                     };
                     self.set(to, value);
                     return Ok(false);
                 }
                 Err(self.no_property(object, name))
+            }
+            Value::Object(host) if let Some(answer) = self.host_property(host, name) => {
+                self.set(to, answer?);
+                Ok(false)
             }
             _ => Err(self.no_property(object, name)),
         }
@@ -1194,7 +1225,15 @@ impl Machine {
         let message = format!("{} has no property `{name}`", object.described());
         let fault = Fault::new(Kind::Property, message).about(Part::Object, object);
         let fault = fault.with_clue(Clue::So(format!("it has no `{name}`")));
-        let methods = self.methods.names_for(object);
+        let methods = match object {
+            Value::Object(host) => self.host_names(host.class, true),
+            _ => self.methods.names_for(object),
+        };
+        if let Value::Object(host) = object
+            && let Some(meant) = nearest(name, self.host_names(host.class, false))
+        {
+            return Box::new(fault.meaning(meant));
+        }
         Box::new(match nearest(name, methods.iter().copied()) {
             _ if matches!(object, Value::Null) => fault,
             _ if methods.contains(&name) => {
@@ -1250,7 +1289,11 @@ impl Machine {
     #[inline(never)]
     fn expect_map(&mut self, register: Reg) -> Outcome<()> {
         match self.get(register) {
-            Value::Map(_) | Value::Instance(_) | Value::Class(_) | Value::Module(_) => Ok(()),
+            Value::Map(_)
+            | Value::Instance(_)
+            | Value::Class(_)
+            | Value::Module(_)
+            | Value::Object(_) => Ok(()),
             value => Err(wrong_pattern(value, "map")),
         }
     }
@@ -1340,12 +1383,20 @@ impl Machine {
     }
 
     #[inline(always)]
-    fn call_rust(&mut self, native: &Native, args: Args) -> Outcome {
+    pub fn call_rust(&mut self, native: &Native, args: Args) -> Outcome {
         check_count(args.name, native.arity, args.count)?;
         let held = self.held.len();
-        let answer = (native.run)(self, args);
+        let answer = match &native.run {
+            Run::Own(run) => run(self, args),
+            Run::Host(run) => self.call_host(run, args),
+        };
         self.held.truncate(held);
         answer
+    }
+
+    /// Reads a property that the host adds to a module.
+    pub(crate) fn read_from_host(&mut self, get: Gc<Native>) -> Outcome {
+        self.call_rust(&get, Args { name: get.name, start: 0, count: 0 })
     }
 
     /// Puts the arguments of a spread call where a call expects them, which can
@@ -1411,6 +1462,12 @@ impl Machine {
                 self.set(first, answer);
                 return Ok(Called::Done);
             }
+            Value::Object(host) => {
+                if let Some(answer) = self.host_method(host, name, start, count) {
+                    self.set(first, answer?);
+                    return Ok(Called::Done);
+                }
+            }
             _ => {}
         }
         self.universal_method(object, first, count, name)
@@ -1461,7 +1518,10 @@ impl Machine {
         let message = format!("{} has no method `{name}`", object.described());
         let fault = Fault::new(Kind::Property, message).about(Part::Object, object);
         let fault = fault.with_clue(Clue::So(format!("it has no `{name}()`")));
-        let methods = self.methods.names_for(object);
+        let methods = match object {
+            Value::Object(host) => self.host_names(host.class, true),
+            _ => self.methods.names_for(object),
+        };
         // A file that was imported whole is a map with functions.
         let entries = match object {
             Value::Map(map) => map.snapshot(),
@@ -1660,6 +1720,14 @@ impl Machine {
         if library::MODULES.contains(&name) {
             let help = format!("`{name}` is not a global — {}", import(name));
             return Box::new(fault.with_help(help));
+        }
+        // The same for a module of the host's.
+        for scheme in &self.schemes[1..] {
+            if scheme.entries.iter().any(|entry| entry.0 == name) {
+                let import = format!("import it: `import \"{}:{name}\"`", scheme.name);
+                let help = format!("`{name}` is not a global — {import}");
+                return Box::new(fault.with_help(help));
+            }
         }
         // A method is not a variable, and it is easy to think it is.
         if let Some(home) = home

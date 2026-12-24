@@ -227,6 +227,8 @@ impl Marker {
             Value::Instance(object) => self.mark(object),
             Value::Date(object) => self.mark(object),
             Value::Duration(object) => self.mark(object),
+            Value::Maker(object) => self.mark(object),
+            Value::Object(object) => self.mark(object),
             Value::Cell(object) => self.mark(object),
             Value::Raised(object) => self.mark(object),
         }
