@@ -1,0 +1,172 @@
+# Embedding Ghost
+
+A program written in Rust can run Ghost programs, call their functions, and give them
+modules and classes of its own. [Lumen](https://github.com/ghost-language/lumen) does all of
+that: it is a game engine whose games are written in Ghost.
+
+```rust
+use ghost_lang::Interpreter;
+
+let mut ghost = Interpreter::new(std::io::stdout());
+ghost.run("hello.gs", "console.log(\"hello\");").unwrap();
+```
+
+`run` takes a name for reports and the text of the program. What the program prints goes to
+the writer. `set_directory` says where its files and imports are, which is otherwise the
+folder the host runs in.
+
+## Calling a program
+
+An interpreter keeps what a program declares, so its functions can be called afterwards, as
+often as you like:
+
+```rust
+use ghost_lang::Interpreter;
+use ghost_lang::host::Value;
+
+let mut ghost = Interpreter::new(std::io::stdout());
+ghost.run("game.gs", "
+    let score = 0;
+    function hit(points) { score += points; return score; }
+").unwrap();
+
+ghost.call("hit", &[Value::Integer(5)]).unwrap();
+assert_eq!(ghost.call("hit", &[Value::Integer(2)]).unwrap(), Value::Integer(7));
+assert!(!ghost.declares("miss"));
+```
+
+A `Value` is a copy of what the program has: `Null`, `Bool`, `Integer`, `Decimal`, `String`,
+`List` or `Map`. `into()` makes one from the Rust type. What can't be copied, such as a
+function, comes as a `Kept`: Ghost holds on to it until you drop it, and `call_kept` calls it.
+
+## Modules
+
+```rust
+use ghost_lang::Interpreter;
+use ghost_lang::host::Module;
+
+let screen = Module::new("screen")
+    .function("area", 2, |call| {
+        let [width, height] = call.numbers()?;
+        Ok((width * height).into())
+    })
+    .function("mode", 1..=2, |call| {
+        let mode = call.one_of(0, &["window", "full"])?;
+        Ok((mode == 1).into())
+    })
+    .property("width", |_| Ok(800.into()));
+
+let mut ghost = Interpreter::new(std::io::stdout());
+ghost.add_module("app", screen);
+ghost.run("main.gs", "
+    import \"app:screen\";
+    console.log(screen.area(screen.width, 2), screen.mode(\"full\"));
+").unwrap();
+```
+
+The number after a function's name is how many arguments it takes: `2`, `1..=2`, or `1..` for
+any number from one. The methods of `call` read an argument, and answer with a report in the
+words Ghost uses everywhere if it is of the wrong kind. `ghost` is the one scheme that is
+taken.
+
+A property is worked out each time a program reads it. A program can't change one.
+
+## Classes
+
+An instance of a host's class is a Rust value. Any type will do:
+
+```rust
+use ghost_lang::Interpreter;
+use ghost_lang::fault::Kind;
+use ghost_lang::host::{Class, Module, Value};
+use std::cell::Cell;
+
+struct Ball {
+    size: Cell<f64>,
+}
+
+let ball = Class::<Ball>::new("Ball", "a ball")
+    .made_by(1, |call| {
+        let size = call.number(0)?;
+        if size <= 0.0 {
+            return Err(call.fault_about(0, Kind::Value, "needs a size above zero").into());
+        }
+        Ok(Ball { size: Cell::new(size) })
+    })
+    .method("grow", 1, |ball, call| {
+        ball.size.set(ball.size.get() + call.number(0)?);
+        Ok(Value::Null)
+    })
+    .property("size", |ball, _| Ok(ball.size.get().into()))
+    .text(|ball| format!("Ball of {}", ball.size.get()));
+
+let mut ghost = Interpreter::new(std::io::stdout());
+ghost.add_module("game", Module::new("world").class(ball));
+ghost.run("main.gs", "
+    import { Ball } from \"game:world\";
+
+    let ball = new Ball(2);
+    ball.grow(1);
+    console.log(ball.size, `${ball}`);
+").unwrap();
+```
+
+`"a ball"` is what reports call an instance: "expects argument 1 to be a ball". A class without
+`made_by` can't be made with `new`, and its instances come from the host, as
+`Value::object(rc)`. `call.object::<Ball>(0)` reads one that is an argument.
+
+Methods get the instance as an `&Rc`, so what changes in it is in a `Cell` or `RefCell`. **Don't
+hold a borrow while you call into Ghost**: the program may call the same method again.
+
+The collector frees an instance some time after the program has lost it. One that holds a file
+or something else that is scarce should have a method that lets go of it. If it holds much
+memory, say how much with `weight`, so that the collector comes round sooner.
+
+## When something fails
+
+`run` and `call` answer with a `Fault`. It is data: what kind of failure it is, a message, where,
+which calls were in flight, and what would help. `render` writes the report that `ghost` shows.
+
+```rust
+use ghost_lang::Interpreter;
+use ghost_lang::color::Profile;
+
+let mut ghost = Interpreter::new(std::io::stdout());
+let faults = ghost.run("main.gs", "let total = 1 + nothing;").unwrap_err();
+assert_eq!(faults[0].message, "there is no variable called `nothing`");
+eprintln!("{}", ghost.render_all(&faults, Profile::Plain));
+```
+
+`Look::detect(&std::io::stderr())` instead of `Profile::Plain` gives what `ghost` would show
+there: the drawn report in a terminal, as wide as it is, and plain text in a file.
+
+A host with a window of its own can draw the report itself. `parts` answers what it says: the
+sentence, the lines of code and what to point at in them, what the values were, the advice and
+the calls.
+
+```rust
+use ghost_lang::Interpreter;
+
+let mut ghost = Interpreter::new(std::io::stdout());
+let faults = ghost.run("main.gs", "let size = \"3\";\nlet area = size * 2;").unwrap_err();
+let parts = ghost.parts(&faults[0]);
+let code = parts.code.unwrap();
+assert_eq!((parts.badge.as_str(), code.line), ("TYPE ERROR", 2));
+
+let mark = &code.marks[0];
+let line = code.lines.iter().find(|line| line.number == mark.line).unwrap();
+assert_eq!(line.between(mark.from, mark.to), "size");
+assert_eq!(mark.label.as_ref().unwrap().what, "string");
+```
+
+A panic in a function of the host becomes a report of an internal error, and the interpreter can
+be used again. `ghost.stopper()` answers something that another thread can stop a program with,
+such as one that never ends. If a program calls `os.exit()`, `exit_status()` has the number.
+
+## Memory and threads
+
+An interpreter belongs to one thread, and so does everything it hands out. Two interpreters
+share nothing.
+
+Memory is tidied in small steps while a program runs. A host with time to spare, such as a game
+that waits for the next frame, can offer it with `collect_for(time)`.

@@ -138,11 +138,9 @@ fn end_if_asked(ghost: &Interpreter) {
 
 /// How reports look on standard error, with a drawing if it can show one.
 fn look(drawing: Layout) -> Look {
-    let profile = Profile::detect(&io::stderr());
-    let is_dumb = env::var_os("TERM").is_some_and(|term| term == "dumb");
-    let can_draw = profile == Profile::Colored || io::stderr().is_terminal() && !is_dumb;
-    let layout = if can_draw { drawing } else { Layout::Plain };
-    Look { layout, profile, width: terminal::width(terminal::Stream::Errors) }
+    let look = Look::detect(&io::stderr());
+    let layout = if look.layout == Layout::Plain { Layout::Plain } else { drawing };
+    Look { layout, ..look }
 }
 
 fn report(ghost: &Interpreter, faults: &[Fault], drawing: Layout) {

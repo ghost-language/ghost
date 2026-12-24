@@ -328,13 +328,6 @@ impl Fault {
         crate::render::report(self, sources, look.into())
     }
 
-    /// What a report says under the code: what was in it, the calls, and last of all
-    /// what would help, each as one sentence. It is for a host that has a report of
-    /// its own.
-    pub fn notes(&self, sources: &Sources) -> Vec<String> {
-        crate::render::notes(self, sources)
-    }
-
     /// The fault on one line, `main.gs:3:12: type error: …`, for tools.
     pub fn summary(&self, sources: &Sources) -> String {
         match self.position.and_then(|position| sources.describe(position)) {

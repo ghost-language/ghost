@@ -77,16 +77,22 @@ impl Role {
 }
 
 /// Something that may be a terminal: standard output, standard error, a file.
-#[cfg(not(windows))]
-pub trait Stream: IsTerminal {}
-#[cfg(not(windows))]
-impl<T: IsTerminal> Stream for T {}
+#[cfg(unix)]
+pub trait Stream: IsTerminal + std::os::fd::AsFd {}
+#[cfg(unix)]
+impl<T: IsTerminal + std::os::fd::AsFd> Stream for T {}
 
 /// Something that may be a terminal: standard output, standard error, a file.
 #[cfg(windows)]
 pub trait Stream: IsTerminal + std::os::windows::io::AsHandle {}
 #[cfg(windows)]
 impl<T: IsTerminal + std::os::windows::io::AsHandle> Stream for T {}
+
+/// Something that may be a terminal: standard output, standard error, a file.
+#[cfg(not(any(unix, windows)))]
+pub trait Stream: IsTerminal {}
+#[cfg(not(any(unix, windows)))]
+impl<T: IsTerminal> Stream for T {}
 
 impl Profile {
     /// The right profile for a stream.
@@ -165,6 +171,75 @@ fn shows_escapes(stream: &impl Stream) -> bool {
             && (mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING != 0
                 || SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0)
     }
+}
+
+/// How many characters fit beside each other on a stream, if it is a terminal that
+/// says.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+pub fn width(stream: &impl Stream) -> Option<usize> {
+    use std::ffi::{c_int, c_ulong};
+    use std::os::fd::AsRawFd;
+
+    unsafe extern "C" {
+        // This is in the C library, which every Rust program on Unix has.
+        fn ioctl(file: c_int, request: c_ulong, ...) -> c_int;
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    const TIOCGWINSZ: c_ulong = 0x5413;
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    const TIOCGWINSZ: c_ulong = 0x4008_7468;
+
+    // Rows and columns, and the same in pixels.
+    let mut size = [0_u16; 4];
+    // SAFETY: this request writes four numbers of this size, and the file is borrowed
+    // from an open stream.
+    let answered = unsafe { ioctl(stream.as_fd().as_raw_fd(), TIOCGWINSZ, size.as_mut_ptr()) } == 0;
+    (answered && size[1] > 0).then(|| size[1].into())
+}
+
+/// How many characters fit beside each other on a stream, if it is a terminal that
+/// says.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn width(stream: &impl Stream) -> Option<usize> {
+    use std::os::windows::io::{AsRawHandle, RawHandle};
+
+    /// What the console says of itself: pairs of columns and rows, the colours, and
+    /// the edges of the window.
+    #[derive(Default)]
+    #[repr(C)]
+    struct Console {
+        size: [i16; 2],
+        cursor: [i16; 2],
+        colours: u16,
+        /// Left, top, right and bottom.
+        window: [i16; 4],
+        largest: [i16; 2],
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetConsoleScreenBufferInfo(console: RawHandle, info: *mut Console) -> i32;
+    }
+
+    let mut console = Console::default();
+    // SAFETY: the handle is borrowed from an open stream, and there is room for what
+    // this writes. It fails on what is not a console.
+    let answered =
+        unsafe { GetConsoleScreenBufferInfo(stream.as_handle().as_raw_handle(), &raw mut console) }
+            != 0;
+    let [left, _, right, _] = console.window;
+    let width = usize::try_from(i32::from(right) - i32::from(left) + 1).ok()?;
+    (answered && width > 1).then_some(width)
+}
+
+/// How many characters fit beside each other on a stream, if it is a terminal that
+/// says.
+#[cfg(not(any(unix, windows)))]
+pub fn width(_: &impl Stream) -> Option<usize> {
+    None
 }
 
 #[cfg(test)]

@@ -121,14 +121,9 @@ impl Value {
         Value::Object(Object(object))
     }
 
-    /// Whether a condition takes it for true: anything but `null`, `false` and an
-    /// empty string.
+    /// Whether a condition takes it for true: anything but `null` and `false`.
     pub fn is_true(&self) -> bool {
-        match self {
-            Value::Null | Value::Bool(false) => false,
-            Value::String(text) => !text.is_empty(),
-            _ => true,
-        }
+        !matches!(self, Value::Null | Value::Bool(false))
     }
 }
 

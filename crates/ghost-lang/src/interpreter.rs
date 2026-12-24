@@ -234,6 +234,11 @@ impl Interpreter {
         fault.render(&self.machine.sources, look)
     }
 
+    /// What a report says of a fault, for a host that draws it itself.
+    pub fn parts(&self, fault: &Fault) -> crate::render::Parts {
+        crate::render::Parts::new(fault, &self.machine.sources)
+    }
+
     /// Everything that is wrong with a program, in one report.
     pub fn render_all(&self, faults: &[Fault], look: impl Into<Look>) -> String {
         crate::render::reports(faults, &self.machine.sources, look.into())

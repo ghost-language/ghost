@@ -4,6 +4,7 @@ use ghost_lang::Interpreter;
 use ghost_lang::color::Profile;
 use ghost_lang::fault::Kind;
 use ghost_lang::host::{Class, Kept, Module, Value};
+use ghost_lang::render::Call;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -223,6 +224,27 @@ fn reports_name_what_the_host_added() {
     ] {
         assert_eq!(answer(text), want, "{text}");
     }
+}
+
+#[test]
+fn a_host_can_draw_a_report_itself() {
+    let program = "let grow = function(ball) {\n    ball.grow(\"big\");\n};\n\ngrow(new Ball(1));";
+    let mut ghost = World::default().interpreter();
+    ghost.run("imports", IMPORTS).expect("the imports work");
+    let faults = ghost.evaluate("main.gs", program).unwrap_err();
+    let parts = ghost.parts(&faults[0]);
+    assert_eq!(parts.badge, "ARGUMENT ERROR");
+    let code = parts.code.expect("it happened somewhere");
+    assert_eq!((code.file.as_str(), code.line), ("main.gs", 2));
+
+    let [Call::Made { name, place, code: Some(call) }] = &parts.calls[..] else {
+        panic!("{:?}", parts.calls);
+    };
+    assert_eq!((name.as_str(), place.as_str(), call.line), ("grow()", "main.gs:5", 5));
+    let line = call.lines.iter().find(|line| line.number == 5).unwrap();
+    assert_eq!(line.between(call.marks[0].from, call.marks[0].to), "grow");
+    let whole: String = line.pieces().into_iter().map(|(_, text, _)| text).collect();
+    assert_eq!(whole, "grow(new Ball(1));");
 }
 
 #[test]

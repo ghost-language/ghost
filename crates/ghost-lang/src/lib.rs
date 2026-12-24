@@ -43,3 +43,8 @@ mod value;
 mod zone;
 
 pub use interpreter::{Interpreter, Stopper};
+
+/// Runs the examples in the page about embedding.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/embedding.md")]
+struct Guide;
