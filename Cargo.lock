@@ -13,21 +13,21 @@ dependencies = [
 
 [[package]]
 name = "ghost-cli"
-version = "0.0.0"
+version = "1.0.0-beta.4"
 dependencies = [
  "ghost-lang",
 ]
 
 [[package]]
 name = "ghost-conformance"
-version = "0.0.0"
+version = "1.0.0-beta.4"
 dependencies = [
  "ghost-lang",
 ]
 
 [[package]]
 name = "ghost-lang"
-version = "0.0.0"
+version = "1.0.0-beta.4"
 dependencies = [
  "jiff",
  "regex",

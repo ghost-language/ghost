@@ -30,6 +30,17 @@ This puts the latest release in `~/.ghost/bin` and says how to add that to your
 `PATH`. Run it again to update. Set `GHOST_VERSION` to install a particular
 version, or `GHOST_HOME` to use another folder. To uninstall, delete `~/.ghost`.
 
+Ghost is moving from Go to Rust, and to a better language on the way. That is what
+versions from `1.0.0-beta.4` on are. Until it is done they are pre-releases, which
+have to be asked for:
+
+```
+curl -fsSL https://github.com/ghost-language/ghost/raw/HEAD/install.sh | GHOST_VERSION=1.0.0-beta.4 sh
+```
+
+`ghost convert` rewrites programs for older versions. It changes the files, so commit
+them first.
+
 If you installed Ghost with Homebrew, remove that one first: the tap no longer
 gets new versions.
 
@@ -43,7 +54,8 @@ Download the archive for your computer from [releases](https://github.com/ghost-
 
 ### Go Install
 
-If you have Go installed, you may use `go install`:
+If you have Go installed, you may use `go install` for a version from before the move
+to Rust:
 
 ```
 go install ghostlang.org/x/ghost
@@ -115,13 +127,13 @@ to build every binary and attach the archives to the release. `install.sh` finds
 them there, by their names and `checksums.txt`. Maintainers do not run GoReleaser
 by hand.
 
-1. Update the internal version reference so it matches the tag you are about to
-   create. The release workflow refuses to publish if the two disagree:
+1. Update the version in `Cargo.toml` so it matches the tag you are about to
+   create, and run `cargo build` for `Cargo.lock`. The release workflow refuses to
+   publish if the two disagree:
 
-   ```go
-   // version/version.go
-
-   const Version = "x.y.z"
+   ```toml
+   [workspace.package]
+   version = "x.y.z"
    ```
 
 2. Merge that change, then create and push the tag:
@@ -133,8 +145,10 @@ by hand.
 
 3. Publish a release for the tag on GitHub, writing whatever notes you want.
    The generated changelog is appended to them. Publishing is what starts the
-   workflow - a draft release does not.
+   workflow - a draft release does not. Mark it as a pre-release if `install.sh`
+   should not install it for everyone.
 
 To exercise the whole pipeline without cutting a tag, run the `Release`
 workflow manually from the Actions tab. It builds and archives everything,
-publishes nothing, and attaches the archives to the run.
+publishes nothing, attaches the archives to the run, and tries most of them on the
+system they are for.

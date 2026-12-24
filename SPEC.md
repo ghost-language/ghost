@@ -167,7 +167,7 @@ or in §14, however firmly it is worded (`RUST.md` D14).
 
 | | |
 |---|---|
-| Version | `0.30.0` (`version/version.go`) |
+| Version | `1.0.0-beta.4` (`Cargo.toml`), the first from the Rust implementation |
 | Stability | Beta, per `README.md` |
 | Release branch | `1.0` |
 | Language | Go (`go 1.21.1`, per `go.mod`) |

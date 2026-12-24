@@ -1,6 +1,6 @@
 [package]
 name = "ghost-conformance"
-version = "0.0.0"
+version.workspace = true
 description = "Runs the same Ghost programs against every implementation and compares what they print"
 edition.workspace = true
 license.workspace = true
