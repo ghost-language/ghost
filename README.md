@@ -150,5 +150,5 @@ by hand.
 
 To exercise the whole pipeline without cutting a tag, run the `Release`
 workflow manually from the Actions tab. It builds and archives everything,
-publishes nothing, attaches the archives to the run, and tries four of them on the
+publishes nothing, attaches the archives to the run, and tries most of them on the
 system they are for.

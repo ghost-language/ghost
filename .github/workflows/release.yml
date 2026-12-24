@@ -117,7 +117,9 @@ jobs:
           - { os: ubuntu-latest, archive: linux_amd64.tar.gz }
           - { os: ubuntu-24.04-arm, archive: linux_arm64.tar.gz }
           - { os: macos-latest, archive: darwin_arm64.tar.gz }
+          - { os: macos-15-intel, archive: darwin_amd64.tar.gz }
           - { os: windows-latest, archive: windows_amd64.zip }
+          - { os: windows-11-arm, archive: windows_arm64.zip }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -146,4 +148,4 @@ jobs:
         name=ghost
         if [ "$RUNNER_OS" = Windows ]; then name=ghost.exe; fi
         "try/$name" -v
-        cargo run --locked --release -p ghost-conformance -- "try/$name" --light
+        cargo run --locked -p ghost-conformance -- "try/$name" --light
