@@ -255,7 +255,8 @@ points at the callee's name, a bad method at the method's name.
 ## Version
 
 Releases are the Rust implementation. Update the version in `Cargo.toml` when releasing;
-README's *Releasing* has the rest. GoReleaser builds every archive, with Zig as the linker.
+README's *Releasing* has the rest. `.github/workflows/release.yml` builds and tries the
+archives, only for macOS until 1.0.
 `version/version.go` is that of the Go implementation, which gets no more releases.
 
 ## Working through SPEC.md §11–15 (the 1.0 gap list)

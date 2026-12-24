@@ -31,8 +31,8 @@ This puts the latest release in `~/.ghost/bin` and says how to add that to your
 version, or `GHOST_HOME` to use another folder. To uninstall, delete `~/.ghost`.
 
 Ghost is moving from Go to Rust, and to a better language on the way. That is what
-versions from `1.0.0-beta.4` on are. Until it is done they are pre-releases, which
-have to be asked for:
+versions from `1.0.0-beta.4` on are. Until it is done they are pre-releases, only for
+macOS, which have to be asked for:
 
 ```
 curl -fsSL https://github.com/ghost-language/ghost/raw/HEAD/install.sh | GHOST_VERSION=1.0.0-beta.4 sh
@@ -122,10 +122,10 @@ $  ghost -i examples/fib.gs
 ## Releasing
 
 Ghost is hosted and distributed through GitHub. Publishing a release on GitHub
-triggers the `Release` workflow, which runs [GoReleaser](https://goreleaser.com)
-to build every binary and attach the archives to the release. `install.sh` finds
-them there, by their names and `checksums.txt`. Maintainers do not run GoReleaser
-by hand.
+triggers the `Release` workflow, which builds Ghost for macOS on both processors,
+tries each archive on a Mac, and attaches them to the release if both pass.
+`install.sh` finds them there, by their names and `checksums.txt`. Other systems come
+back with 1.0; until then, build Ghost there with `cargo build --release`.
 
 1. Update the version in `Cargo.toml` so it matches the tag you are about to
    create, and run `cargo build` for `Cargo.lock`. The release workflow refuses to
@@ -144,11 +144,9 @@ by hand.
    ```
 
 3. Publish a release for the tag on GitHub, writing whatever notes you want.
-   The generated changelog is appended to them. Publishing is what starts the
-   workflow - a draft release does not. Mark it as a pre-release if `install.sh`
-   should not install it for everyone.
+   Publishing is what starts the workflow - a draft release does not. Mark it as a
+   pre-release if `install.sh` should not install it for everyone.
 
-To exercise the whole pipeline without cutting a tag, run the `Release`
-workflow manually from the Actions tab. It builds and archives everything,
-publishes nothing, attaches the archives to the run, and tries most of them on the
-system they are for.
+If that fails, run the `Release` workflow by hand from the Actions tab, with the tag.
+It adds the archives to a release that exists. Without a tag it is a dry run, which
+publishes nothing and attaches the archives to the run.
