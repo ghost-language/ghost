@@ -97,7 +97,11 @@ impl<'a> Declared<'a> {
         };
         let of_class = |class: Gc<Class>, may_extend| {
             let sort = if class.is_enum() { "a case" } else { "an instance" };
-            let said = format!("{sort} of `{}`", class.body.name);
+            let said = match Some(class) {
+                known if known == machine.promise => "a promise".into(),
+                known if known == machine.generator => "a generator".into(),
+                _ => format!("{sort} of `{}`", class.body.name),
+            };
             Thing { kinds: Kinds::NONE, class: Some((class, may_extend)), said }
         };
         match self.tree[id].kind {
@@ -283,7 +287,11 @@ impl<'a> Declared<'a> {
         let functions = self.tree.functions();
         let mut answers = vec![false; functions.len()];
         for statement in self.tree.statements() {
-            let Stmt::Return { value: Some(value), span } = statement else { continue };
+            let (Stmt::Return { value: Some(value), span }
+            | Stmt::Yield { value: Some(value), span }) = statement
+            else {
+                continue;
+            };
             let around = functions.iter().enumerate();
             let around = around.filter(|(_, (_, whole))| contains(*whole, *span));
             let Some((index, (function, _))) =
@@ -293,15 +301,19 @@ impl<'a> Declared<'a> {
             };
             answers[index] = true;
             let Some(wanted) = &function.gives else { continue };
+            // An `async` function gives back what the promise comes to.
+            let is_waited_for = |thing: &Thing| {
+                let class = thing.class.map(|class| class.0);
+                function.is_async && class.is_some() && class == machine.promise
+            };
             if let Some(thing) = self.thing(code, machine, *value)
+                && !is_waited_for(&thing)
                 && self.is_misfit(code, machine, &thing, wanted)
             {
                 let said = wanted.said(names);
-                let message = format!(
-                    "{} has to give back {said}, got {}",
-                    self.called(machine, function),
-                    thing.said
-                );
+                let verb = if function.yields { "yield" } else { "give back" };
+                let called = self.called(machine, function);
+                let message = format!("{called} has to {verb} {said}, got {}", thing.said);
                 found.push((self.tree[*value].whole, Fault::new(Kind::Type, message)));
             }
         }
@@ -313,7 +325,7 @@ impl<'a> Declared<'a> {
             let end = function.body.span.end;
             let is_promise = function.body.span.start == end;
             let may_leave = leaving.iter().any(|span| contains(*whole, *span));
-            if answers || is_promise || may_leave || wanted.takes_null() {
+            if answers || function.yields || is_promise || may_leave || wanted.takes_null() {
                 continue;
             }
             let said = wanted.said(names);

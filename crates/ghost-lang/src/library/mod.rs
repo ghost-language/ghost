@@ -20,6 +20,7 @@ mod number;
 mod os;
 mod path;
 mod pattern;
+pub(crate) mod promise;
 pub(crate) mod random;
 mod reflect;
 pub(crate) mod string;

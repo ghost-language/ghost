@@ -890,6 +890,23 @@ impl Machine {
     }
 
     fn no_member(&self, class: &Class, object: Value, name: Symbol, wish: Wish) -> Box<Fault> {
+        let is_one = |waiting: Option<Gc<Class>>| waiting.is_some_and(|w| w.body == class.body);
+        let waits = match object {
+            Value::Class(_) => None,
+            _ if is_one(self.promise) => Some(("a promise", crate::explain::AWAIT_HELP)),
+            _ if is_one(self.generator) => {
+                Some(("a generator", "`[...it]` makes a list of all its values"))
+            }
+            _ => None,
+        };
+        // What it is says more than which class it is of.
+        if let Some((what, help)) = waits {
+            let sort = if wish == Wish::Call { "method" } else { "property" };
+            let message = format!("{what} has no {sort} `{}`", self.names.text(name));
+            let mut fault = Fault::new(Kind::Property, message);
+            fault.position = self.position();
+            return Box::new(fault.with_help(help));
+        }
         let on_class = matches!(object, Value::Class(_));
         let (table, other) = if on_class {
             (&class.statics, &class.members)

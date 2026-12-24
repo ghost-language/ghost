@@ -489,6 +489,13 @@ impl Compiler<'_> {
                 self.control(id, Some(to));
                 to
             }
+            ExprKind::Await(promise) => {
+                let promise = self.value(*promise, None);
+                self.release(mark);
+                let to = to_or_new(self);
+                self.emit(Op::Await(to, promise), span);
+                to
+            }
             ExprKind::Break | ExprKind::Continue | ExprKind::Throw(_) => {
                 self.control(id, None);
                 to_or_new(self)
@@ -593,7 +600,14 @@ impl Compiler<'_> {
                 }
             }
             _ => {
+                let start = self.here();
                 self.value(id, None);
+                // A variable by itself does nothing, and what is before it is not its own.
+                let chunk = &mut self.building().chunk;
+                let last = chunk.code[start..].last();
+                if matches!(last, Some(Op::Call(..) | Op::CallSpread(_) | Op::Site(_))) {
+                    chunk.dropped.push(chunk.code.len() as u32 - 1);
+                }
             }
         }
         self.release(mark);

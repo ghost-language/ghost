@@ -1,6 +1,7 @@
 //! `ghost:reflect`: what functions and classes say about themselves.
 
 use super::{Args, Functions};
+use crate::bytecode::Nature;
 use crate::class::{Body, Declared, What};
 use crate::fault::Fault;
 use crate::machine::Machine;
@@ -118,6 +119,8 @@ fn members(machine: &mut Machine, args: Args) -> Outcome {
         machine.put_entry(entry, "abstract", Value::Bool(is_promised));
         match declared.what {
             What::Method(function) | What::Required(function) => {
+                let is_async = function.chunk.nature == Nature::Async;
+                machine.put_entry(entry, "async", Value::Bool(is_async));
                 let gives = function.chunk.gives.map(|plan| (function, plan));
                 machine.put_type(entry, gives)?;
                 let parameters = machine.parameters_of(function)?;

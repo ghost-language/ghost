@@ -37,6 +37,18 @@ fn spaces_go_where_they_belong() {
         ("let f=(a:b) :c=>a?b:c;", "let f = (a: b): c => a ? b : c;\n"),
         ("class A{x:b ?;y : c=1;get z() :d{}}", "class A { x: b?; y: c = 1; get z(): d {} }\n"),
         ("a . class . if ( 1 ) [ 2 ];", "a.class.if(1)[2];\n"),
+        (
+            "async function f(){await(a);await[b];await -c}",
+            "async function f() { await (a); await [b]; await -c; }\n",
+        ),
+        ("let f=async(a,b)=>await a ( b ) . c;", "let f = async (a, b) => await a(b).c;\n"),
+        ("let f=async  a=>{await!a};", "let f = async a => { await !a; };\n"),
+        (
+            "let f=function (){yield(1);yield[2];yield-3;yield ;};",
+            "let f = function() { yield (1); yield [2]; yield -3; yield; };\n",
+        ),
+        ("class A{static async  a(){}}", "class A { static async a() {} }\n"),
+        ("a . async ( 1 ) . await;", "a.async(1).await;\n"),
     ]);
 }
 

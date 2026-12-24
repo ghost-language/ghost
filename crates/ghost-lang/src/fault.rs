@@ -80,12 +80,19 @@ pub struct Frame {
     pub position: Option<Position>,
     /// Set where a runaway recursion was folded up.
     pub repeats: Option<Repeats>,
+    /// Whether the place is where the function was waited for, and not where it was called.
+    pub awaited: bool,
 }
 
 impl Frame {
     /// A call to a function, and where it was made.
     pub fn new(name: Option<String>, position: Option<Position>) -> Self {
-        Frame { name, position, repeats: None }
+        Frame { name, position, repeats: None, awaited: false }
+    }
+
+    /// A call to an `async` function, and where what came of it was waited for.
+    pub fn awaited(name: Option<String>, position: Option<Position>) -> Self {
+        Frame { awaited: true, ..Frame::new(name, position) }
     }
 
     fn is_like(&self, other: &Frame) -> bool {
@@ -326,6 +333,9 @@ impl Fault {
         let (kind, text) = match value {
             Value::Instance(instance) => match instance.case() {
                 Some(case) => ("case", case),
+                None if let Some((_, what)) = instance.waits().and_then(|w| w.split_once(' ')) => {
+                    (what, String::new())
+                }
                 None => ("instance", instance.class.body.name.to_string()),
             },
             Value::Class(class) => (kind, class.body.name.to_string()),

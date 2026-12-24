@@ -1,7 +1,7 @@
 //! The types of parameters, of fields and of what functions give back.
 
 use super::Compiler;
-use crate::bytecode::{Check, Met, Op, Reg, Subject, TypePlan};
+use crate::bytecode::{Check, Met, Nature, Op, Reg, Subject, TypePlan};
 use crate::fault::{Fault, Kind};
 use crate::names::Symbol;
 use crate::source::Span;
@@ -98,7 +98,8 @@ impl Compiler<'_> {
         if known.is_some_and(|known| kinds.has(known.0)) {
             return false;
         }
-        if self.building().job == super::Job::Accessor {
+        let building = self.building();
+        if building.job == super::Job::Accessor || building.chunk.nature != Nature::Plain {
             self.expect(register, plan, Subject::Answer, Symbol::THIS, place);
             return false;
         }
@@ -155,7 +156,7 @@ impl Compiler<'_> {
     }
 
     /// The kind of an expression that says it itself, and what to call it.
-    fn known_kind(&self, id: ExprId) -> Option<(Kinds, &'static str)> {
+    pub(super) fn known_kind(&self, id: ExprId) -> Option<(Kinds, &'static str)> {
         let (name, what) = match self.tree[id].kind {
             ExprKind::Null => (Symbol::NULL, "null"),
             ExprKind::Bool(_) => (Symbol::BOOLEAN, "a boolean"),

@@ -20,7 +20,7 @@ use options::Options;
 use std::io::IsTerminal;
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use std::{env, fs, io, panic, process};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -116,6 +116,7 @@ fn main() -> ExitCode {
 fn prompt(ghost: &mut Interpreter, name: &str) -> ExitCode {
     // What a script is given is not what somebody typed.
     let mut history = if io::stdin().is_terminal() { History::load() } else { History::default() };
+    let mut last = Instant::now();
     loop {
         let line = match editor::read(">> ", &history) {
             Ok(Some(line)) => line,
@@ -129,7 +130,15 @@ fn prompt(ghost: &mut Interpreter, name: &str) -> ExitCode {
             continue;
         }
         history.add(&line);
+        // What was waiting has had time to go on while somebody was typing.
+        let mut time = last.elapsed();
+        while let Err(faults) = ghost.turn(time) {
+            report(ghost, &faults, Layout::Quiet);
+            time = Duration::ZERO;
+        }
+        end_if_asked(ghost);
         let outcome = ghost.evaluate(name, &line);
+        last = Instant::now();
         end_if_asked(ghost);
         match outcome {
             Ok(Some(answer)) => println!("{answer}"),

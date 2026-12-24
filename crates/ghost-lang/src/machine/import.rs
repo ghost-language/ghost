@@ -76,6 +76,24 @@ impl Files {
         self.tested = path.and_then(|path| Some(path.parent()?.to_owned()));
     }
 
+    /// Whether some file is being imported.
+    pub fn is_importing(&self) -> bool {
+        !self.running.is_empty()
+    }
+
+    /// Takes the imports of a program that waits out of those that are being run, which are
+    /// all but the first few.
+    pub fn set_aside(&mut self, first: usize) -> Vec<(usize, Symbol)> {
+        self.running.split_off(first)
+    }
+
+    /// Puts them back, and answers how many there were before them.
+    pub fn go_on(&mut self, imports: &[(usize, Symbol)]) -> usize {
+        let first = self.running.len();
+        self.running.extend(imports);
+        first
+    }
+
     /// The folder of the program, which is the current one if nobody said.
     pub fn root(&mut self) -> &Path {
         if self.root.as_os_str().is_empty() {
@@ -219,7 +237,7 @@ impl Machine {
         };
         let chunk = compiler::compile(&tree.expect("it is right"), Whole::File, &globals, around);
         let outcome = self.execute(chunk.expect("it is right"), globals);
-        outcome.expect("nothing in it fails");
+        outcome.expect("nothing in it fails, or waits");
         let place = globals.find(self.names.intern(name)).expect("it is declared");
         // SAFETY: that is one of its places.
         unsafe { *globals.at(place) }

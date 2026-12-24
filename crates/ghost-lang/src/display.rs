@@ -131,7 +131,12 @@ impl Writer<'_> {
     /// `"1"` and `1` can be told apart.
     fn nested(&mut self, value: Value) -> Outcome<()> {
         match value {
-            Value::Unset | Value::Null | Value::Cell(_) | Value::Raised(_) => {
+            Value::Unset
+            | Value::Null
+            | Value::Cell(_)
+            | Value::Raised(_)
+            | Value::Promise(_)
+            | Value::Generator(_) => {
                 self.out.push_str("null");
             }
             Value::Bool(value) => self.out.push_str(if value { "true" } else { "false" }),

@@ -5,6 +5,7 @@
 //! instance has.
 
 use super::Args;
+use crate::class::Class;
 use crate::fault::{Fault, Kind};
 use crate::heap::{Marker, Trace};
 use crate::machine::Machine;
@@ -97,16 +98,28 @@ fn raised(machine: &mut Machine, args: Args) -> Gc<Raised> {
 impl Machine {
     /// Makes the class, once everything else is there.
     pub fn make_error_class(&mut self) {
-        let mut helpers = std::collections::HashMap::new();
-        for &(name, full, arity, run) in FUNCTIONS {
+        self.error = Some(self.make_own_class("Error", CLASS, FUNCTIONS));
+    }
+
+    /// Makes a class that is written in Ghost and there without an import, whose code can
+    /// call some functions that nothing else can.
+    pub fn make_own_class(
+        &mut self,
+        name: &'static str,
+        text: &str,
+        functions: super::Functions,
+    ) -> Gc<Class> {
+        // It can use those that were made before it as well.
+        let mut helpers = self.builtins.clone();
+        for &(name, full, arity, run) in functions {
             let native = Native { name: full, arity, run: Run::Own(run) };
             helpers.insert(self.names.intern(name), Value::Native(self.heap.add_permanent(native)));
         }
-        let class = self.run_hidden("Error", CLASS, &helpers);
+        let class = self.run_hidden(name, text, &helpers);
         let Value::Class(class) = class else { unreachable!("it is a class") };
-        self.error = Some(class);
-        let name = self.names.intern("Error");
+        let name = self.names.intern(name);
         self.builtins.insert(name, Value::Class(class));
+        class
     }
 
     /// Whether an instance is one of `Error` or of a class that extends it.
