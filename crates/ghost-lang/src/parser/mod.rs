@@ -32,9 +32,10 @@ pub fn parse(sources: &Sources, source: SourceId, names: &mut Names) -> Result<T
     read(Parser::new(Scanner::new(sources, source, names))).map(|read| read.0)
 }
 
-/// What a program from before 1.0 leaves unsaid.
+/// How a program is written, where the tree does not say. The first of these are for
+/// `ghost convert`, the last for `ghost fmt`.
 #[derive(Default)]
-pub(crate) struct Unsaid {
+pub(crate) struct Notes {
     /// Where each `;` that was left out belongs.
     pub semicolons: Vec<u32>,
     /// Where a loop names a variable without a `let`.
@@ -45,6 +46,25 @@ pub(crate) struct Unsaid {
     pub imported: Vec<Span>,
     /// Where each statement of the file itself begins.
     pub starts: Vec<u32>,
+    /// Where a `;` was left out after the answer of a block, as in `{ x * 2 }`.
+    pub answers: Vec<u32>,
+    /// Where each `;` is that ends nothing, as in `if (a) { };`.
+    pub idle: Vec<u32>,
+    /// Where each `}` is that comes right after the last case of an enum.
+    pub cases: Vec<u32>,
+    /// Where each statement, each member and each case begins, in no order.
+    pub statements: Vec<u32>,
+    /// Where each `{` is that such things stand in.
+    pub blocks: Vec<u32>,
+}
+
+/// Reads a source, and notes how it is written.
+pub(crate) fn parse_noting(
+    sources: &Sources,
+    source: SourceId,
+    names: &mut Names,
+) -> Result<Notes, Vec<Fault>> {
+    read(Parser::new(Scanner::new(sources, source, names))).map(|read| read.1)
 }
 
 /// Reads a program from before 1.0, which made its variables by assigning to them
@@ -53,11 +73,11 @@ pub(crate) fn parse_older(
     sources: &Sources,
     source: SourceId,
     names: &mut Names,
-) -> Result<(Tree, Unsaid), Vec<Fault>> {
+) -> Result<(Tree, Notes), Vec<Fault>> {
     read(Parser { older: true, ..Parser::new(Scanner::new(sources, source, names)) })
 }
 
-fn read(mut parser: Parser<'_>) -> Result<(Tree, Unsaid), Vec<Fault>> {
+fn read(mut parser: Parser<'_>) -> Result<(Tree, Notes), Vec<Fault>> {
     let body = parser.program();
 
     let mut faults = parser.scanner.faults().to_vec();
@@ -73,8 +93,8 @@ fn read(mut parser: Parser<'_>) -> Result<(Tree, Unsaid), Vec<Fault>> {
             "something could not be read and nobody said so"
         );
         let source = parser.scanner.source();
-        let Parser { expressions, exports, stars, unsaid, .. } = parser;
-        Ok((Tree { source, body, exports, stars, expressions }, unsaid))
+        let Parser { expressions, exports, stars, notes, .. } = parser;
+        Ok((Tree { source, body, exports, stars, expressions }, notes))
     } else {
         Err(faults)
     }
@@ -103,11 +123,16 @@ struct Parser<'a> {
     gave_up_after: Option<usize>,
     /// Whether this is a program from before 1.0.
     older: bool,
-    unsaid: Unsaid,
+    notes: Notes,
     /// The short function that was read last.
     after_arrow: Option<ExprId>,
     /// How many faults there were when a statement was last given up.
     recovered: usize,
+    /// Whether what is read next is a statement of its own, so that nothing gets its
+    /// value.
+    is_statement: bool,
+    /// Whether the block being read gives something its value.
+    gives_value: bool,
     /// How many missing `;` were reported.
     unended_count: usize,
 }
@@ -135,9 +160,11 @@ impl<'a> Parser<'a> {
             assigned: None,
             gave_up_after: None,
             older: false,
-            unsaid: Unsaid::default(),
+            notes: Notes::default(),
             after_arrow: None,
             recovered: 0,
+            is_statement: false,
+            gives_value: false,
             unended_count: 0,
         }
     }
@@ -288,7 +315,7 @@ impl<'a> Parser<'a> {
     fn program(&mut self) -> Block {
         let mut block = Block::default();
         while !self.at(TokenKind::EndOfFile) {
-            self.unsaid.starts.push(self.current.span.start);
+            self.notes.starts.push(self.current.span.start);
             self.next_statement(&mut block, false);
         }
         block.span.end = self.current.span.end;
@@ -298,6 +325,7 @@ impl<'a> Parser<'a> {
     /// Reads a statement and its `;`, stopping on what follows.
     fn next_statement(&mut self, block: &mut Block, in_block: bool) {
         let reported = self.faults.len();
+        self.notes.statements.push(self.current.span.start);
         let statement = self.statement();
         if self.faults.len() == reported {
             self.end_statement(&statement);
@@ -371,6 +399,7 @@ impl<'a> Parser<'a> {
     fn block(&mut self) -> Block {
         let open = self.current.span;
         let mut block = Block { span: open, ..Block::default() };
+        self.notes.blocks.push(open.start);
         self.blocks += 1;
         if self.enter() {
             self.advance();
@@ -404,6 +433,7 @@ impl<'a> Parser<'a> {
             TokenKind::Let | TokenKind::Const => self.declaration(),
             TokenKind::Export => self.export(),
             _ if self.at_block_statement() => {
+                self.is_statement = true;
                 let read = self.prefix();
                 Stmt::Expression(read.unwrap_or_else(|| self.missing()))
             }
@@ -424,21 +454,26 @@ impl<'a> Parser<'a> {
 
     /// Takes the `;` after a statement, or reports that there is none.
     fn end_statement(&mut self, statement: &Stmt) {
+        let ends_with_block = self.at(TokenKind::RightBrace) && self.ends_with_block(statement);
         if self.next_is(TokenKind::Semicolon) {
             self.advance();
+            if ends_with_block {
+                self.notes.idle.push(self.current.span.start);
+            }
             return;
         }
         if self.at(TokenKind::Semicolon) || self.ends_with_block(statement) {
             return;
         }
-        if self.older {
+        let closes = self.next_is(TokenKind::RightBrace);
+        if self.older || closes || self.next_is(TokenKind::EndOfFile) {
             // `{ x * 2 }` is as good without one.
-            let is_answer = matches!(statement, Stmt::Expression(id)
-                if !matches!(self.kind(*id), ExprKind::Call { .. } | ExprKind::Method { .. }));
-            let closes = self.next_is(TokenKind::RightBrace) && !self.next_starts_a_line();
-            if !(is_answer && closes) {
-                self.unsaid.semicolons.push(self.current.span.end);
-            }
+            let is_answer = matches!(statement, Stmt::Expression(id) if self.gives_value
+                || !matches!(self.kind(*id), ExprKind::Call { .. } | ExprKind::Method { .. }));
+            let is_bare = is_answer && closes && !self.next_starts_a_line();
+            let notes = &mut self.notes;
+            let place = if is_bare { &mut notes.answers } else { &mut notes.semicolons };
+            place.push(self.current.span.end);
         } else {
             self.need_semicolon();
         }
@@ -462,12 +497,8 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Reports that the current token should be followed by a `;`, unless it is the
-    /// last of its block or of the text.
+    /// Reports that the current token should be followed by a `;`.
     fn need_semicolon(&mut self) {
-        if matches!(self.next.kind, TokenKind::RightBrace | TokenKind::EndOfFile) {
-            return;
-        }
         let is_assignment = self.next_is(TokenKind::Equal) || self.compound().is_some();
         if is_assignment {
             self.report_assignment(self.next.span);

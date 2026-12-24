@@ -67,7 +67,7 @@ or `readonly` is a field, and is set before the body runs:
 
 ```ghost
 class Point {
-    constructor(public x, public y = 0) { }
+    constructor(public x, public y = 0) {}
 }
 
 console.log(new Point(3).x); // 3
@@ -84,7 +84,7 @@ Every member can be used by everyone, unless it says otherwise.
 class Account {
     private balance = 0;
 
-    constructor(readonly owner) { }
+    constructor(readonly owner) {}
 
     deposit(amount) {
         if (amount > 0) { this.balance += amount; }
@@ -109,7 +109,7 @@ outside they look like a field.
 
 ```ghost
 class Temperature {
-    constructor(public celsius) { }
+    constructor(public celsius) {}
 
     get fahrenheit() { return this.celsius * 9 / 5 + 32; }
     set fahrenheit(value) { this.celsius = (value - 32) * 5 / 9; }
@@ -133,7 +133,7 @@ class Color {
 
     static gray(level) { return new Color(level, level, level); }
 
-    constructor(readonly red, readonly green, readonly blue) { }
+    constructor(readonly red, readonly green, readonly blue) {}
 }
 
 console.log(Color.gray(128).red, Color.black.blue); // 128 0
@@ -148,7 +148,7 @@ A class that extends another has everything the other has, and can replace metho
 
 ```ghost
 class Animal {
-    constructor(readonly name) { }
+    constructor(readonly name) {}
 
     speak() { return "..."; }
 }
@@ -180,7 +180,7 @@ abstract class Shape {
 }
 
 class Square extends Shape {
-    constructor(private side) { }
+    constructor(private side) {}
 
     area() { return this.side * this.side; }
 }
@@ -193,7 +193,7 @@ Forgetting one is reported where the class is declared, and not when somebody ca
 ```ghost
 abstract class Shape { area(); }
 
-class Circle extends Shape { } // type error: class `Circle` leaves out `area()` from `Shape`
+class Circle extends Shape {} // type error: class `Circle` leaves out `area()` from `Shape`
 ```
 
 ## Interfaces
@@ -247,8 +247,8 @@ implements it or uses it.
 
 ```ghost
 interface Drawable { draw(); }
-class Shape { }
-class Circle extends Shape implements Drawable { draw() { } }
+class Shape {}
+class Circle extends Shape implements Drawable { draw() {} }
 
 let thing = new Circle();
 console.log(thing is Circle, thing is Shape, thing is Drawable, 5 is Shape);
@@ -260,8 +260,8 @@ if (!(thing is Shape)) { console.log("something else"); }
 A `switch` can choose by type in the same way. It takes the first `case` that is true:
 
 ```ghost
-class Circle { constructor(readonly radius) { } }
-class Square { constructor(readonly side) { } }
+class Circle { constructor(readonly radius) {} }
+class Square { constructor(readonly side) {} }
 
 let area = shape => switch (shape) {
     case is Circle { 3 * shape.radius * shape.radius }
@@ -279,15 +279,15 @@ a template or joined.
 
 ```ghost
 class Point {
-    constructor(public x, public y) { }
+    constructor(public x, public y) {}
 
     toString() { return `(${this.x}, ${this.y})`; }
 }
 
 let point = new Point(1, 2);
-console.log(point);              // (1, 2)
-console.log([point, point]);     // [(1, 2), (1, 2)]
-console.log(`Go to ${point}`);   // Go to (1, 2)
+console.log(point);            // (1, 2)
+console.log([point, point]);   // [(1, 2), (1, 2)]
+console.log(`Go to ${point}`); // Go to (1, 2)
 ```
 
 ## Sharing classes between files
@@ -298,7 +298,7 @@ the class and `export` about the file, so neither changes the other.
 ```ghost
 // shapes.gs
 export interface Drawable { draw(canvas); }
-export class Circle implements Drawable { draw(canvas) { } }
+export class Circle implements Drawable { draw(canvas) {} }
 ```
 
 ```ghost

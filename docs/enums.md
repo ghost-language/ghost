@@ -8,9 +8,9 @@ enum State { Idle, Running, Done }
 
 let state = State.Idle;
 
-console.log(state);                  // State.Idle
-console.log(state == State.Idle);    // true
-console.log(state is State);         // true
+console.log(state);               // State.Idle
+console.log(state == State.Idle); // true
+console.log(state is State);      // true
 ```
 
 A string that is spelled wrong is only another string. A case that is spelled wrong is

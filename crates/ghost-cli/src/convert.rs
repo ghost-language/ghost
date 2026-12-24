@@ -1,27 +1,21 @@
 //! `ghost convert`, which rewrites programs from before 1.0.
 
+use crate::files::{self, count};
 use crate::{complain, look};
 use ghost_lang::convert::{Converted, convert as rewrite};
 use ghost_lang::render::Layout;
 use std::collections::HashSet;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::{fs, io};
 
 /// Rewrites files, and every program in folders. One that cannot be read as a
 /// program is reported and left alone.
 pub fn convert(paths: &[String]) -> ExitCode {
-    let mut files = Vec::new();
-    for path in paths {
-        if let Err(why) = gather(Path::new(path), &mut files) {
-            complain(&format!("could not read {path}: {why}"));
-            return ExitCode::FAILURE;
-        }
-    }
-    if files.is_empty() {
-        complain("there is nothing to convert: name a file or a folder");
-        return ExitCode::from(2);
-    }
+    let files = match files::programs(paths, "convert") {
+        Ok(files) => files,
+        Err(status) => return status,
+    };
 
     let look = look(Layout::Drawn);
     let read = |path: &PathBuf, offers_everything| -> Result<(String, Converted), String> {
@@ -62,33 +56,10 @@ pub fn convert(paths: &[String]) -> ExitCode {
             }
         }
     }
-    let count = |count, what: &str| match count {
-        1 => format!("1 file {what}"),
-        _ => format!("{count} files {what}"),
-    };
     println!("{}", count(changed, "converted"));
     if failed > 0 {
         println!("{}", count(failed, "left as before"));
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
-}
-
-fn gather(path: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
-    if !path.is_dir() {
-        fs::metadata(path)?;
-        files.push(path.to_owned());
-        return Ok(());
-    }
-    let mut entries = fs::read_dir(path)?.collect::<io::Result<Vec<_>>>()?;
-    entries.sort_by_key(|entry| entry.file_name());
-    for entry in entries {
-        let (path, kind) = (entry.path(), entry.file_type()?);
-        if kind.is_dir() && !entry.file_name().to_string_lossy().starts_with('.') {
-            gather(&path, files)?;
-        } else if kind.is_file() && path.extension().is_some_and(|extension| extension == "gs") {
-            files.push(path);
-        }
-    }
-    Ok(())
 }

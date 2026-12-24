@@ -41,7 +41,7 @@ pub fn convert(
     let look = look.into();
     let shown = |sources: &Sources, faults: Vec<Fault>| reports(&faults, sources, look);
     let source = sources.add(name, text);
-    let (tree, unsaid) = parser::parse_older(&sources, source, &mut names)
+    let (tree, notes) = parser::parse_older(&sources, source, &mut names)
         .map_err(|faults| shown(&sources, faults))?;
 
     let mut walk = Walk {
@@ -63,12 +63,12 @@ pub fn convert(
         })
         .collect();
 
-    let mut edits: Vec<(u32, &str)> = unsaid.semicolons.iter().map(|at| (*at, ";")).collect();
-    edits.extend(unsaid.imported.iter().flat_map(|names| [(names.start, "{ "), (names.end, " }")]));
+    let mut edits: Vec<(u32, &str)> = notes.semicolons.iter().map(|at| (*at, ";")).collect();
+    edits.extend(notes.imported.iter().flat_map(|names| [(names.start, "{ "), (names.end, " }")]));
     // What it takes out it adds as nothing, and goes on after it.
-    edits.extend(unsaid.functions.iter().map(|word| (word.start, "")));
+    edits.extend(notes.functions.iter().map(|word| (word.start, "")));
     if offers_everything && tree.exports.is_empty() && tree.stars.is_empty() {
-        let statements = tree.body.statements.iter().zip(&unsaid.starts);
+        let statements = tree.body.statements.iter().zip(&notes.starts);
         let declares = |statement: &Stmt, start: &u32| match statement {
             Stmt::Expression(id) => match &tree[*id].kind {
                 ExprKind::Function(function) => function.name.is_some(),
@@ -81,7 +81,7 @@ pub fn convert(
         let offered = statements.filter(|(statement, start)| declares(statement, start));
         edits.extend(offered.map(|(_, start)| (*start, "export ")));
     }
-    edits.extend(added.iter().chain(&unsaid.loops).map(|at| (*at, "let ")));
+    edits.extend(added.iter().chain(&notes.loops).map(|at| (*at, "let ")));
     edits.extend(apart.iter().map(|(at, made)| (*at, made.as_str())));
     // The order they were added in is the order they are written in at one place.
     edits.sort_by_key(|edit| edit.0);

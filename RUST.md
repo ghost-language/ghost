@@ -657,7 +657,7 @@ abstract class Shape implements Drawable {
 
     constructor(public x = 0, public y = 0) { Shape.count++; }
 
-    area();                                 // no body: a subclass provides it
+    area(); // no body: a subclass provides it
 }
 
 export class Rect extends Shape {
@@ -672,7 +672,7 @@ export class Rect extends Shape {
     draw(canvas) { canvas.fill(this.x, this.y, this.w, this.h); }
 }
 
-Rect.square(10) is Drawable;                // true
+Rect.square(10) is Drawable; // true
 ```
 
 - **Everything in a class is public unless it says `private`.** `public` can be
@@ -1203,7 +1203,7 @@ Each phase ends on a check that either passes or does not.
 | **4b. Variables and statements** *(done)* | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
 | **4b½. Error reports** *(done)* | *What the terminal shows* in §6, but for what needs `ghost test` and `ghost check`. | What fails in the suite, and where, is as before, and each change of wording was compared. Every failure in the suite can be drawn at any width. |
 | **4c. Classes** *(done)* | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
-| **4d. The rest of the language** | *The rest of the language* in §6 *(done)*. Then `fmt`, `check` and `test`. | The same. |
+| **4d. The rest of the language** | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` and `test`. | The same. |
 | **4d½. Types** | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
 | **4f. The library** | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |

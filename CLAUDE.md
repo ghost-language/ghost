@@ -49,8 +49,13 @@ back into the program keeps what it needs in `Machine::hold`.
 imports, and `machine/execute.rs` the text it gives to `ghost.execute()`.
 Everything that is true of an operator, whoever applies it, is in `ops.rs`.
 `convert.rs` is `ghost convert`, which turns programs from before 1.0 into ones
-with `let` and `;`. The parser reads those in its `older` mode, and notes in `Unsaid`
+with `let` and `;`. The parser reads those in its `older` mode, and notes in `Notes`
 what has to be added or taken out.
+`format.rs` is `ghost fmt`. It writes the tokens again, with what the parser put in
+`Notes` about blocks and statements, and compares the result with the original before it
+answers. Where a line ends is the author's. New syntax needs a look at `needs_space` and
+a row in `tests/formatting.rs`; `docs/formatting.md` is the page. Run it on `examples/`
+and `benchmarks/` after changing them.
 
 In a class, `private`, `static`, `readonly`, `get`, `set`, `abstract`, `interface`,
 `implements` and `is` are names that the parser takes for words only where they can
@@ -152,7 +157,7 @@ trait Loud {
 }
 
 class Animal {
-    legs = 4;                       // per-instance field
+    legs = 4; // per-instance field
 
     constructor(name) {
         this.name = name;

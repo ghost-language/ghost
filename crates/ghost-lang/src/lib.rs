@@ -22,6 +22,7 @@ mod date;
 mod display;
 mod explain;
 pub mod fault;
+pub mod format;
 mod heap;
 mod highlight;
 mod interpreter;

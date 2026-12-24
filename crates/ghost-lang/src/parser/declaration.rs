@@ -121,7 +121,9 @@ impl Parser<'_> {
     /// to `this` are not those of a constructor around it.
     fn function_body(&mut self) -> Block {
         let (loops, assigned) = (std::mem::take(&mut self.loops), self.assigned.take());
+        let around = std::mem::take(&mut self.gives_value);
         let body = self.block();
+        self.gives_value = around;
         (self.loops, self.assigned) = (loops, assigned);
         body
     }
@@ -248,10 +250,10 @@ impl Parser<'_> {
     fn type_declaration(&mut self, sort: Sort) -> Option<ExprKind> {
         let (name, parent, interfaces) = self.type_heading(sort)?;
         // The braces are a level too, as those of a block are.
-        let around = self.assigned.take();
+        let (around, gives) = (self.assigned.take(), std::mem::take(&mut self.gives_value));
         let members = if self.enter() { self.members(sort, name) } else { None };
         self.leave();
-        self.assigned = around;
+        (self.assigned, self.gives_value) = (around, gives);
         let members = members?;
         Some(match sort {
             Sort::Class | Sort::Abstract => {
@@ -314,6 +316,7 @@ impl Parser<'_> {
             return None;
         }
         let open = self.current.span;
+        self.notes.blocks.push(open.start);
         let mut members: Vec<Member> = Vec::new();
         // What only the constructor declares comes after the rest.
         let (mut given, mut assigned) = (Vec::new(), Vec::new());
@@ -331,6 +334,7 @@ impl Parser<'_> {
                 return None;
             }
             self.bodies += 1;
+            self.notes.statements.push(self.current.span.start);
             let member = self.member_declaration(sort, name, &mut given, &mut assigned);
             self.bodies -= 1;
             let Some(member) = member else {
@@ -343,6 +347,7 @@ impl Parser<'_> {
             }
             if member.function().is_some() && self.next_is(TokenKind::Semicolon) {
                 self.advance();
+                self.notes.idle.push(self.current.span.start);
             }
             members.push(member);
             self.advance();
@@ -367,10 +372,18 @@ impl Parser<'_> {
         ];
         // The names and values so far, and whether the value is written.
         let mut known: Vec<(Symbol, String, bool)> = Vec::new();
+        let mut starts_a_line = false;
         while !self.at(RightBrace) && !self.at(EndOfFile) {
             if self.at(Semicolon) {
+                let end = self.current.span.start;
                 self.advance();
+                if self.at(RightBrace) {
+                    self.notes.idle.push(end);
+                }
                 break;
+            }
+            if starts_a_line || known.is_empty() {
+                self.notes.statements.push(self.current.span.start);
             }
             let is_word = self.at(Name)
                 && self.next_is(Name)
@@ -422,6 +435,7 @@ impl Parser<'_> {
             members.push(Member { kind, private: false, is_static: true, readonly: true });
             self.advance();
             if self.at(Comma) {
+                starts_a_line = self.next_starts_a_line();
                 self.advance();
             } else if self.at(Name) {
                 if !self.next_is(LeftParen) {
@@ -431,6 +445,9 @@ impl Parser<'_> {
                 self.expected("`,` or `}` after a case", self.current);
                 return None;
             }
+        }
+        if self.at(RightBrace) {
+            self.notes.cases.push(self.current.span.start);
         }
         if known.is_empty() && !self.at(EndOfFile) {
             let of = self.text(of.symbol);
@@ -543,7 +560,7 @@ impl Parser<'_> {
             let word = self.current.span;
             self.advance();
             if self.older {
-                self.unsaid.functions.push(word);
+                self.notes.functions.push(word);
             } else {
                 let name = self.current.span.of(self.scanner.text());
                 let help = format!("leave it out: `{name}(…) {{…}}`");
@@ -762,8 +779,10 @@ impl Parser<'_> {
     fn end_member(&mut self) {
         if self.next_is(TokenKind::Semicolon) {
             self.advance();
-        } else if self.older {
-            self.unsaid.semicolons.push(self.current.span.end);
+        } else if self.older
+            || matches!(self.next.kind, TokenKind::RightBrace | TokenKind::EndOfFile)
+        {
+            self.notes.semicolons.push(self.current.span.end);
         } else {
             self.need_semicolon();
         }

@@ -38,6 +38,8 @@ macOS, which have to be asked for:
 curl -fsSL https://github.com/ghost-language/ghost/raw/HEAD/install.sh | GHOST_VERSION=1.0.0-beta.4 sh
 ```
 
+`ghost fmt` writes programs in one style: see [Formatting](docs/formatting.md).
+
 `ghost convert` rewrites programs for older versions. It changes the files, so commit
 them first.
 

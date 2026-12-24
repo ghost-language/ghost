@@ -11,7 +11,7 @@ for (let key, value in bob) {
 
 let foobar = {
     "name": "Ghost",
-    "type": "Language"
+    "type": "Language",
 };
 
 for (let key, value in foobar) {

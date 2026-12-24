@@ -1,7 +1,7 @@
 export interface Speaker { speak(); }
 
 export abstract class Animal implements Speaker {
-    constructor(readonly name) { }
+    constructor(readonly name) {}
 
     sound();
 
