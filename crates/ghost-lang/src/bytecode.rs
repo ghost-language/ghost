@@ -12,7 +12,7 @@
 use crate::class::Site;
 use crate::names::Symbol;
 use crate::source::{Position, SourceId, Span};
-use crate::tree::{BinaryOp, LogicalOp, Name, Sort};
+use crate::tree::{BinaryOp, Name, Sort};
 use crate::value::Value;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -25,13 +25,6 @@ pub(crate) const MAX_REGISTERS: usize = Reg::MAX as usize - 1;
 
 /// Stands where an instruction could name a register and does not.
 pub(crate) const NO_REGISTER: Reg = Reg::MAX;
-
-/// Which side of an operator a value is on.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Side {
-    Left,
-    Right,
-}
 
 /// An instruction. Where it writes comes first.
 ///
@@ -96,8 +89,6 @@ pub(crate) enum Op {
     Negate(Reg, Reg),
     /// Adds or takes away one, in place.
     Step(Reg, bool),
-    /// Faults unless the operand of `and` or `or` is a boolean.
-    Logical(Reg, LogicalOp, Side),
 
     // Jumps
     Jump(i32),
@@ -523,7 +514,6 @@ impl Op {
             | Op::Share(a)
             | Op::Renew(a)
             | Op::Step(a, _)
-            | Op::Logical(a, ..)
             | Op::Map(a)
             | Op::ExpectMap(a)
             | Op::Function(a, _) => registers[0].0 = a,

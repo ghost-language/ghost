@@ -8,7 +8,7 @@
 import "ghost:math";
 import "ghost:random";
 
-math.randomSeed(7);
+random.seed(7);
 
 function sigmoid(z) { return 1 / (1 + math.exp(z * -1)); }
 function sigmoidSlope(a) { return a * (1 - a); }

@@ -24,13 +24,13 @@ class Ada {
         "me": "you"
     };
 
-    function load(knowledge) {
+    load(knowledge) {
         this.knowledge = knowledge;
 
         return this;
     }
 
-    function respond(text = "") {
+    respond(text = "") {
         console.log("responding to: " + text + "...");
         let foundMatch = false;
 
@@ -45,10 +45,11 @@ class Ada {
             if (text.toLowerCase().matches(knowledge.pattern) and foundMatch == false) {
                 foundMatch = true;
                 let matches    = text.toLowerCase().findAll(knowledge.pattern);
-                let response   = knowledge.responses[random.range(knowledge.responses.length())];
+                let last       = knowledge.responses.length() - 1;
+                let response   = knowledge.responses[random.integer(0, last)];
 
                 for (let index, match in matches) {
-                    response = response.replace("{" + index + "}", this.reflect(match));
+                    response = response.replace(`{${index}}`, this.reflect(match));
                 }
 
                 console.log("== " + response);
@@ -56,7 +57,7 @@ class Ada {
         }
     }
 
-    function reflect(text) {
+    reflect(text) {
         let words = text.split(" ");
 
         for (let index, word in words) {
@@ -80,12 +81,13 @@ console.log("  Speak with Ada in plain English, and they will reply.");
 console.log("=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=");
 console.log();
 
-let ada = Ada();
+let ada = new Ada();
 
 ada.load([
-    "one",
-    "two",
-    "three"
-]).respond();
+    {
+        "pattern": "hello",
+        "responses": ["Hello... I'm glad you could drop by today."]
+    }
+]).respond("Hello, Ada");
 
 // ada.respond()

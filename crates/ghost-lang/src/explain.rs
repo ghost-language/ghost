@@ -228,14 +228,10 @@ impl<'a> Program<'a> {
             (!before.iter().any(is_spread)).then(|| before[index])
         };
         match (&self.tree[id].kind, part) {
-            (
-                ExprKind::Binary(_, left, _) | ExprKind::Logical(_, left, _),
-                Part::Left | Part::Argument(0),
-            ) if here => Some(*left),
-            (
-                ExprKind::Binary(_, _, right) | ExprKind::Logical(_, _, right),
-                Part::Right | Part::Argument(1),
-            ) if here => Some(*right),
+            (ExprKind::Binary(_, left, _), Part::Left | Part::Argument(0)) if here => Some(*left),
+            (ExprKind::Binary(_, _, right), Part::Right | Part::Argument(1)) if here => {
+                Some(*right)
+            }
             (ExprKind::Unary(_, inner) | ExprKind::Spread(inner), Part::Operand) if here => {
                 Some(*inner)
             }

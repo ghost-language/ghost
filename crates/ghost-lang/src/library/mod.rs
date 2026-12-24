@@ -38,6 +38,15 @@ use std::collections::HashMap;
 pub(crate) const MODULES: [&str; 10] =
     ["console", "date", "file", "ghost", "http", "json", "math", "os", "path", "random"];
 
+/// What to write instead of a method that a module had before 1.0.
+pub(crate) fn moved(module: &str, name: &str) -> Option<&'static str> {
+    match (module, name) {
+        ("math", "randomInt") => Some("`ghost:random` has it: `random.integer(low, high)`"),
+        ("math", "randomSeed") => Some("`ghost:random` has it: `random.seed(number)`"),
+        _ => None,
+    }
+}
+
 pub(crate) const KEY_HELP: &str =
     "a map key has to be a string, a number, a boolean, a date or a case of an enum";
 

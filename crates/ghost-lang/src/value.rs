@@ -95,13 +95,12 @@ impl Value {
         }
     }
 
-    /// Only `false`, `null` and `""` count as false.
+    /// Only `false` and `null` count as false.
     #[inline(always)]
     pub fn is_true(self) -> bool {
         match self {
             Value::Bool(value) => value,
             Value::Unset | Value::Null => false,
-            Value::String(text) => !text.is_empty(),
             _ => true,
         }
     }

@@ -4,7 +4,7 @@ export class Ada {
     knowledge = [];
     reflections = {};
 
-    function constructor() {
+    constructor() {
         this.reflections = {
             "am": "are",
             "was": "were",
@@ -24,17 +24,17 @@ export class Ada {
         };
     }
 
-    function greet() {
+    greet() {
         this.respond('hello');
     }
 
-    function load(module) {
+    load(module) {
         this.knowledge = module;
 
         return this;
     }
 
-    function respond(input) {
+    respond(input) {
         let foundMatch = false;
 
         // Loop through the knowledge base
@@ -48,7 +48,8 @@ export class Ada {
             if (input.toLowerCase().matches(knowledge.pattern) and foundMatch == false) {
                 foundMatch = true;
                 let matches = input.toLowerCase().findAll(knowledge.pattern);
-                let response = knowledge.responses[random.range(knowledge.responses.length())];
+                let last = knowledge.responses.length() - 1;
+                let response = knowledge.responses[random.integer(0, last)];
 
                 for (let index, match in matches) {
                     response = response.replace("{%s}".format(index), this.reflect(match));
@@ -62,7 +63,7 @@ export class Ada {
     /**
      * Reflect on the user's input.
      */
-    function reflect(input) {
+    reflect(input) {
         let words = input.split(" ");
 
         for (let index, word in words) {

@@ -49,7 +49,8 @@ back into the program keeps what it needs in `Machine::hold`.
 imports, and `machine/execute.rs` the text it gives to `ghost.execute()`.
 Everything that is true of an operator, whoever applies it, is in `ops.rs`.
 `convert.rs` is `ghost convert`, which turns programs from before 1.0 into ones
-with `let` and `;`. The parser reads those in its `older` mode.
+with `let` and `;`. The parser reads those in its `older` mode, and notes in `Unsaid`
+what has to be added or taken out.
 
 In a class, `private`, `static`, `readonly`, `get`, `set`, `abstract`, `interface`,
 `implements` and `is` are names that the parser takes for words only where they can
@@ -75,6 +76,9 @@ A pattern is a `Target`. After `let`, in a parameter and in a loop it is read by
 no report and no program may ever see. An enum is a class with `Sort::Enum`, whose
 cases `make_cases` puts in readonly static members. `conformance/cases/patterns.cases`,
 `enums.cases` and `docs/enums.md` go with these.
+
+Only `false` and `null` count as false. `and` and `or` take any value and answer a
+boolean, and `Parser::check_sides` reports `name or "nobody"`.
 
 A statement ends with `;`, `let` and `const` make variables, and `=` only changes
 one that exists. New reports go through `Fault`, one for each mistake.

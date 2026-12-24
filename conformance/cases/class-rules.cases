@@ -1809,12 +1809,25 @@ name error: `super` can only be used inside a class
 1 | super(1);
   | ^^^^^
 
-=== the-older-spelling-of-a-constructor
+=== a-method-with-function-in-front
 class Shape { constructor(x) { this.x = x; } area() { return 1; } }
 class Dot extends Shape {
     function constructor(y) { super(1); this.y = y; }
-    function sum() { return this.x + this.y; }
+    static function sum() { return 1; }
 }
 console.log(new Dot(2).sum());
---- out
-3
+--- err
+syntax error: a method has no `function` in front of it
+ --> main.gs:3:5
+  |
+3 |     function constructor(y) { super(1); this.y = y; }
+  |     ^^^^^^^^
+  |
+  = help: leave it out: `constructor(…) {…}`
+syntax error: a method has no `function` in front of it
+ --> main.gs:4:12
+  |
+4 |     static function sum() { return 1; }
+  |            ^^^^^^^^
+  |
+  = help: leave it out: `sum(…) {…}`

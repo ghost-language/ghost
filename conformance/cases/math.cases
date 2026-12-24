@@ -401,7 +401,7 @@ import "ghost:math";
 import "ghost:random";
 let ok = true;
 for (let i = 0; i < 200; i++) {
-	let n = math.randomInt(1, 6);
+	let n = random.integer(1, 6);
 	if (n < 1 or n > 6 or !math.isInteger(n)) { ok = false; }
 	let x = random.random(2, 3);
 	if (x < 2 or x >= 3) { ok = false; }
@@ -416,10 +416,68 @@ true
 import "ghost:math";
 import "ghost:random";
 random.seed(42);
-let first = [random.random(), math.randomInt(1, 1000000)];
-math.randomSeed(42);
-console.log(first == [random.random(), math.randomInt(1, 1000000)], random.currentSeed);
+let first = [random.random(), random.integer(1, 1000000)];
+random.seed(42);
+console.log(first == [random.random(), random.integer(1, 1000000)], random.currentSeed);
 console.log(math.noise(1.5) == math.noise(1.5), math.noise(1.5, 2.5) == math.noise(1.5, 2.5));
 --- out
 true 42
 true true
+
+=== randomness-moved-1
+import "ghost:math";
+math.randomInt(6);
+--- err
+property error: module `math` has no method `randomInt`
+ --> main.gs:2:6
+  |
+2 | math.randomInt(6);
+  |      ^^^^^^^^^
+  |
+  = help: `ghost:random` has it: `random.integer(low, high)`
+
+=== randomness-moved-2
+import "ghost:math";
+let seed = math.randomSeed;
+--- err
+property error: module `math` has no property `randomSeed`
+ --> main.gs:2:17
+  |
+2 | let seed = math.randomSeed;
+  |                 ^^^^^^^^^^
+  |
+  = help: `ghost:random` has it: `random.seed(number)`
+
+=== randomness-moved-3
+import { randomInt } from "ghost:math";
+--- err
+import error: module `math` does not define `randomInt`
+ --> main.gs:1:1
+  |
+1 | import { randomInt } from "ghost:math";
+  | ^^^^^^
+  |
+  = help: `ghost:random` has it: `random.integer(low, high)`
+
+=== a-random-integer
+import "ghost:random";
+console.log(random.integer(3, 3), random.integer(-5, -5));
+random.integer(6, 1);
+--- out
+3 -5
+--- err
+value error: `random.integer()` expects the upper bound to be at least the lower bound
+ --> main.gs:3:8
+  |
+3 | random.integer(6, 1);
+  |        ^^^^^^^
+
+=== a-random-integer-needs-both-bounds
+import "ghost:random";
+random.integer(6);
+--- err
+argument error: `random.integer()` expects 2 arguments, got 1
+ --> main.gs:2:8
+  |
+2 | random.integer(6);
+  |        ^^^^^^^

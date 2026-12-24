@@ -1,8 +1,8 @@
 import "nested/greeting";
-import Animal from "animal";
+import { Animal } from "animal";
 import * from "helpers";
 
-let dog = Animal();
+let dog = new Animal();
 dog.speak();
 
 strUpper();

@@ -45,6 +45,21 @@ fn a_function_changes_what_is_around_it() {
 }
 
 #[test]
+fn what_1_0_took_out_is_written_the_new_way() {
+    check(&[
+        ("class A {\n\tfunction  f() { }\n\tg() { }\n}", "class A {\n\tf() { }\n\tg() { }\n}"),
+        ("import a, b as c from \"x\"", "import { a, b as c } from \"x\";"),
+        (
+            "import a from 'x'\nimport b, { c } from 'x'",
+            "import { a } from 'x';\nimport b, { c } from 'x';",
+        ),
+        ("import a, b, from 'x'", "import { a, b, } from 'x';"),
+        ("import * from 'x'", "import * from 'x';"),
+        ("function f() { let g = function() { }; }", "function f() { let g = function() { }; }"),
+    ]);
+}
+
+#[test]
 fn a_block_on_one_line_keeps_its_answer_bare() {
     check(&[
         ("f = function(x) { x * 2 }", "let f = function(x) { x * 2 };"),

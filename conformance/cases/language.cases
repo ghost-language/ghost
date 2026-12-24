@@ -93,15 +93,15 @@ name error: there is no variable called `a`
   = in foo(), called at main.gs:1:22
 
 === error-handling-11 [L37]
-class Test { function foo() { a } } let test = new Test(); test.foo();
+class Test { foo() { a } } let test = new Test(); test.foo();
 --- err
 name error: there is no variable called `a`
- --> main.gs:1:31
+ --> main.gs:1:22
   |
-1 | class Test { function foo() { a } } let test = new Test(); test.foo();
-  |                               ^
+1 | class Test { foo() { a } } let test = new Test(); test.foo();
+  |                      ^
   |
-  = in Test.foo(), called at main.gs:1:65
+  = in Test.foo(), called at main.gs:1:56
 
 === function-arity-1
 function foo(a, b) { return a + b; } foo(1);
@@ -1053,7 +1053,7 @@ boolean false
 let result = (!"");
 console.log(type(result), result);
 --- out
-boolean true
+boolean false
 
 === optimizer-preserves-semantics-1
 let result = (1 + 2);
@@ -1727,10 +1727,10 @@ console.log(type(result), result);
 number 1
 
 === class-member-resolution-6
-class Legacy {
-	function value() { return 5; }
+class Plain {
+	value() { return 5; }
 }
-let result = (new Legacy().value());
+let result = (new Plain().value());
 console.log(type(result), result);
 --- out
 number 5

@@ -1,14 +1,23 @@
-//! `ghost:random`, and the generator it shares with `math`.
+//! `ghost:random` and its generator.
 
 use super::{Args, Functions, Properties};
+use crate::fault::Kind;
 use crate::machine::Machine;
-use crate::ops::decimal;
+use crate::ops::{decimal, fault};
 use crate::value::{Arity, Outcome, Value};
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 
 pub(super) const METHODS: Functions = &[
     ("random", "random.random()", Arity(0, 2), random),
+    ("integer", "random.integer()", Arity(2, 2), |machine, args| {
+        let (low, high) = (machine.integer(args, 0)?, machine.integer(args, 1)?);
+        if low > high {
+            let expected = "expects the upper bound to be at least the lower bound";
+            return Err(fault(Kind::Value, format!("`{}` {expected}", args.name)));
+        }
+        Ok(Value::Integer(machine.random.whole(low, high)))
+    }),
     ("seed", "random.seed()", Arity(0, 1), |machine, args| {
         let seed = if args.count == 1 { machine.integer(args, 0)? } else { any_seed() };
         machine.random = Random::new(seed);

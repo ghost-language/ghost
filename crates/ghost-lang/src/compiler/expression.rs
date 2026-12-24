@@ -7,7 +7,7 @@
 
 use super::Compiler;
 use super::class::Declaration;
-use crate::bytecode::{Op, Reg, Side};
+use crate::bytecode::{Op, Reg};
 use crate::ops;
 use crate::source::Span;
 use crate::tree::{BinaryOp, Expr, ExprId, ExprKind, LogicalOp, MapKey, Place, UnaryOp};
@@ -654,8 +654,7 @@ impl Compiler<'_> {
         jumps
     }
 
-    /// `a and b and c`, or the same with `or`. The operands have to be booleans,
-    /// but only those that are reached.
+    /// `a and b and c`, or the same with `or`.
     fn jump_if_all_or_any(&mut self, id: ExprId, operator: LogicalOp, wanted: bool) -> Vec<usize> {
         let tree = self.tree;
         let mut operands = Vec::new();
@@ -663,33 +662,18 @@ impl Compiler<'_> {
         while let ExprKind::Logical(found, left, right) = tree[first].kind
             && found == operator
         {
-            operands.push((right, Side::Right, tree[first].span));
+            operands.push(right);
             first = left;
         }
-        let innermost = operands.last().map_or(tree[id].span, |operand| operand.2);
-        operands.push((first, Side::Left, innermost));
+        operands.push(first);
         operands.reverse();
 
         // What an operand has to be to settle the whole.
         let settles = operator == LogicalOp::Or;
         let last = operands.len() - 1;
         let mut settled = Vec::new();
-        for (index, (operand, side, span)) in operands.into_iter().enumerate() {
-            let looking_for = if index == last { wanted } else { settles };
-            let jumps = if self.is_boolean(operand) {
-                self.jump_if(operand, looking_for)
-            } else {
-                let mark = self.mark();
-                let register = self.value(operand, None);
-                self.emit(Op::Logical(register, operator, side), span);
-                self.release(mark);
-                let op = if looking_for {
-                    Op::JumpTrue(register, 0)
-                } else {
-                    Op::JumpFalse(register, 0)
-                };
-                vec![self.emit(op, span)]
-            };
+        for (index, operand) in operands.into_iter().enumerate() {
+            let jumps = self.jump_if(operand, if index == last { wanted } else { settles });
             if index == last && settles != wanted {
                 // The earlier ones settled it the other way: carry on after this.
                 self.aim_here(std::mem::replace(&mut settled, jumps));
@@ -698,14 +682,5 @@ impl Compiler<'_> {
             }
         }
         settled
-    }
-
-    /// Whether an expression can only give a boolean.
-    fn is_boolean(&self, id: ExprId) -> bool {
-        match self.tree[id].kind {
-            ExprKind::Bool(_) | ExprKind::Unary(UnaryOp::Not, _) | ExprKind::Logical(..) => true,
-            ExprKind::Binary(operator, ..) => Op::compare(operator, 0, 0, true).is_some(),
-            _ => false,
-        }
     }
 }

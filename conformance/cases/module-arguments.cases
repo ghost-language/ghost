@@ -5940,85 +5940,45 @@ argument error: `math.radians()` expects 1 argument, got 9
 2 | math.radians(1, 2, 3, 4, 5, 6, 7, 8, 9);
   |      ^^^^^^^
 
-=== math-randomInt
-import "ghost:math";
-math.randomInt();
+=== random-integer
+import "ghost:random";
+random.integer();
 --- err
-argument error: `math.randomInt()` expects between 1 and 2 arguments, got 0
- --> main.gs:2:6
+argument error: `random.integer()` expects 2 arguments, got 0
+ --> main.gs:2:8
   |
-2 | math.randomInt();
-  |      ^^^^^^^^^
+2 | random.integer();
+  |        ^^^^^^^
 
-=== math-randomInt-2
-import "ghost:math";
-math.randomInt({});
+=== random-integer-2
+import "ghost:random";
+random.integer({});
 --- err
-argument error: `math.randomInt()` expects argument 1 to be a number, got a map
- --> main.gs:2:6
+argument error: `random.integer()` expects 2 arguments, got 1
+ --> main.gs:2:8
   |
-2 | math.randomInt({});
-  |      ^^^^^^^^^
+2 | random.integer({});
+  |        ^^^^^^^
 
-=== math-randomInt-3
-import "ghost:math";
-math.randomInt("text", "text");
+=== random-integer-3
+import "ghost:random";
+random.integer("text", "text");
 --- err
-argument error: `math.randomInt()` expects argument 1 to be a number, got a string
- --> main.gs:2:6
+argument error: `random.integer()` expects argument 1 to be a number, got a string
+ --> main.gs:2:8
   |
-2 | math.randomInt("text", "text");
-  |      ^^^^^^^^^
+2 | random.integer("text", "text");
+  |        ^^^^^^^
 
-=== math-randomInt-4
-import "ghost:math";
-math.randomInt(1, 2, 3, 4, 5, 6, 7, 8, 9);
+=== random-integer-4
+import "ghost:random";
+random.integer(1, 2, 3, 4, 5, 6, 7, 8, 9);
 --- err
-argument error: `math.randomInt()` expects between 1 and 2 arguments, got 9
- --> main.gs:2:6
+argument error: `random.integer()` expects 2 arguments, got 9
+ --> main.gs:2:8
   |
-2 | math.randomInt(1, 2, 3, 4, 5, 6, 7, 8, 9);
-  |      ^^^^^^^^^
-
-=== math-randomSeed
-import "ghost:math";
-math.randomSeed();
---- err
-argument error: `math.randomSeed()` expects 1 argument, got 0
- --> main.gs:2:6
-  |
-2 | math.randomSeed();
-  |      ^^^^^^^^^^
-
-=== math-randomSeed-2
-import "ghost:math";
-math.randomSeed({});
---- err
-argument error: `math.randomSeed()` expects argument 1 to be a number, got a map
- --> main.gs:2:6
-  |
-2 | math.randomSeed({});
-  |      ^^^^^^^^^^
-
-=== math-randomSeed-3
-import "ghost:math";
-math.randomSeed("text", "text");
---- err
-argument error: `math.randomSeed()` expects 1 argument, got 2
- --> main.gs:2:6
-  |
-2 | math.randomSeed("text", "text");
-  |      ^^^^^^^^^^
-
-=== math-randomSeed-4
-import "ghost:math";
-math.randomSeed(1, 2, 3, 4, 5, 6, 7, 8, 9);
---- err
-argument error: `math.randomSeed()` expects 1 argument, got 9
- --> main.gs:2:6
-  |
-2 | math.randomSeed(1, 2, 3, 4, 5, 6, 7, 8, 9);
-  |      ^^^^^^^^^^
+2 | random.integer(1, 2, 3, 4, 5, 6, 7, 8, 9);
+  |        ^^^^^^^
 
 === math-reciprocal
 import "ghost:math";

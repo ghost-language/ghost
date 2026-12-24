@@ -39,6 +39,10 @@ pub(crate) struct Unsaid {
     pub semicolons: Vec<u32>,
     /// Where a loop names a variable without a `let`.
     pub loops: Vec<u32>,
+    /// Where a method has a `function` in front of it.
+    pub functions: Vec<Span>,
+    /// The names of an import that have no braces around them.
+    pub imported: Vec<Span>,
     /// Where each statement of the file itself begins.
     pub starts: Vec<u32>,
 }
