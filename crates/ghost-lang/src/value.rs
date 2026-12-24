@@ -22,6 +22,7 @@ use crate::items::Items;
 use crate::library::Args;
 use crate::library::error::Raised;
 use crate::machine::Machine;
+use crate::machine::reload::Renewal;
 use crate::machine::wait::{Generator, Promise};
 use crate::map::Entries;
 pub(crate) use crate::map::Key;
@@ -609,6 +610,10 @@ impl Trace for Instance {
         self.fields.iter().for_each(|field| marker.value(field.get()));
         None
     }
+
+    fn renewed(&self, me: Gc<Instance>, renewal: &mut Renewal) -> Option<Instance> {
+        renewal.fields(me).map(|fields| Instance { class: self.class, fields })
+    }
 }
 
 /// A function and the variables it shares with where it was made.
@@ -636,6 +641,12 @@ impl Trace for Function {
         marker.mark_all(&self.home.get());
         marker.value(self.receiver);
         None
+    }
+
+    fn renewed(&self, _: Gc<Function>, renewal: &mut Renewal) -> Option<Function> {
+        let chunk = renewal.chunk(&self.chunk);
+        renewal.forget(chunk.as_ref().unwrap_or(&self.chunk));
+        chunk.map(|chunk| Function { chunk, ..self.clone() })
     }
 }
 
@@ -756,6 +767,19 @@ impl Globals {
             values.push(Value::Unset);
             names.len() as u32 - 1
         })
+    }
+
+    /// Lets a name mean something new from here on. Code that knows the place keeps it.
+    pub fn forget(&self, name: Symbol) {
+        // SAFETY: as above.
+        unsafe { &mut *self.places.get() }.remove(&name);
+    }
+
+    /// Changes the value in a place.
+    pub fn set(&self, heap: &mut Heap, place: u32, value: Value) {
+        heap.lose(self.get(place));
+        // SAFETY: as above. `get` has checked the place.
+        unsafe { *self.at(place) = value };
     }
 
     /// The place of a name that has one.

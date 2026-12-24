@@ -28,6 +28,7 @@
 #![allow(unsafe_code)]
 
 use crate::bytecode::Chunk;
+use crate::machine::reload::Renewal;
 use crate::machine::wait::Promise;
 use crate::value::Value;
 use std::cell::Cell;
@@ -91,6 +92,15 @@ pub(crate) trait Trace {
     /// Marks the objects this one leads to. A large one marks a part of them,
     /// beginning at `from`, and answers where to go on.
     fn trace(&self, from: usize, marker: &mut Marker) -> Option<usize>;
+
+    /// What it becomes when the program is changed while it runs, if that is something
+    /// else. `me` is where it is.
+    fn renewed(&self, _me: Gc<Self>, _renewal: &mut Renewal) -> Option<Self>
+    where
+        Self: Sized,
+    {
+        None
+    }
 }
 
 /// What every object begins with.
@@ -105,6 +115,7 @@ struct Header {
 struct Kind {
     trace: unsafe fn(NonNull<Header>, usize, &mut Marker) -> Option<usize>,
     free: unsafe fn(NonNull<Header>),
+    renew: unsafe fn(NonNull<Header>, &mut Renewal),
 }
 
 /// Two colours take turns at meaning that an object is marked. The third is for
@@ -141,7 +152,7 @@ struct Object<T> {
 }
 
 impl<T: Trace> Object<T> {
-    const KIND: Kind = Kind { trace: Self::trace, free: Self::free };
+    const KIND: Kind = Kind { trace: Self::trace, free: Self::free, renew: Self::renew };
 
     /// # Safety
     ///
@@ -153,6 +164,17 @@ impl<T: Trace> Object<T> {
             marker.live += size_of::<Object<T>>() + body.extra();
         }
         body.trace(from, marker)
+    }
+
+    /// # Safety
+    ///
+    /// As for `trace`, and nothing may be looking at the inside of it.
+    unsafe fn renew(object: NonNull<Header>, renewal: &mut Renewal) {
+        let object = Gc(object.cast::<Object<T>>());
+        if let Some(body) = object.renewed(object, renewal) {
+            // SAFETY: up to the caller.
+            unsafe { (*object.0.as_ptr()).body = body };
+        }
     }
 
     /// # Safety
@@ -417,6 +439,42 @@ impl Heap {
     pub fn assign(&mut self, cell: &Cell<Value>, value: Value) {
         self.lose(cell.get());
         cell.set(value);
+    }
+
+    /// Puts something else in the place of what an object is, for everything that has
+    /// a pointer to it.
+    ///
+    /// # Safety
+    ///
+    /// Nothing may be looking at the inside of it.
+    pub unsafe fn replace<T: Trace>(&mut self, object: Gc<T>, body: T) {
+        if self.marking {
+            // All that it led to counts as lost.
+            let rest = object.trace(0, &mut self.marker);
+            debug_assert!(rest.is_none(), "it is not one that is traced in parts");
+        }
+        // SAFETY: up to the caller.
+        unsafe { (*object.0.as_ptr()).body = body };
+    }
+
+    /// Lets every object go over to other code. A round in progress is ended first,
+    /// so that there is nothing to lose.
+    ///
+    /// # Safety
+    ///
+    /// As for [`Heap::replace`], and of all of them.
+    pub unsafe fn renew(&mut self, renewal: &mut Renewal) {
+        if !self.is_resting() {
+            self.work(isize::MAX as usize);
+        }
+        let mut next = self.kept;
+        while let Some(object) = NonNull::new(next) {
+            // SAFETY: every object on the chain is there, and knows its own type.
+            unsafe {
+                next = object.as_ref().next();
+                (object.as_ref().kind.renew)(object, renewal);
+            }
+        }
     }
 
     /// How far a large object has been traced, if that is only in part. What

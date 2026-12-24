@@ -296,6 +296,86 @@ let fault = found.tests[0].fault.as_ref().unwrap();
 assert_eq!(fault.message, "`window.width()` is 640, which is not more than 800");
 ```
 
+## Changing a program while it runs
+
+`reload` gives a program another version of one of its files, and the program goes on from where
+it is. That is how Lumen lets a game change while it is played.
+
+```rust
+use ghost_lang::Interpreter;
+use ghost_lang::host::Value;
+
+let mut ghost = Interpreter::new(std::io::stdout());
+ghost.run("main.gs", "
+    let score = 0;
+    let points = 1;
+    function hit() { score += points; return score; }
+").unwrap();
+ghost.call("hit", &[]).unwrap();
+
+ghost.reload("main.gs", "
+    let score = 0;
+    let points = 10;
+    function hit() { score += points; return score; }
+").unwrap();
+assert_eq!(ghost.call("hit", &[]).unwrap(), Value::Integer(11));
+```
+
+What was changed is run again, and everything else keeps what it has:
+
+- **Functions and classes** do what the new ones say, wherever they are used: in lists, in other
+  files, and in functions that the host keeps. An instance has the new methods, and stays an
+  instance of its class.
+- **A variable** begins again if what it is given is written differently now. In the example
+  `points` is, and `score` is not. A `const` also follows the other constants that it is worked
+  out from.
+- **A field** is the same: one that is new or that begins with something else is set on the
+  instances that are there already, and the others keep what they have. So do static fields, and
+  the cases of an enum stay the ones they were.
+- **Files that import** the one that changed get what it offers now, and so do the ones that
+  import those.
+- **Calls, loops and conditions** outside of any function are not run again, since they set
+  things up when the program begins. The lines of those that are new are in the `later` of the
+  answer. A module can say that one of its functions may be called again, with
+  `.repeated("name")`, and then such calls are made anew.
+
+A function that was made inside another one, and is kept somewhere, still does what it did until
+it is made again. So does a call that waits for a promise, and a generator that has begun: they
+end with the code they began with, and the next call has the new one.
+
+A variable that is given what an `await` answers is waited for, and `reload` returns after that.
+While the program itself still waits outside of its functions, it can't be changed: `reload`
+then answers a fault that says so, and the host can try again once the program has got to its
+end.
+
+`reload` answers `None` if the program doesn't use that file. If the file has a mistake in it,
+the answer has the faults and nothing has changed. A fault while something runs again stops
+only that statement, and it is tried again the next time.
+
+## Looking at what a program has
+
+`variables` answers what a file declares outside of any function, with what each has now, and
+`set_variable` changes one. A path leads into instances, lists and maps. `files` has the names
+of the files.
+
+```rust
+use ghost_lang::Interpreter;
+
+let mut ghost = Interpreter::new(std::io::stdout());
+ghost.run("main.gs", "
+    class Player { speed = 100; }
+    let player = new Player();
+").unwrap();
+
+let parts = ghost.variables("main.gs", &["player"]);
+assert_eq!((&*parts[0].name, &*parts[0].text), ("speed", "100"));
+ghost.set_variable("main.gs", &["player", "speed"], 250.into()).unwrap();
+assert_eq!(ghost.variables("main.gs", &["player"])[0].text, "250");
+
+// Where the program says what it is at first, for a tool that wants to change that too.
+assert_eq!(ghost.written("main.gs", &["player", "speed"]).unwrap().text, "100");
+```
+
 ## Memory and threads
 
 An interpreter belongs to one thread, and so does everything it hands out. Two interpreters

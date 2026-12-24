@@ -46,7 +46,7 @@ pub mod tree;
 mod value;
 mod zone;
 
-pub use interpreter::{Interpreter, Stopper, Test, Tested};
+pub use interpreter::{Interpreter, Reloaded, Stopper, Test, Tested, Variable, Written};
 pub use machine::check::Checker;
 
 /// Runs the examples in the page about embedding.
