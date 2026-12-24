@@ -370,7 +370,7 @@ the version's release notes.
   interpolation (see §8.10). Interpolations nest (`` `${ `${x}` }` ``); the
   scanner tracks brace depth per open interpolation so a `}` belonging to a
   nested map literal or block does not close the interpolation early.
-- **Keywords** (33, case-sensitive, all lowercase): `and as break case catch class
+- **Keywords** (34, case-sensitive, all lowercase): `and as assert break case catch class
   const continue default else export extends false for from function if import in
   let new null or return super switch this throw trait true try use while`. Each is an
   ordinary name after a `.` and as the key of a map.
@@ -584,6 +584,7 @@ asked, including a `map`'s values and a `list` nested inside either.
   `for ... in`; propagate through nested blocks via the same
   error/return/break/continue "terminator" mechanism used for early return.
 - **`try { } catch (error) { }`** and **`throw error`** — see §8.11.
+- **`assert condition;`** — fails unless the condition holds, see §8.11 (only in Rust).
 - **`return [expr]`** — valid inside a function or method body; an empty
   `return` yields `null`.
 
@@ -981,11 +982,19 @@ site, and `conformance/cases/catching.cases` has a case for each rule here.
   in Ghost.
 - **There is no `finally`**, and `catch` gets every error: `if (error is SaveError)`
   chooses, and `throw error` passes on the rest.
+- **`assert condition;`** goes on if the condition counts as true and fails with an
+  `"assertion error"` if not, which can be caught like others. The conditions that `and`
+  joins are asserted one after the other, and `!` turns around what is asserted, so that
+  the message is about the part that did not hold. It says what the values were: what is
+  on the left of a comparison, or of an `==` whichever side is not written out. Of two
+  lists or maps it gives the path to every place that differs, five at most and how many
+  more there are, and of texts the first line that does. It is a statement, always runs,
+  and evaluates everything once.
 
 Every fault carries:
 
 - a **`Kind`** — one of `Syntax, Name, Type, Argument, Index, Value,
-  Property, Import, System, Internal`, and in Rust `Overflow` and `Thrown` — chosen to say what *sort* of mistake
+  Property, Import, System, Internal`, and in Rust `Overflow`, `Thrown` and `Assertion` — chosen to say what *sort* of mistake
   it is, never a generic "runtime error";
 - a **position** (file, line, column, width) so a report can underline the
   exact offending text;
@@ -1593,6 +1602,15 @@ Reflective/meta operations over the running Ghost instance itself.
 | `identifiers()` | 0 | Every name currently bound in scope, as a `list` of strings (introspection/debugging aid). |
 | `version` *(property)* | — | The running Ghost version string. |
 
+### 9.13 `test`
+
+Import: `import { test, fails } from "ghost:test"` (§8.9). Only in Rust.
+
+| Method/Property | Arity | Behavior |
+|---|---|---|
+| `test(name, function)` | 2 | Calls the function there and then. Under `ghost test` (§10.1) a failure is noted and the program goes on; otherwise it fails as any call does. A test inside another is a `Value` error. |
+| `fails(function)` | 1 | Calls the function and answers the `Error` it failed with. An assertion error if it did not fail. |
+
 ---
 
 ## 10. CLI and Embedding
@@ -1603,6 +1621,7 @@ Reflective/meta operations over the running Ghost instance itself.
 ghost [flags] [file]
 ghost check [--json] {files or folders}
 ghost fmt [--check] {files or folders}
+ghost test [--only words] [--json] {files or folders}
 ghost convert {files or folders}
 ```
 
@@ -1639,6 +1658,18 @@ there are any. `-` alone stands for standard input, and the answer goes to stand
 output. A folder stands for every `.gs` file in it. What cannot be read as a program is
 reported and left alone, and the status is 1. `docs/formatting.md` is the page for the
 documentation site.
+
+`ghost test` runs programs whose names end in `.test.gs`: those in a folder and the
+folders in it, the current one if none is given, or the files that are named, whatever
+they are called. Each runs by itself, one after the other, and `ghost:test` (§9.13) makes
+the tests in it. What fails in a test is reported and the program goes on; what fails
+outside of one ends that program and counts as a failure, as does `os.exit()`. `--only`
+runs the tests with some words in their name, in capitals or not. An import is looked for
+next to the file, then in the folders around it, up to the one that Ghost was started in.
+What a test prints is shown under its name, also in a terminal how long it took if that
+was more than a tenth of a second. The status is 1 if a test failed or none ran. `--json`
+answers `{"files": […]}`. In Rust, `Interpreter::test` does the same for a host.
+`docs/testing.md` is the page for the documentation site.
 
 `ghost convert` rewrites programs from before 1.0 in place: it adds `let`, `;` and the
 braces of an import, and takes the `function` from in front of a method. A folder

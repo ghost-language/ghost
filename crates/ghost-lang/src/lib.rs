@@ -20,6 +20,7 @@ pub mod color;
 mod compiler;
 pub mod convert;
 mod date;
+mod difference;
 mod display;
 mod explain;
 pub mod fault;
@@ -44,7 +45,7 @@ pub mod tree;
 mod value;
 mod zone;
 
-pub use interpreter::{Interpreter, Stopper};
+pub use interpreter::{Interpreter, Stopper, Test, Tested};
 pub use machine::check::Checker;
 
 /// Runs the examples in the page about embedding.

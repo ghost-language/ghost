@@ -41,7 +41,7 @@ mod json;
 mod parts;
 mod plain;
 
-pub(crate) use json::json;
+pub(crate) use json::{json, tests_to_json};
 pub use parts::{Advice, Call, Cause, Excerpt, Line, Mark, Origin, Parts};
 
 use crate::color::{self, Profile, Role, Stream};

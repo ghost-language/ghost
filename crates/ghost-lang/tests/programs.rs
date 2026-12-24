@@ -541,6 +541,40 @@ fn errors_that_are_not_caught_reach_the_host() {
 }
 
 #[test]
+fn what_tests_find_out_reaches_the_host() {
+    let mut ghost = Interpreter::new(io::sink());
+    let program = "import { test } from \"ghost:test\";
+        import \"ghost:os\";
+        test(\"fine\", () => { console.log(\"one\"); });
+        test(\"not fine\", () => { console.log(\"two\"); assert 1 + 1 == 3; });
+        test(\"fine again\", () => {});";
+    for (only, names) in
+        [(None, vec!["fine", "not fine", "fine again"]), (Some("NOT"), vec!["not fine"])]
+    {
+        let found = ghost.test("main.test.gs", program, only);
+        let ran: Vec<_> = found.tests.iter().map(|test| &*test.name).collect();
+        assert_eq!((ran, found.skipped), (names.clone(), 3 - names.len()));
+        assert!(found.faults.is_empty());
+        let not_fine = found.tests.iter().find(|test| test.name == "not fine").unwrap();
+        assert_eq!(not_fine.printed, "two\n");
+        assert_eq!(not_fine.fault.as_ref().unwrap().kind, Kind::Assertion);
+    }
+
+    // A program that ends itself has not passed.
+    let program = "import { test } from \"ghost:test\"; import \"ghost:os\";";
+    for (end, outside) in [("test(\"ends\", () => { os.exit(0); });", 0), ("os.exit(0);", 1)] {
+        let found = ghost.test("main.test.gs", &format!("{program}{end}"), None);
+        let faults = found.tests.iter().filter_map(|test| test.fault.as_ref());
+        let fault = faults.chain(&found.faults).next().unwrap();
+        assert_eq!((fault.kind, found.faults.len()), (Kind::System, outside));
+    }
+
+    // Without anybody who asks, a test that fails is a program that fails.
+    let program = "import { test } from \"ghost:test\"; test(\"no\", () => { assert false; });";
+    assert_eq!(ghost.run("main.gs", program).unwrap_err()[0].kind, Kind::Assertion);
+}
+
+#[test]
 fn a_program_that_only_calls_back_can_be_stopped() {
     let mut ghost = Interpreter::new(io::sink());
     let stopper = ghost.stopper();

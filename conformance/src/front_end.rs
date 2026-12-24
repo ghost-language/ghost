@@ -137,7 +137,8 @@ fn what_is_found_without_running_is_wrong() {
 #[test]
 fn every_failure_can_be_drawn() {
     // These touch nothing outside the program.
-    const FILES: [&str; 9] = [
+    const FILES: [&str; 10] = [
+        "asserting",
         "class-rules",
         "errors",
         "language",
@@ -156,13 +157,16 @@ fn every_failure_can_be_drawn() {
         let mut ghost = Interpreter::new(io::sink());
         let Err(faults) = ghost.run("main.gs", &case.program) else { continue };
         failed_count += 1;
+        let badge = format!(" {}   ", ghost.parts(&faults[0]).badge);
         for width in (0..100).step_by(7) {
             for layout in [Layout::Drawn, Layout::Quiet] {
                 let look = Look { layout, profile: Profile::Plain, width };
                 let report = ghost.render_all(&faults, look);
                 assert!(!report.contains("stopped unexpectedly"), "{file}/{}", case.name);
                 // A word that is too long, such as a path, is not cut.
-                let rows = report.lines().filter(|line| line.split_whitespace().count() > 2);
+                let is_short = |line: &str| line.split_whitespace().count() <= 2;
+                let after_badge = |line| str::strip_prefix(line, &*badge).unwrap_or(line);
+                let rows = report.lines().filter(|line| !is_short(after_badge(line)));
                 let widest = rows.map(|line| line.chars().count()).max().unwrap_or(0);
                 // A corrected line is kept whole, to be copied.
                 let is_whole = faults.iter().any(|fault| fault.fix.is_some());
@@ -174,12 +178,12 @@ fn every_failure_can_be_drawn() {
 }
 
 /// Pieces that open, close or join things, which is where a parser goes wrong.
-const PIECES: [&str; 61] = [
+const PIECES: [&str; 62] = [
     "(", ")", "{", "}", "[", "]", ",", ";", ".", "..", "...", ":", "?", "=", "+=", "++", "-", "%",
     "`", "${", "\"", "'", "\\", "/*", "*/", "//", "\n", "\0", "é", "1e", "if", "else", "for", "in",
     "while", "switch", "case", "default", "function", "class", "trait", "extends", "use", "import",
     "from", "new", "return", "break", "let", "const", "export", "try", "catch", "throw", "=>",
-    "?.", "??", "..<", "enum", "is", "=> x",
+    "?.", "??", "..<", "enum", "is", "=> x", "assert",
 ];
 
 /// Damages every program in the suite in a few places, over and over. Whatever

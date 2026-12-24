@@ -8,6 +8,7 @@ Usage:
     ghost check [--json] {files or folders}
     ghost fmt [--check] {files or folders}
     ghost convert {files or folders}
+    ghost test [--only words] [--json] {files or folders}
 
 Flags:
 
@@ -47,6 +48,11 @@ Examples:
             Rewrite every program in src that is older
             than Ghost 1.0, with let and semicolons
 
+    ghost test
+
+            Run the tests in every .test.gs file here.
+            With --only and some words, run those
+            that have them in their name
 
 ";
 

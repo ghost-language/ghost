@@ -118,6 +118,8 @@ pub enum Stmt {
         /// The word `return`.
         span: Span,
     },
+    /// `assert condition`
+    Assert(ExprId),
 }
 
 /// The left side of `=`.

@@ -371,7 +371,8 @@ impl<'a> Parser<'a> {
                 || open == 0
                     && matches!(
                         self.next.kind,
-                        Class
+                        Assert
+                            | Class
                             | Const
                             | Export
                             | Function
@@ -430,6 +431,7 @@ impl<'a> Parser<'a> {
         self.check_misplaced_word();
         match self.current.kind {
             TokenKind::Return => self.return_statement(),
+            TokenKind::Assert => self.assertion(),
             TokenKind::Let | TokenKind::Const => self.declaration(),
             TokenKind::Export => self.export(),
             _ if self.at_block_statement() => {
@@ -642,6 +644,26 @@ impl<'a> Parser<'a> {
             Some(self.expression(Level::Lowest))
         };
         Stmt::Return { value, span }
+    }
+
+    fn assertion(&mut self) -> Stmt {
+        use TokenKind::{EndOfFile, Equal, RightBrace, Semicolon};
+        let word = self.current.span;
+        if matches!(self.next.kind, Semicolon | RightBrace | EndOfFile) {
+            self.report(word, "`assert` needs a condition").help =
+                Some("write what has to be true, as in `assert score == 3;`".into());
+            return Stmt::Assert(self.missing());
+        }
+        self.advance();
+        let condition = self.expression(Level::Lowest);
+        if self.next_is(Equal) {
+            self.advance();
+            let help = "write `==` to compare, as in `assert score == 3;`";
+            self.report(self.current.span, "`=` does not compare").help = Some(help.into());
+            self.advance();
+            self.expression(Level::Lowest);
+        }
+        Stmt::Assert(condition)
     }
 
     /// Assignment is a statement and not an expression, so `=` and its relatives

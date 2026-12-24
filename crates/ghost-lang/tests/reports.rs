@@ -445,6 +445,25 @@ load();";
 }
 
 #[test]
+fn what_two_values_differ_in_is_listed() {
+    let program = "const world = { size: 3, rooms: [{ name: \"hall\", doors: 2 }] };
+assert world == { size: 4, rooms: [{ name: \"hall\", doors: 1 }], lit: true };";
+    let expected = "\
+\x20ASSERTION ERROR   `world` is not as it should be in 3 places
+
+  main.gs:2
+  1 │   const world = { size: 3, rooms: [{ name: \"hall\", doors: 2 }] };
+  2 │   assert world == { size: 4, rooms: [{ name: \"hall\", doors: 1 }], lit: tr…
+    │          ──┬──
+    │            ╰ map  {size: 3, rooms: [{name: \"hall\", doors:…
+
+  `world.size` is 3, not 4
+  `world.rooms[0].doors` is 2, not 1
+  `world.lit` is missing, and should be true";
+    assert_eq!(drawn(80, program), expected);
+}
+
+#[test]
 fn a_mark_can_be_on_a_blank_line() {
     let (sources, fault) = fault_at("    let x\n \n    y", " \n    y");
     for layout in [Layout::Drawn, Layout::Quiet] {

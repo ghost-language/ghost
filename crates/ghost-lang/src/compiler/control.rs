@@ -3,7 +3,9 @@
 use super::{Compiler, Loop};
 use crate::bytecode::{Handler, NO_REGISTER, Op, Reg};
 use crate::source::Span;
-use crate::tree::{BinaryOp, Block, Case, ExprId, ExprKind, For, ForIn, Test, Try};
+use crate::tree::{
+    BinaryOp, Block, Case, Expr, ExprId, ExprKind, For, ForIn, LogicalOp, Test, Try, UnaryOp,
+};
 
 impl Compiler<'_> {
     /// Compiles something that decides what runs next. With somewhere to put
@@ -51,6 +53,76 @@ impl Compiler<'_> {
                 }
             }
             _ => unreachable!("only these control anything"),
+        }
+    }
+
+    /// Compiles `assert condition`, or that the condition does not hold. The parts of
+    /// what is joined with `and` are asserted one by one, so that a report is about the
+    /// one that matters.
+    pub(super) fn assertion(&mut self, id: ExprId, wanted: bool) {
+        let tree = self.tree;
+        let joined = if wanted { LogicalOp::And } else { LogicalOp::Or };
+        let mut parts = Vec::new();
+        let mut first = id;
+        while let ExprKind::Logical(found, left, right) = tree[first].kind
+            && found == joined
+        {
+            parts.push(right);
+            first = left;
+        }
+        parts.push(first);
+        for part in parts.into_iter().rev() {
+            let mark = self.mark();
+            self.assert_one(part, wanted);
+            self.release(mark);
+        }
+    }
+
+    fn assert_one(&mut self, id: ExprId, wanted: bool) {
+        let tree = self.tree;
+        let Expr { kind, span, whole } = &tree[id];
+        match kind {
+            ExprKind::Unary(UnaryOp::Not, inner) => self.assertion(*inner, !wanted),
+            ExprKind::Binary(operator, left, right)
+                if Op::compare(*operator, 0, 0, true).is_some() =>
+            {
+                let left = self.held(*left, &[*right]);
+                // A number is only put in a register once there is something to say.
+                let is_number = self.literal(*right).is_some();
+                let value = if is_number { None } else { Some(self.value(*right, None)) };
+                let holds = match value {
+                    Some(right) => {
+                        let op = Op::compare(*operator, left, right, wanted);
+                        self.emit(op.expect("the operator compares"), *span);
+                        self.emit_jump()
+                    }
+                    None => self.compare(*operator, left, *right, wanted, *span),
+                };
+                let right = value.unwrap_or_else(|| self.value(*right, None));
+                self.emit(Op::Unmet(left, right, wanted), *span);
+                self.aim_here(vec![holds]);
+            }
+            _ => {
+                // What a method is called on says more than its answer does.
+                let is_worth_it = |object: ExprId| {
+                    let kind = &tree[object].kind;
+                    !matches!(kind, ExprKind::This | ExprKind::Super)
+                };
+                let object = match kind {
+                    ExprKind::Method { object, .. } if is_worth_it(*object) => {
+                        let object = self.temporary();
+                        self.shown = Some((id, object));
+                        object
+                    }
+                    _ => NO_REGISTER,
+                };
+                let value = self.value(id, None);
+                self.shown = None;
+                let op = if wanted { Op::JumpTrue(value, 0) } else { Op::JumpFalse(value, 0) };
+                let holds = self.emit(op, *span);
+                self.emit(Op::Untrue(value, object), *whole);
+                self.aim_here(vec![holds]);
+            }
         }
     }
 

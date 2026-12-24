@@ -1,0 +1,486 @@
+`ghost:test` and `ghost test` (SPEC §9.13 and §10.1).
+
+=== tests-that-pass
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+test("one and one is two", () => { assert 1 + 1 == 2; });
+test("a test can do nothing", () => {});
+--- args test
+--- out
+main.test.gs
+  ✓ one and one is two
+  ✓ a test can do nothing
+
+2 passed
+
+=== one-that-fails
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+const score = 3;
+test("this is so", () => { assert score == 3; });
+test("this is not", () => {
+    assert score == 4;
+});
+test("this comes after it", () => { assert score < 4; });
+--- args test
+--- out
+main.test.gs
+  ✓ this is so
+  ✗ this is not
+  ✓ this comes after it
+
+✗ this is not
+
+assertion error: `score` is 3, not 4
+ --> main.test.gs:5:18
+  |
+5 |     assert score == 4;
+  |                  ^^
+
+1 failed, 2 passed
+--- exit 1
+
+=== any-failure-is-one
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+class Lost extends Error {}
+test("a mistake", () => { null.name; });
+test("an error", () => { throw new Lost("which way?"); });
+test("too deep", () => { function again() { return again(); } again(); });
+--- args test
+--- out
+main.test.gs
+  ✗ a mistake
+  ✗ an error
+  ✗ too deep
+
+✗ a mistake
+
+property error: null has no property `name`
+ --> main.test.gs:3:31
+  |
+3 | test("a mistake", () => { null.name; });
+  |                               ^
+
+✗ an error
+
+Lost: which way?
+ --> main.test.gs:4:26
+  |
+4 | test("an error", () => { throw new Lost("which way?"); });
+  |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+✗ too deep
+
+stack overflow: `again()` never stops calling itself
+ --> main.test.gs:5:52
+  |
+5 | test("too deep", () => { function again() { return again(); } again(); });
+  |                                                    ^^^^^
+  |
+  = in again(), called at main.test.gs:5:52
+  = the same call 4093 more times
+  = in again(), called at main.test.gs:5:63
+  = help: check the condition that should end it
+
+3 failed
+--- exit 1
+
+=== what-a-test-prints
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+console.log("before");
+test("prints", () => { console.log("one"); console.log("two"); });
+console.log("after");
+--- args test
+--- out
+before
+after
+main.test.gs
+  ✓ prints
+      one
+      two
+
+1 passed
+
+=== a-test-that-prints-and-fails
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+test("prints", () => { console.log("one"); assert false; });
+console.log("after");
+--- args test
+--- out
+after
+main.test.gs
+  ✗ prints
+      one
+
+✗ prints
+
+assertion error: the program got to an assertion that never holds
+ --> main.test.gs:2:51
+  |
+2 | test("prints", () => { console.log("one"); assert false; });
+  |                                                   ^^^^^
+
+1 failed
+--- exit 1
+
+=== outside-of-any-test
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+test("first", () => {});
+missing();
+test("never", () => {});
+--- args test
+--- out
+main.test.gs
+  ✓ first
+  ✗ outside of any test
+
+✗ main.test.gs
+
+name error: there is no variable called `missing`
+ --> main.test.gs:3:1
+  |
+3 | missing();
+  | ^^^^^^^
+
+1 failed, 1 passed
+--- exit 1
+
+=== a-file-that-can-not-be-read
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+test("first", () => { let; });
+--- args test
+--- out
+main.test.gs
+  ✗ outside of any test
+
+✗ main.test.gs
+
+syntax error: expected a name, found `;`
+ --> main.test.gs:2:26
+  |
+2 | test("first", () => { let; });
+  |                          ^
+
+1 failed
+--- exit 1
+
+=== a-program-that-ends-itself
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+import "ghost:os";
+test("first", () => {});
+test("ends", () => { os.exit(0); });
+test("never", () => {});
+--- args test
+--- out
+main.test.gs
+  ✓ first
+  ✗ ends
+
+✗ ends
+
+system error: the program ended itself with `os.exit()`
+  = help: no test after this one has run
+
+1 failed, 1 passed
+--- exit 1
+
+=== a-test-inside-another
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+test("outer", () => { test("inner", () => {}); });
+test("next", () => {});
+--- args test
+--- out
+main.test.gs
+  ✗ outer
+  ✓ next
+
+✗ outer
+
+value error: a test can't be inside another, which is "outer" here
+ --> main.test.gs:2:23
+  |
+2 | test("outer", () => { test("inner", () => {}); });
+  |                       ^^^^
+  |
+  = help: write them one after the other
+
+1 failed, 1 passed
+--- exit 1
+
+=== a-function-that-wants-more
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+test("wants", (x) => {});
+--- args test
+--- out
+main.test.gs
+  ✗ wants
+
+✗ wants
+
+argument error: the function given to `test()` expects at least 1 argument, got 0
+ --> main.test.gs:2:1
+  |
+2 | test("wants", (x) => {});
+  | ^^^^
+
+1 failed
+--- exit 1
+
+=== called-wrongly
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+test("no function");
+--- args test
+--- out
+main.test.gs
+  ✗ outside of any test
+
+✗ main.test.gs
+
+argument error: `test()` expects 2 arguments, got 1
+ --> main.test.gs:2:1
+  |
+2 | test("no function");
+  | ^^^^
+
+1 failed
+--- exit 1
+
+=== a-failure-that-is-meant
+// Nothing to see here.
++++ main.test.gs
+import { test, fails } from "ghost:test";
+function take(count) {
+    if (count > 2) { throw new Error("there are only 2"); }
+    return count;
+}
+test("too many", () => { assert fails(() => take(3)).message == "there are only 2"; });
+test("another message", () => {
+    const error = fails(() => take(3));
+    assert error.message == "there are none";
+});
+test("its kind", () => { assert fails(() => null.x).kind == "property error"; });
+test("nothing fails", () => { fails(() => take(1)); });
+--- args test
+--- out
+main.test.gs
+  ✓ too many
+  ✗ another message
+  ✓ its kind
+  ✗ nothing fails
+
+✗ another message
+
+assertion error: `error.message` is "there are only 2", not "there are none"
+ --> main.test.gs:9:26
+  |
+9 |     assert error.message == "there are none";
+  |                          ^^
+
+✗ nothing fails
+
+assertion error: nothing failed in the function given to `fails()`
+  --> main.test.gs:12:31
+   |
+12 | test("nothing fails", () => { fails(() => take(1)); });
+   |                               ^^^^^
+
+2 failed, 2 passed
+--- exit 1
+
+=== tests-made-in-a-loop
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+for (let n in [1, 2]) { test(`${n} is odd`, () => { assert n % 2 == 1; }); }
+--- args test
+--- out
+main.test.gs
+  ✓ 1 is odd
+  ✗ 2 is odd
+
+✗ 2 is odd
+
+assertion error: `n % 2` is 0, not 1
+ --> main.test.gs:2:66
+  |
+2 | for (let n in [1, 2]) { test(`${n} is odd`, () => { assert n % 2 == 1; }); }
+  |                                                                  ^^
+
+1 failed, 1 passed
+--- exit 1
+
+=== only-some
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+test("a hit hurts", () => {});
+test("HITS add up", () => { assert false; });
+test("healing", () => { assert false; });
+--- args test --only hit
+--- out
+main.test.gs
+  ✓ a hit hurts
+  ✗ HITS add up
+
+✗ HITS add up
+
+assertion error: the program got to an assertion that never holds
+ --> main.test.gs:3:36
+  |
+3 | test("HITS add up", () => { assert false; });
+  |                                    ^^^^^
+
+1 failed, 1 passed
+--- exit 1
+
+=== only-some-that-are-not-there
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+test("a hit hurts", () => {});
+--- args test --only heal
+--- err
+error: no test has "heal" in its name
+
+=== no-tests-in-a-file
+// Nothing to see here.
++++ main.test.gs
+console.log("nothing");
+--- args test
+--- out
+nothing
+--- err
+error: there are no tests in there: `test()` of `ghost:test` makes one
+
+=== many-files
+// Nothing to see here.
++++ deep/down/more.test.gs
+import { test } from "ghost:test";
+import { two } from "helper";
+import { three } from "other";
+test("a", () => { assert two == 2; });
+test("b", () => { assert three == 3; });
++++ deep/helper.gs
+export const two = 2;
++++ other.gs
+export const three = 3;
++++ deep/bad.test.gs
+import { test } from "ghost:test";
+test("c", () => { assert 1 > 2; });
++++ .hidden/no.test.gs
+missing();
++++ main.test.gs
+import { test } from "ghost:test";
+test("one", () => {});
+--- args test
+--- out
+deep/bad.test.gs
+  ✗ c
+✓ deep/down/more.test.gs  2 tests
+✓ main.test.gs  1 test
+
+✗ c
+
+assertion error: `1 > 2` is false
+ --> deep/bad.test.gs:2:28
+  |
+2 | test("c", () => { assert 1 > 2; });
+  |                            ^
+
+1 failed, 3 passed
+--- exit 1
+
+=== a-file-that-is-named
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+test("one", () => {});
+--- args test main.test.gs main.test.gs
+--- out
+main.test.gs
+  ✓ one
+
+1 passed
+
+=== a-folder-that-is-named
+// Nothing to see here.
++++ deep/more.test.gs
+import { test } from "ghost:test";
+test("a", () => {});
++++ main.test.gs
+missing();
+--- args test deep
+--- out
+deep/more.test.gs
+  ✓ a
+
+1 passed
+
+=== an-unknown-flag
+// Nothing to see here.
++++ main.test.gs
+
+--- args test --fast
+--- err
+error: unknown flag --fast
+--- exit 2
+
+=== only-without-words
+// Nothing to see here.
++++ main.test.gs
+
+--- args test --only
+--- err
+error: `--only` needs some words of a test's name
+--- exit 2
+
+=== a-program-that-runs-its-own-tests
+// Nothing to see here.
++++ main.test.gs
+import { test } from "ghost:test";
+test("fine", () => { console.log("shown"); });
+test("not", () => { assert 1 > 2; });
+console.log("never");
+--- args main.test.gs
+--- out
+shown
+--- err
+assertion error: `1 > 2` is false
+ --> main.test.gs:3:30
+  |
+3 | test("not", () => { assert 1 > 2; });
+  |                              ^
+
+=== no-files-with-tests
+console.log("nothing");
+--- args test
+--- err
+error: there are no tests here: they go in files that end in `.test.gs`
+
+=== a-file-that-is-called-test
+console.log("a program");
++++ test
+console.log("run me");
+--- args test
+--- out
+run me

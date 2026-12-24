@@ -47,6 +47,7 @@ impl Printer<'_> {
                 Some(value) => format!("return {}", self.expression(*value)),
                 None => "return".to_string(),
             },
+            Stmt::Assert(condition) => format!("assert {}", self.expression(*condition)),
         }
     }
 

@@ -29,6 +29,7 @@ pub fn report(fault: &Fault, sources: &Sources, look: Look) -> String {
         artist.location(code);
         artist.code(code, true);
     }
+    artist.differences(&parts.differences);
     if let Some(origin) = &parts.origin {
         artist.gap();
         artist.text(INDENT, "", &origin.heading, Role::Second);
@@ -98,6 +99,7 @@ pub fn quiet(fault: &Fault, sources: &Sources, look: Look) -> String {
         artist.gap();
         artist.quiet_code(position.source, &marks(sources, fault, position));
     }
+    artist.differences(&fault.differences.sentences());
     let fix = fault.fix.as_ref().map(|fix| (cleaned(fix), Role::Success));
     let advice = fix.or_else(|| fault.help.as_ref().map(|help| (sentence(help), Role::Normal)));
     if let Some((advice, role)) = advice {
@@ -184,6 +186,15 @@ impl<'a> Artist<'a> {
             }
         }
         self.rows.push(row);
+    }
+
+    fn differences(&mut self, differences: &[String]) {
+        if !differences.is_empty() {
+            self.gap();
+        }
+        for difference in differences {
+            self.text(INDENT, "", difference, Role::Normal);
+        }
     }
 
     /// What led to it, each with the line it happened on.

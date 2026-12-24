@@ -182,6 +182,28 @@ assert_eq!(faults[0].message, "`window.resize()` expects 2 arguments, got 1");
 
 `add_file` reads a file and all that it imports, and `to_json` writes what `--json` answers.
 
+## Running tests
+
+`test` runs a program with [tests](testing.md) and answers what came of each. The host's
+modules and classes are there as in any other program.
+
+```rust
+use ghost_lang::Interpreter;
+use ghost_lang::host::Module;
+
+let mut ghost = Interpreter::new(std::io::stdout());
+let window = Module::new("window").function("width", 0, |_| Ok(640.0.into()));
+ghost.add_module("lumen", window);
+let program = r#"
+    import { test } from "ghost:test";
+    import "lumen:window";
+    test("the window is wide", () => { assert window.width() > 800; });
+"#;
+let found = ghost.test("window.test.gs", program, None);
+let fault = found.tests[0].fault.as_ref().unwrap();
+assert_eq!(fault.message, "`window.width()` is 640, which is not more than 800");
+```
+
 ## Memory and threads
 
 An interpreter belongs to one thread, and so does everything it hands out. Two interpreters

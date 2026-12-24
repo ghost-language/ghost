@@ -7,7 +7,7 @@
 //! certain is left out.
 
 use crate::bindings::{Binding, From, contains};
-use crate::fault::{Clue, Fault, Label, Origin, Part};
+use crate::fault::{Clue, Differences, Fault, Label, Origin, Part};
 use crate::names::{Names, Symbol};
 use crate::parser;
 use crate::source::{Position, SourceId, Sources, Span};
@@ -15,6 +15,9 @@ use crate::tree::{BinaryOp, ExprId, ExprKind, Function, Name, Place, Stmt, Targe
 
 /// The longest a piece of code is when a sentence quotes it.
 const QUOTED: usize = 30;
+
+/// The same for code that a program asserts, which is what its report is about.
+const ASSERTED: usize = 60;
 
 /// Works a fault's clues into what a report shows.
 pub(crate) fn explain(fault: &mut Fault, sources: &Sources) {
@@ -59,16 +62,27 @@ fn explain_with<'a>(fault: &mut Fault, sources: &'a Sources, last: &mut Option<P
             Clue::Meant(name) => fault.meant = program.declared(name, position),
             Clue::Declared => fault.origin = program.declaration(position),
             Clue::So(consequence) => so = Some(consequence),
-            Clue::Depth => {}
+            Clue::Compared(_) | Clue::Asserted(_) | Clue::Depth => {}
         }
     }
+    let asserted = clues.iter().find_map(|clue| match clue {
+        Clue::Compared(wanted) => Some(program.compared(position.span, &values, *wanted, fault)),
+        Clue::Asserted(wanted) => Some(program.asserted(&values, *wanted)),
+        _ => None,
+    });
+    if let Some(message) = asserted {
+        fault.message = message;
+        values.retain(|held| !program.is_literal(held.code));
+    }
+    let is_asserted = clues.iter().any(|clue| matches!(clue, Clue::Asserted(_)));
     // Two values are only worth pointing out if the code does not say them itself.
     if !values.iter().all(|held| program.is_literal(held.code)) {
         fault.fix = fault.fix.take().or_else(|| program.template(position.span, &values));
         if fault.fix.is_some() {
             fault.help = Some("put it in a template".into());
         }
-        for held in &values {
+        // What was asserted by itself is in the message.
+        for held in values.iter().filter(|held| !is_asserted || held.part == Part::Object) {
             let place = Position { source: position.source, span: held.code.span };
             let (what, value) = (held.kind.to_string(), held.text.to_string());
             fault.labels.push(Label { position: place, what, value });
@@ -134,11 +148,28 @@ struct Code {
 }
 
 /// A value, and the code it came from.
+#[derive(Clone, Copy)]
 struct Held<'a> {
     part: Part,
     code: Code,
     kind: &'a str,
     text: &'a str,
+}
+
+impl Held<'_> {
+    /// The value as a sentence says it.
+    fn said(&self) -> String {
+        match (self.kind, self.text) {
+            ("null", _) => "null".into(),
+            ("instance", class) => format!("an instance of `{class}`"),
+            ("case", case) => format!("`{case}`"),
+            (kind @ ("class" | "trait" | "interface" | "enum" | "module"), name) => {
+                format!("the {kind} `{name}`")
+            }
+            (kind, "") => format!("a {kind}"),
+            (_, text) => text.into(),
+        }
+    }
 }
 
 struct Program<'a> {
@@ -169,6 +200,19 @@ impl<'a> Program<'a> {
         let whole = |id: ExprId| Code { span: self.tree[id].whole, id: Some(id) };
         if let Some(id) = self.ids().find_map(|id| self.part_of(id, at, part)) {
             return Some(whole(id));
+        }
+        // What is asserted is pointed at as a whole.
+        let is_whole = |id: &ExprId| self.tree[*id].whole == at;
+        if matches!(part, Part::Operand | Part::Object)
+            && self.tree.statements().iter().any(|statement| {
+                matches!(statement, Stmt::Assert(id) if contains(self.tree[*id].whole, at))
+            })
+            && let Some(id) = self.ids().filter(is_whole).last()
+        {
+            return match self.tree[id].kind {
+                ExprKind::Method { object, .. } if part == Part::Object => Some(whole(object)),
+                _ => (part == Part::Operand).then(|| whole(id)),
+            };
         }
         // What is read and changed at once is no expression of its own, and ends
         // where the operator begins.
@@ -292,6 +336,126 @@ impl<'a> Program<'a> {
                 | ExprKind::Map(_)
                 | ExprKind::Function(_)
         )
+    }
+
+    // Assertions
+
+    /// Some code as a sentence quotes it, unless it is too long for that.
+    fn quoted(&self, code: Code) -> Option<String> {
+        let written = code.span.of(self.text);
+        let is_short = written.chars().count() <= ASSERTED && !written.contains(['\n', '`']);
+        is_short.then(|| format!("`{written}`"))
+    }
+
+    /// What is wrong with two values that a program asserts something about.
+    fn compared(&self, at: Span, values: &[Held], wanted: bool, fault: &mut Fault) -> String {
+        let differences = std::mem::take(&mut fault.differences);
+        let mut held = [Part::Left, Part::Right]
+            .map(|part| values.iter().find(|held| held.part == part).copied());
+        let is_here = |id: &ExprId| self.tree[*id].span == at;
+        let comparison = self.ids().filter(is_here).find_map(|id| match self.tree[id].kind {
+            ExprKind::Binary(operator, left, right) => {
+                let (left, right) = (self.tree[left].whole, self.tree[right].whole);
+                Some((operator, Span { start: left.start, end: right.end }))
+            }
+            _ => None,
+        });
+        let (Some((operator, whole)), [Some(left), Some(right)]) = (comparison, held) else {
+            return fault.message.clone();
+        };
+        let mut differences = differences;
+        // `3 == score` is about the score, too.
+        let is_equality = matches!(operator, BinaryOp::Equal | BinaryOp::NotEqual);
+        if is_equality && self.is_literal(left.code) && !self.is_literal(right.code) {
+            held.reverse();
+            for difference in &mut differences.shown {
+                std::mem::swap(&mut difference.is, &mut difference.should);
+            }
+        }
+        let [Some(left), Some(right)] = held else { unreachable!("both are there") };
+        let name = self.quoted(left.code).unwrap_or_else(|| "what was asserted".into());
+        let (is, other) = (left.said(), right.said());
+        let whole = self.quoted(Code { span: whole, id: None });
+        let whole = whole.unwrap_or_else(|| "what was asserted".into());
+        match operator {
+            _ if wanted && self.is_literal(left.code) => format!("{whole} is false"),
+            BinaryOp::Equal if wanted && is == "NaN" => {
+                format!("{name} is NaN, which is not equal to anything")
+            }
+            // Which ones they are is of no use if they look the same.
+            BinaryOp::Equal if wanted && differences.count == 0 && is == other => {
+                let other = self.quoted(right.code).unwrap_or_else(|| "the other side".into());
+                format!("{name} and {other} are not the same one")
+            }
+            BinaryOp::Equal if wanted => self.different(left, &is, &other, differences, fault),
+            BinaryOp::NotEqual if wanted => format!("{name} is {is}, which it should not be"),
+            BinaryOp::Less if wanted => format!("{name} is {is}, which is not less than {other}"),
+            BinaryOp::LessEqual if wanted => format!("{name} is {is}, which is more than {other}"),
+            BinaryOp::Greater if wanted => {
+                format!("{name} is {is}, which is not more than {other}")
+            }
+            BinaryOp::GreaterEqual if wanted => {
+                format!("{name} is {is}, which is less than {other}")
+            }
+            _ if wanted => format!("{whole} is false"),
+            _ => format!("{whole} is true, which it should not be"),
+        }
+    }
+
+    /// What is wrong with something that should have been equal to something else.
+    fn different(
+        &self,
+        left: Held,
+        is: &str,
+        other: &str,
+        mut differences: Differences,
+        fault: &mut Fault,
+    ) -> String {
+        let name = self.quoted(left.code);
+        // `[2].health` of a list that has no name of its own is still found by that.
+        let path = left.code.span.of(self.text);
+        let path = if is_path(path) { path } else { "" };
+        let is_inside = |place: &str, line: Option<usize>| !place.is_empty() || line.is_some();
+        for difference in &mut differences.shown {
+            if is_inside(&difference.path, difference.line) {
+                difference.path = format!("{path}{}", difference.path);
+            }
+        }
+        let owner =
+            if path.is_empty() { name.as_ref().map(|name| format!("in {name}, ")) } else { None };
+        match &differences.shown[..] {
+            [only] if differences.count == 1 => {
+                if is_inside(&only.path, only.line) {
+                    let is_line = only.line.is_some() && only.path.is_empty();
+                    let owner = owner.filter(|_| !is_line || name.is_some()).unwrap_or_default();
+                    return format!("{owner}{} {}", only.place(), only.said());
+                }
+                format!("{} {}", name.unwrap_or_else(|| "what was asserted".into()), only.said())
+            }
+            [] => {
+                let name = name.unwrap_or_else(|| "what was asserted".into());
+                format!("{name} is {is}, not {other}")
+            }
+            _ => {
+                let count = differences.count;
+                fault.differences = differences;
+                let name = name.unwrap_or_else(|| "what was asserted".into());
+                format!("{name} is not as it should be in {count} places")
+            }
+        }
+    }
+
+    /// What is wrong with a single value that a program asserts.
+    fn asserted(&self, values: &[Held], wanted: bool) -> String {
+        let Some(value) = values.iter().find(|held| held.part == Part::Operand) else {
+            return "an assertion does not hold".into();
+        };
+        if self.is_literal(value.code) {
+            return "the program got to an assertion that never holds".into();
+        }
+        let name = self.quoted(value.code).unwrap_or_else(|| "what was asserted".into());
+        let after = if wanted { "" } else { ", which it should not be" };
+        format!("{name} is {}{after}", value.said())
     }
 
     /// The line that adds up a string and something else, with a template instead.
