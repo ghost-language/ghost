@@ -1231,7 +1231,8 @@ represented.
 4. Release with the **same archive names and `checksums.txt`**, so that
    `install.sh` works unchanged. Its archives for Linux have to run on any
    distribution, as Go's do, so build them against musl. Release Lumen's port
-   alongside it. Keep the check that the tag matches the version.
+   alongside it. Keep the check that the tag matches the version. *(The release
+   workflow does this since `1.0.0-beta.4`, a pre-release to try Rust with.)*
 5. Publish `ghost-lang`. Swap `go install` for `cargo install` on the site.
 6. Publish release notes built from the *Breaks* column of §4, with a before
    and after for each.

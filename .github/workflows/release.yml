@@ -34,41 +34,36 @@ jobs:
         # tag is what is being shipped, so build from that.
         ref: ${{ github.event.release.tag_name || github.ref }}
 
-    - name: Set up Go
-      uses: actions/setup-go@v5
-      with:
-        go-version-file: go.mod
-
-    # version/version.go is a constant, so it cannot be stamped in at link
-    # time. It has to be bumped by hand before tagging, which means it can
-    # disagree with the tag. Publishing a `v0.31.0` binary that reports 0.30.0
-    # is worse than not publishing at all.
-    - name: Check the tag matches version/version.go
+    # What `ghost -v` answers is written in Cargo.toml, so it can disagree with
+    # the tag. Publishing a `v1.1.0` binary that reports 1.0.0 is worse than not
+    # publishing at all.
+    - name: Check the tag matches Cargo.toml
       if: github.event_name == 'release'
       env:
         TAG: ${{ github.event.release.tag_name }}
       run: |
-        declared=$(sed -n 's/^const Version = "\(.*\)"$/\1/p' version/version.go)
-        if [ -z "$declared" ]; then
-          echo "::error file=version/version.go::could not read the version constant"
-          exit 1
-        fi
+        declared=$(cargo metadata --locked --no-deps --format-version 1 |
+          jq -r '.packages[] | select(.name == "ghost-cli") | .version')
         if [ "$TAG" != "v$declared" ]; then
-          echo "::error file=version/version.go::tag $TAG does not match version/version.go (v$declared)"
-          echo "Bump version/version.go to match the tag, or retag, then re-run this workflow."
+          echo "::error file=Cargo.toml::tag $TAG does not match Cargo.toml (v$declared)"
+          echo "Change the version in Cargo.toml to match the tag, or retag, then re-run this workflow."
           exit 1
         fi
-        echo "$TAG matches version/version.go"
+        echo "$TAG matches Cargo.toml"
 
-    # fmt, vet, test and bench - the same gate a pull request has to pass.
-    - name: Check
-      run: make check
+    - name: Test
+      run: cargo test --locked
+
+    - name: Run the suite
+      run: |
+        cargo build --locked --release -p ghost-cli
+        cargo run --locked --release -p ghost-conformance -- target/release/ghost
 
   release:
     name: Release
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       # Uploading archives to the release, and nothing else.
       contents: write
@@ -82,10 +77,11 @@ jobs:
         # the commits since the previous one. Both need full history.
         fetch-depth: 0
 
-    - name: Set up Go
-      uses: actions/setup-go@v5
-      with:
-        go-version-file: go.mod
+    # Zig is the linker for every system but this one.
+    - name: Set up Zig
+      run: |
+        pipx install cargo-zigbuild==0.25.1
+        pipx inject cargo-zigbuild ziglang==0.17.1
 
     - name: Run GoReleaser
       uses: goreleaser/goreleaser-action@v6
@@ -99,8 +95,7 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: Upload the dry run's archives
-      if: github.event_name == 'workflow_dispatch'
+    - name: Keep the archives
       uses: actions/upload-artifact@v4
       with:
         name: dist
@@ -109,3 +104,45 @@ jobs:
           dist/*.zip
           dist/checksums.txt
         retention-days: 7
+
+  # They are all built on Linux, so each is tried where it belongs.
+  try:
+    name: Try
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, archive: linux_amd64.tar.gz }
+          - { os: ubuntu-24.04-arm, archive: linux_arm64.tar.gz }
+          - { os: macos-latest, archive: darwin_arm64.tar.gz }
+          - { os: windows-latest, archive: windows_amd64.zip }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+
+    - name: Check out code
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.release.tag_name || github.ref }}
+
+    - name: Get the archives
+      uses: actions/download-artifact@v4
+      with:
+        name: dist
+        path: dist
+
+    - name: Run the suite
+      run: |
+        mkdir try
+        case "${{ matrix.archive }}" in
+          *.zip) unzip -q dist/*_${{ matrix.archive }} -d try ;;
+          *) tar -xzf dist/*_${{ matrix.archive }} -C try ;;
+        esac
+        name=ghost
+        if [ "$RUNNER_OS" = Windows ]; then name=ghost.exe; fi
+        "try/$name" -v
+        cargo run --locked --release -p ghost-conformance -- "try/$name" --light

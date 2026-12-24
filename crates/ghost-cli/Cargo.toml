@@ -1,6 +1,6 @@
 [package]
 name = "ghost-cli"
-version = "0.0.0"
+version.workspace = true
 description = "The `ghost` command"
 edition.workspace = true
 license.workspace = true

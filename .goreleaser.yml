@@ -3,40 +3,37 @@ project_name: ghost
 
 before:
   hooks:
-    # Fail on a missing or mismatched dependency before any build starts,
-    # rather than once per GOOS/GOARCH pair.
-    - go mod download
+    - cargo fetch --locked
 
 builds:
   - id: "cli"
-    main: ./cmd
+    builder: rust
     binary: ghost
-    env:
-      - CGO_ENABLED=0
-    goos: ["linux", "darwin", "windows"]
-    goarch: ["386", "amd64", "arm", "arm64"]
-    ignore:
-      # macOS was never shipped for 32-bit Intel, and every Apple Silicon
-      # machine is arm64. These two combinations build nothing installable.
-      - goos: "darwin"
-        goarch: "386"
-      - goos: "darwin"
-        goarch: "arm"
-      # 32-bit ARM Windows is not a platform anyone runs a CLI on.
-      - goos: "windows"
-        goarch: "arm"
+    # Zig links for every system from this one. Those for Linux need nothing from
+    # the computer they run on, not even its C library. GoReleaser can't do that for
+    # 32-bit x86, where any C library since 2012 will do.
+    command: zigbuild
+    targets:
+      - x86_64-unknown-linux-musl
+      - aarch64-unknown-linux-musl
+      - i686-unknown-linux-gnu.2.17
+      - arm-unknown-linux-musleabihf
+      - x86_64-apple-darwin
+      - aarch64-apple-darwin
+      - x86_64-pc-windows-gnu
+      - i686-pc-windows-gnu
+      - aarch64-pc-windows-gnullvm
     flags:
-      # Keeps the build machine's paths out of the binary, matching the
-      # Makefile's build targets.
-      - -trimpath
-    ldflags:
-      - -s -w
+      - --locked
+      - --release
+      - --package=ghost-cli
     # Stamp binaries with the commit time instead of the build time, so
     # rebuilding a tag produces the same archives.
     mod_timestamp: "{{ .CommitTimestamp }}"
 
 archives:
   - id: "cli"
+    # `install.sh` looks for these names.
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats: ["tar.gz"]
     format_overrides:
