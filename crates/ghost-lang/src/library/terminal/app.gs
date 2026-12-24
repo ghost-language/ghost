@@ -215,4 +215,4 @@ function simulate(app, options = {}) {
     return new Simulation(app, options);
 }
 
-const parts = [App, run, simulate];
+const parts = { App, run, simulate };

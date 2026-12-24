@@ -210,8 +210,8 @@ and `f1` to `f12`. `ctrl+`, `alt+` and `shift+` go before them, in that order: `
 ### Apps in apps
 
 An app is a value like any other, so one can be a part of another. It draws the part where it
-wants it and gives it the keys it should have. `TextField` is a part to begin with, a line that
-can be edited:
+wants it and gives it the keys it should have. `TextField` is a line that can be edited, and
+[Parts of apps](parts.md) has all the others, such as lists, tables, tabs and spinners:
 
 ```ghost
 import { App, column, simulate, TextField } from "ghost:terminal";

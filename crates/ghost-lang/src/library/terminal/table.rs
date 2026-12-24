@@ -27,11 +27,41 @@ pub(super) struct Table {
 /// How far columns are apart if there is no line between them.
 const GAP: usize = 2;
 
+const KNOWN: &[&str] = &["border", "borderColor", "columns", "lines", "width"];
+
 /// `table(rows, options)`
 pub(super) fn table(machine: &mut Machine, args: Args) -> Outcome {
-    let known = &["border", "color", "columns", "lines", "width"];
+    let (table, limit) = read(machine, args, KNOWN)?;
+    let lines = table.draw(args, limit)?;
+    machine.draw(&lines)
+}
+
+/// The same for the class `Table`: what is above the rows, each row, and what is below them.
+pub(super) fn parts(machine: &mut Machine, args: Args) -> Outcome {
+    let known: Vec<_> = KNOWN.iter().copied().chain(["height"]).collect();
+    Options::new(machine, args, 1, &known)?.number(machine, "height", 1)?;
+    let (table, limit) = read(machine, args, &known)?;
+    let (lines, starts) = table.lay_out(args, limit)?;
+    let mut drawn = Vec::new();
+    let mut from = 0;
+    for start in starts.into_iter().chain([lines.len()]) {
+        let part = if from == start {
+            machine.text(String::new())
+        } else {
+            machine.draw(&lines[from..start])
+        }?;
+        machine.hold(vec![part]);
+        drawn.push(part);
+        from = start;
+    }
+    let (above, below) = (drawn.remove(0), drawn.pop().expect("there are at least two"));
+    let rows = machine.heap.list(drawn);
+    Ok(machine.entries([("above", above), ("rows", rows), ("below", below)]))
+}
+
+fn read(machine: &mut Machine, args: Args, known: &[&str]) -> Outcome<(Table, usize)> {
     let options = Options::new(machine, args, 1, known)?;
-    let color = options.color(machine, "color")?;
+    let color = options.color(machine, "borderColor")?;
     let border = options.choice(machine, "border", &BORDERS)?.unwrap_or(ROUNDED);
     let has_lines = options.boolean(machine, "lines")?;
     let limit = options.number(machine, "width", 1)?.unwrap_or(machine.limit());
@@ -53,7 +83,8 @@ pub(super) fn table(machine: &mut Machine, args: Args) -> Outcome {
         }
         Some(other) => {
             let message = format!(
-                "`table()` expects `columns` to be a list of names, or a map with a name for each key, got {}",
+                "`{}` expects `columns` to be a list of names, or a map with a name for each key, got {}",
+                args.name,
                 other.described()
             );
             return Err(Box::new(
@@ -112,8 +143,7 @@ pub(super) fn table(machine: &mut Machine, args: Args) -> Outcome {
             if any && all { Side::End } else { Side::Start }
         })
         .collect();
-    let lines = table.draw(args, limit)?;
-    machine.draw(&lines)
+    Ok((table, limit))
 }
 
 fn line_style(color: Option<crate::color::Color>) -> Style {
@@ -150,9 +180,14 @@ impl Table {
 
     /// The lines of it, no wider than a limit if there is any way to do that.
     pub fn draw(&self, args: Args, limit: usize) -> Outcome<Vec<Line>> {
+        Ok(self.lay_out(args, limit)?.0)
+    }
+
+    /// The lines, and at which of them each row begins and the last one ends.
+    fn lay_out(&self, args: Args, limit: usize) -> Outcome<(Vec<Line>, Vec<usize>)> {
         let count = self.count();
         if count == 0 {
-            return Ok(vec![Line::new()]);
+            return Ok((vec![Line::new()], vec![0; self.rows.len() + 1]));
         }
         let mut widths = vec![0; count];
         for row in self.names.iter().chain(&self.rows) {
@@ -165,7 +200,7 @@ impl Table {
         let whole = widths.iter().sum::<usize>() + between;
         check_size(args, self.rows.len(), whole)?;
 
-        let mut lines = Vec::new();
+        let (mut lines, mut starts) = (Vec::new(), Vec::new());
         lines.extend(self.across(&widths, [0, 0, 1]));
         if let Some(names) = &self.names {
             let mut names = names.clone();
@@ -179,11 +214,13 @@ impl Table {
             if index > 0 && self.has_lines {
                 lines.extend(self.across(&widths, [3, 4, 1]));
             }
+            starts.push(lines.len());
             self.row(row, &widths, &mut lines);
             check_size(args, lines.len(), whole)?;
         }
+        starts.push(lines.len());
         lines.extend(self.across(&widths, [2, 2, 3]));
-        Ok(lines)
+        Ok((lines, starts))
     }
 
     /// A line across all columns. `at` says which one: the joint or corner that it begins

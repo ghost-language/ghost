@@ -1592,7 +1592,10 @@ impl Machine {
         let answer = match &native.run {
             Run::Own(run) => run(self, args),
             Run::Host(run) => self.call_host(run, args),
-            Run::Style(style) => library::terminal::paint(self, args, *style),
+            Run::Style(look) => {
+                let look = look.clone();
+                library::terminal::look::paint(self, args, &look)
+            }
         };
         self.held.truncate(held);
         answer

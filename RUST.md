@@ -686,6 +686,13 @@ const count = await run(new Counter());
 - **`null` is left out of a row or a column,** so a part can be there or not.
 - **`bullets` and not `list`,** because a program has variables with that name.
 - **Lines are dim** unless they are given a colour, so what they are around stands out.
+- **One definition for letters and layout.** `style()` takes padding, margin, borders and sizes too,
+  and `box()` is short for the usual one. A definition is a map, so it is kept, named and extended with
+  `{ ...button, color: "red" }`, and needs no methods to copy or inherit. `color` is always that of
+  the text, and `borderColor` that of the line. `examples/gloss.gs` is the example of Lip Gloss.
+- **Colours are mixed in Oklab,** because halfway between two amounts of light looks nothing like it.
+- **Not now:** links that can be clicked, other colours on a light background, and a style for each
+  cell of a table.
 
 **Questions and programs are built** too: `docs/apps.md` is the page. What was decided:
 
@@ -697,6 +704,15 @@ const count = await run(new Counter());
   with `break` can't tell it, and its bar stays until the program ends.
 - **`simulate` takes a function too,** so what asks questions can be tested like an app.
 - **One listener thread** reads the keys, and only while an app runs.
+
+**Ready-made parts and motion are built** too: `docs/parts.md` is the page, and `examples/gallery.gs`
+shows them all. What was decided:
+
+- **Each part is an `App`** with the same `key()`, `mouse()` and `view()`, and nothing else to learn. The
+  keys of a part are fixed: an app that wants others passes on other keys.
+- **What moves is a function of the time,** and says in `view()` when it will look different. So nothing
+  has to be started, stopped or told about ticks.
+- **`choose` is a `List`** with a question above it, and `spin` has a `Spinner`.
 
 How apps work:
 
@@ -1326,7 +1342,7 @@ Each phase ends on a check that either passes or does not.
 | **4d. The rest of the language** *(done)* | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` *(done)* and `test` *(done)*. | The same. |
 | **4d½. Types** *(done)* | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** *(done)* | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
-| **4f. The library** *(begun: `ghost:terminal` but for its ready-made parts and motion)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
+| **4f. The library** *(begun: `ghost:terminal` is done but for its flags)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
 | **5. Embedding** *(done, but for trying a sound card and a gamepad)* | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
 | **7. Lumen** *(everything that the Go build has; not tilemaps, particles and collision, which are new)* | The rest of the engine, in its own repository: audio, fonts, tilemaps, particles, collision, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |

@@ -152,6 +152,49 @@ pub(crate) fn paint(lines: &mut [Line], style: Style) {
     }
 }
 
+/// Some text again and again, as wide as it is told.
+pub(crate) fn repeat(text: &[Glyph], to: usize, style: Style) -> Line {
+    let mut line = Line::new();
+    let mut room = to;
+    if width(text) > 0 {
+        for glyph in text.iter().cycle() {
+            let wide = usize::from(glyph.width);
+            if wide > room {
+                break;
+            }
+            room -= wide;
+            line.push(Glyph { style: glyph.style.over(style), ..*glyph });
+        }
+    }
+    line.extend(blank(room, style));
+    line
+}
+
+/// Puts a text in front of a line, from some column on.
+pub(crate) fn cover(line: &mut Line, column: usize, text: Line) {
+    let none = Style::default();
+    let end = column + width(&text);
+    let (mut before, mut after) = (Line::new(), Line::new());
+    let mut at = 0;
+    for glyph in line.drain(..) {
+        let next = at + usize::from(glyph.width);
+        if next <= column {
+            before.push(glyph);
+        } else if at >= end && !(after.is_empty() && glyph.width == 0) {
+            if after.is_empty() {
+                // Half of a wide letter can't be shown.
+                after.extend(blank(at - end, none));
+            }
+            after.push(glyph);
+        }
+        at = next;
+    }
+    pad(&mut before, column, Side::Start, none);
+    before.extend(text);
+    before.append(&mut after);
+    *line = before;
+}
+
 /// Fills a line up to a width.
 pub(crate) fn pad(line: &mut Line, to: usize, side: Side, style: Style) {
     let room = to.saturating_sub(width(line));

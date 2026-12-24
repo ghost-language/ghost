@@ -197,3 +197,26 @@ console.log("sum", sum);
     assert!(!shown.contains(HIDE_CURSOR));
     assert_eq!(session.ends(), Some(0));
 }
+
+/// What moves is drawn again, though nothing else happens in the program.
+#[test]
+fn an_app_moves_by_itself() {
+    let program = r#"
+import { App, Motion, run, Spinner } from "ghost:terminal";
+class Moving extends App {
+    spinner = new Spinner({ frames: ["one", "two", "three"], time: 30 });
+    motion = new Motion(0, { time: 100, ease: "spring" });
+    start() { this.motion.to(7); }
+    key(key) { this.quit(); }
+    view() { return `${this.spinner.view()} ${if (this.motion.isMoving) { "goes"; } else { this.motion.value; }}`; }
+}
+await run(new Moving());
+"#;
+    let mut session = Session::new("moving", program);
+    for text in ["one", "goes", "two", "three", "one", "7"] {
+        session.sees(text);
+    }
+    session.press("q");
+    session.sees(SHOW_CURSOR);
+    assert_eq!(session.ends(), Some(0));
+}

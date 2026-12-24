@@ -50,7 +50,7 @@ pub(super) const METHODS: super::Functions = &[
 
 impl Machine {
     /// An argument that is a path, as the system needs it.
-    fn path(&mut self, args: Args, index: usize) -> Outcome<PathBuf> {
+    pub(super) fn path(&mut self, args: Args, index: usize) -> Outcome<PathBuf> {
         let path = self.string(args, index)?;
         // Taking `.` and `..` out first is what makes `a/../b` work without `a`.
         Ok(super::path::clean(&self.files.root().join(&**path).to_string_lossy()).into())

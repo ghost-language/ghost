@@ -12,7 +12,6 @@
 
 use crate::bytecode::Chunk;
 use crate::class::{Body, CASE_NAME, Class};
-use crate::color::Style;
 use crate::date::{Date, Duration};
 use crate::fault::Fault;
 pub(crate) use crate::heap::{Gc, Heap};
@@ -21,6 +20,7 @@ use crate::host::{Answer, Call, HostClass, HostObject};
 use crate::items::Items;
 use crate::library::Args;
 use crate::library::error::Raised;
+use crate::library::terminal::look::Look;
 use crate::machine::Machine;
 use crate::machine::reload::Renewal;
 use crate::machine::wait::{Generator, Promise};
@@ -671,7 +671,7 @@ pub(crate) enum Run {
     /// Something of the host's.
     Host(Box<dyn Fn(&mut Call) -> Answer>),
     /// Gives a text a look, as `style()` of `ghost:terminal` says.
-    Style(Style),
+    Style(Rc<Look>),
 }
 
 impl Trace for Native {

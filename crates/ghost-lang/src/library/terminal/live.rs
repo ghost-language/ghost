@@ -4,7 +4,7 @@
 //! that listens for keys, the screen, and when it is time to draw again.
 
 use super::super::{Args, Functions};
-use super::options::{Options, listed};
+use super::options::{Options, joined, listed};
 use crate::color;
 use crate::fault::{Fault, Kind, Part};
 use crate::keyboard::{self, Input, Keyboard, Mouse};
@@ -17,6 +17,7 @@ use crate::tty::{Raw, Reader, Typed};
 use crate::value::{Arity, Gc, Key, Map, Outcome, Value};
 use std::collections::{BTreeSet, VecDeque};
 use std::io::{IsTerminal, Write, stdin, stdout};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -77,14 +78,16 @@ pub(super) const FUNCTIONS: Functions = &[
         Ok(Value::Null)
     }),
     ("expectOptions", "run()", Arity(3, 3), expect_options),
-    ("expectQuestion", "ask()", Arity(2, 2), |machine, args| {
-        let question = machine.argument(args, 1);
-        if matches!(question, Value::String(_)) {
-            return Ok(Value::Null);
+    // Reports a value that is not what its function wants: `expect(name, value, type)`.
+    ("expect", "run()", Arity(3, 3), |machine, args| {
+        let (name, value) = (machine.string(args, 0)?, machine.argument(args, 1));
+        match misfit(args, value, machine.argument(args, 2)) {
+            None => Ok(Value::Null),
+            Some((kind, wanted)) => {
+                let message = format!("`{}` expects {wanted}, got {}", &**name, got(kind, value));
+                Err(Box::new(Fault::new(kind, message).about(Part::Argument(0), value)))
+            }
         }
-        let name = machine.string(args, 0)?;
-        let message = format!("`{}` expects a string, got {}", &**name, question.described());
-        Err(Box::new(Fault::new(Kind::Argument, message).about(Part::Argument(0), question)))
     }),
     ("isInteractive", "ask()", Arity(0, 0), |machine, _| {
         Ok(Value::Bool(machine.terminal.live.is_some() || machine.is_interactive()))
@@ -118,7 +121,21 @@ pub(super) const FUNCTIONS: Functions = &[
         Ok(Value::Null)
     }),
     ("readLine", "ask()", Arity(1, 1), super::super::console::read),
-    ("choices", "choose()", Arity(1, 1), choices),
+    ("choices", "choose()", Arity(2, 3), choices),
+    ("borders", "new Tabs()", Arity(0, 0), |machine, _| super::look::borders(machine)),
+    ("tableParts", "new Table()", Arity(2, 2), super::table::parts),
+    ("breaks", "TextArea", Arity(2, 2), breaks),
+    ("windowOf", "TextField", Arity(4, 4), window_of),
+    ("folderAt", "FilePicker", Arity(2, 2), folder_at),
+    // Has the app drawn again after so many milliseconds, because it moves.
+    ("later", "app.view()", Arity(1, 1), |machine, args| {
+        let time = machine.integer(args, 0)?.max(0) as u64;
+        if let Some(live) = &mut machine.terminal.live {
+            let next = Instant::now() + Duration::from_millis(time).max(FRAME);
+            live.moves = Some(live.moves.map_or(next, |other| other.min(next)));
+        }
+        Ok(Value::Null)
+    }),
     ("pick", "choose()", Arity(2, 2), |machine, args| {
         let (text, count) = (machine.string(args, 0)?, machine.integer(args, 1)?);
         let numbers = text.split([' ', ',']).filter(|part| !part.is_empty());
@@ -157,8 +174,10 @@ pub(super) const FUNCTIONS: Functions = &[
     }),
     // Whether there is nothing else to see to before drawing.
     ("isCaughtUp", "run()", Arity(0, 0), |machine, _| {
-        let live = machine.terminal.live.as_ref();
-        Ok(Value::Bool(live.is_none_or(|live| live.events.is_empty())))
+        let Some(live) = &mut machine.terminal.live else { return Ok(Value::Bool(true)) };
+        // Whatever moves says so again while it is drawn.
+        live.moves = None;
+        Ok(Value::Bool(live.events.is_empty()))
     }),
     ("interrupt", "app.interrupt()", Arity(0, 0), |machine, _| {
         machine.close_terminal(true);
@@ -209,10 +228,21 @@ pub(crate) struct Live {
     pub waiting: Option<Gc<Promise>>,
     /// Whether anything in the program has gone on since the app was drawn.
     is_stirred: bool,
+    /// When something in the app looks different by itself.
+    moves: Option<Instant>,
     drawn: Instant,
     /// What the program has printed, if there is no place for it now.
     printed: String,
     is_full: bool,
+}
+
+impl Live {
+    /// How long until it is time to draw, if there is any reason to.
+    fn rest(&self) -> Option<Duration> {
+        let stirred = self.is_stirred.then(|| FRAME.saturating_sub(self.drawn.elapsed()));
+        let moves = self.moves.map(|moves| moves.saturating_duration_since(Instant::now()));
+        stirred.into_iter().chain(moves).min()
+    }
 }
 
 fn listen(out: &Sender<Arrival>, is_over: &AtomicBool) {
@@ -258,7 +288,7 @@ fn expect_options(machine: &mut Machine, args: Args) -> Outcome {
     for (key, value) in options.snapshot() {
         let option = crate::display::text(key);
         let wanted = known.iter().find(|(known, _)| crate::display::text(*known) == option);
-        let Some((_, Value::String(wanted))) = wanted else {
+        let Some((_, wanted)) = wanted else {
             let names: Vec<_> = known.iter().map(|(name, _)| crate::display::text(*name)).collect();
             let names: Vec<_> = names.iter().map(String::as_str).collect();
             let help = match nearest(&option, names.iter().copied()) {
@@ -267,33 +297,183 @@ fn expect_options(machine: &mut Machine, args: Args) -> Outcome {
             };
             return wrong(format!("`{}` has no option `{option}`", &**name), Some(help), given);
         };
-        if !matches!(value, Value::Null) && value.type_name() != &***wanted {
-            let got = value.described();
-            let message =
-                format!("`{}` expects `{option}` to be a {}, got {got}", &**name, &***wanted);
-            return wrong(message, None, value);
+        if matches!(value, Value::Null) {
+            continue;
+        }
+        if matches!(wanted, Value::String(wanted) if &***wanted == "color") {
+            super::color_of(Args { name: "terminal", ..args }, Part::Argument(1), value)?;
+        } else if let Some((kind, wanted)) = misfit(args, value, *wanted) {
+            let got = got(kind, value);
+            let message = format!("`{}` expects `{option}` to be {wanted}, got {got}", &**name);
+            let fault = Fault::new(kind, message);
+            return Err(Box::new(fault.about(Part::Argument(1), value)));
         }
     }
     Ok(Value::Null)
 }
 
+/// What there was instead: the value, if there is nothing wrong with its type.
+fn got(kind: Kind, value: Value) -> String {
+    if kind == Kind::Value { crate::display::brief(value) } else { value.described() }
+}
+
+/// What is wrong with a value, if anything is: whether that is its type, and what was wanted
+/// instead. That can be a type, a `size` or `amount`, or a list of names.
+fn misfit(args: Args, value: Value, wanted: Value) -> Option<(Kind, String)> {
+    let kind = |is_type: bool| if is_type { Kind::Value } else { Kind::Argument };
+    let is_number = matches!(value, Value::Integer(_) | Value::Decimal(_));
+    let number = match value {
+        Value::Integer(number) => number as f64,
+        Value::Decimal(number) => number,
+        _ => f64::NAN,
+    };
+    let wanted = match wanted {
+        Value::List(names) => {
+            let names: Vec<_> = names.snapshot().into_iter().map(crate::display::text).collect();
+            let is_one =
+                matches!(value, Value::String(name) if names.iter().any(|n| **n == **name));
+            let is_text = matches!(value, Value::String(_));
+            let names = names.iter().map(|name| format!("{name:?}")).collect();
+            return (!is_one).then(|| (kind(is_text), joined(names, "or")));
+        }
+        Value::String(wanted) => wanted,
+        _ => unreachable!("`{}` is not asked for anything else", args.name),
+    };
+    match &**wanted {
+        "size" if number.fract() == 0.0 && (1.0..=super::LARGEST as f64).contains(&number) => None,
+        "size" => Some((kind(is_number), "a whole number of at least 1".into())),
+        "amount" if number >= 0.0 && number.is_finite() => None,
+        "amount" => Some((kind(is_number), "a number that is not below 0".into())),
+        "some" => match value {
+            Value::List(list) if list.len() > 0 => None,
+            Value::List(_) => Some((Kind::Value, "a list with something in it".into())),
+            _ => Some((Kind::Argument, "a list".into())),
+        },
+        wanted if value.type_name() == wanted => None,
+        wanted => Some((Kind::Argument, format!("a {wanted}"))),
+    }
+}
+
+/// `breaks(line, room)`: at which characters the lines begin that a line is seen as.
+fn breaks(machine: &mut Machine, args: Args) -> Outcome {
+    let (line, room) = (machine.string(args, 0)?, machine.width_at(args, 1)?);
+    let (mut starts, mut start, mut taken, mut place) = (vec![0], 0, 0, None);
+    let characters: Vec<char> = line.chars().collect();
+    let mut at = 0;
+    while let Some(&character) = characters.get(at) {
+        let width = crate::render::columns(character);
+        if taken + width > room && at > start {
+            // The line that is full ends where its last word does.
+            start = place.take().unwrap_or(at);
+            starts.push(start);
+            (taken, at) = (0, start);
+            continue;
+        }
+        taken += width;
+        at += 1;
+        if character == ' ' {
+            place = Some(at);
+        }
+    }
+    let starts = starts.into_iter().map(|start| Value::Integer(start as i64)).collect();
+    Ok(machine.heap.list(starts))
+}
+
+/// `windowOf(text, first, cursor, width)`: from which to which character a text is seen that
+/// has too little room, so that its cursor is.
+fn window_of(machine: &mut Machine, args: Args) -> Outcome {
+    let text = machine.string(args, 0)?;
+    let widths: Vec<usize> = text.chars().map(crate::render::columns).collect();
+    let at = |machine: &mut Machine, index| {
+        Ok::<_, Box<Fault>>(machine.integer(args, index)?.max(0) as usize)
+    };
+    let (first, cursor) = (at(machine, 1)?, at(machine, 2)?.min(widths.len()));
+    let width = machine.width_at(args, 3)?;
+    // The cursor takes up a place of its own at the end.
+    let under = widths.get(cursor).map_or(1, |width| (*width).max(1));
+    let (mut start, mut taken) = (cursor, under);
+    while start > 0 && taken + widths[start - 1] <= width {
+        start -= 1;
+        taken += widths[start];
+    }
+    let mut start = start.max(first.min(cursor));
+    // After something was taken out there may be room for what comes before.
+    let mut all: usize =
+        widths[start..].iter().sum::<usize>() + usize::from(cursor == widths.len());
+    while start > 0 && all + widths[start - 1] <= width {
+        start -= 1;
+        all += widths[start];
+    }
+    let (mut end, mut taken) = (start, 0);
+    while end < widths.len() && taken + widths[end] <= width {
+        taken += widths[end];
+        end += 1;
+    }
+    Ok(machine.heap.list(vec![Value::Integer(start as i64), Value::Integer(end as i64)]))
+}
+
+/// A path with all that leads to it, as people write it.
+fn whole(path: &Path) -> std::io::Result<PathBuf> {
+    let whole = path.canonicalize()?;
+    // Windows answers in a form of its own that few programs take.
+    let plain = whole.to_str().and_then(|text| text.strip_prefix(r"\\?\"));
+    Ok(plain.filter(|text| !text.starts_with("UNC")).map(PathBuf::from).unwrap_or(whole))
+}
+
+/// `folderAt(folder, inside)`: the whole path of a folder, or of one inside of it, and what is
+/// there, folders first.
+fn folder_at(machine: &mut Machine, args: Args) -> Outcome {
+    let (mut path, inside) = (machine.path(args, 0)?, machine.string(args, 1)?);
+    match &**inside {
+        "" => {}
+        // Even if the folder is gone by now, the one around it is there.
+        ".." => _ = path.pop(),
+        inside => path.push(inside),
+    }
+    let failed = |why: std::io::Error| {
+        let message =
+            format!("can't open {}: {}", path.display(), crate::machine::import::reason(&why));
+        Box::new(Fault::new(Kind::System, message))
+    };
+    let whole = whole(&path).map_err(failed)?;
+    let mut items = Vec::new();
+    for entry in std::fs::read_dir(&whole).map_err(failed)? {
+        let path = entry.map_err(failed)?.path();
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        items.push((!path.is_dir(), name.to_lowercase(), name, path));
+    }
+    items.sort_unstable();
+    let mut list = Vec::new();
+    for (is_file, _, name, path) in items {
+        let name = machine.heap.string(name);
+        let path = machine.heap.string(path.to_string_lossy());
+        let entries = [("name", name), ("isFolder", Value::Bool(!is_file)), ("path", path)];
+        let item = machine.entries(entries);
+        list.push(item);
+    }
+    let items = machine.heap.list(list);
+    let path = machine.heap.string(whole.to_string_lossy());
+    Ok(machine.entries([("path", path), ("items", items)]))
+}
+
 /// What can be chosen, as maps with a `label`, a `value` and a `place`. The keys of a map are
 /// answers, and what they stand for is what is shown.
 fn choices(machine: &mut Machine, args: Args) -> Outcome {
-    let given = machine.argument(args, 0);
+    let (name, given) = (machine.string(args, 0)?, machine.argument(args, 1));
+    let may_be_empty = args.count > 2;
     let items = match given {
         Value::List(list) => list.snapshot().into_iter().map(|item| (item, item)).collect(),
         Value::Map(map) => map.snapshot(),
         other => {
             let message =
-                format!("`{}` expects a list or a map, got {}", args.name, other.described());
+                format!("`{}` expects a list or a map, got {}", &**name, other.described());
             return Err(Box::new(
                 Fault::new(Kind::Argument, message).about(Part::Argument(1), other),
             ));
         }
     };
-    if items.is_empty() {
-        let fault = Fault::new(Kind::Value, format!("`{}` has nothing to choose from", args.name));
+    if items.is_empty() && !may_be_empty {
+        let fault = Fault::new(Kind::Value, format!("`{}` has nothing to choose from", &**name));
         return Err(Box::new(fault.about(Part::Argument(1), given)));
     }
     // Showing them can run code that takes them out of where they are from.
@@ -444,6 +624,7 @@ impl Machine {
             events: VecDeque::new(),
             waiting: None,
             is_stirred: false,
+            moves: None,
             drawn: Instant::now(),
             printed: String::new(),
             is_full: manner.is_full,
@@ -545,7 +726,7 @@ impl Machine {
             return false;
         }
         let event = live.events.pop_front();
-        if event.is_none() && !(live.is_stirred && live.drawn.elapsed() >= FRAME) {
+        if event.is_none() && live.rest().is_none_or(|rest| !rest.is_zero()) {
             return false;
         }
         live.is_stirred = false;
@@ -561,7 +742,8 @@ impl Machine {
     /// How long the machine may rest before an app has to be drawn.
     pub(crate) fn time_to_draw(&self) -> Option<Duration> {
         let live = self.terminal.live.as_ref()?;
-        live.is_stirred.then(|| FRAME.saturating_sub(live.drawn.elapsed()))
+        live.waiting.as_ref()?;
+        live.rest()
     }
 
     /// An event as the code in `app.gs` gets it: the method it is for and what that is given.
@@ -591,7 +773,7 @@ impl Machine {
         self.entries(entries)
     }
 
-    fn entries<const COUNT: usize>(&mut self, entries: [(&str, Value); COUNT]) -> Value {
+    pub(super) fn entries<const COUNT: usize>(&mut self, entries: [(&str, Value); COUNT]) -> Value {
         let map = self.heap.add(Map::default());
         for (name, value) in entries {
             let name = Key::new(self.heap.string(name)).expect("a string can be a key");

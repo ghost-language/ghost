@@ -47,7 +47,8 @@ curl -fsSL https://github.com/ghost-language/ghost/raw/HEAD/install.sh | GHOST_V
 Parameters, fields and results can have types: see [Types](docs/types.md).
 `async` functions wait while others go on: see [Waiting](docs/waiting.md).
 Programs draw boxes, tables and more: see [In the terminal](docs/terminal.md).
-They ask questions and fill the whole screen: see [Questions and apps](docs/apps.md).
+They ask questions and fill the whole screen: see [Questions and apps](docs/apps.md) and
+[Parts of apps](docs/parts.md).
 
 `ghost convert` rewrites programs for older versions. It changes the files, so commit
 them first.

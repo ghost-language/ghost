@@ -15,30 +15,60 @@ pub(super) struct Options {
     args: Args,
     index: usize,
     map: Option<Gc<Map>>,
+    /// The option that these are inside of, with a dot after it.
+    before: &'static str,
 }
 
 impl Options {
     /// Reads an argument, which may be left out. `known` has the name of every option.
     pub fn new(machine: &Machine, args: Args, index: usize, known: &[&str]) -> Outcome<Options> {
         if index >= args.count {
-            return Ok(Options { args, index, map: None });
+            return Ok(Options { args, index, map: None, before: "" });
         }
-        let map = machine.map(args, index)?;
+        let options = Options { args, index, map: Some(machine.map(args, index)?), before: "" };
+        options.check(known)?;
+        Ok(options)
+    }
+
+    /// The options in a map that is one of these.
+    pub fn inside(
+        &self,
+        machine: &mut Machine,
+        name: &'static str,
+        known: &[&str],
+    ) -> Outcome<Options> {
+        let map = match self.get(machine, name) {
+            Some(Value::Map(map)) => Some(map),
+            _ => None,
+        };
+        let options = Options { args: self.args, index: self.index, map, before: name };
+        options.check(known)?;
+        Ok(options)
+    }
+
+    /// The name of an option, with that of the one it is in.
+    fn full(&self, name: &str) -> String {
+        if self.before.is_empty() { name.into() } else { format!("{}.{name}", self.before) }
+    }
+
+    /// Reports an option that there is not.
+    fn check(&self, known: &[&str]) -> Outcome<()> {
+        let Some(map) = self.map else { return Ok(()) };
         for (key, _) in map.snapshot() {
             let name = match key {
                 Value::String(name) if known.contains(&&**name) => continue,
                 Value::String(name) => name.to_string(),
                 other => crate::display::text(other),
             };
-            let message = format!("`{}` has no option `{name}`", args.name);
+            let message = format!("`{}` has no option `{}`", self.args.name, self.full(&name));
             let help = match nearest(&name, known.iter().copied()) {
                 Some(meant) => format!("did you mean `{meant}`?"),
                 None => format!("it has {}", listed(known, "and")),
             };
             let fault = Fault::new(Kind::Argument, message).with_help(help);
-            return Err(Box::new(fault.about(Part::Argument(index), Value::Map(map))));
+            return Err(Box::new(fault.about(Part::Argument(self.index), Value::Map(map))));
         }
-        Ok(Options { args, index, map: Some(map) })
+        Ok(())
     }
 
     /// One of them, unless it is left out or null.
@@ -57,6 +87,7 @@ impl Options {
             Value::String(text) if text.len() < 40 => format!("{:?}", &**text),
             other => other.described(),
         };
+        let name = self.full(name);
         let message = format!("`{}` expects `{name}` to be {wanted}, got {got}", self.args.name);
         Box::new(Fault::new(kind, message).about(Part::Argument(self.index), value))
     }
@@ -95,8 +126,7 @@ impl Options {
             return Ok(Some(*choice));
         }
         let words: Vec<_> = choices.iter().map(|(word, _)| format!("{word:?}")).collect();
-        let (last, others) = words.split_last().expect("there are some");
-        let wanted = format!("{} or {last}", others.join(", "));
+        let wanted = joined(words, "or");
         Err(self.refuse(name, &wanted, value, matches!(value, Value::String(_))))
     }
 
@@ -105,11 +135,46 @@ impl Options {
         value.map(|value| color_of(self.args, Part::Argument(self.index), value)).transpose()
     }
 
-    /// How many lines there are above and below something, and columns at its sides.
-    pub fn padding(&self, machine: &mut Machine, name: &str) -> Outcome<Option<(usize, usize)>> {
+    /// One colour, or several in a list.
+    pub fn colors(&self, machine: &mut Machine, name: &str) -> Outcome<Vec<Color>> {
+        let colors = match self.get(machine, name) {
+            Some(Value::List(colors)) => colors.snapshot(),
+            color => color.into_iter().collect(),
+        };
+        let part = Part::Argument(self.index);
+        colors.into_iter().map(|color| color_of(self.args, part, color)).collect()
+    }
+
+    /// One character that takes up one column.
+    pub fn character(&self, machine: &mut Machine, name: &str) -> Outcome<Option<char>> {
+        let Some(value) = self.get(machine, name) else { return Ok(None) };
+        if let Value::String(text) = value {
+            let mut characters = text.chars();
+            if let (Some(character), None) = (characters.next(), characters.next())
+                && !character.is_control()
+                && crate::render::columns(character) == 1
+            {
+                return Ok(Some(character));
+            }
+        }
+        let wanted = "one character that is as wide as a letter";
+        Err(self.refuse(name, wanted, value, matches!(value, Value::String(_))))
+    }
+
+    /// How much room something has at the top, right, bottom and left.
+    pub fn room(&self, machine: &mut Machine, name: &'static str) -> Outcome<Option<[usize; 4]>> {
         let Some(value) = self.get(machine, name) else { return Ok(None) };
         let amount = |value| whole(value).filter(|amount| *amount <= LARGEST);
         let both = match value {
+            Value::Map(_) => {
+                let sides = ["top", "right", "bottom", "left"];
+                let room = self.inside(machine, name, &sides)?;
+                let mut amounts = [0; 4];
+                for (amount, side) in amounts.iter_mut().zip(sides) {
+                    *amount = room.number(machine, side, 0)?.unwrap_or(0);
+                }
+                return Ok(Some(amounts));
+            }
             Value::List(list) => match list.snapshot()[..] {
                 [above, beside] => amount(above).zip(amount(beside)),
                 _ => None,
@@ -117,9 +182,12 @@ impl Options {
             // A character is about twice as high as it is wide, so this looks the same.
             _ => amount(value).map(|amount| (amount, 2 * amount)),
         };
-        let wanted = "a whole number or a list of two, as in `[1, 2]`";
+        let wanted = "a whole number, a list of two as in `[1, 2]`, or a map as in `{ left: 2 }`";
         let is_kind = is_number(value) || matches!(value, Value::List(_));
-        both.map(Some).ok_or_else(|| self.refuse(name, wanted, value, is_kind))
+        match both {
+            Some((above, beside)) => Ok(Some([above, beside, above, beside])),
+            None => Err(self.refuse(name, wanted, value, is_kind)),
+        }
     }
 }
 
@@ -139,7 +207,10 @@ fn whole(value: Value) -> Option<usize> {
 
 /// Some names in a sentence.
 pub(super) fn listed(names: &[&str], and: &str) -> String {
-    let names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
+    joined(names.iter().map(|name| format!("`{name}`")).collect(), and)
+}
+
+pub(super) fn joined(names: Vec<String>, and: &str) -> String {
     match names.split_last() {
         Some((last, [])) => last.clone(),
         Some((last, others)) => format!("{} {and} {last}", others.join(", ")),

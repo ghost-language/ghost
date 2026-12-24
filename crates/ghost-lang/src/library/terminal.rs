@@ -5,6 +5,7 @@
 
 mod chart;
 pub(crate) mod live;
+pub(crate) mod look;
 mod markdown;
 mod options;
 mod table;
@@ -18,16 +19,18 @@ use crate::highlight;
 use crate::machine::Machine;
 use crate::ops::{MAX_TEXT, fault};
 use crate::source::Sources;
-use crate::styled::{self, Glyph, Line, Side};
+use crate::styled::{self, Line, Side};
 use crate::suggest::nearest;
-use crate::value::{Arity, Gc, List, Native, Outcome, Run, Value};
+use crate::value::{Arity, Gc, Map, Native, Outcome, Run, Value};
+use look::{BORDERS, Border, LINES, ROUNDED};
 use options::{LARGEST, Options};
 use std::collections::{HashSet, VecDeque};
 use std::time::Instant;
 
 pub(super) const METHODS: Functions = &[
     ("bars", "bars()", Arity(1, 2), chart::bars),
-    ("box", "box()", Arity(1, 2), boxed),
+    ("blend", "blend()", Arity(2, 2), look::blend),
+    ("box", "box()", Arity(1, 2), look::boxed),
     ("bullets", "bullets()", Arity(1, 2), bullets),
     ("code", "code()", Arity(1, 1), code),
     ("column", "column()", Arity(1, 2), column),
@@ -37,6 +40,8 @@ pub(super) const METHODS: Functions = &[
         let lines = machine.block(args, machine.argument(args, 0))?;
         Ok(Value::Integer(styled::widest(&lines) as i64))
     }),
+    ("meter", "meter()", Arity(1, 2), look::meter),
+    ("overlay", "overlay()", Arity(2, 3), look::overlay),
     ("row", "row()", Arity(1, 2), row),
     ("sparkline", "sparkline()", Arity(1, 1), chart::sparkline),
     ("strip", "strip()", Arity(1, 1), |machine, args| {
@@ -49,7 +54,7 @@ pub(super) const METHODS: Functions = &[
         }
         machine.text(text)
     }),
-    ("style", "style()", Arity(1, 1), style),
+    ("style", "style()", Arity(1, 1), look::style),
     ("table", "table()", Arity(1, 2), table::table),
     ("tree", "tree()", Arity(1, 1), tree),
     ("truncate", "truncate()", Arity(2, 2), |machine, args| {
@@ -67,18 +72,31 @@ pub(super) const METHODS: Functions = &[
 
 /// What is written in Ghost.
 pub(super) const PARTS: Properties = &[
-    ("App", |machine| machine.terminal_part(0)),
-    ("run", |machine| machine.terminal_part(1)),
-    ("simulate", |machine| machine.terminal_part(2)),
-    ("TextField", |machine| machine.terminal_part(3)),
-    ("ask", |machine| machine.terminal_part(4)),
-    ("confirm", |machine| machine.terminal_part(5)),
-    ("choose", |machine| machine.terminal_part(6)),
-    ("spin", |machine| machine.terminal_part(7)),
-    ("progress", |machine| machine.terminal_part(8)),
+    ("App", |machine| machine.terminal_part("App")),
+    ("run", |machine| machine.terminal_part("run")),
+    ("simulate", |machine| machine.terminal_part("simulate")),
+    ("ask", |machine| machine.terminal_part("ask")),
+    ("confirm", |machine| machine.terminal_part("confirm")),
+    ("choose", |machine| machine.terminal_part("choose")),
+    ("spin", |machine| machine.terminal_part("spin")),
+    ("progress", |machine| machine.terminal_part("progress")),
+    ("TextField", |machine| machine.terminal_part("TextField")),
+    ("TextArea", |machine| machine.terminal_part("TextArea")),
+    ("Spinner", |machine| machine.terminal_part("Spinner")),
+    ("Stopwatch", |machine| machine.terminal_part("Stopwatch")),
+    ("Timer", |machine| machine.terminal_part("Timer")),
+    ("List", |machine| machine.terminal_part("List")),
+    ("Table", |machine| machine.terminal_part("Table")),
+    ("Viewport", |machine| machine.terminal_part("Viewport")),
+    ("Pages", |machine| machine.terminal_part("Pages")),
+    ("Tabs", |machine| machine.terminal_part("Tabs")),
+    ("FilePicker", |machine| machine.terminal_part("FilePicker")),
+    ("Motion", |machine| machine.terminal_part("Motion")),
+    ("keyHelp", |machine| machine.terminal_part("keyHelp")),
 ];
 
 pub(super) const PROPERTIES: Properties = &[
+    ("borders", look::borders),
     ("height", |machine| Ok(Value::Integer(machine.screen().1 as i64))),
     ("width", |machine| Ok(Value::Integer(machine.screen().0 as i64))),
 ];
@@ -86,16 +104,13 @@ pub(super) const PROPERTIES: Properties = &[
 /// What a terminal is taken for that does not say how large it is.
 const SCREEN: (usize, usize) = (80, 24);
 
-/// What lines around something look like if nobody says.
-const LINES: Style = Style::marked(Style::DIM);
-
 /// What only `ghost:terminal` needs to know.
 #[derive(Default)]
 pub(crate) struct Terminal {
     /// How many colours there are, once anybody has wanted to know.
     palette: Option<Palette>,
     /// What is written in Ghost, once a program has asked for any of it.
-    parts: Option<Gc<List>>,
+    parts: Option<Gc<Map>>,
     /// While an app runs.
     live: Option<live::Live>,
     /// What was typed between two apps.
@@ -107,8 +122,13 @@ pub(crate) struct Terminal {
 }
 
 /// What is written in Ghost.
-const APP: &str =
-    concat!(include_str!("terminal/app.gs"), "\n", include_str!("terminal/questions.gs"));
+const APP: &str = concat!(
+    include_str!("terminal/app.gs"),
+    "\n",
+    include_str!("terminal/parts.gs"),
+    "\n",
+    include_str!("terminal/questions.gs")
+);
 
 impl Terminal {
     pub fn trace(&self, marker: &mut Marker) {
@@ -118,16 +138,17 @@ impl Terminal {
 
     /// The class `App`, if anything has asked for it.
     fn app(&self) -> Option<Gc<Class>> {
-        match self.parts?.get(0) {
-            Some(Value::Class(app)) => Some(app),
+        let (_, app) = self.parts?.snapshot()[0];
+        match app {
+            Value::Class(app) => Some(app),
             _ => None,
         }
     }
 }
 
 impl Machine {
-    /// One of the parts that are written in Ghost, by its place in the list there.
-    fn terminal_part(&mut self, index: usize) -> Outcome {
+    /// One of the parts that are written in Ghost, by its name.
+    fn terminal_part(&mut self, name: &str) -> Outcome {
         if self.terminal.parts.is_none() {
             let mut helpers = self.builtins.clone();
             for &(name, full, arity, run) in METHODS.iter().chain(live::FUNCTIONS) {
@@ -137,12 +158,14 @@ impl Machine {
             }
             let math = self.schemes[0].entries.iter().find(|entry| entry.0 == "math");
             helpers.insert(self.names.intern("math"), math.expect("it is there").1);
-            let Value::List(parts) = self.run_hidden_inside("parts", APP, &helpers)? else {
-                unreachable!("it is a list")
+            let Value::Map(parts) = self.run_hidden_inside("parts", APP, &helpers)? else {
+                unreachable!("it is a map")
             };
             self.terminal.parts = Some(parts);
         }
-        Ok(self.terminal.parts.and_then(|parts| parts.get(index)).expect("it is there"))
+        let parts = self.terminal.parts.expect("they were just made").snapshot();
+        let part = parts.into_iter().find(|(key, _)| crate::display::text(*key) == name);
+        Ok(part.expect("every part is among them").1)
     }
 
     /// Whether what is printed now goes to a terminal.
@@ -254,63 +277,28 @@ fn color_of(args: Args, part: Part, value: Value) -> Outcome<Color> {
     })
 }
 
-/// `style(options)`: a function that gives a text this look.
-fn style(machine: &mut Machine, args: Args) -> Outcome {
-    const MARKS: [(&str, u8); 6] = [
-        ("bold", Style::BOLD),
-        ("dim", Style::DIM),
-        ("italic", Style::ITALIC),
-        ("reverse", Style::REVERSE),
-        ("strike", Style::STRIKE),
-        ("underline", Style::UNDERLINE),
-    ];
-    const KNOWN: &[&str] =
-        &["background", "bold", "color", "dim", "italic", "reverse", "strike", "underline"];
-    let options = Options::new(machine, args, 0, KNOWN)?;
-    let mut style = Style {
-        color: options.color(machine, "color")?,
-        background: options.color(machine, "background")?,
-        marks: 0,
-    };
-    for (name, mark) in MARKS {
-        if options.boolean(machine, name)? {
-            style.marks |= mark;
-        }
+/// The colours in a list, of which there have to be at least two.
+fn colors(machine: &mut Machine, args: Args, index: usize) -> Outcome<Vec<Color>> {
+    let colors = machine.list(args, index)?.snapshot().into_iter();
+    let colors: Vec<_> =
+        colors.map(|color| color_of(args, Part::Argument(index), color)).collect::<Outcome<_>>()?;
+    if colors.len() < 2 {
+        let message = format!("`{}` needs at least 2 colors, got {}", args.name, colors.len());
+        let help = "write them in a list, as in `[\"pink\", \"purple\"]`";
+        return Err(Box::new(Fault::new(Kind::Value, message).with_help(help)));
     }
-    let native = Native { name: "style(…)()", arity: Arity(1, 1), run: Run::Style(style) };
-    Ok(Value::Native(machine.heap.add(native)))
-}
-
-/// Calls what `style()` answered.
-pub(crate) fn paint(machine: &mut Machine, args: Args, style: Style) -> Outcome {
-    let value = machine.argument(args, 0);
-    if !machine.has_styles() {
-        let mut text = String::new();
-        machine.write(args, &mut text, value)?;
-        return machine.text(text);
-    }
-    let mut lines = machine.block(args, value)?;
-    styled::paint(&mut lines, style);
-    machine.draw(&lines)
+    Ok(colors)
 }
 
 /// `gradient(text, colors)`: a text that goes from one colour to the next.
 fn gradient(machine: &mut Machine, args: Args) -> Outcome {
     let mut lines = machine.block(args, machine.argument(args, 0))?;
-    let list = machine.list(args, 1)?;
-    let colors = list.snapshot().into_iter();
-    let colors: Vec<_> =
-        colors.map(|color| color_of(args, Part::Argument(1), color)).collect::<Outcome<_>>()?;
-    if colors.len() < 2 {
-        let message = format!("`gradient()` needs at least 2 colors, got {}", colors.len());
-        let help = "write them in a list, as in `[\"pink\", \"purple\"]`";
-        return Err(Box::new(Fault::new(Kind::Value, message).with_help(help)));
-    }
+    let colors = colors(machine, args, 1)?;
     let last = styled::widest(&lines).saturating_sub(1).max(1);
     for line in &mut lines {
         let mut at = 0;
         for glyph in line {
-            let color = blend(&colors, at.min(last), last);
+            let color = look::mix(&colors, at.min(last), last);
             glyph.style = glyph.style.over(Style { color: Some(color), ..Style::default() });
             at += usize::from(glyph.width);
         }
@@ -318,121 +306,10 @@ fn gradient(machine: &mut Machine, args: Args) -> Outcome {
     machine.draw(&lines)
 }
 
-/// The colour at one of some steps from the first to the last.
-fn blend(colors: &[Color], at: usize, last: usize) -> Color {
-    let place = at as f64 / last as f64 * (colors.len() - 1) as f64;
-    let from = (place as usize).min(colors.len() - 2);
-    let (a, b) = (colors[from].parts(), colors[from + 1].parts());
-    let far = place - from as f64;
-    let mix = |a: u8, b: u8| (f64::from(a) + (f64::from(b) - f64::from(a)) * far).round() as u8;
-    Color::Mixed(mix(a.0, b.0), mix(a.1, b.1), mix(a.2, b.2))
-}
-
-/// What the lines around something are drawn with.
-#[derive(Clone, Copy, PartialEq)]
-struct Border {
-    /// Along the top and bottom, and down the sides.
-    across: char,
-    down: char,
-    /// The corners, from the top left as a clock goes.
-    corners: [char; 4],
-    /// Where a line begins at the top, right, bottom and left, and where two cross.
-    joints: [char; 5],
-}
-
-const BORDERS: [(&str, Option<Border>); 6] = [
-    ("ascii", Some(border(['-', '|'], ['+'; 4], ['+'; 5]))),
-    ("double", Some(border(['═', '║'], ['╔', '╗', '╝', '╚'], ['╦', '╣', '╩', '╠', '╬']))),
-    ("none", None),
-    ("rounded", Some(border(['─', '│'], ['╭', '╮', '╯', '╰'], ['┬', '┤', '┴', '├', '┼']))),
-    ("square", Some(border(['─', '│'], ['┌', '┐', '┘', '└'], ['┬', '┤', '┴', '├', '┼']))),
-    ("thick", Some(border(['━', '┃'], ['┏', '┓', '┛', '┗'], ['┳', '┫', '┻', '┣', '╋']))),
-];
-
-const ROUNDED: Option<Border> = BORDERS[3].1;
-
-const fn border([across, down]: [char; 2], corners: [char; 4], joints: [char; 5]) -> Border {
-    Border { across, down, corners, joints }
-}
-
 const ACROSS: [(&str, Side); 3] =
     [("left", Side::Start), ("center", Side::Center), ("right", Side::End)];
 const DOWN: [(&str, Side); 3] =
     [("top", Side::Start), ("center", Side::Center), ("bottom", Side::End)];
-
-/// `box(content, options)`: something with a line around it.
-fn boxed(machine: &mut Machine, args: Args) -> Outcome {
-    const KNOWN: &[&str] =
-        &["align", "background", "border", "color", "height", "padding", "title", "width"];
-    let options = Options::new(machine, args, 1, KNOWN)?;
-    let border = options.choice(machine, "border", &BORDERS)?.unwrap_or(ROUNDED);
-    let align = options.choice(machine, "align", &ACROSS)?.unwrap_or(Side::Start);
-    let (above, beside) = options.padding(machine, "padding")?.unwrap_or((0, 1));
-    let color = options.color(machine, "color")?;
-    let background = options.color(machine, "background")?;
-    let inside = Style { background, ..Style::default() };
-    let line = Style { color, background, marks: if color.is_some() { 0 } else { LINES.marks } };
-    let title = match options.get(machine, "title") {
-        Some(title) => machine.block(args, title)?.swap_remove(0),
-        None => Line::new(),
-    };
-
-    // How much is around the content, and so how wide that can be.
-    let edge = 2 * usize::from(border.is_some());
-    let around = edge + 2 * beside;
-    let whole = options.number(machine, "width", 1)?;
-    let limit = whole.unwrap_or(machine.limit()).saturating_sub(around).max(1);
-    let mut lines = styled::wrap_all(machine.block(args, machine.argument(args, 0))?, limit);
-    let mut room = whole.map_or(styled::widest(&lines), |_| limit);
-    if !title.is_empty() && whole.is_none() {
-        // It has a gap at both sides, and a piece of the line at both ends.
-        room = room.max((styled::width(&title) + 4 + edge).saturating_sub(around)).min(limit);
-    }
-    let height = options.number(machine, "height", 1)?.unwrap_or(0).saturating_sub(edge);
-    let wide = room.max(styled::widest(&lines)) + 2 * beside;
-    check_size(args, lines.len().max(height) + 2 * above, wide)?;
-
-    styled::paint(&mut lines, inside);
-    lines.splice(0..0, vec![Line::new(); above]);
-    lines.extend(vec![Line::new(); above]);
-    if height > 0 {
-        lines.resize(height, Line::new());
-    }
-    for line in &mut lines {
-        styled::pad(line, wide - 2 * beside, align, inside);
-        line.splice(0..0, styled::blank(beside, inside));
-        line.extend(styled::blank(beside, inside));
-    }
-    let Some(border) = border else {
-        return machine.draw(&lines);
-    };
-
-    let glyph = |character| Glyph { character, width: 1, style: line };
-    let [top_left, top_right, bottom_right, bottom_left] = border.corners;
-    for content in &mut lines {
-        content.insert(0, glyph(border.down));
-        content.push(glyph(border.down));
-    }
-    let mut top = vec![glyph(top_left)];
-    let mut title = title;
-    if !title.is_empty() && wide > 4 {
-        styled::truncate(&mut title, wide - 4);
-        styled::paint(std::slice::from_mut(&mut title), Style { background, ..Style::default() });
-        top.push(glyph(border.across));
-        top.extend(styled::blank(1, line));
-        top.append(&mut title);
-        top.extend(styled::blank(1, line));
-    }
-    let rest = (wide + 1).saturating_sub(styled::width(&top));
-    top.extend(std::iter::repeat_n(glyph(border.across), rest));
-    top.push(glyph(top_right));
-    let mut bottom = vec![glyph(bottom_left)];
-    bottom.extend(std::iter::repeat_n(glyph(border.across), wide));
-    bottom.push(glyph(bottom_right));
-    lines.insert(0, top);
-    lines.push(bottom);
-    machine.draw(&lines)
-}
 
 /// `row(blocks, options)`: blocks beside each other.
 fn row(machine: &mut Machine, args: Args) -> Outcome {
@@ -492,7 +369,9 @@ fn bullets(machine: &mut Machine, args: Args) -> Outcome {
     let options = Options::new(machine, args, 1, &["color", "marker", "numbered"])?;
     let color = options.color(machine, "color")?;
     let style = Style { color, marks: if color.is_some() { 0 } else { LINES.marks }, ..LINES };
-    let marker = match options.get(machine, "marker") {
+    let given = options.get(machine, "marker");
+    let asks = matches!(given, Some(Value::Function(_) | Value::Native(_)));
+    let marker = match given.filter(|_| !asks) {
         Some(marker) => machine.block(args, marker)?.swap_remove(0),
         None => styled::plain("•", Style::default()),
     };
@@ -520,7 +399,7 @@ fn bullets(machine: &mut Machine, args: Args) -> Outcome {
             let digits = list.len().to_string().len();
             mark = styled::plain(&format!("{number:>digits$}."), Style::default());
         }
-        let step = styled::width(&mark) + 1;
+        let mut step = styled::width(&mark) + 1;
         if let Value::List(inner) = item {
             if !inside.insert(inner.address()) {
                 return Err(fault(Kind::Value, "a list that contains itself can't be drawn"));
@@ -532,6 +411,13 @@ fn bullets(machine: &mut Machine, args: Args) -> Outcome {
             continue;
         }
         *number += 1;
+        if let Some(marker) = given.filter(|_| asks) {
+            // Each item has a mark of its own.
+            let own = machine.call(args, marker, &[item])?;
+            machine.hold(vec![item]);
+            mark = machine.block(args, own)?.swap_remove(0);
+            step = styled::width(&mark) + 1;
+        }
         styled::paint(std::slice::from_mut(&mut mark), style);
         let room = limit.saturating_sub(margin + step).max(1);
         let content = styled::wrap_all(machine.block(args, item)?, room);

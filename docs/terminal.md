@@ -43,22 +43,111 @@ The names are `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `whi
 terminal, so they always go well with the rest of it. `orange`, `pink`, `purple` and `teal`
 are the same everywhere.
 
-`gradient()` goes from one colour to the next:
+`gradient()` goes from one colour to the next, and `blend()` answers the colours in between:
 
 ```ghost
-import { gradient } from "ghost:terminal";
+import { blend, gradient } from "ghost:terminal";
 
 console.log(gradient("G H O S T", ["pink", "purple", "teal"]));
 // G H O S T
+console.log(blend(["#ff7eb6", "#7d56f4"], 4));
+// ["#ff7eb6", "#d277cd", "#a76ae2", "#7d56f4"]
 ```
 
 **Where there is no colour, there is none.** A terminal that shows fewer colours gets the
 nearest it has. In a file, a pipe or a test, a styled text is just the text. `NO_COLOR` turns
 colour off and `FORCE_COLOR` turns it on.
 
+## Layouts
+
+A style can also say how much room something takes, and what is around it:
+
+```ghost
+import { style } from "ghost:terminal";
+
+const card = style({ border: "rounded", padding: [1, 3], width: 24, align: "center" });
+
+console.log(card("Are you sure?"));
+// ╭──────────────────────╮
+// │                      │
+// │    Are you sure?     │
+// │                      │
+// ╰──────────────────────╯
+```
+
+| Option | |
+|---|---|
+| `padding` | Room inside. A number is for the lines above and below, with twice as many columns at the sides, which looks the same. `[1, 4]` sets both, and `{ left: 2 }` one side |
+| `margin` | Room outside, said in the same ways |
+| `border` | `"rounded"`, `"square"`, `"thick"`, `"double"`, `"ascii"`, `"none"`, or one of your own |
+| `borderColor` | The colour of the border |
+| `title` | A text in the line at the top |
+| `width`, `height` | The size with the border, but without the margin. It gets higher if there is more in it |
+| `align` | `"left"`, `"center"` or `"right"` |
+| `vertical` | `"top"`, `"center"` or `"bottom"` |
+| `fill` | What is in the room that is left, again and again |
+| `fillColor` | The colour of that |
+
+Text that is too wide goes on in the next line. Nothing is ever wider than the terminal.
+
+The options are a map like any other. So a definition has a name, and another can begin with it:
+
+```ghost
+import { row, style } from "ghost:terminal";
+
+const button = { padding: [0, 3], color: "white", background: "gray" };
+const chosen = { ...button, background: "magenta", underline: true };
+
+console.log(row([style(chosen)("Yes"), style(button)("Maybe")], { gap: 2 }));
+//    Yes        Maybe
+```
+
+A border of your own is a map with a character for each side. A side that is left out is not
+drawn. `borders` has the characters of the others, to begin with:
+
+```ghost
+import { borders, row, style } from "ghost:terminal";
+
+const heading = style({ border: { bottom: "─" } });
+const note = style({ border: { left: "┃" }, padding: { left: 1 } });
+const closed = style({ border: { ...borders.rounded, bottomLeft: "┴", bottomRight: "┴" }, padding: [0, 1] });
+const open = style({ border: { ...borders.rounded, bottom: " ", bottomLeft: "┘", bottomRight: "└" }, padding: [0, 1] });
+
+console.log(heading("Fruits to try"));
+// Fruits to try
+// ─────────────
+console.log(note("Yuzu\nCitron"));
+// ┃ Yuzu
+// ┃ Citron
+console.log(row([open("One"), closed("Two"), closed("Three")]));
+// ╭─────╮╭─────╮╭───────╮
+// │ One ││ Two ││ Three │
+// ┘     └┴─────┴┴───────┴
+```
+
+The corners are `topLeft`, `topRight`, `bottomLeft` and `bottomRight`.
+
+`overlay()` puts something in front of something else, in the middle if nothing is said. `align`
+and `vertical` move it to a side, and `column` and `row` to a place that is counted from 0:
+
+```ghost
+import { box, overlay, style } from "ghost:terminal";
+
+const sea = style({ width: 30, height: 5, fill: "~ " })("");
+
+console.log(overlay(sea, box("Land!")));
+// ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
+// ~ ~ ~ ~ ~ ╭───────╮ ~ ~ ~ ~ ~
+// ~ ~ ~ ~ ~ │ Land! │ ~ ~ ~ ~ ~
+// ~ ~ ~ ~ ~ ╰───────╯ ~ ~ ~ ~ ~
+// ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
+```
+
+`examples/gloss.gs` is a whole page of these, with tabs, a dialog, lists and a status bar.
+
 ## Boxes
 
-`box()` puts a line around something:
+`box()` is the short way to put a line around something:
 
 ```ghost
 import { box } from "ghost:terminal";
@@ -71,18 +160,8 @@ console.log(box("Ghost 1.0 is out!", { title: "News", padding: 1, border: "doubl
 // ╚═════════════════════╝
 ```
 
-| Option | |
-|---|---|
-| `border` | `"rounded"`, `"square"`, `"thick"`, `"double"`, `"ascii"` or `"none"` |
-| `color` | The colour of the border |
-| `background` | The colour behind what is in it |
-| `title` | A text in the line at the top |
-| `padding` | Lines above and below, with twice as many columns at the sides, which looks the same. `[1, 4]` sets both. It is `[0, 1]` if nothing is said |
-| `width`, `height` | The size of the whole box. It gets higher if there is more in it |
-| `align` | `"left"`, `"center"` or `"right"` |
-
-Text that is too wide for the box goes on in the next line. A box is never wider than the
-terminal.
+It takes the options of a style. If nothing is said, the border is `"rounded"` and the padding
+`[0, 1]`.
 
 ## Rows and columns
 
@@ -146,7 +225,7 @@ the right.
 | Option | |
 |---|---|
 | `columns` | The names of the columns, or a map with a name for each key. Other keys are not shown |
-| `border`, `color` | As for a box |
+| `border`, `borderColor` | The name of a border, and its colour |
 | `lines` | `true` for a line between all rows |
 | `width` | How wide it may be. Text in the widest columns goes on in the next line |
 
@@ -176,12 +255,24 @@ console.log(tree({ "my-game": { src: ["main.gs", { towers: ["arrow.gs", "frost.g
 // ╰ size: 2 MB
 ```
 
-`bullets()` also has `marker`, for something else than `•`, and `color` for the markers.
+`bullets()` also has `marker`, for something else than `•`, and `color` for the markers. A marker
+can be a function, which gets the item:
+
+```ghost
+import { bullets } from "ghost:terminal";
+
+const isDone = { Yuzu: true, Citron: false, Pomelo: true };
+
+console.log(bullets(isDone.keys(), { marker: (name) => isDone[name] ? "✓" : " " }));
+// ✓ Yuzu
+//   Citron
+// ✓ Pomelo
+```
 
 ## Charts
 
 ```ghost
-import { bars, sparkline } from "ghost:terminal";
+import { bars, meter, sparkline } from "ghost:terminal";
 
 console.log(bars({ tea: 12, coffee: 30, water: 7.5 }, { width: 30, color: "teal" }));
 // tea    ███████▋ 12
@@ -190,7 +281,13 @@ console.log(bars({ tea: 12, coffee: 30, water: 7.5 }, { width: 30, color: "teal"
 
 console.log("This week:", sparkline([3, 5, 4, 8, 12, 9, 2]));
 // This week: ▂▃▂▅█▆▁
+
+console.log(meter(0.4, { width: 25 }));
+// ████████░░░░░░░░░░░░░ 40%
 ```
+
+`meter()` shows a part of a whole, from 0 to 1. Its `color` can be a list, to blend from one to
+the next, and `label` is what is written instead of the percentage.
 
 ## Markdown and code
 
@@ -245,4 +342,5 @@ console.log("=".repeat(terminal.width / 2));
 // ========================================
 ```
 
-Questions, progress and whole programs are in [Questions and apps](apps.md).
+Questions, progress and whole programs are in [Questions and apps](apps.md), and lists, fields and
+tabs in [Parts of apps](parts.md).

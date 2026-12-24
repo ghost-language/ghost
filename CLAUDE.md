@@ -144,11 +144,15 @@ string: `styled.rs` reads one into lines of `Glyph`s, each with its `Style` and 
 writes them again, and no other code may measure text or put it together. `Style`, `Color` and
 `Palette` are in `color.rs`. `tests/terminal.rs` has what it draws in colour,
 `conformance/cases/terminal.cases` and `docs/terminal.md` the rest.
-Apps and questions are Ghost code, `app.gs` and `questions.gs`, which is only loaded once a program
-asks for it. `live.rs` has what it stands on: `Live` is the terminal while a program has it, and
+`look.rs` is `style()` and `box()`: both read a `Look`, which is only letters or a whole block.
+Apps, their parts and questions are Ghost code, `app.gs`, `parts.gs` and `questions.gs`, which is only
+loaded once a program asks for it. They are one file to the compiler, which stops with an internal
+error if anything is wrong in it: `ghost check` on the three put together says what. A part that moves
+calls `later()` in its `view()`. `live.rs` has what it stands on: `Live` is the terminal while a program has it, and
 `Machine::close_terminal` gives it back, which has to happen before anything else is printed.
-`crates/ghost-cli/tests/apps.rs` plays them on a real terminal, and `conformance/cases/apps.cases`
-and `docs/apps.md` go with them.
+`crates/ghost-cli/tests/apps.rs` plays them on a real terminal, and `conformance/cases/apps.cases`,
+`parts.cases`, `docs/apps.md` and `docs/parts.md` go with them. Look at `examples/gloss.gs` and
+`examples/gallery.gs` after changing any of it.
 
 Only `false` and `null` count as false. `and` and `or` take any value and answer a
 boolean, and `Parser::check_sides` reports `name or "nobody"`.

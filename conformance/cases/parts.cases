@@ -1,0 +1,411 @@
+=== a-list-has-a-mark
+import { List } from "ghost:terminal";
+function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
+const show = (text) => text.split("\n").map((line) => `|${line}|`).join("\n");
+const l = new List([]);
+t(() => show(l.view()));
+l.key("down"); l.key("up"); l.key("end"); l.toggle();
+t(() => [l.item, l.chosen, l.at]);
+const m = new List({ a: "Apple", b: "Bean", c: "Corn", d: "Date" }, { height: 2, many: true, search: true });
+m.key("down"); m.key(" "); m.key("down"); m.key(" ");
+t(() => show(m.view())); t(() => m.chosen);
+m.key("a"); t(() => show(m.view())); m.key("z"); t(() => show(m.view()));
+m.change(["x"]); t(() => show(m.view())); m.key("escape"); t(() => show(m.view()));
+--- out
+|  nothing here|
+[null, [], 0]
+|  ◉ Bean|
+|› ◉ Corn|
+|  2 more|
+["b", "c"]
+|/ a |
+|› ◯ Apple|
+|  ◉ Bean|
+|  1 more|
+|/ az |
+|  nothing like that|
+|/ az |
+|  nothing like that|
+|› ◯ x|
+
+=== a-list-searches-and-draws
+import { List } from "ghost:terminal";
+const list = new List([{ name: "Bo", age: 3 }, { name: "Cy", age: 5 }], { draw: (cat, isHere) => `${cat.name}${if (isHere) { "!"; } else { ""; }}`, search: true });
+list.key("down");
+console.log(list.view());
+list.key("3");
+console.log(list.view(), list.item.name);
+list.key("escape");
+list.mouse({ action: "scroll", button: "down", column: 0, row: 0 });
+list.paste("Cy");
+console.log(list.chosen, list.words);
+list.go(99);
+console.log(list.at);
+--- out
+  Bo
+› Cy!
+/ 3 
+› Bo! Bo
+[{name: "Cy", age: 5}] Cy
+0
+
+=== a-table-has-a-mark
+import { Table } from "ghost:terminal";
+function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
+const show = (text) => text.split("\n").map((line) => `|${line}|`).join("\n");
+const none = new Table([], {});
+t(() => show(none.view())); none.key("down"); t(() => none.item);
+const u = new Table([["a\nb", 1], ["c", 2], ["d", 3]], { height: 2, border: "none", columns: ["x", "y"] });
+u.key("end"); t(() => show(u.view())); t(() => u.item);
+u.change([["z", 9]]); t(() => show(u.view()));
+t(() => new Table([1]));
+t(() => new Table([[1]], { heigth: 1 }));
+t(() => new Table([[1]], { height: 0 }));
+t(() => new Table(3));
+--- out
+||
+null
+|  x  y|
+|  c  2|
+|› d  3|
+|  1 more|
+["d", 3]
+|  x  y|
+|› z  9|
+argument error: `new Table()` expects argument 1 to be a list whose rows are lists or maps, got one with a number in it
+argument error: `new Table()` has no option `heigth`
+value error: `new Table()` expects `height` to be a whole number from 1 to 10000, got 0
+argument error: `new Table()` expects argument 1 to be a list, got a number
+
+=== a-table-with-lines-in-its-rows
+import { Table } from "ghost:terminal";
+const table = new Table([["a\nb", 1], ["c", 2]], { lines: true });
+console.log(table.view());
+table.key("down");
+console.log(table.view());
+--- out
+  ╭───┬───╮
+› │ a │ 1 │
+  │ b │   │
+  ├───┼───┤
+  │ c │ 2 │
+  ╰───┴───╯
+  ╭───┬───╮
+  │ a │ 1 │
+  │ b │   │
+  ├───┼───┤
+› │ c │ 2 │
+  ╰───┴───╯
+
+=== a-long-text-moves
+import { Viewport } from "ghost:terminal";
+function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
+const show = (text) => text.split("\n").map((line) => `|${line}|`).join("\n");
+const v = new Viewport("one two three\nfour\nfive\nsix", { width: 10, height: 3 });
+t(() => show(v.view())); v.key("end"); t(() => show(v.view())); t(() => [v.top, v.last, v.share]);
+v.resize(2, 1); t(() => show(v.view())); v.change(""); t(() => show(v.view()));
+v.mouse({ action: "scroll", button: "up", column: 0, row: 0 });
+const bare = new Viewport("a\nb\nc", { width: 4, height: 2, bar: false });
+bare.key("down");
+t(() => show(bare.view()));
+--- out
+|one two  ┃|
+|three    ┃|
+|four     │|
+|four     │|
+|five     ┃|
+|six      ┃|
+[2, 2, 1]
+|e ┃|
+| |
+|b   |
+|c   |
+
+=== pages-of-a-list
+import { Pages } from "ghost:terminal";
+function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
+const p = new Pages([], { size: 3 }); t(() => [p.items, p.count, p.view()]);
+const q = new Pages([1, 2, 3, 4, 5], { size: 2, numbers: true }); q.key("end"); t(() => [q.items, q.view()]); q.change([1]); t(() => [q.items, q.view()]);
+t(() => new Pages(3));
+--- out
+[[], 1, "●"]
+[[5], "3/3"]
+[[1], "1/1"]
+argument error: `new Pages()` expects a list, got a number
+
+=== tabs
+import { Tabs } from "ghost:terminal";
+function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
+const show = (text) => text.split("\n").map((line) => `|${line}|`).join("\n");
+t(() => new Tabs([], { width: 5 }).view());
+t(() => show(new Tabs(["a", "b"], { width: 20 }).view()));
+t(() => new Tabs(["a"], { color: "zork" }));
+const tabs = new Tabs(["a", "b", "c"], { width: 24 });
+tabs.key("left");
+t(() => tabs.name);
+tabs.key("tab");
+t(() => show(tabs.view()));
+--- out
+─────
+| ╭───╮╭───╮|
+| │ a ││ b │|
+|─┘   └┴───┴─────────|
+value error: there is no color "zork"
+c
+| ╭───╮╭───╮╭───╮|
+| │ a ││ b ││ c │|
+|─┘   └┴───┴┴───┴────────|
+
+=== a-field-with-little-room
+import { TextField } from "ghost:terminal";
+function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
+const show = (text) => text.split("\n").map((line) => `|${line}|`).join("\n");
+const f = new TextField({ width: 5, limit: 8 });
+for (let c in ["a", "b", "c", "d", "e", "f", "g", "h", "i"]) { f.key(c); }
+t(() => show(f.view())); t(() => f.text); f.key("home"); t(() => show(f.view())); f.key("ctrl+k"); t(() => show(f.view()));
+t(() => show(new TextField({ width: 4, text: "猫咪猫" }).view()));
+t(() => show(new TextField({ width: 3, placeholder: "Your name" }).view()));
+const g = new TextField({ suggestions: ["Tokyo", "Toledo"] }); g.key("t"); t(() => show(g.view())); g.key("tab"); t(() => g.text);
+t(() => new TextField({ width: 0 }));
+t(() => new TextField({ width: "a" }));
+--- out
+|efgh |
+abcdefgh
+|abcde|
+| |
+|猫 |
+|Yo…|
+|tokyo|
+Tokyo
+value error: `new TextField()` expects `width` to be a whole number of at least 1, got 0
+argument error: `new TextField()` expects `width` to be a whole number of at least 1, got a string
+
+=== a-field-without-the-keys
+import { TextField } from "ghost:terminal";
+const field = new TextField({ text: "abc", isFocused: false, placeholder: "no" });
+console.log(field.view() + "|");
+field.isFocused = true;
+console.log(field.view() + "|");
+field.isFocused = false;
+field.change("");
+console.log(field.view() + "|");
+--- out
+abc|
+abc |
+no|
+
+=== a-text-of-many-lines
+import { TextArea } from "ghost:terminal";
+function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
+const show = (text) => text.split("\n").map((line) => `|${line}|`).join("\n");
+const a = new TextArea({ width: 8, height: 3, text: "ab cd efgh ij\nk" });
+t(() => show(a.view())); a.key("up"); a.key("up"); a.key("X"); t(() => a.text); a.key("home"); a.key("backspace"); a.key("ctrl+end"); a.key("backspace"); a.key("backspace"); t(() => a.text);
+a.key("enter"); a.paste("1\n2"); t(() => a.text); a.key("ctrl+home"); a.key("delete"); a.key("pageDown"); a.key("up"); a.key("left"); t(() => a.text); t(() => show(a.view()));
+t(() => show(new TextArea({ width: 1, height: 1, text: "abc", numbers: true }).view()));
+t(() => show(new TextArea({ width: 6, placeholder: "Write something" }).view()));
+--- out
+|ab cd   |
+|efgh ij |
+|k       |
+aXb cd efgh ij
+k
+aXb cd efgh ij
+aXb cd efgh ij
+1
+2
+Xb cd efgh ij
+1
+2
+|Xb cd   |
+|efgh ij |
+|1       |
+| |
+|c|
+|Write |
+|someth|
+|ing   |
+|      |
+|      |
+|      |
+
+=== keys-in-a-text-of-many-lines
+import { TextArea } from "ghost:terminal";
+const area = new TextArea({ width: 7, height: 4, text: "one two three\n\nfour" });
+const press = (...keys) => { for (let key in keys) { area.key(key); } };
+press("up", "up", "|");
+console.log(area.text);
+press("pageUp", "right", "delete", "ctrl+end", "tab", "left", "ctrl+left", "|");
+console.log(area.text);
+press("ctrl+home", "end", "delete", "delete", "right", "ctrl+u");
+console.log(area.text);
+area.change("");
+press("backspace", "delete", "up", "down", "é");
+console.log(area.text, area.text.length());
+--- out
+one two |three
+
+four
+on two |three
+
+|four    
+four    
+é 1
+
+=== things-that-turn
+import { Spinner } from "ghost:terminal";
+function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
+console.log(new Spinner().view(), new Spinner({ title: "Saving", kind: "line" }).view(), new Spinner({ frames: ["x"], color: "red" }).view());
+t(() => new Spinner({ kind: "zork" })); t(() => new Spinner({ kind: 1 })); t(() => new Spinner({ frames: [] }).view());
+--- out
+⠋ | Saving x
+value error: `new Spinner()` expects `kind` to be "dots", "line", "points", "pulse", "bounce", "moon" or "globe", got "zork"
+argument error: `new Spinner()` expects `kind` to be "dots", "line", "points", "pulse", "bounce", "moon" or "globe", got a number
+value error: `new Spinner()` expects `frames` to be a list with something in it, got []
+
+=== clocks
+import { Stopwatch, Timer } from "ghost:terminal";
+import "ghost:os";
+function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
+t(() => new Timer(-1)); t(() => new Timer("a")); t(() => new Timer(3600 * 1000 + 61000).view()); t(() => new Stopwatch().view());
+const watch = new Stopwatch();
+watch.start();
+os.sleep(20);
+watch.stop();
+const time = watch.time;
+os.sleep(5);
+console.log(time >= 20, watch.time == time, watch.isGoing);
+watch.reset();
+console.log(watch.time);
+const timer = new Timer(10);
+timer.start();
+os.sleep(15);
+console.log(timer.isOver, timer.isGoing, timer.left, timer.view());
+--- out
+value error: `new Timer()` expects a number that is not below 0, got -1
+argument error: `new Timer()` expects a number that is not below 0, got a string
+1:01:01
+0:00.0
+true true false
+0
+true false 0 0:00
+
+=== a-timer-is-an-app
+import { simulate, Timer } from "ghost:terminal";
+import "ghost:os";
+const screen = simulate(new Timer(80));
+console.log(screen.text);
+await os.wait(500);
+console.log(screen.isRunning, screen.answer);
+const other = simulate(new Timer(60000));
+await other.press("escape");
+console.log(other.answer);
+--- out
+0:01
+false true
+false
+
+=== numbers-on-their-way
+import { Motion } from "ghost:terminal";
+import "ghost:os";
+function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
+const o = new Motion(0, { time: 300, ease: "spring" }); o.to(10); t(() => [o.isMoving, o.goal]); os.sleep(320); t(() => [o.isMoving, o.value]);
+t(() => o.to("a")); t(() => new Motion(0, { ease: "zork" }));
+for (let ease in ["linear", "in", "out", "inOut"]) {
+    const motion = new Motion(0, { time: 100000, ease });
+    motion.to(10);
+    console.log(ease, motion.value >= 0 and motion.value < 1, motion.isMoving);
+    motion.jump(4);
+    console.log(motion.value, motion.goal, motion.isMoving);
+}
+--- out
+[true, 10]
+[false, 10]
+argument error: `motion.to()` expects a number, got a string
+value error: `new Motion()` expects `ease` to be "linear", "in", "out", "inOut" or "spring", got "zork"
+linear true true
+4 4 false
+in true true
+4 4 false
+out true true
+4 4 false
+inOut true true
+4 4 false
+
+=== help-with-keys
+import { keyHelp } from "ghost:terminal";
+function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
+t(() => keyHelp(3)); t(() => keyHelp({})); t(() => keyHelp({}, { full: true })); t(() => keyHelp({ aa: "bb", cc: "dd" }, { width: 6 }));
+--- out
+argument error: `keyHelp()` expects a map, got a number
+
+
+aa bb…
+
+=== files-to-pick-from
+import "ghost:file";
+import { FilePicker, simulate } from "ghost:terminal";
+file.mkdir("maps/old");
+file.append("maps/b.json", "");
+file.append("maps/A.json", "");
+file.append("maps/notes.txt", "");
+file.append("maps/.hidden.json", "");
+file.append("maps/old/z.json", "");
+// The first line is where the folder is, which is somewhere else each time.
+const seen = (picker) => picker.view().split("\n").slice(1, picker.view().split("\n").length()).join("\n");
+const picker = new FilePicker({ folder: "maps", endings: [".json"] });
+console.log(seen(picker));
+picker.key("down");
+picker.key("enter");
+console.log(seen(picker));
+picker.key("backspace");
+console.log(seen(picker));
+console.log(seen(new FilePicker({ folder: "maps", hidden: true, height: 3 })));
+const screen = simulate(new FilePicker({ folder: "maps" }));
+await screen.type("b.j\n");
+console.log(screen.answer.endsWith("b.json"), screen.isRunning);
+const other = simulate(new FilePicker({ folder: "maps" }));
+await other.press("escape");
+console.log(other.answer);
+try { new FilePicker({ folder: "nowhere" }); } catch (error) { console.log(error.kind, error.message); }
+file.delete("maps/old/z.json");
+picker.key("enter");
+console.log(seen(picker));
+file.delete("maps/old");
+picker.key("backspace");
+console.log(seen(picker));
+picker.key("home");
+--- out
+› ../
+  old/
+  A.json
+  b.json
+› ../
+  z.json
+  ../
+› old/
+  A.json
+  b.json
+› ../
+  old/
+  .hidden.json
+  3 more
+true false
+null
+system error can't open <dir>/nowhere: no such file or directory
+› ../
+› ../
+  A.json
+  b.json
+
+=== parts-are-apps
+import { List, simulate, Tabs, TextField } from "ghost:terminal";
+const screen = simulate(new List(["a", "b"]));
+await screen.press("down");
+console.log(screen);
+const field = simulate(new TextField());
+await field.type("hi");
+console.log(field);
+--- out
+  a
+› b
+hi
