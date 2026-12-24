@@ -127,18 +127,46 @@ pub enum Target {
     Place(Place),
     /// `[a, b] = list`
     List {
-        /// The names bound, by position.
-        names: Vec<Name>,
+        /// What the elements are bound to, by position.
+        items: Vec<Item>,
         /// The `[`.
         span: Span,
     },
     /// `{a, b: c} = map`
     Map {
-        /// The key read and the name it is bound to.
-        names: Vec<(Name, Name)>,
+        /// The key read and what its value is bound to.
+        items: Vec<(Name, Item)>,
         /// The `{`.
         span: Span,
     },
+}
+
+/// A name in a pattern.
+#[derive(Clone, Copy, Debug)]
+pub struct Item {
+    /// The name.
+    pub name: Name,
+    /// What it is instead of null, as in `{a = 1}`.
+    pub default: Option<ExprId>,
+}
+
+impl Target {
+    /// The names in a pattern, in order.
+    pub fn items(&self) -> Vec<Item> {
+        match self {
+            Target::Place(_) => Vec::new(),
+            Target::List { items, .. } => items.clone(),
+            Target::Map { items, .. } => items.iter().map(|item| item.1).collect(),
+        }
+    }
+
+    /// Every name it is, or has in it.
+    pub fn names(&self) -> Vec<Name> {
+        match self {
+            Target::Place(Place::Name(name)) => vec![*name],
+            _ => self.items().iter().map(|item| item.name).collect(),
+        }
+    }
 }
 
 /// Something that can be assigned to.
@@ -319,6 +347,8 @@ pub enum ExprKind {
     Trait(Box<Trait>),
     /// An interface.
     Interface(Box<Interface>),
+    /// An enum.
+    Enum(Box<Enum>),
     /// An import of any form.
     Import(Box<Import>),
 }
@@ -407,6 +437,8 @@ pub struct ForIn {
     pub key: Option<Name>,
     /// The element or value.
     pub value: Name,
+    /// What it is taken apart into. Then `value` is not a name of the program.
+    pub pattern: Option<Target>,
     /// Whether the variables were made with `const`.
     pub constant: bool,
     /// What is walked.
@@ -418,10 +450,28 @@ pub struct ForIn {
 /// One `case` or `default`.
 #[derive(Clone, Debug)]
 pub struct Case {
-    /// The values that select it, or `None` for `default`.
-    pub values: Option<Vec<ExprId>>,
+    /// What selects it, or `None` for `default`.
+    pub tests: Option<Vec<Test>>,
     /// What runs.
     pub body: Block,
+}
+
+/// What selects a `case`.
+#[derive(Clone, Copy, Debug)]
+pub enum Test {
+    /// `case value`
+    Same(ExprId),
+    /// `case is Type`, with the word `is`.
+    Is(ExprId, Span),
+}
+
+impl Test {
+    /// The value or the type.
+    pub fn id(&self) -> ExprId {
+        match *self {
+            Test::Same(id) | Test::Is(id, _) => id,
+        }
+    }
 }
 
 /// A function or method.
@@ -438,10 +488,12 @@ pub struct Function {
 }
 
 /// A parameter of a function.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Parameter {
     /// Its name.
     pub name: Name,
+    /// What it is taken apart into. Then `name` is not a name of the program.
+    pub pattern: Option<Target>,
     /// What it is when no argument is given.
     pub default: Option<ExprId>,
     /// Whether it is also a field, as in `constructor(public x)`. The class has a
@@ -452,17 +504,23 @@ pub struct Parameter {
 impl Parameter {
     /// One that is only a name.
     pub(crate) fn plain(name: Name) -> Parameter {
-        Parameter { name, default: None, is_field: false }
+        Parameter { name, pattern: None, default: None, is_field: false }
+    }
+
+    /// The names it gives the function.
+    pub fn names(&self) -> Vec<Name> {
+        self.pattern.as_ref().map_or_else(|| vec![self.name], Target::names)
     }
 }
 
-/// The four that have members.
+/// The five that have members.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Sort {
     Class,
     Abstract,
     Trait,
     Interface,
+    Enum,
 }
 
 /// A class.
@@ -502,7 +560,18 @@ pub struct Interface {
     pub members: Vec<Member>,
 }
 
-/// Something declared in a class, a trait or an interface.
+/// An enum.
+#[derive(Clone, Debug)]
+pub struct Enum {
+    /// Its name.
+    pub name: Name,
+    /// The interfaces it implements.
+    pub interfaces: Vec<Name>,
+    /// Its cases and then its methods.
+    pub members: Vec<Member>,
+}
+
+/// Something declared in a class, a trait, an interface or an enum.
 #[derive(Clone, Debug)]
 pub struct Member {
     /// What it is.
@@ -523,6 +592,13 @@ pub enum MemberKind {
         /// The field.
         name: Name,
         /// Its first value.
+        value: Option<ExprId>,
+    },
+    /// `Name` or `Name = value` in an enum. The value is written out.
+    Case {
+        /// The case.
+        name: Name,
+        /// Its value, if it is not its name.
         value: Option<ExprId>,
     },
     /// A field that a parameter of the constructor declares, which sets it too.
@@ -547,6 +623,7 @@ impl Member {
     pub fn name(&self) -> Option<Name> {
         match &self.kind {
             MemberKind::Field { name, .. }
+            | MemberKind::Case { name, .. }
             | MemberKind::Given(name)
             | MemberKind::Assigned(name) => Some(*name),
             MemberKind::Method(function)

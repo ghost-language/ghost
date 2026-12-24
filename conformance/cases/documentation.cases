@@ -248,7 +248,7 @@ class Animal {
 
 class Dog extends Animal {
     constructor(name, private tricks) {
-        super.constructor(name);
+        super(name);
     }
 
     speak() { return super.speak() + " woof"; }
@@ -332,6 +332,20 @@ if (!(thing is Shape)) { console.log("something else"); }
 true true true false
 
 === classes-page-15
+class Circle { constructor(readonly radius) { } }
+class Square { constructor(readonly side) { } }
+
+let area = shape => switch (shape) {
+    case is Circle { 3 * shape.radius * shape.radius }
+    case is Square { shape.side * shape.side }
+    default { 0 }
+};
+
+console.log(area(new Square(4)), area(new Circle(1)), area("a line")); // 16 3 0
+--- out
+16 3 0
+
+=== classes-page-16
 class Point {
     constructor(public x, public y) { }
 
@@ -347,7 +361,7 @@ console.log(`Go to ${point}`);   // Go to (1, 2)
 [(1, 2), (1, 2)]
 Go to (1, 2)
 
-=== classes-page-16
+=== classes-page-17
 // main.gs
 import { Circle } from "./shapes";
 
@@ -2341,6 +2355,51 @@ console.log({ ...defaults, ...chosen, name: "Ada" }); // {volume: 8, music: true
 {volume: 8, music: true, name: "Ada"}
 
 === short-forms-page-10
+let player = { name: "Ada", score: 40 };
+
+let { name, score } = player;
+let [first, second] = [3, 5, 8];
+
+console.log(name, score, first, second); // Ada 40 3 5
+--- out
+Ada 40 3 5
+
+=== short-forms-page-11
+let settings = { volume: 8 };
+
+let { volume: loudness, theme = "dark" } = settings;
+
+console.log(loudness, theme); // 8 dark
+--- out
+8 dark
+
+=== short-forms-page-12
+function button({ text, width = 80, color = "blue" }) {
+    return `${text}: ${width} wide, ${color}`;
+}
+
+console.log(button({ text: "Play" }));             // Play: 80 wide, blue
+console.log(button({ width: 120, text: "Quit" })); // Quit: 120 wide, blue
+--- out
+Play: 80 wide, blue
+Quit: 120 wide, blue
+
+=== short-forms-page-13
+let players = [{ name: "Ada", score: 40 }, { name: "Bo", score: 12 }];
+
+console.log(players.map(({ name }) => name)); // ["Ada", "Bo"]
+
+for (let { name, score } in players) {
+    console.log(name, score);
+}
+// Ada 40
+// Bo 12
+--- out
+["Ada", "Bo"]
+Ada 40
+Bo 12
+
+=== short-forms-page-14
 let names = ["Ada", "Bo"];
 
 for (let i in 0..<names.length()) {
@@ -2351,3 +2410,89 @@ for (let i in 0..<names.length()) {
 --- out
 0 Ada
 1 Bo
+
+=== enums-page-1
+enum State { Idle, Running, Done }
+
+let state = State.Idle;
+
+console.log(state);                  // State.Idle
+console.log(state == State.Idle);    // true
+console.log(state is State);         // true
+--- out
+State.Idle
+true
+true
+
+=== enums-page-2
+enum State { Idle, Running, Done }
+
+let state = State.Runing; // property error: enum `State` has no case `Runing`
+--- err
+property error: enum `State` has no case `Runing`
+ --> main.gs:3:19
+  |
+3 | let state = State.Runing; // property error: enum `State` has no case `Runing`
+  |                   ^^^^^^
+  |
+  = help: did you mean `Running`?
+
+=== enums-page-3
+enum State { Idle, Running, Done }
+
+let describe = state => switch (state) {
+    case State.Idle { "waiting" }
+    case State.Running { "busy" }
+    case State.Done { "finished" }
+};
+
+console.log(describe(State.Running)); // busy
+--- out
+busy
+
+=== enums-page-4
+enum Suit { Hearts = "H", Spades = "S" }
+
+console.log(Suit.Hearts.name, Suit.Hearts.value); // Hearts H
+--- out
+Hearts H
+
+=== enums-page-5
+enum Suit { Hearts = "H", Spades = "S" }
+
+console.log(Suit.from("S"));                // Suit.Spades
+console.log(Suit.from("?") ?? Suit.Hearts); // Suit.Hearts
+console.log(Suit.cases());                  // [Suit.Hearts, Suit.Spades]
+--- out
+Suit.Spades
+Suit.Hearts
+[Suit.Hearts, Suit.Spades]
+
+=== enums-page-6
+enum Direction {
+    Up, Down, Left, Right;
+
+    get isVertical() { return this == Direction.Up or this == Direction.Down; }
+
+    opposite() {
+        return switch (this) {
+            case Direction.Up { Direction.Down }
+            case Direction.Down { Direction.Up }
+            case Direction.Left { Direction.Right }
+            case Direction.Right { Direction.Left }
+        };
+    }
+}
+
+console.log(Direction.Up.opposite(), Direction.Left.isVertical); // Direction.Down false
+--- out
+Direction.Down false
+
+=== enums-page-7
+enum Tile { Grass, Water }
+
+let speed = { Tile.Grass: 1.0, Tile.Water: 0.4 };
+
+console.log(speed[Tile.Water]); // 0.4
+--- out
+0.4

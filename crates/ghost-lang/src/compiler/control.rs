@@ -3,7 +3,7 @@
 use super::{Compiler, Loop};
 use crate::bytecode::{Handler, NO_REGISTER, Op, Reg};
 use crate::source::Span;
-use crate::tree::{BinaryOp, Block, Case, ExprId, ExprKind, For, ForIn, Try};
+use crate::tree::{BinaryOp, Block, Case, ExprId, ExprKind, For, ForIn, Test, Try};
 
 impl Compiler<'_> {
     /// Compiles something that decides what runs next. With somewhere to put
@@ -197,6 +197,9 @@ impl Compiler<'_> {
         self.open_scope(None);
         let value = self.register_of(parts.value.symbol);
         let key = parts.key.map_or(NO_REGISTER, |key| self.register_of(key.symbol));
+        if let Some(pattern) = &parts.pattern {
+            self.take_argument(usize::from(parts.key.is_some()), pattern);
+        }
         self.statements(&parts.body, None);
         self.close_scope(0);
         self.end_turn();
@@ -213,13 +216,15 @@ impl Compiler<'_> {
         self.value(subject, Some(held));
         let mut ends = Vec::new();
         for case in cases {
-            let Some(values) = &case.values else { continue };
+            let Some(tests) = &case.tests else { continue };
             let mut matches = Vec::new();
-            for value in values {
+            for test in tests {
                 let inner = self.mark();
-                let span = self.tree[*value].span;
-                let value = self.value(*value, None);
-                self.emit(Op::JumpSame(held, value), span);
+                let value = self.value(test.id(), None);
+                match *test {
+                    Test::Same(id) => self.emit(Op::JumpSame(held, value), self.tree[id].span),
+                    Test::Is(_, span) => self.emit(Op::JumpIs(held, value, true), span),
+                };
                 matches.push(self.emit_jump());
                 self.release(inner);
             }
@@ -229,7 +234,7 @@ impl Compiler<'_> {
             ends.push(self.emit_jump());
             self.aim_here(vec![next]);
         }
-        match cases.iter().find(|case| case.values.is_none()) {
+        match cases.iter().find(|case| case.tests.is_none()) {
             Some(case) => self.scoped_block(&case.body, to),
             None => self.nothing(to),
         }

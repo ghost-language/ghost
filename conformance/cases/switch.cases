@@ -90,3 +90,51 @@ name error: there is no variable called `undefinedVar`
 
 === switch-with-no-match-and-no-default-is-empty
 switch (99) { case 1 { "one" } }
+
+=== a-case-by-type
+class Shape { } class Circle extends Shape { r = 2; } class Box { }
+let what = s => switch (s) { case is Circle { "circle" } case is Box, is Shape { "box or shape" } case 5, is Error { "5" } default { "?" } };
+console.log(what(new Circle()), what(new Box()), what(new Shape()), what(5), what("x"), what(null), what(new Error("a")));
+--- out
+circle box or shape box or shape 5 ? ? 5
+
+=== is-as-a-value-of-a-case
+let is = 4; switch (4) { case is { console.log("same"); } }
+--- out
+same
+
+=== a-case-by-type-needs-a-name
+switch (4) { case is 5 { } }
+--- err
+syntax error: expected `{`, found `5`
+ --> main.gs:1:22
+  |
+1 | switch (4) { case is 5 { } }
+  |                      ^
+
+=== a-case-by-type-needs-a-type
+let T = 5; switch (4) { case is T { } }
+--- err
+type error: `is` needs a class, a trait, an interface or an enum on the right, got a number
+ --> main.gs:1:30
+  |
+1 | let T = 5; switch (4) { case is T { } }
+  |                              ^^
+
+=== a-case-by-type-that-is-missing
+switch (4) { case is Missing { } }
+--- err
+name error: there is no variable called `Missing`
+ --> main.gs:1:22
+  |
+1 | switch (4) { case is Missing { } }
+  |                      ^^^^^^^
+
+=== a-case-by-type-from-a-module
+import "shapes"; let s = new shapes.Circle();
+console.log(switch (s) { case is shapes.Square { "square" } case is shapes.Circle, 5 { "circle" } });
++++ shapes.gs
+export class Circle { }
+export class Square { }
+--- out
+circle

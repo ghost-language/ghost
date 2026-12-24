@@ -377,7 +377,7 @@ the version's release notes.
   `print` is **not** a keyword — see §13.9.
 - **Statement separation:** a statement ends with `;` (`RUST.md` D17). One that
   ends with its own block needs none: `if`, `while`, `for`, `switch`, `try`, and a
-  function, class, trait or interface that is declared rather than assigned. The last
+  function, class, trait, interface or enum that is declared rather than assigned. The last
   statement before a `}` or the end of the text may leave it out. A `(` or `[`
   that starts a line never continues the line before; other operators and `.` do,
   so a chain of methods can be written one to a line. A missing `;` is reported
@@ -455,17 +455,32 @@ existing variable of the same name outside the loop. And a closure created in
 the loop body captures the value its own iteration ran with, rather than
 sharing one binding with every other iteration (§13.14).
 
-**Destructuring** (§12) binds several names from one value in a single statement,
-with `let` or `const` to make them or without to change them: `let [a, b] = list;` binds positionally (`b` is `null` if
-`list` has fewer than two elements, the same leniency `list[i]` itself has
-out of range); `{x, y} = map` binds each name from the identically-named map
-key (shorthand, matching map literal shorthand keys), and `{x: a} = map`
-binds map key `x` to the local name `a` instead. Both are statement-level
-only (not usable as an expression, e.g. as a call argument), only bind plain
-names (no nesting, and no index/property target — `[a, obj.x] = list` is not
-supported), and the right-hand side has to already be a list or a map
-respectively, or it is a type error. There is no chained assignment (`a = b
-= 5` does not parse as one assignment to both).
+**Taking a value apart.** A pattern gives several names a value at once:
+
+- `[a, b]` takes the elements of a list by position. One that the list does not
+  have is `null`, as `list[i]` is.
+- `{a, b: c}` takes the value of the key `a`, and that of `b` as `c`. It takes apart
+  a map, where a missing key is `null`, or anything else that has properties: an
+  instance, a class, an enum or a module, where a missing one is the fault it always
+  is, and a private one is private.
+- `{a = 1}`, `{b: c = 1}` and `[a = 1]` say what a name is instead of `null`. It is
+  worked out only if it is needed, and can use the names before it.
+
+Only the Rust implementation has defaults, instances and patterns outside of a
+statement. A pattern can stand:
+
+- after `let` or `const`: `let {x, y} = point;`
+- for a parameter of any function, with a default of its own if there may be no
+  argument: `function draw({x, y = 0} = {}) {…}`. Its names are variables of the
+  function, declared from left to right with the other parameters. It cannot be a
+  rest parameter, nor declare a field;
+- for the value in `for (let {name, score} in players) {…}`, also after a key;
+- on the left of `=`, without defaults, to change variables that exist:
+  `[a, b] = [b, a];`
+
+A pattern has only names in it, no other patterns, no `obj.x` and no `...`. Taking
+apart a value of another sort is a type error. There is no chained assignment
+(`a = b = 5` does not parse as one assignment to both).
 
 ### 8.4 Operators
 
@@ -485,7 +500,7 @@ respectively, or it is a type error. There is no chained assignment (`a = b
 | Assignment | `=` | Also declares. Valid targets: a bare identifier, an index expression (`list[0] =`, `map["k"] =`), or a property expression (`instance.field =`, `map.key =`). |
 | Compound assignment | `+= -= *= /=` | **No `%=`.** Desugars to `target = target OP value`. |
 | Increment/decrement | `++ --` | Postfix only (`x++`, not `++x`); operates on a variable, an index, or a property holding a number, mutating the target and evaluating to its value *before* the change — `list[i++]` reads index `i` and then advances it, `while (j++ < n)` tests the old `j`, matching C/JS postfix semantics. |
-| Indexing | `a[b]` | Lists (integer index), maps (any hashable key), strings (integer index, returns a one-character string). Out-of-range list/string indices and missing map keys all answer `null` rather than erroring — contrast with `list.slice()`, which errors (see §13.6). |
+| Indexing | `a[b]` | Lists (integer index), maps (a string, number, boolean, date or case of an enum), strings (integer index, returns a one-character string). Out-of-range list/string indices and missing map keys all answer `null` rather than erroring — contrast with `list.slice()`, which errors (see §13.6). |
 | Member access | `a.b`, `a.b()` | Property read/assignment vs. method call, disambiguated by whether `(` follows. |
 
 **List broadcasting** (`object.Broadcast`, `object/broadcast.go`) is the same
@@ -570,6 +585,9 @@ asked, including a `map`'s values and a `list` nested inside either.
   the same one `==` uses) and propagate an error the way every other
   expression does, rather than being compared by string representation and
   silently swallowing a failure (§13.3, done).
+  A test can also be **`is Type`**, which is true when `value is Type` would be, and
+  can stand beside values: `case is Circle, is Square, null { }` (only in Rust). `is`
+  is that word only if a name follows it.
 - **`break`** and **`continue`** — valid inside `while`, `for`, and
   `for ... in`; propagate through nested blocks via the same
   error/return/break/continue "terminator" mechanism used for early return.
@@ -615,6 +633,8 @@ button.onClick = () => this.open = true;
   earlier parameter or an enclosing binding). Defaults are *not* required to
   trail all non-default parameters — the parser does not enforce an
   ordering.
+- A parameter can be a **pattern**, `({ x, y = 0 }) => x + y`, which takes the argument
+  apart (§8.3, only in Rust).
 - The **last** parameter may be a **rest parameter** (`...numbers`, §12): it
   collects every argument from its position onward into a list, always a
   list even when nothing was left to collect (an empty one, never absent). A
@@ -761,6 +781,36 @@ JSON does not use it.
   of whichever class it was called on.
 - `Name` can be dotted (`new shapes.Circle(1)`, §8.9), and calls and property reads
   can follow directly (`new Point(1, 2).add(other)`).
+
+**Enums.** `docs/enums.md` introduces them.
+
+```ghost
+enum Suit implements Named {
+    Hearts = "H", Spades = "S";     // a `;` only if something follows
+
+    label() { return this.name.toLowerCase(); }
+}
+
+Suit.Hearts.value;                  // H
+Suit.from("S");                     // Suit.Spades
+```
+
+- An enum has at least one case. They are separated by commas, and one may follow the
+  last. No two have the same name or the same value.
+- **The value** is a string or a number that is written out, and the name of the case
+  if there is none.
+- **A case** is an instance of the enum, made when the enum is declared, and the only
+  one with that name. It has the readonly fields **`name`** and **`value`**. `==`
+  compares cases by identity, `is` takes the enum for a type, and a case can be the
+  key of a map. It is shown as `Suit.Hearts`, and `json.encode()` writes its value.
+- **`Suit.cases()`** is a new list of all cases in order. **`Suit.from(value)`** is the
+  case with that value, or `null`.
+- After the cases there can be methods, getters, setters and static methods, private
+  ones too, and it can implement interfaces. There are no fields, constructor or
+  traits, `new` cannot make another case, and nothing can extend an enum.
+- A case that does not exist is a `Property` fault, which suggests a near one.
+- `type()` answers `enum` for an enum and `instance` for a case. `enum` is an ordinary
+  name wherever no name follows it.
 
 ### 8.9 Modules and Imports
 
@@ -1518,7 +1568,7 @@ Import: `import "ghost:json"` or `import { decode, encode } from "ghost:json"`
 | Method | Arity | Behavior |
 |---|---|---|
 | `decode(text)` | 1 | Parses JSON into a `list` or `map`. A syntactically valid JSON document whose top level is a bare scalar (number/string/boolean/null) is rejected with help text suggesting the caller wrap it in `[ ]`. |
-| `encode(value)` | 1 | Serializes a `list` or `map` (recursively) to a JSON string. Map keys are converted via their `String()`; any other top-level argument type is an `Argument` error. |
+| `encode(value)` | 1 | Serializes a `list` or `map` (recursively) to a JSON string. Map keys are converted via their `String()`, and a case of an enum is written as its value; any other top-level argument type is an `Argument` error. |
 
 No pretty-printing option (indentation), no streaming, and — because a
 `Date` has no JSON representation of its own — encoding a `Date` inside a

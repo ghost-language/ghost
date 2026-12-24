@@ -1244,7 +1244,7 @@ impl Machine {
     #[inline(never)]
     fn expect_map(&mut self, register: Reg) -> Outcome<()> {
         match self.get(register) {
-            Value::Map(_) => Ok(()),
+            Value::Map(_) | Value::Instance(_) | Value::Class(_) | Value::Module(_) => Ok(()),
             value => Err(wrong_pattern(value, "map")),
         }
     }
@@ -1410,7 +1410,7 @@ impl Machine {
         self.universal_method(object, first, count, name)
     }
 
-    /// Calls the one method that every value has.
+    /// Calls the one method that every value has, or one that every enum has.
     fn universal_method(
         &mut self,
         object: Value,
@@ -1418,6 +1418,12 @@ impl Machine {
         count: usize,
         name: Symbol,
     ) -> Outcome<Called> {
+        if let Value::Class(class) = object
+            && class.is_enum()
+            && self.call_enum(class, name, first, count)?
+        {
+            return Ok(Called::Done);
+        }
         if name != Symbol::TO_STRING {
             return Err(self.no_method(object, name));
         }
@@ -1861,6 +1867,9 @@ fn not_a_boolean(value: Value, operator: LogicalOp, side: Side) -> Box<Fault> {
 #[cold]
 fn wrong_pattern(value: Value, wanted: &str) -> Box<Fault> {
     let message = format!("can't take {} apart as a {wanted}", value.described());
-    let help = format!("a {wanted} pattern needs a {wanted} on the right of `=`");
+    let help = match wanted {
+        "map" => "`{…}` takes apart a map or an instance",
+        _ => "`[…]` takes apart a list",
+    };
     Box::new(Fault::new(Kind::Type, message).with_help(help).about(Part::Operand, value))
 }

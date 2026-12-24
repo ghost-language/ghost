@@ -198,13 +198,7 @@ impl Parser<'_> {
         let statement = self.statement();
         let declared = match &statement {
             Stmt::Declare { target, .. } => {
-                let names: Vec<Name> = match target {
-                    Target::Place(Place::Name(name)) => vec![*name],
-                    Target::Place(_) => Vec::new(),
-                    Target::List { names, .. } => names.clone(),
-                    Target::Map { names, .. } => names.iter().map(|name| name.1).collect(),
-                };
-                names.into_iter().for_each(|name| self.mark_exported(name, name));
+                target.names().into_iter().for_each(|name| self.mark_exported(name, name));
                 return statement;
             }
             Stmt::Assign { target: Target::Place(Place::Name(name)), .. } if self.older => {
@@ -214,6 +208,7 @@ impl Parser<'_> {
                 ExprKind::Class(class) => Some(class.name),
                 ExprKind::Trait(declared) => Some(declared.name),
                 ExprKind::Interface(declared) => Some(declared.name),
+                ExprKind::Enum(declared) => Some(declared.name),
                 ExprKind::Function(function) => function.name,
                 _ => None,
             },

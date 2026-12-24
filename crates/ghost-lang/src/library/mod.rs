@@ -38,7 +38,8 @@ use std::collections::HashMap;
 pub(crate) const MODULES: [&str; 10] =
     ["console", "date", "file", "ghost", "http", "json", "math", "os", "path", "random"];
 
-pub(crate) const KEY_HELP: &str = "a map key has to be a string, a number, or a boolean";
+pub(crate) const KEY_HELP: &str =
+    "a map key has to be a string, a number, a boolean, a date or a case of an enum";
 
 /// Functions of a module: each one's name, what messages call it, how many
 /// arguments it takes, and what it does.

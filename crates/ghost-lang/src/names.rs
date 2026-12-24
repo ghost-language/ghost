@@ -39,6 +39,14 @@ known! {
     READONLY "readonly" 14
     SET "set" 15
     STATIC "static" 16
+    ENUM "enum" 17
+    // What every case of an enum has, and what the enum itself does.
+    NAME "name" 18
+    VALUE "value" 19
+    CASES "cases" 20
+    FROM "from" 21
+    // An argument that is taken apart. No program can have a name like it.
+    ARGUMENT "(argument)" 22
 }
 
 impl Symbol {

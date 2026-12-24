@@ -5,12 +5,15 @@
 
 use super::{Machine, not_callable};
 use crate::bytecode::{ClassPlan, Planned, Reg};
-use crate::class::{Body, By, Class, Declared, Member, Promise, Site, Static, What};
+use crate::class::{
+    Body, By, CASE_NAME, CASE_VALUE, Class, Declared, Member, Promise, Site, Static, What,
+};
 use crate::display;
 use crate::fault::{Fault, Kind, Label, Origin, Part};
 use crate::library::Args;
 use crate::library::arguments::check_count;
 use crate::names::{Symbol, Symbols};
+use crate::ops;
 use crate::parser::clash_help;
 use crate::source::{Position, SourceId, Span};
 use crate::suggest::nearest;
@@ -49,7 +52,7 @@ struct Making {
 }
 
 impl Machine {
-    /// Makes a class, a trait or an interface from the plan for it. What it is
+    /// Makes a class, a trait, an interface or an enum from the plan for it. What it is
     /// built on is in the registers after the first.
     #[inline(never)]
     pub(super) fn make_class(&mut self, first: Reg, index: u32) -> Outcome<()> {
@@ -59,7 +62,7 @@ impl Machine {
 
         let parent = match (&plan.parent, self.get(first + 1)) {
             (None, _) => None,
-            (Some(_), Value::Class(parent)) => Some(parent),
+            (Some(_), Value::Class(parent)) if !parent.is_enum() => Some(parent),
             (Some(name), found) => return Err(self.unsuited(*name, found, "class", source)),
         };
         let wanted = plan.traits.iter().map(|name| (name, "trait"));
@@ -111,6 +114,13 @@ impl Machine {
                 making.member(self, declared, *used, function, Some(*name))?;
             }
         }
+        if plan.sort == Sort::Enum {
+            for (name, place) in [(Symbol::NAME, CASE_NAME), (Symbol::VALUE, CASE_VALUE)] {
+                let by = By { body, private: false };
+                making.members.insert(name, Member::Field { place, readonly: true, by });
+                making.template.push(Value::Null);
+            }
+        }
         making.fields(self, body, body.initializer, None)?;
         own.extend(body.initializer);
         own.extend(body.statics);
@@ -135,7 +145,7 @@ impl Machine {
                 Member::Method { function, .. } => Some(function),
                 _ => None,
             }),
-            is_guarded: plan.sort == Sort::Abstract
+            is_guarded: matches!(plan.sort, Sort::Abstract | Sort::Enum)
                 || constructor.is_some_and(|constructor| constructor.by().private),
             template,
             initializers,
@@ -146,7 +156,58 @@ impl Machine {
             function.home.set(Some(class));
         }
         self.set(first, Value::Class(class));
+        if plan.sort == Sort::Enum {
+            self.make_cases(class);
+        }
         Ok(())
+    }
+
+    /// Makes the only instances that an enum will ever have.
+    fn make_cases(&mut self, class: Gc<Class>) {
+        for declared in &class.body.members {
+            let What::Case(value) = declared.what else { continue };
+            let Some(Member::Static { cell, .. }) = class.statics.get(&declared.name) else {
+                unreachable!("each case is a static member");
+            };
+            let name = self.strings.get(declared.name, &self.names, &mut self.heap);
+            let case = Instance::new(class);
+            case.set(&mut self.heap, CASE_NAME, name);
+            case.set(&mut self.heap, CASE_VALUE, value);
+            let case = Value::Instance(self.heap.add(case));
+            self.heap.assign(cell, case);
+        }
+    }
+
+    /// Calls a method that every enum has: `cases()` and `from(value)`.
+    #[inline(never)]
+    pub(super) fn call_enum(
+        &mut self,
+        class: Gc<Class>,
+        name: Symbol,
+        first: Reg,
+        count: usize,
+    ) -> Outcome<bool> {
+        let wanted = match name {
+            Symbol::CASES => 0,
+            Symbol::FROM => 1,
+            _ => return Ok(false),
+        };
+        let called = format!("{}.{}()", class.body.name, self.names.text(name));
+        check_count(&called, Arity(wanted, wanted), count)?;
+        let cases = class.cases().filter_map(|name| match class.statics.get(&name) {
+            Some(Member::Static { cell, .. }) => Some(cell.get()),
+            _ => None,
+        });
+        let answer = if name == Symbol::CASES {
+            let cases = cases.collect();
+            self.heap.list(cases)
+        } else {
+            let value = self.get(first + 1);
+            let is_it = |case: &Value| matches!(case, Value::Instance(case) if ops::same(case.get(CASE_VALUE), value));
+            cases.into_iter().find(is_it).unwrap_or(Value::Null)
+        };
+        self.set(first, answer);
+        Ok(true)
     }
 
     /// Reports something that a class cannot be built on.
@@ -202,6 +263,7 @@ impl Machine {
             span: member.name.span,
             what: match member.what {
                 Planned::Field(known) => What::Field(known),
+                Planned::Case(value) => What::Case(value),
                 Planned::Assigned => What::Assigned,
                 Planned::Method(index) => What::Method(make(index)),
                 Planned::Get(index) => What::Get(make(index)),
@@ -328,6 +390,11 @@ impl Machine {
             let help = "make one of a class that extends it";
             return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
         }
+        if class.is_enum() {
+            let message = format!("can't make an instance of `{name}`, which is an enum");
+            let help = format!("use one of its cases, as in `{name}.{}`", self.a_case(class));
+            return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
+        }
         let by = class.members[&Symbol::CONSTRUCTOR].by();
         if self.may_use(by) {
             return Ok(());
@@ -337,6 +404,11 @@ impl Machine {
         let fault = Fault::new(Kind::Property, message);
         let fault = fault.with_help(format!("only the code of `{owner}` can make one"));
         Err(Box::new(self.with_declaration(fault, by, Symbol::CONSTRUCTOR)))
+    }
+
+    /// The name of the first case of an enum, for an example.
+    fn a_case(&self, class: &Class) -> &str {
+        class.cases().next().map_or("Name", |name| self.names.text(name))
     }
 
     /// Whether the code that is running can use a member. What it remembers of
@@ -510,7 +582,9 @@ impl Machine {
                 let message = format!("`{text}` is readonly, so it can't be assigned to again");
                 let fault = Fault::new(Kind::Property, message);
                 let owner = &by.body.name;
-                let fault = fault.with_help(if let Value::Class(_) = object {
+                let fault = fault.with_help(if class.is_enum() {
+                    "an enum and its cases never change".into()
+                } else if let Value::Class(_) = object {
                     "it keeps the value it was declared with".into()
                 } else {
                     format!("only the constructor of `{owner}` can set it, as `this.{text} = …`")
@@ -717,7 +791,7 @@ impl Machine {
             Value::Trait(body) => body,
             other => {
                 let message = format!(
-                    "`is` needs a class, a trait or an interface on the right, got {}",
+                    "`is` needs a class, a trait, an interface or an enum on the right, got {}",
                     other.described()
                 );
                 let mut fault = Fault::new(Kind::Type, message).about(Part::Right, other);
@@ -775,13 +849,26 @@ impl Machine {
         let (owner, text) = (&class.body.name, self.names.text(name));
         let sort = if wish == Wish::Call { "method" } else { "property" };
         let word = if on_class { "static " } else { "" };
-        let message = format!("class `{owner}` has no {word}{sort} `{text}`");
+        let message = match object {
+            _ if !class.is_enum() => format!("class `{owner}` has no {word}{sort} `{text}`"),
+            Value::Class(_) if wish != Wish::Call => format!("enum `{owner}` has no case `{text}`"),
+            Value::Class(_) => format!("enum `{owner}` has no {word}{sort} `{text}`"),
+            _ => format!("the cases of `{owner}` have no {sort} `{text}`"),
+        };
         let mut fault = Fault::new(Kind::Property, message);
         fault.position = self.position();
 
+        if on_class && class.is_enum() && matches!(name, Symbol::CASES | Symbol::FROM) {
+            return Box::new(fault.with_help(format!("it is a method: `{owner}.{text}(…)`")));
+        }
         let brackets = if wish == Wish::Call { "()" } else { "" };
         if let Some(member) = other.get(&name) {
-            let help = if on_class {
+            let help = if on_class && class.is_enum() {
+                let case = self.a_case(class);
+                format!("each case has one, as in `{owner}.{case}.{text}{brackets}`")
+            } else if class.is_enum() {
+                format!("it belongs to the enum: `{owner}.{text}{brackets}`")
+            } else if on_class {
                 format!("it belongs to each instance, as in `new {owner}().{text}{brackets}`")
             } else {
                 format!("it is static, so it belongs to the class: `{owner}.{text}{brackets}`")
@@ -797,6 +884,7 @@ impl Machine {
         let known = known.into_iter().map(|name| self.names.text(name));
         Box::new(match nearest(text, known) {
             Some(meant) => fault.meaning(meant),
+            None if class.is_enum() => fault,
             None if wish == Wish::Assign && on_class => {
                 fault.with_help(format!("declare it in the class: `static {text} = …;`"))
             }
@@ -864,7 +952,7 @@ impl Making {
                 self.promises.push(Promise { name, arguments, by: body });
                 return Ok(());
             }
-            (What::Field(_), _) if is_static => match known {
+            (What::Field(_) | What::Case(_), _) if is_static => match known {
                 // It is only met again on the way through the other members.
                 Some(known @ Member::Static { .. }) if known.by().body == body => return Ok(()),
                 _ => {
@@ -898,7 +986,7 @@ impl Making {
                 };
                 Member::Accessor { get, set: Some((function, by)) }
             }
-            (_, None) => unreachable!("the rest come with a function"),
+            _ => unreachable!("the rest come with a function"),
         };
         let table = if is_static { &mut self.statics } else { &mut self.members };
         table.insert(name, made);
@@ -1059,9 +1147,13 @@ impl Making {
             .iter()
             .map(|(owner, methods)| format!("{} from `{}`", listed(methods), owner.name))
             .collect();
-        let message = format!("class `{class}` leaves out {}", listed(&parts));
+        let sort = if plan.sort == Sort::Enum { "enum" } else { "class" };
+        let message = format!("{sort} `{class}` leaves out {}", listed(&parts));
         let it = if missing.len() == 1 { "it" } else { "them" };
-        let help = format!("write {it}, or make this an `abstract class`");
+        let help = match plan.sort {
+            Sort::Enum => format!("write {it} after the cases"),
+            _ => format!("write {it}, or make this an `abstract class`"),
+        };
         let fault = Fault::new(Kind::Type, message).with_help(help);
         Err(placed(fault, self.source, self.name.span))
     }

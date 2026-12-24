@@ -390,13 +390,35 @@ impl Parser<'_> {
         self.add(ExprKind::Template { chunks, values }, span)
     }
 
+    /// Whether `=>` comes after the `)` that closes the current `(`.
+    fn is_arrow_ahead(&mut self) -> bool {
+        use TokenKind::{
+            Arrow, EndOfFile, LeftBrace, LeftBracket, LeftParen, RightBrace, RightBracket,
+            RightParen,
+        };
+        self.scanner.ahead(|scanner| {
+            // The next token is open as well.
+            let mut open = 2;
+            while open > 0 {
+                match scanner.token().kind {
+                    LeftParen | LeftBrace | LeftBracket => open += 1,
+                    RightParen | RightBrace | RightBracket => open -= 1,
+                    EndOfFile => return false,
+                    _ => {}
+                }
+            }
+            scanner.token().kind == Arrow
+        })
+    }
+
     /// An expression in brackets, or the parameters of a short function. Which it is
     /// shows after the first name, or with the `=>`.
     fn group(&mut self) -> ExprId {
         use TokenKind::{Arrow, Comma, Ellipsis, Equal, Name, RightParen};
         let open = self.current.span;
         let is_empty = self.next_is(RightParen);
-        let begins = is_empty || self.next_is(Ellipsis);
+        let begins =
+            is_empty || self.next_is(Ellipsis) || self.next_is_pattern() && self.is_arrow_ahead();
         self.advance();
         if begins || self.at(Name) && matches!(self.next.kind, Comma | Equal) {
             let reported = self.faults.len();

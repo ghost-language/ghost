@@ -315,6 +315,8 @@ pub(crate) struct MemberPlan {
 pub(crate) enum Planned {
     /// A field and its first value, if that is known now.
     Field(Option<Value>),
+    /// A case of an enum and its value.
+    Case(Value),
     /// A field unless there is one already.
     Assigned,
     Method(u32),

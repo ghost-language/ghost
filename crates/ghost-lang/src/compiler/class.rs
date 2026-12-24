@@ -68,6 +68,13 @@ impl<'a> Declaration<'a> {
                 interfaces: &found.interfaces,
                 members: &found.members,
             },
+            ExprKind::Enum(found) => Declaration {
+                sort: Sort::Enum,
+                name: found.name,
+                parent: None,
+                interfaces: &found.interfaces,
+                members: &found.members,
+            },
             _ => return None,
         })
     }
@@ -79,7 +86,7 @@ impl<'a> Declaration<'a> {
 }
 
 impl Compiler<'_> {
-    /// Compiles a class, a trait or an interface, with its name as a variable of
+    /// Compiles a class, a trait, an interface or an enum, with its name as a variable of
     /// this block.
     pub(super) fn class(&mut self, declared: &Declaration<'_>, whole: Span, span: Span) -> Reg {
         let Declaration { sort, name, parent, interfaces, members } = *declared;
@@ -112,6 +119,10 @@ impl Compiler<'_> {
                 MemberKind::Field { value: Some(value), .. } => Planned::Field(self.known(*value)),
                 MemberKind::Field { value: None, .. } | MemberKind::Given(_) => {
                     Planned::Field(Some(Value::Null))
+                }
+                MemberKind::Case { value, .. } => {
+                    let value = value.and_then(|value| self.known(value));
+                    Planned::Case(value.unwrap_or_else(|| self.string(name.symbol)))
                 }
                 MemberKind::Assigned(_) => Planned::Assigned,
                 MemberKind::Use(_) => continue,

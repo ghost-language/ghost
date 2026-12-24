@@ -11,7 +11,8 @@ use crate::parser;
 use crate::render::{Look, reports};
 use crate::source::Sources;
 use crate::tree::{
-    Block, ExprId, ExprKind, Function, MapKey, Member, MemberKind, Name, Place, Stmt, Target, Tree,
+    Block, ExprId, ExprKind, Function, MapKey, Member, MemberKind, Name, Parameter, Place, Stmt,
+    Target, Tree,
 };
 use std::collections::HashSet;
 
@@ -114,7 +115,7 @@ struct Walk<'a> {
 impl Walk<'_> {
     fn scope(&mut self, is_function: bool, given: &[Name], block: &Block) {
         let later = block.statements.iter().flat_map(|statement| match statement {
-            Stmt::Assign { target, .. } | Stmt::Declare { target, .. } => made(target),
+            Stmt::Assign { target, .. } | Stmt::Declare { target, .. } => target.names(),
             _ => Vec::new(),
         });
         self.scopes.push(Scope {
@@ -145,14 +146,14 @@ impl Walk<'_> {
             Stmt::Expression(id) => self.expression(*id),
             Stmt::Declare { target, value, .. } => {
                 value.iter().for_each(|value| self.expression(*value));
-                made(target).iter().for_each(|name| self.declare(name.symbol));
+                target.names().iter().for_each(|name| self.declare(name.symbol));
             }
             Stmt::Assign { target, value, .. } => {
                 if let Target::Place(place) = target {
                     self.place(place);
                 }
                 self.expression(*value);
-                let names = made(target);
+                let names = target.names();
                 let start = match target {
                     Target::Place(Place::Name(name)) => name.span.start,
                     Target::Place(_) => return,
@@ -192,7 +193,7 @@ impl Walk<'_> {
         for parameter in &function.parameters {
             parameter.default.iter().for_each(|value| self.expression(*value));
         }
-        let given: Vec<_> = function.parameters.iter().map(|parameter| parameter.name).collect();
+        let given: Vec<_> = function.parameters.iter().flat_map(Parameter::names).collect();
         self.scope(true, &given, &function.body);
     }
 
@@ -284,7 +285,7 @@ impl Walk<'_> {
             ExprKind::Switch { subject, cases } => {
                 self.expression(*subject);
                 for case in cases {
-                    case.values.iter().for_each(|values| self.all(values));
+                    case.tests.iter().flatten().for_each(|test| self.expression(test.id()));
                     self.scope(false, &[], &case.body);
                 }
             }
@@ -305,6 +306,10 @@ impl Walk<'_> {
                 self.declare(declared.name.symbol);
                 self.members(&declared.members);
             }
+            ExprKind::Enum(declared) => {
+                self.declare(declared.name.symbol);
+                self.members(&declared.members);
+            }
             ExprKind::Import(import) => {
                 self.imports.push(import.path);
                 import.module_name().iter().for_each(|name| self.declare(*name));
@@ -312,14 +317,5 @@ impl Walk<'_> {
             }
             _ => {}
         }
-    }
-}
-
-fn made(target: &Target) -> Vec<Name> {
-    match target {
-        Target::Place(Place::Name(name)) => vec![*name],
-        Target::Place(_) => Vec::new(),
-        Target::List { names, .. } => names.clone(),
-        Target::Map { names, .. } => names.iter().map(|name| name.1).collect(),
     }
 }

@@ -1,0 +1,587 @@
+=== cases-and-what-they-know
+enum Suit { Hearts = "H", Spades = "S"; color() { return this is Suit and this == Suit.Hearts ? "red" : "black"; } static wild() { return Suit.Spades; } get label() { return `${this.name}!`; } }
+console.log(Suit.Hearts, Suit.Hearts.name, Suit.Hearts.value, Suit.cases(), Suit.from("H"), Suit.from("X") ?? Suit.wild());
+console.log(Suit.Hearts.color(), Suit.Spades.color(), Suit.Hearts.label, type(Suit), type(Suit.Hearts), Suit, `${Suit.Hearts}`);
+import "ghost:json"; console.log(json.encode({ s: Suit.Hearts, l: Suit.cases() }));
+let names = { Suit.Hearts: "red" }; console.log(names[Suit.Hearts], names[Suit.Spades], names, json.encode(names));
+console.log(Suit.Hearts == Suit.Spades, Suit.Hearts == Suit.Hearts, Suit.Hearts is Suit, 5 is Suit);
+--- out
+Suit.Hearts Hearts H [Suit.Hearts, Suit.Spades] Suit.Hearts Suit.Spades
+red black Hearts! enum instance enum Suit.Hearts
+{"s":"H","l":["H","S"]}
+red null {Suit.Hearts: "red"} {"H":"red"}
+false true true false
+
+=== cases-in-a-switch
+enum State { Idle, Running, Done }
+let say = s => switch (s) { case State.Idle { "idle" } case State.Running, State.Done { "busy or done" } };
+console.log(State.cases().map(say), State.from("Idle").value);
+--- out
+["idle", "busy or done", "busy or done"] Idle
+
+=== numbers-as-values
+enum Level { Low = 1, High = 2.5, Under = -1, }
+console.log(Level.from(1), Level.from(1.0), Level.from(-1), Level.from(2.5), Level.from([1]), Level.cases().map(({ value }) => value));
+--- out
+Level.Low Level.Low Level.Under Level.High null [1, 2.5, -1]
+
+=== a-misspelled-case
+enum State { Idle } State.Idel;
+--- err
+property error: enum `State` has no case `Idel`
+ --> main.gs:1:27
+  |
+1 | enum State { Idle } State.Idel;
+  |                           ^^^^
+  |
+  = help: did you mean `Idle`?
+
+=== a-case-is-not-called
+enum State { Idle } State.idle();
+--- err
+property error: enum `State` has no static method `idle`
+ --> main.gs:1:27
+  |
+1 | enum State { Idle } State.idle();
+  |                           ^^^^
+  |
+  = help: did you mean `Idle`?
+
+=== a-case-has-no-such-property
+enum State { Idle } State.Idle.foo;
+--- err
+property error: the cases of `State` have no property `foo`
+ --> main.gs:1:32
+  |
+1 | enum State { Idle } State.Idle.foo;
+  |                                ^^^
+
+=== a-case-has-no-such-method
+enum State { Idle } State.Idle.foo();
+--- err
+property error: the cases of `State` have no method `foo`
+ --> main.gs:1:32
+  |
+1 | enum State { Idle } State.Idle.foo();
+  |                                ^^^
+
+=== the-enum-has-no-name
+enum State { Idle } State.name;
+--- err
+property error: enum `State` has no case `name`
+ --> main.gs:1:27
+  |
+1 | enum State { Idle } State.name;
+  |                           ^^^^
+  |
+  = help: each case has one, as in `State.Idle.name`
+
+=== an-enum-has-no-other-instances
+enum State { Idle } new State();
+--- err
+type error: can't make an instance of `State`, which is an enum
+ --> main.gs:1:21
+  |
+1 | enum State { Idle } new State();
+  |                     ^^^
+  |
+  = help: use one of its cases, as in `State.Idle`
+
+=== an-enum-is-not-extended
+enum State { Idle } class B extends State { }
+--- err
+type error: can't extend `State`, which is an enum, not a class
+ --> main.gs:1:37
+  |
+1 | enum State { Idle } class B extends State { }
+  |                                     ^^^^^
+  |
+  = help: write `class … extends State`
+
+=== a-case-is-not-replaced
+enum State { Idle } State.Idle = 1;
+--- err
+property error: `Idle` is readonly, so it can't be assigned to again
+ --> main.gs:1:27
+  |
+1 | enum State { Idle } State.Idle = 1;
+  |                           ^^^^
+  |
+  = `Idle` is declared at main.gs:1:14
+  = help: an enum and its cases never change
+
+=== a-case-does-not-change
+enum State { Idle } State.Idle.name = "x";
+--- err
+property error: `name` is readonly, so it can't be assigned to again
+ --> main.gs:1:32
+  |
+1 | enum State { Idle } State.Idle.name = "x";
+  |                                ^^^^
+  |
+  = help: an enum and its cases never change
+
+=== no-case-is-added
+enum State { Idle } State.New = 1;
+--- err
+property error: enum `State` has no case `New`
+ --> main.gs:1:27
+  |
+1 | enum State { Idle } State.New = 1;
+  |                           ^^^
+
+=== a-case-does-not-change-itself
+enum State { Idle; f() { this.value = 1; } } State.Idle.f();
+--- err
+property error: `value` is readonly, so it can't be assigned to again
+ --> main.gs:1:31
+  |
+1 | enum State { Idle; f() { this.value = 1; } } State.Idle.f();
+  |                               ^^^^^
+  |
+  = in State.f(), called at main.gs:1:57
+  = help: an enum and its cases never change
+
+=== a-case-is-not-its-value
+enum State { Idle } console.log(State.Idle == "Idle");
+--- err
+type error: can't compare `State.Idle` with a string
+ --> main.gs:1:44
+  |
+1 | enum State { Idle } console.log(State.Idle == "Idle");
+  |                                            ^^
+
+=== a-case-is-not-added-to
+enum State { Idle } console.log(State.Idle + 1);
+--- err
+type error: can't add `State.Idle` and a number
+ --> main.gs:1:44
+  |
+1 | enum State { Idle } console.log(State.Idle + 1);
+  |                                            ^
+
+=== cases-takes-nothing
+enum State { Idle } State.cases(1);
+--- err
+argument error: `State.cases()` expects 0 arguments, got 1
+ --> main.gs:1:27
+  |
+1 | enum State { Idle } State.cases(1);
+  |                           ^^^^^
+
+=== from-takes-a-value
+enum State { Idle } State.from();
+--- err
+argument error: `State.from()` expects 1 argument, got 0
+ --> main.gs:1:27
+  |
+1 | enum State { Idle } State.from();
+  |                           ^^^^
+
+=== cases-is-a-method
+enum State { Idle } console.log(State.cases, State.from);
+--- err
+property error: enum `State` has no case `cases`
+ --> main.gs:1:39
+  |
+1 | enum State { Idle } console.log(State.cases, State.from);
+  |                                       ^^^^^
+  |
+  = help: it is a method: `State.cases(…)`
+
+=== cases-belongs-to-the-enum
+enum State { Idle } State.Idle.cases();
+--- err
+property error: the cases of `State` have no method `cases`
+ --> main.gs:1:32
+  |
+1 | enum State { Idle } State.Idle.cases();
+  |                                ^^^^^
+
+=== an-enum-without-cases
+enum State { }
+--- err
+syntax error: the enum `State` has no cases
+ --> main.gs:1:14
+  |
+1 | enum State { }
+  |              ^
+
+=== two-cases-with-a-name
+enum State { Idle, Idle }
+--- err
+syntax error: there are two cases called `Idle`
+ --> main.gs:1:20
+  |
+1 | enum State { Idle, Idle }
+  |                    ^^^^
+
+=== two-cases-with-a-value
+enum State { A = 1, B = 1, C = "D", D }
+--- err
+syntax error: `A` and `B` have the same value
+ --> main.gs:1:21
+  |
+1 | enum State { A = 1, B = 1, C = "D", D }
+  |                     ^
+syntax error: `C` and `D` have the same value
+ --> main.gs:1:37
+  |
+1 | enum State { A = 1, B = 1, C = "D", D }
+  |                                     ^
+  |
+  = help: a case without a value has its name for one
+
+=== a-value-is-written-out
+enum State { Idle, x = f() }
+--- err
+syntax error: the value of a case has to be a string or a number
+ --> main.gs:1:24
+  |
+1 | enum State { Idle, x = f() }
+  |                        ^^^
+  |
+  = help: write it out: it is known before anything runs
+
+=== methods-come-after-a-semicolon
+enum State { Idle run() { } }
+--- err
+syntax error: the cases of an enum have to end with `;`
+ --> main.gs:1:19
+  |
+1 | enum State { Idle run() { } }
+  |                   ^^^
+  |
+  = help: methods can come after that
+
+=== methods-come-after-a-semicolon-and-not-a-comma
+enum State { Idle, run() { } }
+--- err
+syntax error: the cases of an enum have to end with `;`
+ --> main.gs:1:20
+  |
+1 | enum State { Idle, run() { } }
+  |                    ^^^
+  |
+  = help: methods can come after that
+
+=== a-comma-between-cases
+enum State { Idle Running }
+--- err
+syntax error: expected `,` after a case, found `Running`
+ --> main.gs:1:19
+  |
+1 | enum State { Idle Running }
+  |                   ^^^^^^^
+
+=== a-comma-between-lines
+enum State { Idle
+ Running }
+--- err
+syntax error: expected `,` after a case, found `Running`
+ --> main.gs:2:2
+  |
+2 |  Running }
+  |  ^^^^^^^
+
+=== names-that-a-case-cannot-have
+enum State { cases, from, constructor }
+--- err
+syntax error: a case can't be called `cases`
+ --> main.gs:1:14
+  |
+1 | enum State { cases, from, constructor }
+  |              ^^^^^
+  |
+  = help: every enum has a method with that name
+syntax error: expected the name of a case, found `from`
+ --> main.gs:1:21
+  |
+1 | enum State { cases, from, constructor }
+  |                     ^^^^
+  |
+  = help: `from` is a reserved word, so nothing can be declared with that name
+
+=== names-that-a-member-cannot-have
+enum State { Idle; cases() { } static cases() { } name() { } static name() { return 1; } get value() { } from() { return 1; } static from(v) { return "own"; } }
+--- err
+syntax error: every enum has a method `cases` already
+ --> main.gs:1:39
+  |
+1 | enum State { Idle; cases() { } static cases() { } name() { } static name() { return 1; } get val...
+  |                                       ^^^^^
+  |
+  = help: give this one another name
+syntax error: every case has a `name` already
+ --> main.gs:1:51
+  |
+1 | ... State { Idle; cases() { } static cases() { } name() { } static name() { return 1; } get value()...
+  |                                                  ^^^^
+  |
+  = help: give this one another name, or use `this.name` as it is
+syntax error: every case has a `value` already
+ --> main.gs:1:94
+  |
+1 | ... } name() { } static name() { return 1; } get value() { } from() { return 1; } static from(v) { ...
+  |                                                  ^^^^^
+  |
+  = help: give this one another name, or use `this.value` as it is
+syntax error: expected a field, a method or `use`, found `from`
+ --> main.gs:1:106
+  |
+1 | ...} static name() { return 1; } get value() { } from() { return 1; } static from(v) { return "own"...
+  |                                                  ^^^^
+  |
+  = help: `from` is a reserved word, so nothing can be declared with that name
+syntax error: expected a field, a method or `use`, found `from`
+ --> main.gs:1:134
+  |
+1 | ...tic name() { return 1; } get value() { } from() { return 1; } static from(v) { return "own"; } }
+  |                                                                         ^^^^
+  |
+  = help: `from` is a reserved word, so nothing can be declared with that name
+
+=== an-enum-has-no-constructor-or-fields
+enum State { Idle; constructor() { } x = 1; f(); use T; }
+--- err
+syntax error: an enum can't have a constructor
+ --> main.gs:1:20
+  |
+1 | enum State { Idle; constructor() { } x = 1; f(); use T; }
+  |                    ^^^^^^^^^^^
+  |
+  = help: its cases are all there will ever be of it
+syntax error: an enum can't have fields
+ --> main.gs:1:38
+  |
+1 | enum State { Idle; constructor() { } x = 1; f(); use T; }
+  |                                      ^
+  |
+  = help: a case can have a value, as in `Name = 1`
+syntax error: `f` needs a body
+ --> main.gs:1:45
+  |
+1 | enum State { Idle; constructor() { } x = 1; f(); use T; }
+  |                                             ^
+syntax error: an enum can't use a trait
+ --> main.gs:1:50
+  |
+1 | enum State { Idle; constructor() { } x = 1; f(); use T; }
+  |                                                  ^^^
+
+=== an-enum-uses-no-trait
+enum State { Idle; use T; }
+--- err
+syntax error: an enum can't use a trait
+ --> main.gs:1:20
+  |
+1 | enum State { Idle; use T; }
+  |                    ^^^
+
+=== an-enum-extends-nothing
+enum State extends A { Idle }
+--- err
+syntax error: an enum can't extend anything
+ --> main.gs:1:12
+  |
+1 | enum State extends A { Idle }
+  |            ^^^^^^^
+  |
+  = help: it can have methods of its own, and implement an interface
+
+=== an-enum-leaves-out-a-method
+interface Named { label(); } enum State implements Named { Idle }
+--- err
+type error: enum `State` leaves out `label()` from `Named`
+ --> main.gs:1:35
+  |
+1 | interface Named { label(); } enum State implements Named { Idle }
+  |                                   ^^^^^
+  |
+  = help: write it after the cases
+
+=== an-enum-implements-an-interface
+interface Named { label(); } enum State implements Named { Idle; label() { return "L"; } } console.log(State.Idle is Named, State.Idle.label());
+--- out
+true L
+
+=== a-reserved-word-is-no-case
+enum State { if }
+--- err
+syntax error: expected the name of a case, found `if`
+ --> main.gs:1:14
+  |
+1 | enum State { if }
+  |              ^^
+  |
+  = help: `if` is a reserved word, so nothing can be declared with that name
+
+=== a-colon-after-a-case
+enum State { Idle: 1 }
+--- err
+syntax error: expected `,` or `}` after a case, found `:`
+ --> main.gs:1:18
+  |
+1 | enum State { Idle: 1 }
+  |                  ^
+
+=== enum-is-a-name-elsewhere
+let enum = 5; enum = 6; console.log(enum);
+--- out
+6
+
+=== from-and-text
+enum Color { Red = 0, Green = "Red" } console.log(Color.from(0), Color.from("0"), Color.from(null), Color.Red.toString(), Color.cases().toString());
+--- out
+Color.Red null null Color.Red [Color.Red, Color.Green]
+
+=== to-string-of-a-case
+enum Color { Red; toString() { return "r"; } } console.log(Color.Red, `${Color.Red}`);
+--- out
+r r
+
+=== two-enums-with-a-case-of-one-name
+enum A { X } enum B { X } console.log(A.X == B.X); let { name, value } = A.X; console.log(name, value); let { X } = B; console.log(X); let m = {}; m[A.X] = 1; m[B.X] = 2; console.log(m, m.has(A.X), m.keys());
+--- out
+false
+X X
+B.X
+{A.X: 1, B.X: 2} true [A.X, B.X]
+
+=== an-enum-in-a-function
+function f() { enum L { A, B } return L.B; } console.log(f(), f() == f());
+--- out
+L.B false
+
+=== a-private-case
+enum State { Idle, private Running }
+--- err
+syntax error: the cases of an enum have to end with `;`
+ --> main.gs:1:20
+  |
+1 | enum State { Idle, private Running }
+  |                    ^^^^^^^
+  |
+  = help: methods can come after that
+
+=== a-quoted-case
+enum State { Idle, "Running" }
+--- err
+syntax error: expected the name of a case, found `Running`
+ --> main.gs:1:20
+  |
+1 | enum State { Idle, "Running" }
+  |                    ^^^^^^^^^
+
+=== an-enum-that-never-ends
+enum State {
+--- err
+syntax error: this `{` is never closed
+ --> main.gs:1:12
+  |
+1 | enum State {
+  |            ^
+  |
+  = help: add the missing `}`
+
+=== cases-as-keys
+enum Suit { Hearts = "H", Spades = "S" }
+import "ghost:json"; let names = { Suit.Hearts: "red", a: 1 }; console.log(names[Suit.Hearts], names[Suit.Spades], names, json.encode(names));
+let big = {}; for (let i in 0..<20) { big[i] = i; } big[Suit.Hearts] = "h"; big[Suit.Spades] = "s"; console.log(big[Suit.Hearts], big[Suit.Spades], big.remove(Suit.Hearts), big[Suit.Hearts]);
+--- out
+red null {Suit.Hearts: "red", a: 1} {"H":"red","a":1}
+h s h null
+
+=== words-as-cases
+enum S { static, get, set, name, value, toString, enum } console.log(S.cases(), S.static, S.name, S.toString);
+--- out
+[S.static, S.get, S.set, S.name, S.value, S.toString, S.enum] S.static S.name S.toString
+
+=== a-case-called-constructor
+enum S { constructor } console.log(S.constructor, S.cases());
+--- out
+S.constructor [S.constructor]
+
+=== an-enum-is-not-added-to
+enum S { A } S + 1;
+--- err
+type error: can't add an enum and a number
+ --> main.gs:1:16
+  |
+1 | enum S { A } S + 1;
+  |                ^
+
+=== a-variable-with-a-case
+enum S { A } let t = S.A; t.foo;
+--- err
+property error: the cases of `S` have no property `foo`
+ --> main.gs:1:29
+  |
+1 | enum S { A } let t = S.A; t.foo;
+  |                             ^^^
+
+=== an-exported-enum
+import { State } from "other"; import "other" as all; console.log(State.Idle == all.State.Idle, all.State.cases());
++++ other.gs
+export enum State { Idle, Done }
+--- out
+true [State.Idle, State.Done]
+
+=== private-and-static-methods
+enum S { A; private secret() { return 1; } open() { return this.secret(); } static make() { return S.A.secret(); } } console.log(S.A.open(), S.make()); S.A.secret();
+--- out
+1 1
+--- err
+property error: `secret` is private to `S`
+ --> main.gs:1:157
+  |
+1 | ...t(); } static make() { return S.A.secret(); } } console.log(S.A.open(), S.make()); S.A.secret();
+  |                                                                                           ^^^^^^
+  |
+  = `secret` is declared at main.gs:1:21
+  = help: only code inside `S` can use it
+
+=== a-getter-of-a-case
+enum S { A; get x() { return 1; } } S.A.x = 2;
+--- err
+property error: `x` has a getter and no setter
+ --> main.gs:1:41
+  |
+1 | enum S { A; get x() { return 1; } } S.A.x = 2;
+  |                                         ^
+  |
+  = `x` is declared at main.gs:1:17
+  = help: add one to assign to it: `set x(value) {…}`
+
+=== json-cannot-tell-a-case-from-a-number
+enum A { X = 1 } import "ghost:json"; console.log(json.encode({ A.X: 1, 1: 2 })); 
+--- err
+value error: `json.encode()` can't tell the keys `A.X` and `1` apart
+ --> main.gs:1:56
+  |
+1 | enum A { X = 1 } import "ghost:json"; console.log(json.encode({ A.X: 1, 1: 2 }));
+  |                                                        ^^^^^^
+  |
+  = help: a JSON object has only strings for keys
+
+=== json-cannot-tell-two-cases-apart
+enum A { X = "a" } enum B { X = "a" } import "ghost:json"; console.log(json.encode({ A.X: 1, B.X: 2 })); 
+--- err
+value error: `json.encode()` can't tell the keys `A.X` and `B.X` apart
+ --> main.gs:1:77
+  |
+1 | ...X = "a" } enum B { X = "a" } import "ghost:json"; console.log(json.encode({ A.X: 1, B.X: 2 }));
+  |                                                                       ^^^^^^
+  |
+  = help: a JSON object has only strings for keys
+
+=== json-cannot-tell-a-case-from-text
+enum A { X = "a" } import "ghost:json"; console.log(json.encode({ A.X: 1, "a": 2 })); 
+--- err
+value error: `json.encode()` can't tell the keys `A.X` and `"a"` apart
+ --> main.gs:1:58
+  |
+1 | enum A { X = "a" } import "ghost:json"; console.log(json.encode({ A.X: 1, "a": 2 }));
+  |                                                          ^^^^^^
+  |
+  = help: a JSON object has only strings for keys

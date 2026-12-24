@@ -16,7 +16,7 @@ use crate::scanner::Scanner;
 use crate::source::{Position, SourceId, Sources, Span};
 use crate::token::{Token, TokenKind};
 use crate::tree::{
-    BinaryOp, Block, Expr, ExprId, ExprKind, MapKey, Name, Place, Stmt, Target, Tree,
+    BinaryOp, Block, Expr, ExprId, ExprKind, Item, MapKey, Name, Place, Stmt, Target, Tree,
 };
 pub(crate) use declaration::clash_help;
 use expression::Level;
@@ -451,7 +451,8 @@ impl<'a> Parser<'a> {
             | ExprKind::Try(_)
             | ExprKind::Class(_)
             | ExprKind::Trait(_)
-            | ExprKind::Interface(_) => true,
+            | ExprKind::Interface(_)
+            | ExprKind::Enum(_) => true,
             ExprKind::Function(function) => function.name.is_some(),
             _ => false,
         }
@@ -493,8 +494,7 @@ impl<'a> Parser<'a> {
         let nothing = |parser: &mut Self| Stmt::Expression(parser.missing());
         let target = if matches!(self.next.kind, TokenKind::LeftBracket | TokenKind::LeftBrace) {
             self.advance();
-            let pattern = self.prefix().unwrap_or_else(|| self.missing());
-            match self.target(pattern, true) {
+            match self.pattern() {
                 Some(target) => target,
                 None => return nothing(self),
             }
@@ -519,6 +519,82 @@ impl<'a> Parser<'a> {
         };
         self.report(word.span, why).help = Some("write `= value` after it".into());
         nothing(self)
+    }
+
+    /// Reads names between brackets to take a value apart into, stopping on the closing
+    /// one. Those an assignment has are read as a literal: see [`Parser::target`].
+    #[inline(never)]
+    fn pattern(&mut self) -> Option<Target> {
+        use TokenKind::{Colon, Comma, Ellipsis, Equal, LeftBrace, Name, RightBrace, RightBracket};
+        let open = self.current.span;
+        let is_map = self.at(LeftBrace);
+        let (sort, close) = if is_map { ("map", RightBrace) } else { ("list", RightBracket) };
+        let mut items = Vec::new();
+        self.advance();
+        while !self.at(close) {
+            let is_key =
+                is_map && self.next_is(Colon) && (self.at(Name) || self.current.kind.is_keyword());
+            if self.at(Ellipsis) {
+                self.report(self.current.span, format!("a {sort} pattern can't have `...`"));
+                return None;
+            } else if self.current.kind.is_keyword() && !is_key {
+                self.report_reserved("a name");
+                return None;
+            } else if !self.at(Name) && !is_key {
+                self.report_not_a_name(sort);
+                return None;
+            }
+            let key = self.name();
+            let mut name = key;
+            if is_key {
+                self.advance();
+                self.advance();
+                if !self.at(Name) {
+                    self.report_not_a_name(sort);
+                    return None;
+                }
+                name = self.name();
+            }
+            let mut default = None;
+            if self.next_is(Equal) {
+                self.advance();
+                self.advance();
+                default = Some(self.expression(Level::Lowest));
+            }
+            items.push((key, Item { name, default }));
+            self.advance();
+            if self.at(Comma) {
+                self.advance();
+            } else if !self.at(close) {
+                let is_more = default.is_none()
+                    && matches!(self.current.kind, TokenKind::Dot | TokenKind::LeftBracket);
+                if is_more {
+                    self.report_not_a_name(sort);
+                } else {
+                    self.expected(&format!("`,` or {}", close.describe()), self.current);
+                }
+                return None;
+            }
+        }
+        Some(if is_map {
+            Target::Map { items, span: open }
+        } else {
+            Target::List { items: items.into_iter().map(|item| item.1).collect(), span: open }
+        })
+    }
+
+    /// Reports the current token for being no name in a pattern.
+    fn report_not_a_name(&mut self, sort: &str) {
+        if self.at(TokenKind::EndOfFile) {
+            self.expected("a name", self.current);
+            return;
+        }
+        self.report(self.current.span, format!("a {sort} pattern can only have plain names"));
+    }
+
+    /// Whether the next token begins a pattern, where a name could be as well.
+    fn next_is_pattern(&self) -> bool {
+        matches!(self.next.kind, TokenKind::LeftBrace | TokenKind::LeftBracket) && !self.older
     }
 
     fn return_statement(&mut self) -> Stmt {
@@ -631,34 +707,30 @@ impl<'a> Parser<'a> {
         };
         let problem = match kind {
             ExprKind::List(items) => {
-                let names: Option<_> = items.into_iter().map(|item| plain(self, item)).collect();
-                if let Some(names) = names {
-                    return Some(Target::List { names, span });
+                let item = |id| plain(self, id).map(|name| Item { name, default: None });
+                if let Some(items) = items.into_iter().map(item).collect() {
+                    return Some(Target::List { items, span });
                 }
-                "a list pattern can only bind plain names, not a full expression"
+                "a list pattern can only have plain names"
             }
             ExprKind::Map(entries) => {
-                let mut names = Vec::new();
+                let mut items = Vec::new();
                 let problem = entries.into_iter().find_map(|(key, value)| {
                     let key = match key {
                         MapKey::Name(key) => key,
                         MapKey::Value(_) => {
-                            return Some(
-                                "a map pattern can only bind from a plain name, not a computed key",
-                            );
+                            return Some("a map pattern can only have plain names");
                         }
                         MapKey::Spread => return Some("a map pattern can't have `...`"),
                     };
-                    let Some(value) = plain(self, value) else {
-                        return Some(
-                            "a map pattern can only bind to a plain name, not a full expression",
-                        );
+                    let Some(name) = plain(self, value) else {
+                        return Some("a map pattern can only have plain names");
                     };
-                    names.push((key, value));
+                    items.push((key, Item { name, default: None }));
                     None
                 });
                 match problem {
-                    None => return Some(Target::Map { names, span }),
+                    None => return Some(Target::Map { items, span }),
                     Some(problem) => problem,
                 }
             }

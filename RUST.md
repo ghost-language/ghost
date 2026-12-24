@@ -417,9 +417,9 @@ the cause and removed it (see *Performance*).
 | `a ?? b` *(done)* | `b` if `a` is `null` |
 | `{...map, key: value}` *(done)* | Spreads a map in a map |
 | `0..<n` *(done)* | A range that stops before its end |
-| `function f({ a, b = 1 })` | Takes a map apart in the parameters |
-| `enum State { Idle, Running }` | A few named values. A misspelled one is a fault. |
-| `case is Type` | Chooses a `switch` case by type |
+| `function f({ a, b = 1 })` *(done)* | Takes a map or an instance apart in the parameters |
+| `enum State { Idle, Running }` *(done)* | A few named values. A misspelled one is a fault. |
+| `case is Type` *(done)* | Chooses a `switch` case by type |
 | `try { … } catch (error) { … }`, `throw error` *(done)* | Handles and raises errors. `try` gives back a value, as `if` does. See below. |
 | `yield` | A function that gives its values one by one, for `for … in`. After `async`, whose machinery it shares. |
 
@@ -431,8 +431,18 @@ the cause and removed it (see *Performance*).
   chosen by type once there are types.
 - **Short forms.** *Built.* SPEC §8.4 and §8.7 have the rules, and
   `docs/short-forms.md` is the page. `??` binds tighter than a comparison, unlike in
-  JavaScript, because `a ?? 0 > 5` is only ever meant as `(a ?? 0) > 5`. After `=>` there can be an assignment, for the many callbacks that do
-  nothing else: `list.each(n => total += n)`.
+  JavaScript, because `a ?? 0 > 5` is only ever meant as `(a ?? 0) > 5`. After `=>`
+  there can be an assignment, for the many callbacks that do nothing else:
+  `list.each(n => total += n)`.
+- **Taking values apart.** *Built.* SPEC §8.3 has the rules. A pattern can stand where a
+  variable or a parameter is made, so also in a loop, and takes apart instances as well
+  as maps. Its defaults count for `null`, as `??` does, because a map answers `null` for
+  what it does not have. Patterns do not nest: one that does is harder to read than two
+  lines.
+- **Enums.** *Built.* SPEC §8.8 has the rules, and `docs/enums.md` is the page. A case is
+  one instance, so comparing two is as fast as anything is. Every case has a value, unlike
+  in PHP, where a second sort of enum has them. Cases that carry data of their own, as
+  in Rust, are left out: a few classes and `case is Type` do that.
 - **Only `false` and `null` count as false,** for `if`, `!`, `and`, `or` and `? :`
   alike. `and` and `or` take any value and answer `true` or `false`; `??` is for
   defaults.

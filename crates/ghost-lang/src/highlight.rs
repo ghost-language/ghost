@@ -42,6 +42,7 @@ fn is_word(name: Symbol) -> bool {
     matches!(
         name,
         Symbol::ABSTRACT
+            | Symbol::ENUM
             | Symbol::GET
             | Symbol::IMPLEMENTS
             | Symbol::INTERFACE

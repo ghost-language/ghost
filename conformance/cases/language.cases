@@ -79,7 +79,7 @@ type error: a function can't be used as a map key
 1 | {"name": "Ghost"}[function() { 123 }];
   |                  ^
   |
-  = help: a map key has to be a string, a number, or a boolean
+  = help: a map key has to be a string, a number, a boolean, a date or a case of an enum
 
 === error-handling-10 [L37]
 function foo() { a } foo();
@@ -373,7 +373,7 @@ type error: can't take a number apart as a list
 1 | let [a, b] = 5;
   |     ^
   |
-  = help: a list pattern needs a list on the right of `=`
+  = help: `[…]` takes apart a list
 
 === destructuring-assignment-errors-2
 let {x, y} = 5;
@@ -384,7 +384,7 @@ type error: can't take a number apart as a map
 1 | let {x, y} = 5;
   |     ^
   |
-  = help: a map pattern needs a map on the right of `=`
+  = help: `{…}` takes apart a map or an instance
 
 === numbers-1
 let result = (5);
