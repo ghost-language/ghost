@@ -4,10 +4,11 @@
 //! it goes, and a host may run Ghost on a small stack.
 
 use super::Args;
+use crate::class::CASE_VALUE;
 use crate::display;
 use crate::fault::{Fault, Kind};
 use crate::machine::Machine;
-use crate::ops::{MAX_TEXT, fault};
+use crate::ops::{self, MAX_TEXT, fault};
 use crate::value::{Arity, Gc, Key, List, Map, Outcome, Value};
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -412,6 +413,9 @@ impl Writer {
                 self.out.push('{');
                 self.go_deeper(Part::Map(map, 0))?;
             }
+            Value::Instance(case) if case.class.is_enum() => {
+                return self.value(case.get(CASE_VALUE));
+            }
             _ => {
                 let message = format!("`{}` can't encode {}", self.name, value.described());
                 let help = "JSON has lists, maps, strings, numbers, booleans and null";
@@ -436,19 +440,33 @@ impl Writer {
         Ok(())
     }
 
-    /// Writes a key and its colon. JSON only has strings for keys, so a number
-    /// or a boolean is written as one.
+    /// Writes a key and its colon. JSON only has strings for keys, so anything else
+    /// is written as one.
     fn key(&mut self, map: Gc<Map>, key: Value) -> Outcome<()> {
         if let Value::String(text) = key {
             self.string(&text);
         } else {
-            let text = display::text(key);
+            let written = |key: Value| match key {
+                Value::Instance(case) => display::text(case.get(CASE_VALUE)),
+                _ => display::text(key),
+            };
+            // Without a case of an enum, only a string can look like something else.
+            let is_case = matches!(key, Value::Instance(_));
+            let text = written(key);
             let mut place = 0;
             let mut keys = std::iter::from_fn(|| map.next(&mut place)).map(|pair| pair.0);
-            if keys.any(|key| matches!(key, Value::String(other) if *text == **other)) {
+            let other = keys.find(|other| match other {
+                Value::String(other) => *text == ***other,
+                _ => is_case && !ops::same(key, *other) && *text == *written(*other),
+            });
+            if let Some(other) = other {
                 let name = self.name;
-                let message =
-                    format!("`{name}` can't tell the keys `{text}` and `\"{text}\"` apart");
+                let shown = |key: Value| match key {
+                    Value::String(text) => format!("\"{}\"", &**text),
+                    _ => display::text(key).to_string(),
+                };
+                let (key, other) = (shown(key), shown(other));
+                let message = format!("`{name}` can't tell the keys `{key}` and `{other}` apart");
                 let help = "a JSON object has only strings for keys";
                 return Err(Box::new(Fault::new(Kind::Value, message).with_help(help)));
             }

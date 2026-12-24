@@ -5,8 +5,8 @@ use crate::names::Symbol;
 use crate::source::Span;
 use crate::token::TokenKind;
 use crate::tree::{
-    Block, Class, ExprId, ExprKind, Function, Interface, Member, MemberKind, Name, Parameter, Sort,
-    Stmt, Trait,
+    Block, Class, Enum, ExprId, ExprKind, Function, Interface, Member, MemberKind, Name, Parameter,
+    Sort, Stmt, Trait, UnaryOp,
 };
 
 /// What to do about two kinds of member with one name.
@@ -40,7 +40,7 @@ impl Parser<'_> {
         self.expect(TokenKind::Name).then(|| self.name())
     }
 
-    fn report_reserved(&mut self, wanted: &str) {
+    pub(super) fn report_reserved(&mut self, wanted: &str) {
         let word = self.current.kind.spelling();
         self.expected(wanted, self.current).help =
             Some(format!("`{word}` is a reserved word, so nothing can be declared with that name"));
@@ -158,29 +158,42 @@ impl Parser<'_> {
                 rest = true;
                 self.advance();
             }
-            if !self.at(TokenKind::Name) {
+            let mut name = self.name();
+            let mut pattern = None;
+            if matches!(self.current.kind, TokenKind::LeftBrace | TokenKind::LeftBracket) {
+                if rest {
+                    self.report(self.current.span, "a rest parameter has to have a name");
+                    return None;
+                }
+                name.symbol = Symbol::ARGUMENT;
+                pattern = Some(self.pattern()?);
+            } else if !self.at(TokenKind::Name) {
                 self.expected("a parameter name", self.current);
                 break;
             }
-            let name = self.name();
-            if parameters.iter().any(|parameter| parameter.name.symbol == name.symbol) {
-                let text = self.text(name.symbol);
-                self.report(name.span, format!("there are two parameters called `{text}`"));
+            let mut parameter = Parameter { pattern, ..Parameter::plain(name) };
+            let mut known: Vec<_> = parameters.iter().flat_map(Parameter::names).collect();
+            for name in parameter.names() {
+                if known.iter().any(|known| known.symbol == name.symbol) {
+                    let text = self.text(name.symbol);
+                    self.report(name.span, format!("there are two parameters called `{text}`"));
+                }
+                known.push(name);
             }
             self.advance();
 
-            let mut default = None;
             if self.at(TokenKind::Equal) {
                 if rest {
                     self.report(self.current.span, "a rest parameter can't have a default value");
                     break;
                 }
                 self.advance();
-                default = Some(self.expression(Level::Lowest));
+                parameter.default = Some(self.expression(Level::Lowest));
                 self.advance();
             }
-            let is_field = words.is_any() && fields.is_some();
-            parameters.push(Parameter { name, default, is_field });
+            parameter.is_field = words.is_any() && fields.is_some();
+            let is_field = parameter.is_field;
+            parameters.push(parameter);
             if let Some(fields) = fields.as_mut().filter(|_| is_field) {
                 fields.push(words.member(MemberKind::Given(name)));
             }
@@ -209,6 +222,7 @@ impl Parser<'_> {
             (Trait, _) => Some(Sort::Trait),
             _ if self.older => None,
             (Name, Symbol::ABSTRACT) if self.next_is(Class) => Some(Sort::Abstract),
+            (Name, Symbol::ENUM) if self.next_is(Name) => Some(Sort::Enum),
             (Name, Symbol::INTERFACE) if matches!(self.next.kind, Name | LeftBrace) => {
                 Some(Sort::Interface)
             }
@@ -216,7 +230,7 @@ impl Parser<'_> {
         }
     }
 
-    /// Reads a class, a trait or an interface.
+    /// Reads a class, a trait, an interface or an enum.
     pub(super) fn declared_type(&mut self, sort: Sort) -> ExprId {
         let span = self.current.span;
         match self.type_declaration(sort) {
@@ -248,6 +262,7 @@ impl Parser<'_> {
             Sort::Interface => {
                 ExprKind::Interface(Box::new(Interface { name, interfaces, members }))
             }
+            Sort::Enum => ExprKind::Enum(Box::new(Enum { name, interfaces, members })),
         })
     }
 
@@ -262,9 +277,13 @@ impl Parser<'_> {
         let mut interfaces = Vec::new();
         if self.next_is(TokenKind::Extends) && sort != Sort::Trait {
             self.advance();
+            let word = self.current.span;
             let mut names = self.names_after()?;
             if sort == Sort::Interface {
                 interfaces = names;
+            } else if sort == Sort::Enum {
+                self.report(word, "an enum can't extend anything").help =
+                    Some("it can have methods of its own, and implement an interface".into());
             } else {
                 if let Some(second) = names.get(1) {
                     let text = self.text(second.symbol);
@@ -299,6 +318,13 @@ impl Parser<'_> {
         // What only the constructor declares comes after the rest.
         let (mut given, mut assigned) = (Vec::new(), Vec::new());
         self.advance();
+        let reported = self.faults.len();
+        if sort == Sort::Enum && self.cases(name, &mut members).is_none() {
+            self.skip_body();
+            return None;
+        }
+        // What was meant for a case is not reported again as a member.
+        let is_sound = self.faults.len() == reported;
         while !self.at(TokenKind::RightBrace) {
             if self.at(TokenKind::EndOfFile) {
                 self.report_unclosed(open);
@@ -312,6 +338,9 @@ impl Parser<'_> {
                 return None;
             };
             self.check_collision(&member, &members);
+            if sort == Sort::Enum && is_sound {
+                self.check_enum_member(&member);
+            }
             if member.function().is_some() && self.next_is(TokenKind::Semicolon) {
                 self.advance();
             }
@@ -320,6 +349,135 @@ impl Parser<'_> {
         }
         self.add_from_constructor(&mut members, given, assigned);
         Some(members)
+    }
+
+    /// Reads the cases of an enum and the `;` after them, stopping on what follows.
+    #[inline(never)]
+    fn cases(&mut self, of: Name, members: &mut Vec<Member>) -> Option<()> {
+        use TokenKind::{Comma, EndOfFile, Equal, LeftParen, Name, RightBrace, Semicolon};
+        // Any of these begins a member, unless it is a case itself.
+        const WORDS: [Symbol; 7] = [
+            Symbol::GET,
+            Symbol::SET,
+            Symbol::STATIC,
+            Symbol::PRIVATE,
+            Symbol::PUBLIC,
+            Symbol::READONLY,
+            Symbol::ABSTRACT,
+        ];
+        // The names and values so far, and whether the value is written.
+        let mut known: Vec<(Symbol, String, bool)> = Vec::new();
+        while !self.at(RightBrace) && !self.at(EndOfFile) {
+            if self.at(Semicolon) {
+                self.advance();
+                break;
+            }
+            let is_word = self.at(Name)
+                && self.next_is(Name)
+                && !self.next_starts_a_line()
+                && WORDS.contains(&self.current.text);
+            if is_word || self.next_is(LeftParen) {
+                self.report(self.current.span, "the cases of an enum have to end with `;`").help =
+                    Some("methods can come after that".into());
+                break;
+            }
+            if self.current.kind.is_keyword() {
+                self.report_reserved("the name of a case");
+            } else if !self.at(Name) {
+                self.expected("the name of a case", self.current);
+                return None;
+            }
+            let name = self.name();
+            let text = self.text(name.symbol);
+            let mut value = None;
+            let mut key = format!("{text:?}");
+            if self.next_is(Equal) {
+                self.advance();
+                self.advance();
+                let id = self.expression(Level::Lowest);
+                match self.written_out(id) {
+                    Some(written) => key = written,
+                    None if self.is_missing(id) => {}
+                    None => {
+                        let whole = self.expressions[id.0 as usize].whole;
+                        self.report(whole, "the value of a case has to be a string or a number")
+                            .help = Some("write it out: it is known before anything runs".into());
+                    }
+                }
+                value = Some(id);
+            }
+            if name.symbol == Symbol::CASES {
+                self.report(name.span, "a case can't be called `cases`").help =
+                    Some("every enum has a method with that name".into());
+            } else if known.iter().any(|case| case.0 == name.symbol) {
+                self.report(name.span, format!("there are two cases called `{text}`"));
+            } else if let Some(other) = known.iter().find(|case| case.1 == key) {
+                let (other, is_written) = (self.text(other.0), other.2);
+                let message = format!("`{other}` and `{text}` have the same value");
+                self.report(name.span, message).help = (value.is_none() || !is_written)
+                    .then(|| "a case without a value has its name for one".into());
+            }
+            known.push((name.symbol, key, value.is_some()));
+            let kind = MemberKind::Case { name, value };
+            members.push(Member { kind, private: false, is_static: true, readonly: true });
+            self.advance();
+            if self.at(Comma) {
+                self.advance();
+            } else if self.at(Name) {
+                if !self.next_is(LeftParen) {
+                    self.expected("`,` after a case", self.current);
+                }
+            } else if !matches!(self.current.kind, Semicolon | RightBrace | EndOfFile) {
+                self.expected("`,` or `}` after a case", self.current);
+                return None;
+            }
+        }
+        if known.is_empty() && !self.at(EndOfFile) {
+            let of = self.text(of.symbol);
+            self.report(self.current.span, format!("the enum `{of}` has no cases"));
+        }
+        Some(())
+    }
+
+    /// A string or a number that is written out, such that equal ones give the same.
+    fn written_out(&mut self, id: ExprId) -> Option<String> {
+        Some(match *self.kind(id) {
+            ExprKind::String(text) => format!("{:?}", self.text(text)),
+            ExprKind::Integer(value) => value.to_string(),
+            ExprKind::Decimal(value) => value.to_string(),
+            ExprKind::Unary(UnaryOp::Negate, inner)
+                if matches!(self.kind(inner), ExprKind::Integer(_) | ExprKind::Decimal(_)) =>
+            {
+                format!("-{}", self.written_out(inner)?)
+            }
+            _ => return None,
+        })
+    }
+
+    /// Reports what an enum can't have after its cases.
+    fn check_enum_member(&mut self, member: &Member) {
+        let Some(name) = member.name() else { return };
+        let text = self.text(name.symbol);
+        let (problem, help) = match (&member.kind, name.symbol) {
+            (MemberKind::Field { .. }, _) => (
+                "an enum can't have fields".into(),
+                "a case can have a value, as in `Name = 1`".into(),
+            ),
+            (_, Symbol::CONSTRUCTOR) => (
+                "an enum can't have a constructor".into(),
+                "its cases are all there will ever be of it".into(),
+            ),
+            (_, Symbol::NAME | Symbol::VALUE) if !member.is_static => (
+                format!("every case has a `{text}` already"),
+                format!("give this one another name, or use `this.{text}` as it is"),
+            ),
+            (_, Symbol::CASES) if member.is_static => (
+                "every enum has a method `cases` already".into(),
+                "give this one another name".into(),
+            ),
+            _ => return,
+        };
+        self.report(name.span, problem).help = Some(help);
     }
 
     /// Adds the fields that only the constructor declares.
@@ -412,7 +570,11 @@ impl Parser<'_> {
             _ if token.kind == Use => {
                 let traits = self.names_after()?;
                 if !matches!(sort, Sort::Class | Sort::Abstract) {
-                    self.report(token.span, "`use` can only appear inside a class");
+                    let problem = match sort {
+                        Sort::Enum => "an enum can't use a trait",
+                        _ => "`use` can only appear inside a class",
+                    };
+                    self.report(token.span, problem);
                 }
                 self.end_member();
                 Some(words.member(MemberKind::Use(traits)))
@@ -549,6 +711,8 @@ impl Parser<'_> {
         } else if words.private.is_some() {
             let why = "a method without a body can't be private: another class has to provide it";
             (why.into(), None)
+        } else if sort == Sort::Enum {
+            (format!("`{text}` needs a body"), None)
         } else if sort == Sort::Class {
             let help = format!("give it one, or write `abstract class {of}`");
             (format!("`{text}` has no body, and `{of}` is not abstract"), Some(help))
@@ -740,6 +904,7 @@ impl Parser<'_> {
 fn sort_of(kind: &MemberKind) -> &'static str {
     match kind {
         MemberKind::Field { .. } | MemberKind::Given(_) | MemberKind::Assigned(_) => "field",
+        MemberKind::Case { .. } => "case",
         MemberKind::Method(_) | MemberKind::Required(_) => "method",
         MemberKind::Get(_) => "getter",
         MemberKind::Set(_) => "setter",

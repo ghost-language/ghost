@@ -103,6 +103,56 @@ let chosen = { volume: 8 };
 console.log({ ...defaults, ...chosen, name: "Ada" }); // {volume: 8, music: true, name: "Ada"}
 ```
 
+## Taking values apart
+
+`{ }` on the left takes what it names out of a map or an instance, and `[ ]` the first
+elements of a list.
+
+```ghost
+let player = { name: "Ada", score: 40 };
+
+let { name, score } = player;
+let [first, second] = [3, 5, 8];
+
+console.log(name, score, first, second); // Ada 40 3 5
+```
+
+`key: other` gives it another name, and `= value` says what to use instead of `null`:
+
+```ghost
+let settings = { volume: 8 };
+
+let { volume: loudness, theme = "dark" } = settings;
+
+console.log(loudness, theme); // 8 dark
+```
+
+A parameter can do the same. Whoever calls the function then says what each value is
+for, in any order, and leaves out what has a default:
+
+```ghost
+function button({ text, width = 80, color = "blue" }) {
+    return `${text}: ${width} wide, ${color}`;
+}
+
+console.log(button({ text: "Play" }));             // Play: 80 wide, blue
+console.log(button({ width: 120, text: "Quit" })); // Quit: 120 wide, blue
+```
+
+It works in short functions and in loops too:
+
+```ghost
+let players = [{ name: "Ada", score: 40 }, { name: "Bo", score: 12 }];
+
+console.log(players.map(({ name }) => name)); // ["Ada", "Bo"]
+
+for (let { name, score } in players) {
+    console.log(name, score);
+}
+// Ada 40
+// Bo 12
+```
+
 ## Counting without the end
 
 `0..3` counts from 0 up to and including 3. `0..<3` stops before it, which is what the

@@ -406,6 +406,7 @@ impl<'a> Program<'a> {
                 ExprKind::Class(class) => &class.members,
                 ExprKind::Trait(declared) => &declared.members,
                 ExprKind::Interface(declared) => &declared.members,
+                ExprKind::Enum(declared) => &declared.members,
                 _ => continue,
             };
             for member in members {
@@ -428,18 +429,17 @@ impl<'a> Program<'a> {
                 let Stmt::Declare { target, value, .. } = statement else { continue };
                 match target {
                     Target::Place(Place::Name(name)) => bind(*name, From::Value(*value)),
-                    Target::Place(_) => {}
-                    Target::List { names, .. } => {
-                        names.iter().for_each(|name| bind(*name, From::Other));
-                    }
-                    Target::Map { names, .. } => {
-                        names.iter().for_each(|(_, name)| bind(*name, From::Other));
-                    }
+                    _ => target.names().into_iter().for_each(|name| bind(name, From::Other)),
                 }
             }
         }
         for (function, scope) in self.functions() {
             for (index, parameter) in function.parameters.iter().enumerate() {
+                if parameter.pattern.is_some() {
+                    let names = parameter.names().into_iter();
+                    bindings.extend(names.map(|name| Binding { name, scope, from: From::Other }));
+                    continue;
+                }
                 let from = From::Parameter(function, index);
                 bindings.push(Binding { name: parameter.name, scope, from });
             }
@@ -463,13 +463,16 @@ impl<'a> Program<'a> {
                 ExprKind::Class(class) => bind(class.name, around()),
                 ExprKind::Trait(declared) => bind(declared.name, around()),
                 ExprKind::Interface(declared) => bind(declared.name, around()),
+                ExprKind::Enum(declared) => bind(declared.name, around()),
                 ExprKind::For(parts) => {
                     if let Some((name, _)) = parts.start {
                         bind(name, Some(expression.whole));
                     }
                 }
                 ExprKind::ForIn(parts) => {
-                    let names = parts.key.into_iter().chain([parts.value]);
+                    let value = parts.pattern.as_ref();
+                    let value = value.map_or_else(|| vec![parts.value], Target::names);
+                    let names = parts.key.into_iter().chain(value);
                     names.for_each(|name| bind(name, Some(expression.whole)));
                 }
                 ExprKind::Try(parts) => {
@@ -593,12 +596,8 @@ impl<'a> Program<'a> {
         let mut changed = Vec::new();
         for statement in self.statements() {
             match statement {
-                Stmt::Assign { target: Target::Place(Place::Name(name)), .. }
-                | Stmt::Compound { target: Place::Name(name), .. } => changed.push(*name),
-                Stmt::Assign { target: Target::List { names, .. }, .. } => changed.extend(names),
-                Stmt::Assign { target: Target::Map { names, .. }, .. } => {
-                    changed.extend(names.iter().map(|(_, name)| *name));
-                }
+                Stmt::Compound { target: Place::Name(name), .. } => changed.push(*name),
+                Stmt::Assign { target, .. } => changed.extend(target.names()),
                 _ => {}
             }
         }

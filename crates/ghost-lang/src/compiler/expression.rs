@@ -510,8 +510,11 @@ impl Compiler<'_> {
                 self.release(mark + usize::from(to as usize == mark));
                 to
             }
-            ExprKind::Class(_) | ExprKind::Trait(_) | ExprKind::Interface(_) => {
-                let declared = Declaration::of(kind).expect("it is one of the three");
+            ExprKind::Class(_)
+            | ExprKind::Trait(_)
+            | ExprKind::Interface(_)
+            | ExprKind::Enum(_) => {
+                let declared = Declaration::of(kind).expect("it is one of them");
                 let made = self.class(&declared, tree[id].whole, span);
                 self.settle(made, to, mark)
             }

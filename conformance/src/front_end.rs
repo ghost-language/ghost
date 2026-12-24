@@ -109,12 +109,12 @@ fn every_failure_can_be_drawn() {
 }
 
 /// Pieces that open, close or join things, which is where a parser goes wrong.
-const PIECES: [&str; 58] = [
+const PIECES: [&str; 61] = [
     "(", ")", "{", "}", "[", "]", ",", ";", ".", "..", "...", ":", "?", "=", "+=", "++", "-", "%",
     "`", "${", "\"", "'", "\\", "/*", "*/", "//", "\n", "\0", "é", "1e", "if", "else", "for", "in",
     "while", "switch", "case", "default", "function", "class", "trait", "extends", "use", "import",
     "from", "new", "return", "break", "let", "const", "export", "try", "catch", "throw", "=>",
-    "?.", "??", "..<",
+    "?.", "??", "..<", "enum", "is", "=> x",
 ];
 
 /// Damages every program in the suite in a few places, over and over. Whatever

@@ -17,7 +17,7 @@ use crate::class::Site;
 use crate::fault::{Clue, Fault, Kind};
 use crate::names::{Names, Symbol, Symbols};
 use crate::source::{Position, Span};
-use crate::tree::{Block, ExprId, Function, Import, Name, Place, Stmt, Target, Tree};
+use crate::tree::{Block, ExprId, Function, Import, Item, Name, Place, Stmt, Target, Tree};
 use crate::value::{Globals, Heap, Outcome, Value};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -444,13 +444,6 @@ impl Compiler<'_> {
     }
 
     fn assign(&mut self, target: &Target, value: ExprId, is_new: bool) {
-        let give = |compiler: &mut Self, name: Name, value| {
-            if is_new {
-                compiler.declare(name.symbol, value, name.span);
-            } else {
-                compiler.assign_name(name.symbol, value, name.span);
-            }
-        };
         match target {
             Target::Place(Place::Name(name)) => {
                 // Something may be put there before the value is known, which nobody
@@ -475,25 +468,49 @@ impl Compiler<'_> {
                 let value = self.value(value, None);
                 self.emit(Op::SetIndex(object, index, value), *span);
             }
-            Target::List { names, span } => {
-                let list = self.value(value, None);
-                let first = self.reserve(names.len());
-                self.emit(Op::Unpack(first, list, names.len() as u16), *span);
-                for (index, name) in names.iter().enumerate() {
-                    give(self, *name, first + index as Reg);
+            Target::List { .. } | Target::Map { .. } => {
+                // One of the names may be the variable it is in.
+                let whole = self.temporary();
+                self.value(value, Some(whole));
+                self.take_apart(target, whole, is_new);
+            }
+        }
+    }
+
+    /// Gives the names of a pattern what is in a list or a map.
+    fn take_apart(&mut self, pattern: &Target, from: Reg, is_new: bool) {
+        match pattern {
+            Target::Place(_) => unreachable!("this is not a pattern"),
+            Target::List { items, span } => {
+                let first = self.reserve(items.len());
+                self.emit(Op::Unpack(first, from, items.len() as u16), *span);
+                for (index, item) in items.iter().enumerate() {
+                    self.give(*item, first + index as Reg, is_new);
                 }
             }
-            Target::Map { names, span } => {
-                // One of the names may be the variable the map is in.
-                let map = self.temporary();
-                self.value(value, Some(map));
-                self.emit(Op::ExpectMap(map), *span);
+            Target::Map { items, span } => {
+                self.emit(Op::ExpectMap(from), *span);
                 let entry = self.temporary();
-                for (key, name) in names {
-                    self.emit_named(Op::GetProperty(entry, map), key.span, key.symbol, key.span);
-                    give(self, *name, entry);
+                for (key, item) in items {
+                    self.emit_named(Op::GetProperty(entry, from), key.span, key.symbol, key.span);
+                    self.give(*item, entry, is_new);
                 }
             }
+        }
+    }
+
+    /// Gives a name of a pattern its value, or its default if that is null.
+    fn give(&mut self, item: Item, value: Reg, is_new: bool) {
+        let Item { name, default } = item;
+        if let Some(default) = default {
+            let given = self.emit(Op::JumpNotNull(value, 0), Span::default());
+            self.value(default, Some(value));
+            self.aim_here(vec![given]);
+        }
+        if is_new {
+            self.declare(name.symbol, value, name.span);
+        } else {
+            self.assign_name(name.symbol, value, name.span);
         }
     }
 
@@ -553,9 +570,13 @@ impl Compiler<'_> {
         chunk.required = required(function);
 
         // Each default can use the parameters before it.
-        for parameter in &function.parameters {
-            let Some(value) = parameter.default else { continue };
-            self.default_value(parameter.name.symbol, value);
+        for (index, parameter) in function.parameters.iter().enumerate() {
+            if let Some(value) = parameter.default {
+                self.default_value(index, value);
+            }
+            if let Some(pattern) = &parameter.pattern {
+                self.take_argument(index, pattern);
+            }
         }
         for parameter in function.parameters.iter().filter(|parameter| parameter.is_field) {
             let Name { symbol, span } = parameter.name;
@@ -623,7 +644,7 @@ impl Compiler<'_> {
             .iter()
             .flat_map(|function| &function.scopes)
             .flat_map(|scope| &scope.variables)
-            .filter(|variable| variable.name != Symbol::THIS)
+            .filter(|variable| !matches!(variable.name, Symbol::THIS | Symbol::ARGUMENT))
             .map(|variable| (variable.name, crate::bytecode::Location::Outside, 0))
             .collect();
         Scope { outer: None, names, constants: Vec::new() }

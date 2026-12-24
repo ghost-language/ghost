@@ -88,8 +88,9 @@ fn held(label: &Label, sources: &Sources) -> Option<String> {
     Some(match &**what {
         "null" => format!("`{code}` is null"),
         "instance" => format!("`{code}` is an instance of `{value}`"),
+        "case" => format!("`{code}` is `{value}`"),
         _ if value.is_empty() => format!("`{code}` is a {what}"),
-        "class" | "trait" | "module" => format!("`{code}` is the {what} `{value}`"),
+        "class" | "trait" | "enum" | "module" => format!("`{code}` is the {what} `{value}`"),
         _ => format!("`{code}` is the {what} {value}"),
     })
 }

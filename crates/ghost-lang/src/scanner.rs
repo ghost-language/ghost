@@ -56,6 +56,16 @@ impl<'a> Scanner<'a> {
         self.names
     }
 
+    /// Looks at what comes next and goes back to where it was.
+    pub(crate) fn ahead<T>(&mut self, look: impl FnOnce(&mut Self) -> T) -> T {
+        let (at, start, reported) = (self.at, self.start, self.faults.len());
+        let interpolations = self.interpolations.clone();
+        let found = look(self);
+        (self.at, self.start, self.interpolations) = (at, start, interpolations);
+        self.faults.truncate(reported);
+        found
+    }
+
     /// The next token. At the end of the file it is `EndOfFile` every time.
     pub fn token(&mut self) -> Token {
         use TokenKind::*;

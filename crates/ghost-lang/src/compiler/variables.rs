@@ -7,7 +7,7 @@ use crate::fault::{Clue, Fault, Kind};
 use crate::names::Symbol;
 use crate::source::Span;
 use crate::suggest::nearest;
-use crate::tree::{BinaryOp, ExprId, Name};
+use crate::tree::{BinaryOp, ExprId, Name, Target};
 use crate::value::Value;
 
 /// What is known about a variable at one point in a program.
@@ -204,7 +204,7 @@ impl Compiler<'_> {
     fn see(&mut self, index: usize) {
         let here = self.here() as u32;
         let Variable { name, register, shared, constant, .. } = self.innermost()[index];
-        if name == Symbol::THIS {
+        if matches!(name, Symbol::THIS | Symbol::ARGUMENT) {
             return;
         }
         let location = if shared { Location::Cell(register) } else { Location::Register(register) };
@@ -401,7 +401,9 @@ impl Compiler<'_> {
                 let scopes = self.functions.iter().flat_map(|function| &function.scopes);
                 let locals = scopes.flat_map(|scope| &scope.variables).map(|known| known.name);
                 let globals = (0..self.globals.len() as u32).map(|place| self.globals.name(place));
-                let known = locals.chain(globals).filter(|known| *known != Symbol::THIS);
+                let known = locals.chain(globals);
+                let known =
+                    known.filter(|known| !matches!(*known, Symbol::THIS | Symbol::ARGUMENT));
                 let fault = Fault::unknown(text);
                 let fault = match nearest(text, known.map(|known| names.text(known))) {
                     Some(meant) => fault.meaning(meant),
@@ -454,15 +456,7 @@ impl Compiler<'_> {
     /// Records the state of a variable of the innermost block.
     fn declared(&mut self, name: Symbol, state: State) {
         if let Some(index) = self.innermost().iter().position(|variable| variable.name == name) {
-            let variable = &mut self.innermost()[index];
-            // Whether an uncertain one has been set can only be known by looking.
-            if !variable.uncertain {
-                let seen = variable.state != State::Unset;
-                variable.state = state;
-                if !seen {
-                    self.see(index);
-                }
-            }
+            self.declared_at(index, state);
         } else if let Some(place) = self.globals.find(name) {
             let known = &mut self.global_states[place as usize];
             if *known == State::Unset {
@@ -471,11 +465,46 @@ impl Compiler<'_> {
         }
     }
 
+    fn declared_at(&mut self, index: usize, state: State) {
+        let variable = &mut self.innermost()[index];
+        // Whether an uncertain one has been set can only be known by looking.
+        if !variable.uncertain {
+            let seen = variable.state != State::Unset;
+            variable.state = state;
+            if !seen {
+                self.see(index);
+            }
+        }
+    }
+
+    /// Where a variable of the innermost block is.
+    fn own_at(&mut self, index: usize) -> Access {
+        match self.innermost()[index] {
+            Variable { register, shared: true, .. } => Access::Cell(register),
+            Variable { register, .. } => Access::Register(register),
+        }
+    }
+
+    /// Takes apart the parameter or loop variable that is at a place of the innermost
+    /// block.
+    pub(super) fn take_argument(&mut self, index: usize, pattern: &Target) {
+        let mark = self.mark();
+        let whole = match self.own_at(index) {
+            Access::Register(register) => register,
+            other => {
+                let register = self.temporary();
+                self.fetch(other, register, Span::default());
+                register
+            }
+        };
+        self.take_apart(pattern, whole, true);
+        self.release(mark);
+    }
+
     /// The innermost block's own variable of a name it declares.
     fn own(&mut self, name: Symbol) -> Access {
-        match self.innermost().iter().find(|variable| variable.name == name) {
-            Some(&Variable { register, shared: true, .. }) => Access::Cell(register),
-            Some(&Variable { register, .. }) => Access::Register(register),
+        match self.innermost().iter().position(|variable| variable.name == name) {
+            Some(index) => self.own_at(index),
             None => Access::Global(self.globals.find(name).expect("the survey found every name")),
         }
     }
@@ -518,8 +547,8 @@ impl Compiler<'_> {
     }
 
     /// Fills in a parameter that no argument was given for.
-    pub(super) fn default_value(&mut self, name: Symbol, value: ExprId) {
-        let own = self.own(name);
+    pub(super) fn default_value(&mut self, index: usize, value: ExprId) {
+        let own = self.own_at(index);
         let mark = self.mark();
         let register = match own {
             Access::Register(register) => register,
@@ -535,7 +564,7 @@ impl Compiler<'_> {
         self.store(own, value, Span::default());
         self.aim_here(vec![given]);
         self.release(mark);
-        self.declared(name, State::Set);
+        self.declared_at(index, State::Set);
     }
 
     /// `name += value`

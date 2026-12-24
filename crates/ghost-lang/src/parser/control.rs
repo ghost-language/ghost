@@ -1,9 +1,10 @@
 //! Conditions, loops, `switch`, and what happens when something fails.
 
 use super::{Level, Parser};
+use crate::names::Symbol;
 use crate::source::Span;
 use crate::token::TokenKind;
-use crate::tree::{Block, Case, ExprId, ExprKind, For, ForIn, Name, Stmt, Try};
+use crate::tree::{Block, Case, ExprId, ExprKind, For, ForIn, Name, Stmt, Target, Test, Try};
 
 impl Parser<'_> {
     /// Reads `(condition) {`, starting before the `(` and stopping on the `{`.
@@ -160,6 +161,9 @@ impl Parser<'_> {
         }
         let read = if !made && self.next_is(TokenKind::Semicolon) {
             self.counting_loop(None, false)
+        } else if made && self.next_is_pattern() {
+            self.loop_variable()
+                .and_then(|(name, pattern)| self.loop_over_items(name, pattern, constant))
         } else if self.expect(TokenKind::Name) {
             let name = self.name();
             if !made && self.older {
@@ -175,7 +179,7 @@ impl Parser<'_> {
                 let first = self.expression(Level::Lowest);
                 self.counting_loop(Some((name, first)), constant)
             } else {
-                self.loop_over_items(name, constant)
+                self.loop_over_items(name, None, constant)
             }
         } else {
             None
@@ -225,16 +229,29 @@ impl Parser<'_> {
         Some(ExprKind::For(Box::new(For { start, constant, condition, step, body })))
     }
 
+    /// Reads a name, or a pattern in its place.
+    fn loop_variable(&mut self) -> Option<(Name, Option<Target>)> {
+        if !self.next_is_pattern() {
+            return self.expect(TokenKind::Name).then(|| (self.name(), None));
+        }
+        self.advance();
+        let name = Name { symbol: Symbol::ARGUMENT, span: self.current.span };
+        self.pattern().map(|pattern| (name, Some(pattern)))
+    }
+
     /// Reads the rest of `for (let key, value in items) {…}`, from the first name on.
-    fn loop_over_items(&mut self, first: Name, constant: bool) -> Option<ExprKind> {
+    fn loop_over_items(
+        &mut self,
+        first: Name,
+        mut pattern: Option<Target>,
+        constant: bool,
+    ) -> Option<ExprKind> {
         let (mut key, mut value) = (None, first);
-        if self.next_is(TokenKind::Comma) {
+        if self.next_is(TokenKind::Comma) && pattern.is_none() {
             self.advance();
-            if !self.expect(TokenKind::Name) {
-                return None;
-            }
-            (key, value) = (Some(first), self.name());
-        } else if !self.next_is(TokenKind::In) {
+            key = Some(first);
+            (value, pattern) = self.loop_variable()?;
+        } else if pattern.is_none() && !self.next_is(TokenKind::In) {
             self.expected("`=` or `in` after the loop's variable", self.next);
             return None;
         }
@@ -247,7 +264,7 @@ impl Parser<'_> {
             return None;
         }
         let body = self.loop_body();
-        Some(ExprKind::ForIn(Box::new(ForIn { key, value, constant, items, body })))
+        Some(ExprKind::ForIn(Box::new(ForIn { key, value, pattern, constant, items, body })))
     }
 
     pub(super) fn switch(&mut self) -> ExprId {
@@ -264,7 +281,7 @@ impl Parser<'_> {
             cases.push(case);
             self.advance();
         }
-        if cases.iter().filter(|case: &&Case| case.values.is_none()).count() > 1 {
+        if cases.iter().filter(|case: &&Case| case.tests.is_none()).count() > 1 {
             self.report(span, "a switch can only have one `default` case");
             return self.missing();
         }
@@ -272,12 +289,12 @@ impl Parser<'_> {
     }
 
     fn case(&mut self, open: Span) -> Option<Case> {
-        let values = match self.current.kind {
+        let tests = match self.current.kind {
             TokenKind::Default => None,
             TokenKind::Case => {
                 self.advance();
                 // `case default` says the same as `default`.
-                if self.at(TokenKind::Default) { None } else { Some(self.case_values()) }
+                if self.at(TokenKind::Default) { None } else { Some(self.case_tests()) }
             }
             TokenKind::EndOfFile => {
                 self.report_unclosed(open);
@@ -292,16 +309,28 @@ impl Parser<'_> {
             return None;
         }
         let body = self.block();
-        self.at(TokenKind::RightBrace).then_some(Case { values, body })
+        self.at(TokenKind::RightBrace).then_some(Case { tests, body })
     }
 
-    fn case_values(&mut self) -> Vec<ExprId> {
-        let mut values = vec![self.expression(Level::Lowest)];
+    fn case_tests(&mut self) -> Vec<Test> {
+        let mut tests = vec![self.case_test()];
         while self.next_is(TokenKind::Comma) {
             self.advance();
             self.advance();
-            values.push(self.expression(Level::Lowest));
+            tests.push(self.case_test());
         }
-        values
+        tests
+    }
+
+    fn case_test(&mut self) -> Test {
+        let word = self.current;
+        let is_word = word.kind == TokenKind::Name
+            && word.text == Symbol::IS
+            && self.next_is(TokenKind::Name);
+        if !is_word || self.older {
+            return Test::Same(self.expression(Level::Lowest));
+        }
+        self.advance();
+        Test::Is(self.expression(Level::Comparison), word.span)
     }
 }

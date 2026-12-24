@@ -6,7 +6,8 @@ use ghost_lang::names::{Names, Symbol};
 use ghost_lang::parser::{self, MAX_NESTING};
 use ghost_lang::source::Sources;
 use ghost_lang::tree::{
-    BinaryOp, Block, ExprId, ExprKind, LogicalOp, MapKey, Place, Stmt, Target, Tree, UnaryOp,
+    BinaryOp, Block, Case, ExprId, ExprKind, Item, LogicalOp, MapKey, Member, MemberKind, Name,
+    Place, Stmt, Target, Test, Tree, UnaryOp,
 };
 
 struct Printer<'a> {
@@ -52,9 +53,23 @@ impl Printer<'_> {
     fn target(&self, target: &Target) -> String {
         match target {
             Target::Place(place) => self.place(*place),
-            Target::List { names, .. } => format!("list of {}", names.len()),
-            Target::Map { names, .. } => format!("map of {}", names.len()),
+            Target::List { items, .. } => {
+                let items: Vec<_> = items.iter().map(|item| self.item(item)).collect();
+                format!("[{}]", items.join(", "))
+            }
+            Target::Map { items, .. } => {
+                let item = |(key, item): &(Name, Item)| {
+                    format!("{}: {}", self.text(key.symbol), self.item(item))
+                };
+                format!("{{{}}}", items.iter().map(item).collect::<Vec<_>>().join(", "))
+            }
         }
+    }
+
+    fn item(&self, item: &Item) -> String {
+        let name = self.text(item.name.symbol);
+        let default = item.default.map(|value| self.expression(value));
+        default.map_or(name.to_string(), |value| format!("{name} = {value}"))
     }
 
     fn place(&self, place: Place) -> String {
@@ -118,9 +133,12 @@ impl Printer<'_> {
             ExprKind::Chain(chain) => format!("<{}>", self.expression(*chain)),
             ExprKind::Function(function) => {
                 let parameters = function.parameters.iter().map(|parameter| {
-                    let name = self.text(parameter.name.symbol);
+                    let name = match &parameter.pattern {
+                        Some(pattern) => self.target(pattern),
+                        None => self.text(parameter.name.symbol).to_string(),
+                    };
                     let default = parameter.default.map(|value| self.expression(value));
-                    default.map_or(name.to_string(), |value| format!("{name} = {value}"))
+                    default.map_or(name.clone(), |value| format!("{name} = {value}"))
                 });
                 let mut parameters: Vec<_> = parameters.collect();
                 if function.rest {
@@ -170,6 +188,40 @@ impl Printer<'_> {
                 let step = parts.step.as_ref().map(|step| self.statement(step));
                 let clauses = [start, condition, step].map(Option::unwrap_or_default);
                 format!("for {} {{{}}}", clauses.join("; "), self.block(&parts.body))
+            }
+            ExprKind::ForIn(parts) => {
+                let value = match &parts.pattern {
+                    Some(pattern) => self.target(pattern),
+                    None => self.text(parts.value.symbol).to_string(),
+                };
+                let key = parts.key.map(|key| format!("{}, ", self.text(key.symbol)));
+                let (key, items) = (key.unwrap_or_default(), self.expression(parts.items));
+                format!("for {key}{value} in {items} {{{}}}", self.block(&parts.body))
+            }
+            ExprKind::Switch { subject, cases } => {
+                let case = |case: &Case| {
+                    let test = |test: &Test| match test {
+                        Test::Same(id) => self.expression(*id),
+                        Test::Is(id, _) => format!("is {}", self.expression(*id)),
+                    };
+                    let tests = case.tests.as_ref();
+                    let tests = tests.map(|tests| tests.iter().map(test).collect::<Vec<_>>());
+                    let tests = tests.map_or("else".to_string(), |tests| tests.join(", "));
+                    format!("{tests} {{{}}}", self.block(&case.body))
+                };
+                let cases: Vec<_> = cases.iter().map(case).collect();
+                format!("switch {} {{{}}}", self.expression(*subject), cases.join(" "))
+            }
+            ExprKind::Enum(declared) => {
+                let member = |member: &Member| match &member.kind {
+                    MemberKind::Case { name, value: None } => self.text(name.symbol).to_string(),
+                    MemberKind::Case { name, value: Some(value) } => {
+                        format!("{} = {}", self.text(name.symbol), self.expression(*value))
+                    }
+                    _ => self.text(member.name().unwrap().symbol).to_string() + "()",
+                };
+                let members: Vec<_> = declared.members.iter().map(member).collect();
+                format!("enum {} {{{}}}", self.text(declared.name.symbol), members.join(", "))
             }
             other => panic!("the printer cannot show {other:?}"),
         }
@@ -250,9 +302,37 @@ fn an_assignment_takes_the_whole_right_side() {
         ("x += 1 + 2", "x += (1 + 2)"),
         ("x %= a or b", "x %= (a or b)"),
         ("a.b[c].d -= 1", "a.b[c].d -= 1"),
-        ("[a, b] = [b, a]", "list of 2 := [b, a]"),
-        ("{a, b: c} = m", "map of 2 := m"),
+        ("[a, b] = [b, a]", "[a, b] := [b, a]"),
+        ("{a, b: c} = m", "{a: a, b: c} := m"),
         ("x = y++ - 1", "x := ((y++) - 1)"),
+    ]);
+}
+
+#[test]
+fn values_are_taken_apart_where_they_arrive() {
+    check(&[
+        ("function f({ a, b: c = 1 }, [d = a]) { }", "({a: a, b: c = 1}, [d = a] => {})"),
+        ("({ a }) => a", "({a: a} => {return a})"),
+        ("({ a = {} }, b) => a", "({a: a = {}}, b => {return a})"),
+        ("([a, b] = [1, 2]) => a", "([a, b] = [1, 2] => {return a})"),
+        ("({ a: `${b}` }).a", "{a: (\"\" ~ b ~ \"\")}.a"),
+        ("([a, b])[0]", "[a, b][0]"),
+        ("for (let { a } in b) { }", "for {a: a} in b {}"),
+        ("for (let i, [a, b = 2] in c) { a; }", "for i, [a, b = 2] in c {a}"),
+    ]);
+}
+
+#[test]
+fn an_enum_and_the_words_around_it() {
+    check(&[
+        ("enum A { B, C = -1, }", "enum A {B, C = (-1)}"),
+        ("enum A { B; f() { } static g() { } }", "enum A {B, f(), g()}"),
+        ("enum = enum + 1", "enum := (enum + 1)"),
+        (
+            "switch (a) { case is B, 1 { } case is { } default { } }",
+            "switch a {is B, 1 {} is {} else {}}",
+        ),
+        ("switch (a) { case is.b { } }", "switch a {is.b {}}"),
     ]);
 }
 
@@ -299,15 +379,15 @@ fn variables_are_declared() {
     check(&[
         ("let a", "let a"),
         ("let a = 1; const b = a", "let a := 1; const b := a"),
-        ("let [a, b] = c", "let list of 2 := c"),
-        ("const { a, b: c } = d", "const map of 2 := d"),
+        ("let [a, b] = c", "let [a, b] := c"),
+        ("const { a, b: c } = d", "const {a: a, b: c} := d"),
         ("a.let.const.export", "a.let.const.export"),
         ("({let: 1, const: 2, export: 3})", "{let: 1, const: 2, export: 3}"),
     ]);
     for (text, problem) in [
         ("const a;", "a `const` needs its value where it is made"),
         ("let [a, b];", "a pattern needs something to take apart"),
-        ("let [a, b.c] = d;", "a list pattern can only bind plain names"),
+        ("let [a, b.c] = d;", "a list pattern can only have plain names"),
         ("let 5 = a;", "expected a name, found `5`"),
         ("let let = 1;", "expected a name, found `let`"),
         ("let a.b = 1;", "this statement has to end with `;`"),

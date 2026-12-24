@@ -257,8 +257,11 @@ impl Fault {
     pub(crate) fn about(self, part: Part, value: Value) -> Self {
         let kind = value.type_name();
         let (kind, text) = match value {
-            Value::Instance(instance) => ("instance", instance.class.body.name.to_string()),
-            Value::Class(class) => ("class", class.body.name.to_string()),
+            Value::Instance(instance) => match instance.case() {
+                Some(case) => ("case", case),
+                None => ("instance", instance.class.body.name.to_string()),
+            },
+            Value::Class(class) => (kind, class.body.name.to_string()),
             Value::Module(module) => ("module", module.name.to_string()),
             _ => (kind, display::brief(value)),
         };

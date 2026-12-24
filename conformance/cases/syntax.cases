@@ -447,7 +447,7 @@ syntax error: `,` can't start an expression
 === syntax-errors-3
 [a, b+1] = list;
 --- err
-syntax error: a list pattern can only bind plain names, not a full expression
+syntax error: a list pattern can only have plain names
  --> main.gs:1:1
   |
 1 | [a, b+1] = list;
@@ -456,7 +456,7 @@ syntax error: a list pattern can only bind plain names, not a full expression
 === syntax-errors-4
 {x: 1+1} = source;
 --- err
-syntax error: a map pattern can only bind to a plain name, not a full expression
+syntax error: a map pattern can only have plain names
  --> main.gs:1:1
   |
 1 | {x: 1+1} = source;

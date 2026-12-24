@@ -43,6 +43,8 @@ pub(crate) struct Declared {
 pub(crate) enum What {
     /// A field and its first value, if that is known beforehand.
     Field(Option<Value>),
+    /// A case of an enum and its value.
+    Case(Value),
     /// A field that the constructor assigns to, unless there is one already.
     Assigned,
     Method(Gc<Function>),
@@ -64,6 +66,7 @@ impl What {
     pub fn sort(&self) -> &'static str {
         match self {
             What::Field(_) | What::Assigned => "field",
+            What::Case(_) => "case",
             What::Method(_) | What::Required(_) => "method",
             What::Get(_) => "getter",
             What::Set(_) => "setter",
@@ -83,7 +86,7 @@ impl Trace for Body {
     fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
         for member in &self.members {
             marker.mark_all(&member.what.function());
-            if let What::Field(Some(value)) = member.what {
+            if let What::Field(Some(value)) | What::Case(value) = member.what {
                 marker.value(value);
             }
         }
@@ -194,6 +197,22 @@ pub(crate) struct Class {
     pub promises: Vec<Promise>,
     /// Everything that its instances are, for `is`.
     pub kinds: Vec<Gc<Body>>,
+}
+
+/// Where a case of an enum has its name and its value.
+pub(crate) const CASE_NAME: u32 = 0;
+pub(crate) const CASE_VALUE: u32 = 1;
+
+impl Class {
+    pub fn is_enum(&self) -> bool {
+        self.body.sort == Sort::Enum
+    }
+
+    /// The names of the cases of an enum, in order.
+    pub fn cases(&self) -> impl Iterator<Item = Symbol> {
+        let is_case = |member: &&Declared| matches!(member.what, What::Case(_));
+        self.body.members.iter().filter(is_case).map(|member| member.name)
+    }
 }
 
 impl Trace for Class {

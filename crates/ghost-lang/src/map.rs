@@ -22,6 +22,7 @@ impl Key {
                 None => (!number.is_nan()).then_some(Key(value)),
             },
             Value::Date(_) => Some(Key(value)),
+            Value::Instance(instance) if instance.class.is_enum() => Some(Key(value)),
             _ => None,
         }
     }
@@ -33,6 +34,7 @@ impl Key {
             (Value::Decimal(a), Value::Decimal(b)) => a == b,
             (Value::Bool(a), Value::Bool(b)) => a == b,
             (Value::Date(a), Value::Date(b)) => *a == *b,
+            (Value::Instance(a), Value::Instance(b)) => a == b,
             _ => false,
         }
     }
@@ -44,6 +46,7 @@ impl Key {
             Value::Decimal(value) => value.to_bits(),
             Value::Bool(value) => value.into(),
             Value::Date(date) => date.nanoseconds() as u64,
+            Value::Instance(case) => case.address() as u64,
             _ => unreachable!("`new` lets nothing else in"),
         };
         // Spreads numbers that are close together, and mixes in the high bits.

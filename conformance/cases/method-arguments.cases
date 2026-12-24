@@ -1870,7 +1870,7 @@ type error: `map.get()` can't use a map as a map key
 1 | {a: 1}.get({});
   |        ^^^
   |
-  = help: a map key has to be a string, a number, or a boolean
+  = help: a map key has to be a string, a number, a boolean, a date or a case of an enum
 
 === map-get-3
 {a: 1}.get(1, 2, 3, 4);
@@ -1899,7 +1899,7 @@ type error: `map.has()` can't use a map as a map key
 1 | {a: 1}.has({});
   |        ^^^
   |
-  = help: a map key has to be a string, a number, or a boolean
+  = help: a map key has to be a string, a number, a boolean, a date or a case of an enum
 
 === map-has-3
 {a: 1}.has(1, 2, 3, 4);
@@ -1991,7 +1991,7 @@ type error: `map.remove()` can't use a map as a map key
 1 | {a: 1}.remove({});
   |        ^^^^^^
   |
-  = help: a map key has to be a string, a number, or a boolean
+  = help: a map key has to be a string, a number, a boolean, a date or a case of an enum
 
 === map-remove-3
 {a: 1}.remove(1, 2, 3, 4);

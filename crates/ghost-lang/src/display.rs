@@ -76,6 +76,27 @@ pub(crate) fn text(value: Value) -> String {
     text
 }
 
+/// A whole number. Labels are full of them, and this is less work than Rust's own
+/// way, which can also pad and align.
+fn integer(out: &mut String, value: i64) {
+    let mut digits = [b'0'; 20];
+    let mut start = digits.len();
+    let mut rest = value.unsigned_abs();
+    loop {
+        start -= 1;
+        digits[start] = b'0' + (rest % 10) as u8;
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    if value < 0 {
+        start -= 1;
+        digits[start] = b'-';
+    }
+    out.extend(digits[start..].iter().map(|digit| char::from(*digit)));
+}
+
 /// A whole number exactly, and a decimal in the fewest digits that read back as
 /// the same number.
 fn number(out: &mut String, value: f64) {
@@ -114,9 +135,7 @@ impl Writer<'_> {
                 self.out.push_str("null");
             }
             Value::Bool(value) => self.out.push_str(if value { "true" } else { "false" }),
-            Value::Integer(value) => {
-                write!(self.out, "{value}").expect("writing to a string does not fail");
-            }
+            Value::Integer(value) => integer(self.out, value),
             Value::Decimal(value) => number(self.out, value),
             Value::String(text) => self.quoted(&text),
             Value::Function(_) | Value::Native(_) => self.out.push_str("function"),
@@ -124,8 +143,7 @@ impl Writer<'_> {
                 self.out.push_str("module ");
                 self.out.push_str(module.name);
             }
-            Value::Class(_) => self.out.push_str("class"),
-            Value::Trait(_) => self.out.push_str(value.type_name()),
+            Value::Class(_) | Value::Trait(_) => self.out.push_str(value.type_name()),
             Value::Date(date) => {
                 write!(self.out, "{}", *date).expect("writing to a string does not fail");
             }
@@ -137,6 +155,10 @@ impl Writer<'_> {
                     && let Some(Value::String(text)) = machine.own_text(*args, instance)?
                 {
                     self.out.push_str(&text);
+                    return Ok(());
+                }
+                if let Some(case) = instance.case() {
+                    self.out.push_str(&case);
                     return Ok(());
                 }
                 self.out.push_str("class instance ");
@@ -231,6 +253,15 @@ pub(crate) fn is_name(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whole_numbers_are_written_in_full() {
+        for value in [0, 7, -7, 10, 99, 100, -120, 1 << 40, i64::MAX, i64::MIN, i64::MIN + 1] {
+            let mut out = String::from("a");
+            integer(&mut out, value);
+            assert_eq!(out, format!("a{value}"));
+        }
+    }
 
     #[test]
     fn numbers_are_written_as_short_as_they_can_be() {

@@ -257,6 +257,21 @@ console.log(thing is Circle, thing is Shape, thing is Drawable, 5 is Shape);
 if (!(thing is Shape)) { console.log("something else"); }
 ```
 
+A `switch` can choose by type in the same way. It takes the first `case` that is true:
+
+```ghost
+class Circle { constructor(readonly radius) { } }
+class Square { constructor(readonly side) { } }
+
+let area = shape => switch (shape) {
+    case is Circle { 3 * shape.radius * shape.radius }
+    case is Square { shape.side * shape.side }
+    default { 0 }
+};
+
+console.log(area(new Square(4)), area(new Circle(1)), area("a line")); // 16 3 0
+```
+
 ## Showing an instance
 
 A class with a `toString()` decides how its instances look when they are printed, put in

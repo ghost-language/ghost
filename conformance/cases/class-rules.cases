@@ -1309,7 +1309,7 @@ true dog
 === is-needs-a-type-1
 1 is 2;
 --- err
-type error: `is` needs a class, a trait or an interface on the right, got a number
+type error: `is` needs a class, a trait, an interface or an enum on the right, got a number
  --> main.gs:1:3
   |
 1 | 1 is 2;
@@ -1319,7 +1319,7 @@ type error: `is` needs a class, a trait or an interface on the right, got a numb
 let name = "Ada";
 if (name is "string") { }
 --- err
-type error: `is` needs a class, a trait or an interface on the right, got a string
+type error: `is` needs a class, a trait, an interface or an enum on the right, got a string
  --> main.gs:2:10
   |
 2 | if (name is "string") { }

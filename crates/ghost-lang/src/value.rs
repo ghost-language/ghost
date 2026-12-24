@@ -11,7 +11,7 @@
 #![allow(unsafe_code)]
 
 use crate::bytecode::Chunk;
-use crate::class::{Body, Class};
+use crate::class::{Body, CASE_NAME, Class};
 use crate::date::{Date, Duration};
 use crate::fault::Fault;
 pub(crate) use crate::heap::{Gc, Heap};
@@ -116,6 +116,7 @@ impl Value {
             Value::Map(_) => "map",
             Value::Function(_) | Value::Native(_) => "function",
             Value::Module(_) => "library_module",
+            Value::Class(class) if class.is_enum() => "enum",
             Value::Class(_) => "class",
             Value::Trait(body) if body.sort == Sort::Interface => "interface",
             Value::Trait(_) => "trait",
@@ -128,11 +129,14 @@ impl Value {
     /// What it is, as a sentence says it: `a number`, `null`.
     pub fn described(self) -> String {
         match self {
-            Value::Instance(instance) => format!("an instance of `{}`", instance.class.body.name),
+            Value::Instance(instance) => match instance.case() {
+                Some(case) => format!("`{case}`"),
+                None => format!("an instance of `{}`", instance.class.body.name),
+            },
             Value::Module(_) => "a module".into(),
             _ => match self.type_name() {
                 "null" => "null".into(),
-                "interface" => "an interface".into(),
+                name @ ("interface" | "enum") => format!("an {name}"),
                 name => format!("a {name}"),
             },
         }
@@ -472,6 +476,14 @@ pub(crate) struct Instance {
 impl Instance {
     pub fn new(class: Gc<Class>) -> Instance {
         Instance { class, fields: class.template.iter().map(|value| Cell::new(*value)).collect() }
+    }
+
+    /// What it is called in a program, if it is a case of an enum.
+    pub fn case(&self) -> Option<String> {
+        match self.class.is_enum().then(|| self.get(CASE_NAME)) {
+            Some(Value::String(name)) => Some(format!("{}.{}", self.class.body.name, &**name)),
+            _ => None,
+        }
     }
 
     #[inline(always)]

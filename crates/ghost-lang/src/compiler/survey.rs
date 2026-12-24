@@ -232,16 +232,8 @@ impl Surveyor<'_> {
                 if let Some(value) = value {
                     self.expression(*value);
                 }
-                match target {
-                    Target::Place(Place::Name(name)) => self.make(*name, *constant),
-                    Target::Place(_) => {}
-                    Target::List { names, .. } => {
-                        names.iter().for_each(|name| self.make(*name, *constant));
-                    }
-                    Target::Map { names, .. } => {
-                        names.iter().for_each(|(_, name)| self.make(*name, *constant));
-                    }
-                }
+                target.names().into_iter().for_each(|name| self.make(name, *constant));
+                self.defaults(target);
                 true
             }
             Stmt::Assign { target, value, .. } => {
@@ -250,12 +242,7 @@ impl Surveyor<'_> {
                     Target::Place(place) => {
                         self.place(place);
                     }
-                    Target::List { names, .. } => {
-                        names.iter().for_each(|name| self.refer(name.symbol));
-                    }
-                    Target::Map { names, .. } => {
-                        names.iter().for_each(|(_, name)| self.refer(name.symbol));
-                    }
+                    _ => target.names().iter().for_each(|name| self.refer(name.symbol)),
                 }
                 true
             }
@@ -265,6 +252,13 @@ impl Surveyor<'_> {
                 true
             }
             Stmt::Return { value, .. } => value.is_some_and(|value| self.expression(value)),
+        }
+    }
+
+    /// Reads what the names of a pattern are instead of null.
+    fn defaults(&mut self, target: &Target) {
+        for value in target.items().iter().filter_map(|item| item.default) {
+            self.maybe(value);
         }
     }
 
@@ -345,15 +339,21 @@ impl Surveyor<'_> {
                 Some(_) => Given::Sometimes,
                 None => Given::Always,
             };
+            // Several can be taken apart, and each needs a place.
+            self.declared.remove(&(self.scope, Symbol::ARGUMENT));
             self.declare(parameter.name.symbol, given);
         }
         if is_method {
             self.declare(Symbol::THIS, Given::Always);
         }
+        for pattern in function.parameters.iter().filter_map(|given| given.pattern.as_ref()) {
+            pattern.names().iter().for_each(|name| self.declare(name.symbol, Given::No));
+        }
         for parameter in &function.parameters {
             if let Some(value) = parameter.default {
                 self.expression(value);
             }
+            parameter.pattern.iter().for_each(|pattern| self.defaults(pattern));
         }
         self.block(&function.body);
         self.close(before);
@@ -483,6 +483,10 @@ impl Surveyor<'_> {
                 for name in parts.key.iter().chain([&parts.value]) {
                     self.declare_loop(*name, parts.constant);
                 }
+                if let Some(pattern) = &parts.pattern {
+                    pattern.names().into_iter().for_each(|name| self.make(name, parts.constant));
+                    self.defaults(pattern);
+                }
                 self.block(&parts.body);
                 self.close(before);
                 true
@@ -490,13 +494,13 @@ impl Surveyor<'_> {
             ExprKind::Switch { subject, cases } => {
                 self.expression(*subject);
                 for case in cases {
-                    let Some(values) = &case.values else { continue };
-                    for value in values {
-                        self.maybe(*value);
+                    let Some(tests) = &case.tests else { continue };
+                    for test in tests {
+                        self.maybe(test.id());
                     }
                     self.scoped_block(&case.body);
                 }
-                for case in cases.iter().filter(|case| case.values.is_none()) {
+                for case in cases.iter().filter(|case| case.tests.is_none()) {
                     self.scoped_block(&case.body);
                 }
                 true
@@ -523,8 +527,11 @@ impl Surveyor<'_> {
                 self.refer(Symbol::THIS);
                 false
             }
-            kind @ (ExprKind::Class(_) | ExprKind::Trait(_) | ExprKind::Interface(_)) => {
-                let declared = Declaration::of(kind).expect("it is one of the three");
+            kind @ (ExprKind::Class(_)
+            | ExprKind::Trait(_)
+            | ExprKind::Interface(_)
+            | ExprKind::Enum(_)) => {
+                let declared = Declaration::of(kind).expect("it is one of them");
                 declared.uses().for_each(|name| self.refer(name.symbol));
                 self.members(declared.members);
                 self.define(declared.name.symbol, declared.name.span);
