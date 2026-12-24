@@ -544,7 +544,9 @@ impl Machine {
         }
         let page = std::mem::replace(&mut self.page, paused.page.clone());
         let outer = self.waits.floor;
-        if paused.is_program {
+        // Nothing holds what was set aside any more, so it is gone once the program goes on.
+        let is_program = paused.is_program;
+        if is_program {
             self.waits.program = None;
             self.waits.floor = Some((floor, self.files.go_on(&paused.imports)));
         }
@@ -566,7 +568,7 @@ impl Machine {
         self.waits.floor = outer;
         match outcome {
             Ok(answer) => {
-                if paused.is_program && !answer.is_unset() {
+                if is_program && !answer.is_unset() {
                     self.waits.answer = Some(answer);
                 }
                 Ok(())
