@@ -100,6 +100,40 @@ impl Interpreter {
         outcome
     }
 
+    /// Runs a program with tests, which it makes with `ghost:test`, and answers what came
+    /// of them. A test that fails does not end the program. `name` is its path from the
+    /// folder given to [`Interpreter::set_directory`]. With `only` those tests are run
+    /// that have it in their name.
+    ///
+    /// ```
+    /// let mut ghost = ghost_lang::Interpreter::new(std::io::stdout());
+    /// let program = r#"
+    ///     import { test } from "ghost:test";
+    ///     test("one and one is two", () => { assert 1 + 1 == 2; });
+    ///     test("one and one is three", () => { assert 1 + 1 == 3; });
+    /// "#;
+    /// let found = ghost.test("sum.test.gs", program, None);
+    /// assert!(found.tests[0].fault.is_none());
+    /// let fault = found.tests[1].fault.as_ref().unwrap();
+    /// assert_eq!(fault.message, "`1 + 1` is 2, not 3");
+    /// ```
+    pub fn test(&mut self, name: &str, text: &str, only: Option<&str>) -> Tested {
+        self.machine.files.set_tested(Some(name));
+        self.machine.begin_tests(only);
+        let outcome = self.run(name, text);
+        let mut found = self.machine.end_tests(outcome);
+        self.machine.files.set_tested(None);
+        for fault in found.tests.iter_mut().filter_map(|test| test.fault.as_mut()) {
+            crate::explain::explain(fault, &self.machine.sources);
+        }
+        found
+    }
+
+    /// What came of the tests in a file, for other programs to read.
+    pub fn tests_to_json(&self, file: &str, found: &Tested) -> String {
+        crate::render::tests_to_json(file, found, &self.machine.sources)
+    }
+
     /// Runs some text where the last program or text left off, with everything it
     /// declared, as a prompt does. It answers how `console.log()` would show the
     /// last value of the text, or `None` if that is `null` or there is none.
@@ -245,6 +279,30 @@ impl Interpreter {
     pub fn stopper(&self) -> Stopper {
         Stopper(self.machine.heap.signal.clone())
     }
+}
+
+/// What came of a program with tests.
+#[derive(Clone, Debug, Default)]
+pub struct Tested {
+    /// The tests that ran, in order.
+    pub tests: Vec<Test>,
+    /// How many did not, because of their names.
+    pub skipped: usize,
+    /// What is wrong outside of any test. The program ended there.
+    pub faults: Vec<Fault>,
+}
+
+/// What came of a test.
+#[derive(Clone, Debug)]
+pub struct Test {
+    /// What it is called.
+    pub name: String,
+    /// What the program printed while it ran.
+    pub printed: String,
+    /// How long it took.
+    pub time: Duration,
+    /// Why it failed, if it did.
+    pub fault: Option<Fault>,
 }
 
 /// For a bug in Ghost.

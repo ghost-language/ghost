@@ -252,6 +252,7 @@ impl Surveyor<'_> {
                 true
             }
             Stmt::Return { value, .. } => value.is_some_and(|value| self.expression(value)),
+            Stmt::Assert(condition) => self.expression(*condition),
         }
     }
 

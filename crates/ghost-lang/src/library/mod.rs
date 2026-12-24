@@ -22,6 +22,7 @@ mod path;
 mod pattern;
 pub(crate) mod random;
 pub(crate) mod string;
+pub(crate) mod test;
 
 pub(crate) use arguments::Args;
 pub(crate) use pattern::Patterns;
@@ -35,8 +36,8 @@ use crate::value::{Arity, Gc, Heap, List, Map, Member, Module, Native, Outcome, 
 use std::collections::HashMap;
 
 /// The modules a program can import as `ghost:name`.
-pub(crate) const MODULES: [&str; 10] =
-    ["console", "date", "file", "ghost", "http", "json", "math", "os", "path", "random"];
+pub(crate) const MODULES: [&str; 11] =
+    ["console", "date", "file", "ghost", "http", "json", "math", "os", "path", "random", "test"];
 
 /// What to write instead of a method that a module had before 1.0.
 pub(crate) fn moved(module: &str, name: &str) -> Option<&'static str> {
@@ -200,6 +201,7 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let json = module("json", &[json::METHODS], &[], heap, names);
     let os = module("os", &[os::METHODS], os::PROPERTIES, heap, names);
     let path = module("path", &[path::METHODS], &[], heap, names);
+    let test = module("test", &[test::METHODS], &[], heap, names);
     let type_of = Value::Native(heap.add_permanent(type_of));
     let globals = [("console", console), ("type", type_of)];
     let others = [
@@ -213,6 +215,7 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
         ("os", os),
         ("path", path),
         ("random", random),
+        ("test", test),
     ];
     let entries = globals.into_iter().chain(others).collect();
     let globals = globals.iter().map(|(name, value)| (names.intern(name), *value)).collect();

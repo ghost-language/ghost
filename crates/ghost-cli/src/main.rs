@@ -9,6 +9,7 @@ mod history;
 mod interrupt;
 mod options;
 mod terminal;
+mod test;
 
 use ghost_lang::Interpreter;
 use ghost_lang::color::{Profile, Role};
@@ -45,6 +46,12 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    // A bug in Ghost is reported like any other fault. The details are for
+    // whoever is looking for it.
+    if env::var_os("GHOST_DEBUG").is_none() {
+        panic::set_hook(Box::new(|_| {}));
+    }
+
     if let Some((command, files)) = options.rest.split_first()
         && !Path::new(command).is_file()
     {
@@ -52,15 +59,11 @@ fn main() -> ExitCode {
             "check" => return check::check(files),
             "convert" => return convert::convert(files),
             "fmt" => return format::format(files),
+            "test" => return test::test(files),
             _ => {}
         }
     }
 
-    // A bug in Ghost is reported like any other fault. The details are for
-    // whoever is looking for it.
-    if env::var_os("GHOST_DEBUG").is_none() {
-        panic::set_hook(Box::new(|_| {}));
-    }
     let mut ghost = Interpreter::new(io::stdout());
     ghost.set_profile(Profile::detect(&io::stdout()));
     ghost.set_reports(io::stderr(), look(Layout::Drawn));

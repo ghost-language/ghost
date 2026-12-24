@@ -1,7 +1,7 @@
 //! A report without drawing, which is easy to search and to read back.
 
 use super::{TAB, cleaned, visible};
-use crate::fault::{Fault, Frame, Label};
+use crate::fault::{Fault, Frame, Kind, Label};
 use crate::source::{Place, Sources};
 
 /// A longer line is shown as a window around the fault, because a caret that
@@ -33,9 +33,17 @@ pub fn report(fault: &Fault, sources: &Sources) -> String {
 fn notes(out: &mut String, fault: &Fault, sources: &Sources, width: usize, located: bool) {
     let margin = " ".repeat(width);
     let mut rows = Vec::new();
-    rows.extend(fault.labels.iter().filter_map(|label| held(label, sources)));
+    let is_said = |label: &&Label| {
+        let code = label.position.span.of(sources.text(label.position.source));
+        fault.kind == Kind::Assertion
+            && fault.message.starts_with(&format!("`{code}` is "))
+            && fault.message.contains(&label.value)
+    };
+    let labels = fault.labels.iter().filter(|label| !is_said(label));
+    rows.extend(labels.filter_map(|label| held(label, sources)));
     // One variable can be on both sides.
     rows.dedup();
+    rows.extend(fault.differences.sentences());
     if let Some(origin) = &fault.origin
         && let Some(place) = sources.describe(origin.label.position)
     {

@@ -1,0 +1,526 @@
+`assert`, and what it says when something is not so (SPEC §8.11).
+
+=== what-holds-does-nothing
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+function fail() { assert false; }
+assert player.health == 100;
+assert player.health == 100 and player.name != "Bo";
+assert player.items;
+assert 0;
+assert !null;
+assert !(player.health < 100);
+assert player.items.contains("rope") or fail();
+console.log("still here");
+--- out
+still here
+
+=== equal
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.health == 90;
+--- err
+assertion error: `player.health` is 100, not 90
+ --> main.gs:2:22
+  |
+2 | assert player.health == 90;
+  |                      ^^
+
+=== equal-the-other-way-round
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert 90 == player.health;
+--- err
+assertion error: `player.health` is 100, not 90
+ --> main.gs:2:11
+  |
+2 | assert 90 == player.health;
+  |           ^^
+
+=== not-equal
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.name != "Ada";
+--- err
+assertion error: `player.name` is "Ada", which it should not be
+ --> main.gs:2:20
+  |
+2 | assert player.name != "Ada";
+  |                    ^^
+
+=== less
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.health < 50;
+--- err
+assertion error: `player.health` is 100, which is not less than 50
+ --> main.gs:2:22
+  |
+2 | assert player.health < 50;
+  |                      ^
+
+=== less-or-equal
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.health <= 50;
+--- err
+assertion error: `player.health` is 100, which is more than 50
+ --> main.gs:2:22
+  |
+2 | assert player.health <= 50;
+  |                      ^^
+
+=== greater
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.health > 100;
+--- err
+assertion error: `player.health` is 100, which is not more than 100
+ --> main.gs:2:22
+  |
+2 | assert player.health > 100;
+  |                      ^
+
+=== greater-or-equal
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.health >= 101;
+--- err
+assertion error: `player.health` is 100, which is less than 101
+ --> main.gs:2:22
+  |
+2 | assert player.health >= 101;
+  |                      ^^
+
+=== is
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.items is Map;
+--- err
+name error: there is no variable called `Map`
+ --> main.gs:2:24
+  |
+2 | assert player.items is Map;
+  |                        ^^^
+
+=== not-an-equality
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert !(player.health == 100);
+--- err
+assertion error: `player.health == 100` is true, which it should not be
+ --> main.gs:2:24
+  |
+2 | assert !(player.health == 100);
+  |                        ^^
+  |
+  = `player.health` is the number 100
+
+=== a-variable
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.weapon;
+--- err
+assertion error: `player.weapon` is null
+ --> main.gs:2:8
+  |
+2 | assert player.weapon;
+  |        ^^^^^^^^^^^^^
+
+=== not-a-value
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert !player.name;
+--- err
+assertion error: `player.name` is "Ada", which it should not be
+ --> main.gs:2:9
+  |
+2 | assert !player.name;
+  |         ^^^^^^^^^^^
+
+=== a-method
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.items.contains("sword");
+--- err
+assertion error: `player.items.contains("sword")` is false
+ --> main.gs:2:8
+  |
+2 | assert player.items.contains("sword");
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = `player.items` is the list ["torch", "rope"]
+
+=== each-part-of-and
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.health == 100 and player.name == "Bo" and missing();
+--- err
+assertion error: `player.name` is "Ada", not "Bo"
+ --> main.gs:2:45
+  |
+2 | assert player.health == 100 and player.name == "Bo" and missing();
+  |                                             ^^
+
+=== the-whole-of-or
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.health == 1 or player.name == "Bo";
+--- err
+assertion error: `player.health == 1 or player.name == "Bo"` is false
+ --> main.gs:2:8
+  |
+2 | assert player.health == 1 or player.name == "Bo";
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+=== each-part-of-a-negated-or
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert !(player.health == 1 or player.name == "Ada");
+--- err
+assertion error: `player.name == "Ada"` is true, which it should not be
+ --> main.gs:2:44
+  |
+2 | assert !(player.health == 1 or player.name == "Ada");
+  |                                            ^^
+  |
+  = `player.name` is the string "Ada"
+
+=== not-of-and
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert !(player.health == 100 and player.name == "Ada");
+--- err
+assertion error: `(player.health == 100 and player.name == "Ada")` is true, which it should not be
+ --> main.gs:2:9
+  |
+2 | assert !(player.health == 100 and player.name == "Ada");
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+=== two-types-do-not-compare
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.health == "100";
+--- err
+type error: can't compare a number with a string
+ --> main.gs:2:22
+  |
+2 | assert player.health == "100";
+  |                      ^^
+  |
+  = `player.health` is the number 100
+
+=== null-and-a-value
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.weapon == 3;
+--- err
+assertion error: `player.weapon` is null, not 3
+ --> main.gs:2:22
+  |
+2 | assert player.weapon == 3;
+  |                      ^^
+
+=== what-is-always-false
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert false;
+--- err
+assertion error: the program got to an assertion that never holds
+ --> main.gs:2:8
+  |
+2 | assert false;
+  |        ^^^^^
+
+=== two-numbers
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert 1 == 2;
+--- err
+assertion error: `1 == 2` is false
+ --> main.gs:2:10
+  |
+2 | assert 1 == 2;
+  |          ^^
+
+=== a-list-with-another-element
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.items == ["torch", "sword"];
+--- err
+assertion error: `player.items[1]` is "rope", not "sword"
+ --> main.gs:2:21
+  |
+2 | assert player.items == ["torch", "sword"];
+  |                     ^^
+  |
+  = `player.items` is the list ["torch", "rope"]
+
+=== a-list-with-one-more
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.items == ["torch", "map", "rope"];
+--- err
+assertion error: `player.items[1]` is missing, and should be "map"
+ --> main.gs:2:21
+  |
+2 | assert player.items == ["torch", "map", "rope"];
+  |                     ^^
+  |
+  = `player.items` is the list ["torch", "rope"]
+
+=== a-list-with-one-less
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.items == ["rope"];
+--- err
+assertion error: `player.items[0]` is "torch", but should not be there
+ --> main.gs:2:21
+  |
+2 | assert player.items == ["rope"];
+  |                     ^^
+  |
+  = `player.items` is the list ["torch", "rope"]
+
+=== a-list-that-a-call-answers
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.items.map((item) => item.length()) == [5, 5];
+--- err
+assertion error: in `player.items.map((item) => item.length())`, `[1]` is 4, not 5
+ --> main.gs:2:50
+  |
+2 | assert player.items.map((item) => item.length()) == [5, 5];
+  |                                                  ^^
+  |
+  = `player.items.map((item) => item.length())` is the list [5, 4]
+
+=== long-code-is-not-quoted
+const player = { name: "Ada", health: 100, items: ["torch", "rope"] };
+assert player.items.map((item) => item.length()).filter((length) => length > 100).length() == 5;
+--- err
+assertion error: what was asserted is 0, not 5
+ --> main.gs:2:92
+  |
+2 | assert player.items.map((item) => item.length()).filter((length) => length > 100).length() == 5;
+  |                                                                                            ^^
+
+=== a-method-of-a-variable
+const names = ["Ada", "Bo"];
+assert names.contains("Cy");
+--- err
+assertion error: `names.contains("Cy")` is false
+ --> main.gs:2:8
+  |
+2 | assert names.contains("Cy");
+  |        ^^^^^^^^^^^^^^^^^^^^
+  |
+  = `names` is the list ["Ada", "Bo"]
+
+=== every-place-in-a-map
+const world = { size: 3, rooms: [{ name: "hall", doors: 2 }, { name: "attic", doors: 1 }], "a key": 1, 7: "x" };
+assert world == { size: 4, rooms: [{ name: "hall", doors: 2 }, { name: "attic", doors: 0 }], 7: "y", lit: true };
+--- err
+assertion error: `world` is not as it should be in 5 places
+ --> main.gs:2:14
+  |
+2 | assert world == { size: 4, rooms: [{ name: "hall", doors: 2 }, { name: "attic", doors: 0 }], 7: ...
+  |              ^^
+  |
+  = `world` is the map {size: 3, rooms: [{name: "hall", doors:…
+  = `world.size` is 3, not 4
+  = `world.rooms[1].doors` is 1, not 0
+  = `world["a key"]` is 1, but should not be there
+  = `world[7]` is "x", not "y"
+  = `world.lit` is missing, and should be true
+
+=== more-places-than-are-shown
+const rows = 0..<50;
+assert rows == rows.map((n) => n + 1);
+--- err
+assertion error: `rows` is not as it should be in 50 places
+ --> main.gs:2:13
+  |
+2 | assert rows == rows.map((n) => n + 1);
+  |             ^^
+  |
+  = `rows` is the list [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, …
+  = `rows.map((n) => n + 1)` is the list [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,…
+  = `rows[0]` is 0, not 1
+  = `rows[1]` is 1, not 2
+  = `rows[2]` is 2, not 3
+  = `rows[3]` is 3, not 4
+  = `rows[4]` is 4, not 5
+  = and 45 more
+
+=== lists-that-hold-themselves
+const a = [1]; a.push(a);
+const b = [2]; b.push(b);
+assert a == b;
+--- err
+assertion error: `a` is not as it should be in 21 places
+ --> main.gs:3:10
+  |
+3 | assert a == b;
+  |          ^^
+  |
+  = `a` is the list [1, [...]]
+  = `b` is the list [2, [...]]
+  = `a[0]` is 1, not 2
+  = `a[1][0]` is 1, not 2
+  = `a[1][1][0]` is 1, not 2
+  = `a[1][1][1][0]` is 1, not 2
+  = `a[1][1][1][1][0]` is 1, not 2
+  = and 16 more
+
+=== a-longer-text
+const story = "It was a dark and stormy night, and the ghost was late again.";
+assert story == "It was a dark and stormy night, and the ghost was early again.";
+--- err
+assertion error: `story` is …"rmy night, and the ghost was late again.", not …"my night, and the ghost was early again."
+ --> main.gs:2:14
+  |
+2 | assert story == "It was a dark and stormy night, and the ghost was early again.";
+  |              ^^
+  |
+  = `story` is the string "It was a dark and stormy night, and th…
+
+=== a-text-of-several-lines
+const menu = "New game\nLoad\nQuit";
+assert menu == "New game\nSave\nQuit";
+--- err
+assertion error: line 2 of `menu` is "Load", not "Save"
+ --> main.gs:2:13
+  |
+2 | assert menu == "New game\nSave\nQuit";
+  |             ^^
+  |
+  = `menu` is the string "New game\nLoad\nQuit"
+
+=== a-text-that-ends-early
+const menu = "New game\nLoad";
+assert menu == "New game\nLoad\nQuit";
+--- err
+assertion error: line 3 of `menu` is missing, and should be "Quit"
+ --> main.gs:2:13
+  |
+2 | assert menu == "New game\nLoad\nQuit";
+  |             ^^
+  |
+  = `menu` is the string "New game\nLoad"
+
+=== two-instances-that-look-the-same
+class Ball {}
+const first = new Ball();
+assert first == new Ball();
+--- err
+assertion error: `first` and `new Ball()` are not the same one
+ --> main.gs:3:14
+  |
+3 | assert first == new Ball();
+  |              ^^
+  |
+  = `first` is an instance of `Ball`
+  = `new Ball()` is an instance of `Ball`
+
+=== instances-in-a-list
+class Ball {}
+const balls = [new Ball(), 1];
+assert balls == [new Ball(), balls];
+--- err
+assertion error: `balls` is not as it should be in 2 places
+ --> main.gs:3:14
+  |
+3 | assert balls == [new Ball(), balls];
+  |              ^^
+  |
+  = `balls` is the list [class instance Ball, 1]
+  = `balls[0]` is an instance of `Ball`, not another one
+  = `balls[1]` is 1, not [class instance Ball, 1]
+
+=== where-a-null-came-from
+const weapon = [].first();
+assert weapon != null;
+--- err
+assertion error: `weapon` is null, which it should not be
+ --> main.gs:2:15
+  |
+2 | assert weapon != null;
+  |               ^^
+  |
+  = `weapon` got its value at main.gs:1:16, null when the list is empty
+
+=== a-value-that-was-changed-while-it-was-compared
+let count = 1;
+function next() { count += 1; return count; }
+assert count == next();
+--- err
+assertion error: `count` is 1, not 2
+ --> main.gs:3:14
+  |
+3 | assert count == next();
+  |              ^^
+  |
+  = `next()` is the number 2
+
+=== an-assertion-can-be-caught
+try { assert 1 > 2; } catch (error) { console.log(error.kind, "-", error.message); }
+--- out
+assertion error - `1 > 2` is false
+
+=== in-a-function-and-a-loop
+function check(items) { for (let item in items) { assert item > 1; } }
+check([3, 2, 1]);
+--- err
+assertion error: `item` is 1, which is not more than 1
+ --> main.gs:1:63
+  |
+1 | function check(items) { for (let item in items) { assert item > 1; } }
+  |                                                               ^
+  |
+  = in check(), called at main.gs:2:1
+
+=== without-a-condition
+assert;
+--- err
+syntax error: `assert` needs a condition
+ --> main.gs:1:1
+  |
+1 | assert;
+  | ^^^^^^
+  |
+  = help: write what has to be true, as in `assert score == 3;`
+
+=== with-one-equals-sign
+let score = 3;
+assert score = 3;
+--- err
+syntax error: `=` does not compare
+ --> main.gs:2:14
+  |
+2 | assert score = 3;
+  |              ^
+  |
+  = help: write `==` to compare, as in `assert score == 3;`
+
+=== without-a-semicolon
+assert true
+console.log(1);
+--- err
+syntax error: this statement has to end with `;`
+ --> main.gs:1:12
+  |
+1 | assert true
+  |            ^
+
+=== it-is-a-reserved-word
+let assert = 3;
+--- err
+syntax error: expected a name, found `assert`
+ --> main.gs:1:5
+  |
+1 | let assert = 3;
+  |     ^^^^^^
+  |
+  = help: `assert` is a reserved word, so nothing can be declared with that name
+
+=== it-can-be-the-name-of-a-member
+const map = { assert: 3 };
+console.log(map.assert);
+--- out
+3
+
+=== it-is-a-statement
+let x = assert true;
+--- err
+syntax error: `assert` can't start an expression
+ --> main.gs:1:9
+  |
+1 | let x = assert true;
+  |         ^^^^^^
+
+=== not-a-number
+import "ghost:math";
+const root = math.sqrt(-1);
+assert root == root;
+--- err
+assertion error: `root` is NaN, which is not equal to anything
+ --> main.gs:3:13
+  |
+3 | assert root == root;
+  |             ^^

@@ -59,6 +59,11 @@ impl Compiler<'_> {
                 self.load(number, left, tree[first].span);
             }
             let to = if self.chain.len() > floor { None } else { to };
+            if let Some((method, shown)) = self.shown
+                && method == id
+            {
+                self.emit(Op::Move(shown, left), Span::default());
+            }
             left = self.step_of_chain(kind, *span, left, to, mark);
             if self.chain.len() > floor
                 && calls(self.chain[self.chain.len() - 1])
@@ -248,7 +253,7 @@ impl Compiler<'_> {
 
     /// Emits a comparison and answers the jump it takes when its answer is the
     /// one wanted.
-    fn compare(
+    pub(super) fn compare(
         &mut self,
         operator: BinaryOp,
         left: Reg,

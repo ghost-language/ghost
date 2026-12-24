@@ -253,6 +253,9 @@ pub(crate) fn order(operator: BinaryOp, left: Value, right: Value) -> Outcome<Op
 
 /// `left == right`, for either of the operators that ask it. Values of two types cannot be compared, except that
 /// anything can be compared with null.
+///
+/// Not a part of what asks for it, which orders values as well and has to stay quick at that.
+#[inline(never)]
 pub(crate) fn equal(operator: BinaryOp, left: Value, right: Value) -> Outcome<bool> {
     if matches!(left, Value::Null) || matches!(right, Value::Null) {
         return Ok(matches!((left, right), (Value::Null, Value::Null)));

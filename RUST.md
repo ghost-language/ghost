@@ -509,8 +509,30 @@ certain: of a variable that is never changed, or a parameter whose call is known
 
 `ghost check --json` is for programs that read reports.
 
-**Still to come:** `ghost test` shows only what differs between two lists or maps, in 4d.
-After them: a way to look around after a crash, with the calls on one
+`ghost test` shows only what differs between two lists or maps, with the path to each
+place:
+
+```
+ ASSERTION ERROR   world is not as it should be in 2 places
+
+  world.test.gs:4
+  3 │   test("the world is made", () => {
+  4 │       assert world == { size: 4, rooms: [{ doors: 1 }] };
+    │              ──┬──
+    │                ╰ map  {size: 3, rooms: [{doors: 2}]}
+
+  world.size is 3, not 4
+  world.rooms[0].doors is 2, not 1
+```
+
+That works because **`assert` is a word of the language** and not a function. A function
+only gets the answer of `player.health == 90`, which is why other languages have
+`expect(player.health).toBe(90)` and dozens of matchers besides. The compiler sees both
+sides, so one word and the operators everybody knows say as much, and `assert` is of use
+outside of tests, too. `test` and `fails` need nothing from the language, so they are in
+`ghost:test`.
+
+**Still to come:** a way to look around after a crash, with the calls on one
 side and their variables on the other, and a watch mode that runs a program again
 when a file is saved and says when a mistake is gone.
 
@@ -1238,7 +1260,7 @@ Each phase ends on a check that either passes or does not.
 | **4b. Variables and statements** *(done)* | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
 | **4b½. Error reports** *(done)* | *What the terminal shows* in §6, but for what needs `ghost test` and `ghost check`. | What fails in the suite, and where, is as before, and each change of wording was compared. Every failure in the suite can be drawn at any width. |
 | **4c. Classes** *(done)* | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
-| **4d. The rest of the language** | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` *(done)* and `test`. | The same. |
+| **4d. The rest of the language** | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` *(done)* and `test` *(done)*. | The same. |
 | **4d½. Types** | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
 | **4f. The library** | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |

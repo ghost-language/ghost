@@ -21,6 +21,7 @@ use crate::bytecode::{Chunk, Handler, Location, NO_REGISTER, Op, Reg, Shared};
 use crate::class::{Class, Site};
 use crate::color::Profile;
 use crate::compiler::Strings;
+use crate::difference;
 use crate::display;
 use crate::fault::{Clue, Fault, Frame as TraceFrame, Kind, Part};
 use crate::heap::STOP;
@@ -86,6 +87,8 @@ pub(crate) struct Machine {
     pub host: Host,
     /// What random numbers come from.
     pub random: Random,
+    /// The tests of a program.
+    pub tests: library::test::Tests,
     /// The files that have been imported.
     pub files: Files,
     /// What the last program declared, for text that is run after it.
@@ -140,6 +143,7 @@ impl Machine {
             schemes: vec![library],
             host: Host::default(),
             random: Random::default(),
+            tests: Default::default(),
             files: Files::default(),
             session: None,
             methods: Methods::new(&mut names),
@@ -636,6 +640,11 @@ impl Machine {
                 }
                 Op::Undefined(name) => break self.undefined(name, at),
                 Op::Throw(from) => break self.throw(get!(from)),
+                Op::Unmet(left, right, wanted) => break unmet(get!(left), get!(right), wanted),
+                Op::Untrue(value, object) => {
+                    let object = if object == NO_REGISTER { None } else { Some(get!(object)) };
+                    break untrue(get!(value), object);
+                }
                 Op::Fail(index) => {
                     break fault(Kind::Name, frame!().function.chunk.failures[index as usize]);
                 }
@@ -1621,7 +1630,7 @@ impl Machine {
     }
 
     /// Where the call on top has got to.
-    fn position(&self) -> Option<Position> {
+    pub fn position(&self) -> Option<Position> {
         if self.checking.is_some() {
             return self.checking;
         }
@@ -1965,4 +1974,30 @@ fn wrong_pattern(value: Value, wanted: &str) -> Box<Fault> {
         _ => "`[…]` takes apart a list",
     };
     Box::new(Fault::new(Kind::Type, message).with_help(help).about(Part::Operand, value))
+}
+
+/// The fault of an assertion about two values.
+#[cold]
+fn unmet(left: Value, right: Value, wanted: bool) -> Box<Fault> {
+    let fault = Fault::new(Kind::Assertion, "an assertion does not hold");
+    let mut fault = fault.about(Part::Left, left).about(Part::Right, right);
+    if !ops::same(left, right) {
+        fault.differences = difference::between(left, right);
+    }
+    Box::new(fault.with_clue(Clue::Compared(wanted)))
+}
+
+/// The fault of any other assertion, and what its method was called on if that says
+/// anything.
+#[cold]
+fn untrue(value: Value, object: Option<Value>) -> Box<Fault> {
+    let mut fault = Fault::new(Kind::Assertion, "an assertion does not hold");
+    fault = fault.about(Part::Operand, value);
+    let is_worth_it = |object: &Value| {
+        !matches!(object, Value::Module(_) | Value::Class(_) | Value::Maker(_) | Value::Instance(_))
+    };
+    if let Some(object) = object.filter(is_worth_it) {
+        fault = fault.about(Part::Object, object);
+    }
+    Box::new(fault.with_clue(Clue::Asserted(!value.is_true())))
 }

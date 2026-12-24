@@ -184,6 +184,7 @@ impl Walk<'_> {
                 self.expression(*value);
             }
             Stmt::Return { value, .. } => value.iter().for_each(|value| self.expression(*value)),
+            Stmt::Assert(condition) => self.expression(*condition),
         }
     }
 

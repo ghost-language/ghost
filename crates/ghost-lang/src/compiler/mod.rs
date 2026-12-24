@@ -135,6 +135,7 @@ pub(crate) fn compile(
         next_scope: 0,
         functions: Vec::new(),
         chain: Vec::new(),
+        shown: None,
         problems: Vec::new(),
     };
     // A file that could not be read is reported when it is imported.
@@ -196,6 +197,8 @@ struct Compiler<'a> {
     functions: Vec<Building>,
     /// Chains of expressions being compiled. See [`Tree::first_part`].
     chain: Vec<ExprId>,
+    /// A method call whose object a report may want to show, and where to keep that.
+    shown: Option<(ExprId, Reg)>,
     /// What could not be compiled. A program that is run is told of the first.
     problems: Vec<Fault>,
 }
@@ -457,6 +460,7 @@ impl Compiler<'_> {
                 }
                 None => self.return_nothing(*span),
             },
+            Stmt::Assert(condition) => self.assertion(*condition, true),
         }
         self.release(mark);
     }

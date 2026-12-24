@@ -28,6 +28,9 @@ use std::{env, fs, io, mem, path};
 pub(crate) struct Files {
     /// The folder of the program itself, once it is known.
     root: PathBuf,
+    /// The folder of a program that is tested, which can be in any of the folders of
+    /// what it tests.
+    tested: Option<PathBuf>,
     all: Vec<File>,
     by_path: HashMap<PathBuf, usize>,
     /// Which file each source is, for those that were imported.
@@ -65,6 +68,12 @@ impl Files {
 
     pub fn set_root(&mut self, root: &Path) {
         self.root = path::absolute(root).unwrap_or_else(|_| root.into());
+    }
+
+    /// Says that the program is one that tests others, and where it is, from that folder.
+    pub fn set_tested(&mut self, name: Option<&str>) {
+        let path = name.map(|name| self.root().join(name));
+        self.tested = path.and_then(|path| Some(path.parent()?.to_owned()));
     }
 
     /// The folder of the program, which is the current one if nobody said.
@@ -114,13 +123,19 @@ impl Files {
         self.root();
         let importer = from.and_then(|source| self.by_source.get(&source));
         let importer = importer.map(|file| self.all[*file].path.as_path());
-        let folder = importer.and_then(Path::parent).unwrap_or(&self.root);
+        let own = self.tested.as_deref().unwrap_or(&self.root);
+        let folder = importer.and_then(Path::parent).unwrap_or(own);
         let near = place(folder, name);
         let far = place(&self.root, name);
         // In `ui/text.gs`, `import "text"` can only mean the other one.
         let itself = importer == Some(near.as_path());
         let order = if itself { [far, near] } else { [near, far] };
-        let path = order.into_iter().find(|path| path.is_file())?;
+        // Which folder is that of the program being tested nobody has said, so it is the
+        // nearest one that has the file.
+        let around = self.tested.iter().flat_map(|_| folder.ancestors().skip(1));
+        let around = around.take_while(|folder| folder.starts_with(&self.root));
+        let mut paths = order.into_iter().chain(around.map(|folder| place(folder, name)));
+        let path = paths.find(|path| path.is_file())?;
         Some(*self.by_path.entry(path.clone()).or_insert_with(|| {
             self.all.push(File { path, state: State::New, exports: Rc::new([]) });
             self.all.len() - 1

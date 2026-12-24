@@ -2530,3 +2530,95 @@ let best = scores
 console.log(best); // [80, 62]
 --- out
 [80, 62]
+
+=== testing-page-1-and-2
+// The tests are in another file.
++++ player.gs
+// player.gs
+export class Player {
+    readonly name;
+    health = 100;
+
+    constructor(name) { this.name = name; }
+
+    hit(damage) { this.health -= damage; }
+}
++++ player.test.gs
+// player.test.gs
+import { test } from "ghost:test";
+import { Player } from "player";
+
+test("a hit takes health away", () => {
+    const player = new Player("Ada");
+    player.hit(30);
+    assert player.health == 70;
+});
+
+test("nobody has less than no health", () => {
+    const player = new Player("Ada");
+    player.hit(130);
+    assert player.health == 0;
+});
+--- args test
+--- out
+player.test.gs
+  ✓ a hit takes health away
+  ✗ nobody has less than no health
+
+✗ nobody has less than no health
+
+assertion error: `player.health` is -30, not 0
+  --> player.test.gs:14:26
+   |
+14 |     assert player.health == 0;
+   |                          ^^
+
+1 failed, 1 passed
+--- exit 1
+
+=== testing-page-3
+const player = { health: 80, items: ["torch"] };
+
+assert player.health > 50;
+assert player.health == 80 and player.items.length() == 1;
+assert !player.items.contains("sword");
+
+=== testing-page-4
+// The tests are in another file.
++++ main.test.gs
+import { test, fails } from "ghost:test";
+
+function take(items, count) {
+    if (count > items.length()) { throw new Error("there are not that many"); }
+    return items.slice(0, count);
+}
+
+test("nobody takes more than there is", () => {
+    const error = fails(() => take(["torch"], 3));
+    assert error.message == "there are not that many";
+});
+--- args test
+--- out
+main.test.gs
+  ✓ nobody takes more than there is
+
+1 passed
+
+=== testing-page-5
+// The tests are in another file.
++++ main.test.gs
+import { test } from "ghost:test";
+
+for (let [text, count] in [["", 0], ["ghost", 5], ["héllo", 5]]) {
+    test(`"${text}" has ${count} letters`, () => {
+        assert text.length() == count;
+    });
+}
+--- args test
+--- out
+main.test.gs
+  ✓ "" has 0 letters
+  ✓ "ghost" has 5 letters
+  ✓ "héllo" has 5 letters
+
+3 passed

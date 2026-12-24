@@ -71,6 +71,12 @@ pub(crate) enum Op {
     Fail(u32),
     /// Faults with an error of the program's own.
     Throw(Reg),
+    /// Faults: what was asserted of two values is not so, or is although it should not
+    /// be.
+    Unmet(Reg, Reg, bool),
+    /// Faults: what was asserted is not true, or not false. Then what a method was
+    /// called on, if there is one to show.
+    Untrue(Reg, Reg),
 
     // Arithmetic. The forms ending in `K` take the right side from a constant.
     Add(Reg, Reg, Reg),
@@ -660,6 +666,18 @@ impl Op {
             }
             Op::Return(a) | Op::Answer(a) | Op::Throw(a) => {
                 registers[0].0 = a;
+                operands.next = Follow::Nothing;
+            }
+            Op::Unmet(a, b, _) => {
+                registers[0].0 = a;
+                registers[1].0 = b;
+                operands.next = Follow::Nothing;
+            }
+            Op::Untrue(a, b) => {
+                registers[0].0 = a;
+                if b != NO_REGISTER {
+                    registers[1].0 = b;
+                }
                 operands.next = Follow::Nothing;
             }
             Op::ReturnNull | Op::Undefined(_) | Op::Fail(_) => operands.next = Follow::Nothing,

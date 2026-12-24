@@ -84,6 +84,9 @@ let volume = 11;
 let level = volume <= 10 ? volume : throw new Error("that is too loud");
 ```
 
+To say what has to be true at some place there is `assert`, which fails if it isn't:
+see [Testing](testing.md).
+
 ## Errors of your own
 
 A class that extends `Error` can say more:

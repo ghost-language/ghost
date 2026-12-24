@@ -22,6 +22,8 @@ pub struct Parts {
     pub message: String,
     /// The code at fault.
     pub code: Option<Excerpt>,
+    /// What differs between two values that should be equal, a sentence for each thing.
+    pub differences: Vec<String>,
     /// Where a value in it came from.
     pub origin: Option<Origin>,
     /// What would help.
@@ -209,6 +211,7 @@ impl Parts {
             badge: badge(fault),
             message: sentence(&fault.message),
             code,
+            differences: fault.differences.sentences(),
             origin: origin(fault, sources),
             advice: advice(fault, sources),
             calls: calls(fault, sources),

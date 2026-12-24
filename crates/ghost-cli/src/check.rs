@@ -1,6 +1,6 @@
 //! `ghost check`, which finds mistakes in programs without running them.
 
-use crate::files;
+use crate::files::{self, counted};
 use crate::{complain, look};
 use ghost_lang::render::Layout;
 use ghost_lang::{Checker, fault::Fault};
@@ -68,8 +68,4 @@ fn different(faults: &[Fault]) -> Vec<Fault> {
     let is_new =
         |fault: &&Fault| known.insert((fault.position.map(|at| at.source), fault.message.clone()));
     faults.iter().filter(is_new).cloned().collect()
-}
-
-fn counted(count: usize, what: &str) -> String {
-    format!("{count} {what}{}", if count == 1 { "" } else { "s" })
 }

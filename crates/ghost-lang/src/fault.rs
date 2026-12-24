@@ -37,6 +37,8 @@ pub enum Kind {
     System,
     /// Calls inside calls, more than there is room for.
     Overflow,
+    /// Something that a program or a test asserts and is not so.
+    Assertion,
     /// An error that the program threw itself.
     Thrown,
     /// A bug in Ghost itself.
@@ -56,6 +58,7 @@ impl fmt::Display for Kind {
             Kind::Import => "import error",
             Kind::System => "system error",
             Kind::Overflow => "stack overflow",
+            Kind::Assertion => "assertion error",
             Kind::Thrown => "error",
             Kind::Internal => "internal error",
         })
@@ -122,6 +125,61 @@ pub struct Origin {
     pub label: Label,
 }
 
+/// What is not the same in two lists, maps or texts.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Differences {
+    /// The first of them.
+    pub shown: Vec<Difference>,
+    /// How many there are.
+    pub count: usize,
+}
+
+/// One thing that is not the same.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Difference {
+    /// Where it is, as in `players[1].health`.
+    pub path: String,
+    /// The number of the line, in a text of several.
+    pub line: Option<usize>,
+    /// What is there, or `None` if nothing is.
+    pub is: Option<String>,
+    /// What should be there.
+    pub should: Option<String>,
+}
+
+impl Differences {
+    /// Each on its own, with code in backticks, and how many more there are.
+    pub fn sentences(&self) -> Vec<String> {
+        let said = |one: &Difference| format!("{} {}", one.place(), one.said());
+        let mut sentences: Vec<_> = self.shown.iter().map(said).collect();
+        if self.count > sentences.len() {
+            sentences.push(format!("and {} more", self.count - sentences.len()));
+        }
+        sentences
+    }
+}
+
+impl Difference {
+    /// The path in backticks and the line, whichever there are.
+    pub fn place(&self) -> String {
+        match (self.line, &*self.path) {
+            (None, path) => format!("`{path}`"),
+            (Some(line), "") => format!("line {line}"),
+            (Some(line), path) => format!("line {line} of `{path}`"),
+        }
+    }
+
+    /// What goes after the place in a sentence: `is 100, not 90`.
+    pub fn said(&self) -> String {
+        match (&self.is, &self.should) {
+            (Some(is), Some(should)) => format!("is {is}, not {should}"),
+            (Some(is), None) => format!("is {is}, but should not be there"),
+            (None, Some(should)) => format!("is missing, and should be {should}"),
+            (None, None) => String::new(),
+        }
+    }
+}
+
 /// Which part of the code at fault a value was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Part {
@@ -151,6 +209,10 @@ pub(crate) enum Clue {
     So(String),
     /// How deep the calls went is the fault.
     Depth,
+    /// An assertion about two values does not hold, or does and should not.
+    Compared(bool),
+    /// One about a single value.
+    Asserted(bool),
 }
 
 /// A single failure, described rather than formatted.
@@ -177,6 +239,8 @@ pub struct Fault {
     pub origin: Option<Origin>,
     /// The line at fault as it could be written instead.
     pub fix: Option<String>,
+    /// What differs between two values that should be equal.
+    pub differences: Differences,
     /// Where the name that `help` suggests was declared.
     pub meant: Option<Position>,
     /// What led to it, if the program said.
@@ -204,6 +268,7 @@ impl Fault {
             labels: Vec::new(),
             origin: None,
             fix: None,
+            differences: Differences::default(),
             meant: None,
             cause: None,
             is_final: false,

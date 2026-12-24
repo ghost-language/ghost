@@ -84,6 +84,7 @@ tokens! {
 
     And "and"
     As "as"
+    Assert "assert"
     Break "break"
     Case "case"
     Catch "catch"
@@ -119,12 +120,12 @@ tokens! {
     EndOfFile "the end of the file"
 }
 
-const KEYWORDS: [TokenKind; 33] = {
+const KEYWORDS: [TokenKind; 34] = {
     use TokenKind::*;
     [
-        And, As, Break, Case, Catch, Class, Const, Continue, Default, Else, Export, Extends, False,
-        For, From, Function, If, Import, In, Let, New, Null, Or, Return, Super, Switch, This,
-        Throw, Trait, True, Try, Use, While,
+        And, As, Assert, Break, Case, Catch, Class, Const, Continue, Default, Else, Export,
+        Extends, False, For, From, Function, If, Import, In, Let, New, Null, Or, Return, Super,
+        Switch, This, Throw, Trait, True, Try, Use, While,
     ]
 };
 

@@ -69,6 +69,13 @@ it to the suite: nothing may be reported in a program that runs. `bindings.rs` s
 each name in a tree can stand for, for this and for `explain.rs`.
 `conformance/cases/checking.cases` and `docs/checking.md` go with it.
 
+`assert` is a statement: `Compiler::assertion` takes the condition apart, and `Op::Unmet`
+and `Op::Untrue` make the fault when a part does not hold. `difference.rs` finds where two
+values differ, and `explain.rs` puts names to it. `ghost:test` is `library/test.rs`,
+`Interpreter::test` runs a program and answers a `Tested`, and `ghost-cli/src/test.rs` is
+`ghost test`. `conformance/cases/asserting.cases`, `testing.cases` and `docs/testing.md` go
+with these.
+
 In a class, `private`, `static`, `readonly`, `get`, `set`, `abstract`, `interface`,
 `implements` and `is` are names that the parser takes for words only where they can
 be one (`Symbol::PRIVATE` and so on in `names.rs`). An instance has the fields its
