@@ -24,6 +24,7 @@ mod explain;
 pub mod fault;
 mod heap;
 mod highlight;
+pub mod host;
 mod interpreter;
 mod items;
 mod library;

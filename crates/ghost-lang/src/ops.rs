@@ -295,6 +295,8 @@ fn same_alone(left: Value, right: Value) -> Option<bool> {
         (Value::Module(a), Value::Module(b)) => a == b,
         (Value::Class(a), Value::Class(b)) => a == b,
         (Value::Trait(a), Value::Trait(b)) => a == b,
+        (Value::Maker(a), Value::Maker(b)) => a == b,
+        (Value::Object(a), Value::Object(b)) => a.is(&b),
         (Value::Instance(a), Value::Instance(b)) => a == b,
         (Value::Date(a), Value::Date(b)) => *a == *b,
         (Value::Duration(a), Value::Duration(b)) => *a == *b,

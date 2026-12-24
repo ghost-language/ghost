@@ -16,6 +16,7 @@ use crate::date::{Date, Duration};
 use crate::fault::Fault;
 pub(crate) use crate::heap::{Gc, Heap};
 use crate::heap::{Marker, Trace};
+use crate::host::{Answer, Call, HostClass, HostObject};
 use crate::items::Items;
 use crate::library::Args;
 use crate::library::error::Raised;
@@ -59,6 +60,10 @@ pub(crate) enum Value {
     Instance(Gc<Instance>),
     Date(Gc<Date>),
     Duration(Gc<Duration>),
+    /// A class that the host adds.
+    Maker(Gc<HostClass>),
+    /// An instance of one.
+    Object(Gc<HostObject>),
     /// A variable shared with a closure. No program ever sees one.
     Cell(Gc<Cell<Value>>),
     /// What an error knows. No program ever sees one.
@@ -117,12 +122,13 @@ impl Value {
             Value::Function(_) | Value::Native(_) => "function",
             Value::Module(_) => "library_module",
             Value::Class(class) if class.is_enum() => "enum",
-            Value::Class(_) => "class",
+            Value::Class(_) | Value::Maker(_) => "class",
             Value::Trait(body) if body.sort == Sort::Interface => "interface",
             Value::Trait(_) => "trait",
             Value::Instance(_) => "instance",
             Value::Date(_) => "date",
             Value::Duration(_) => "duration",
+            Value::Object(object) => object.class.type_name(),
         }
     }
 
@@ -134,6 +140,7 @@ impl Value {
                 None => format!("an instance of `{}`", instance.class.body.name),
             },
             Value::Module(_) => "a module".into(),
+            Value::Object(object) => object.class.article.into(),
             _ => match self.type_name() {
                 "null" => "null".into(),
                 name @ ("interface" | "enum") => format!("an {name}"),
@@ -560,7 +567,14 @@ pub(crate) struct Native {
     /// What messages call it, as in `math.sin()`.
     pub name: &'static str,
     pub arity: Arity,
-    pub run: fn(&mut Machine, Args) -> Outcome,
+    pub run: Run,
+}
+
+/// What one does.
+pub(crate) enum Run {
+    Own(fn(&mut Machine, Args) -> Outcome),
+    /// Something of the host's.
+    Host(Box<dyn Fn(&mut Call) -> Answer>),
 }
 
 impl Trace for Native {
@@ -602,13 +616,17 @@ pub(crate) enum Member {
     Method(Gc<Native>),
     /// Worked out each time it is read.
     Property(fn(&mut Machine) -> Outcome),
+    /// The same, by something of the host's.
+    Host(Gc<Native>),
+    /// A class of the host's.
+    Class(Gc<HostClass>),
 }
 
 impl Module {
     pub fn new(name: &'static str, members: Vec<(Symbol, Member)>) -> Module {
         let methods = members.iter().filter_map(|&(name, member)| match member {
             Member::Method(native) => Some((name, native)),
-            Member::Property(_) => None,
+            Member::Property(_) | Member::Host(_) | Member::Class(_) => None,
         });
         Module { name, methods: methods.collect(), members }
     }
