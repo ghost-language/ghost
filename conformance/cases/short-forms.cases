@@ -1,0 +1,502 @@
+=== short-functions
+let double = x => x * 2;
+let add = (a, b = 10) => a + b;
+let all = (first, ...rest) => rest.length() + first;
+let five = () => 5;
+let block = (a) => { let b = a + 1; return b * 2; };
+console.log(double(4), add(1), add(1, 2), all(1, 2, 3), five(), block(3));
+console.log([1, 2, 3].map(n => n * n).filter(n => n > 1), [3, 1].sort((a, b) => a - b));
+let total = 0; [1, 2, 3].each(n => total += n); console.log(total);
+let curry = a => b => c => a + b + c; console.log(curry(1)(2)(3));
+console.log((x => x + 1)(4), ((a, b) => a * b)(3, 4));
+--- out
+8 11 3 3 5 8
+[4, 9] [1, 3]
+6
+6
+5 12
+
+=== this-in-a-short-function-is-the-one-around-it
+class A { constructor(public n = 4) { } times() { return [1, 2].map(x => x * this.n); } late = () => this.n; }
+console.log(new A().times(), new A(7).late());
+--- out
+[4, 8] 7
+
+=== what-a-short-function-returns
+let make = () => ({ a: 1 }); console.log(make());
+let nothing = () => { }; console.log(nothing());
+let f = x => x > 2 ? "big" : "small"; console.log(f(3), true ? x => x : 5);
+let g = x => if (x) { "yes" } else { "no" }; console.log(g(true));
+let h = x => throw new Error("no " + x); h("way");
+--- out
+{a: 1}
+null
+big function
+yes
+--- err
+error: no way
+ --> main.gs:5:14
+  |
+5 | let h = x => throw new Error("no " + x); h("way");
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in h(), called at main.gs:5:42
+
+=== a-map-needs-brackets-after-an-arrow
+let bad = () => { a: 1 };
+--- err
+syntax error: this `{` begins the block of a function, not a map
+ --> main.gs:1:17
+  |
+1 | let bad = () => { a: 1 };
+  |                 ^
+  |
+  = help: put brackets around the map: `() => ({ … })`
+
+=== a-map-of-two-needs-brackets-after-an-arrow
+let bad = () => { a: 1, b: 2 };
+--- err
+syntax error: this `{` begins the block of a function, not a map
+ --> main.gs:1:17
+  |
+1 | let bad = () => { a: 1, b: 2 };
+  |                 ^
+  |
+  = help: put brackets around the map: `() => ({ … })`
+
+=== a-map-with-a-text-key-needs-brackets-after-an-arrow
+let bad = () => { "a": 1 };
+--- err
+syntax error: this `{` begins the block of a function, not a map
+ --> main.gs:1:17
+  |
+1 | let bad = () => { "a": 1 };
+  |                 ^
+  |
+  = help: put brackets around the map: `() => ({ … })`
+
+=== a-map-of-names-needs-brackets-after-an-arrow
+let bad = () => { a, b };
+--- err
+syntax error: this `{` begins the block of a function, not a map
+ --> main.gs:1:17
+  |
+1 | let bad = () => { a, b };
+  |                 ^
+  |
+  = help: put brackets around the map: `() => ({ … })`
+
+=== brackets-hold-one-value
+let x = (1, 2);
+--- err
+syntax error: expected `)`, found `,`
+ --> main.gs:1:11
+  |
+1 | let x = (1, 2);
+  |           ^
+
+=== brackets-hold-one-name
+let x = (a, b);
+--- err
+syntax error: expected `)`, found `,`
+ --> main.gs:1:11
+  |
+1 | let x = (a, b);
+  |           ^
+
+=== brackets-hold-no-assignment
+let x = (a = 5);
+--- err
+syntax error: an assignment can't be part of an expression
+ --> main.gs:1:12
+  |
+1 | let x = (a = 5);
+  |            ^
+  |
+  = help: an assignment has no value: give it a statement of its own
+
+=== brackets-hold-something
+let x = ();
+--- err
+syntax error: expected `=>`, found `;`
+ --> main.gs:1:11
+  |
+1 | let x = ();
+  |           ^
+  |
+  = help: a function is written `() => …`, and brackets need a value
+
+=== a-parameter-is-a-name
+let x = (a.b) => 5;
+--- err
+syntax error: a parameter has to be a name
+ --> main.gs:1:10
+  |
+1 | let x = (a.b) => 5;
+  |          ^^^
+
+=== a-later-parameter-is-a-name
+let x = (a, 5) => 5;
+--- err
+syntax error: expected a parameter name, found `5`
+ --> main.gs:1:13
+  |
+1 | let x = (a, 5) => 5;
+  |             ^
+
+=== parameters-have-commas
+let x = (a b) => 5;
+--- err
+syntax error: expected `)`, found `b`
+ --> main.gs:1:12
+  |
+1 | let x = (a b) => 5;
+  |            ^
+
+=== a-short-function-with-a-block-needs-a-semicolon
+let f = x => { return x; }
+f(1);
+--- err
+syntax error: this statement has to end with `;`
+ --> main.gs:1:27
+  |
+1 | let f = x => { return x; }
+  |                           ^
+
+=== a-short-function-is-called-in-brackets
+let f = () => { return 5; }();
+--- err
+syntax error: this statement has to end with `;`
+ --> main.gs:1:28
+  |
+1 | let f = () => { return 5; }();
+  |                            ^
+
+=== break-does-not-leave-a-short-function
+while (true) { let f = () => break; }
+--- err
+syntax error: `break` can only appear inside a loop
+ --> main.gs:1:30
+  |
+1 | while (true) { let f = () => break; }
+  |                              ^^^^^
+
+=== a-fault-in-a-short-function
+[1].map(x => x.nope);
+--- err
+property error: a number has no property `nope`
+ --> main.gs:1:15
+  |
+1 | [1].map(x => x.nope);
+  |               ^
+  |
+  = `x` is the number 1
+
+=== two-parameters-of-a-short-function-have-two-names
+let f = (a, a) => 1;
+--- err
+syntax error: there are two parameters called `a`
+ --> main.gs:1:13
+  |
+1 | let f = (a, a) => 1;
+  |             ^
+
+=== rest-is-the-last-parameter-of-a-short-function
+let f = (...a, b) => 1;
+--- err
+syntax error: a rest parameter has to be the last one
+ --> main.gs:1:16
+  |
+1 | let f = (...a, b) => 1;
+  |                ^
+
+=== a-short-function-called-in-brackets
+let double = x => x * 2;
+console.log((x => x + 1)(4), ((a, b) => a * b)(3, 4), (double)(4));
+--- out
+5 12 8
+
+=== null-ends-a-chain
+let user = { name: "a", at: { city: "x" }, say: x => x };
+let none = null;
+console.log(user?.name, none?.name, none?.at.city.deep, user?.at.city, user.gone?.city, none?.say(1), user?.say(2), none?.[0], none?.(1));
+console.log(none?.a + "", 1);
+--- out
+a null null x null null 2 null null
+--- err
+type error: can't add null and a string
+ --> main.gs:4:21
+  |
+4 | console.log(none?.a + "", 1);
+  |                     ^
+  |
+  = `none?.a` is null
+
+=== what-follows-null-in-a-chain-is-not-worked-out
+let none = null; let count = 0;
+let f = () => { count++; return "k"; };
+console.log(none?.a[f()].b(f()), count, none?.a == null, [none?.a, none?.b(2, 3), 5], (none?.a) ?? 7);
+--- out
+null 0 true [null, null, 5] 7
+
+=== only-what-is-before-the-mark-may-be-null
+let a = { b: null }; a?.b.c;
+--- err
+property error: `a?.b` is null, so it has no `c`
+ --> main.gs:1:26
+  |
+1 | let a = { b: null }; a?.b.c;
+  |                          ^
+  |
+  = help: check it first, as in `if (a?.b != null) { … }`, or write `a?.b?.c`
+
+=== brackets-end-a-chain
+let a = { b: null }; (a?.b).c;
+--- err
+property error: null has no property `c`
+ --> main.gs:1:28
+  |
+1 | let a = { b: null }; (a?.b).c;
+  |                            ^
+  |
+  = `(a?.b)` is null
+
+=== brackets-end-a-chain-that-gave-null
+let none = null; (none?.b).c;
+--- err
+property error: null has no property `c`
+ --> main.gs:1:27
+  |
+1 | let none = null; (none?.b).c;
+  |                           ^
+  |
+  = `(none?.b)` is null
+
+=== a-chain-that-may-be-null-is-not-assigned-to
+let a = null; a?.b = 5;
+--- err
+syntax error: can't assign to this expression with `=`
+ --> main.gs:1:20
+  |
+1 | let a = null; a?.b = 5;
+  |                    ^
+  |
+  = help: with `?.` there may be nothing to assign to: check for null first, with `if`
+
+=== a-chain-that-may-be-null-is-not-added-to
+let a = null; a?.b += 5;
+--- err
+syntax error: can't assign to this expression with `+=`
+ --> main.gs:1:20
+  |
+1 | let a = null; a?.b += 5;
+  |                    ^^
+  |
+  = help: with `?.` there may be nothing to assign to: check for null first, with `if`
+
+=== a-chain-that-may-be-null-does-not-count
+let a = null; a?.b++;
+--- err
+syntax error: can't assign to this expression with `++`
+ --> main.gs:1:19
+  |
+1 | let a = null; a?.b++;
+  |                   ^^
+  |
+  = help: with `?.` there may be nothing to assign to: check for null first, with `if`
+
+=== a-fallback-is-for-null-alone
+let a = null; console.log(a ?? 5, 6 ?? missing, a ?? a ?? 3, false ?? 1, a ?? 0 > 5, 1 + 1 ?? 2, a ?? 1 + 1, (a ?? 1) + 1);
+let b = { n: 2 }; let c = null; c = b.n ?? c; console.log(c); c = a ?? c; console.log(c);
+a = a ?? [a]; console.log(a);
+--- out
+5 6 3 false false 2 2 2
+2
+2
+[null]
+
+=== there-is-no-fallback-assignment
+let a = null; a ??= 5;
+--- err
+syntax error: there is no `??=`
+ --> main.gs:1:17
+  |
+1 | let a = null; a ??= 5;
+  |                 ^^^
+  |
+  = help: write `a = a ?? …`
+
+=== a-function-that-may-be-null
+let onDone = null; onDone?.(5); onDone = x => console.log("done", x); onDone?.(5);
+--- out
+done 5
+
+=== a-chain-that-may-be-null-keeps-private-what-is
+class A { private x = 5; get(o) { return o?.x; } } console.log(new A().get(new A()), new A().get(null)); new A()?.x;
+--- out
+5 null
+--- err
+property error: `x` is private to `A`
+ --> main.gs:1:115
+  |
+1 | ...= 5; get(o) { return o?.x; } } console.log(new A().get(new A()), new A().get(null)); new A()?.x;
+  |                                                                                                  ^
+  |
+  = `x` is declared at main.gs:1:19
+  = help: only code inside `A` can use it
+
+=== where-a-null-from-a-chain-came-from
+let f = null; let x = f?.name; console.log(x.length());
+--- err
+property error: `x` is null, so it has no `length()`
+ --> main.gs:1:46
+  |
+1 | let f = null; let x = f?.name; console.log(x.length());
+  |                                              ^^^^^^
+  |
+  = `x` got its value at main.gs:1:23
+  = help: check it first, as in `if (x != null) { … }`, or write `x?.length()`
+
+=== a-method-that-is-missing-is-still-a-fault
+let a = {b: x => x}; a?.missing(1);
+--- err
+property error: a map has no method `missing`
+ --> main.gs:1:25
+  |
+1 | let a = {b: x => x}; a?.missing(1);
+  |                         ^^^^^^^
+  |
+  = `a` is the map {b: function}
+
+=== a-chain-over-several-lines
+let list = [{n: 1}, null, {n: 3}]; console.log(list.map(x => x?.n ?? 0));
+let r = list
+	?.map(x => x)
+	.length(); console.log(r);
+--- out
+[1, 0, 3]
+3
+
+=== fallbacks-follow-each-other
+function outer(n) { return n?.a ?? n?.b ?? "none"; } console.log(outer({b: 1}), outer(null), outer({a: false}));
+--- out
+1 none false
+
+=== the-part-that-has-no-such-property
+let a = {b: 5}; a?.b?.c;
+--- err
+property error: a number has no property `c`
+ --> main.gs:1:21
+  |
+1 | let a = {b: 5}; a?.b?.c;
+  |                     ^^
+  |
+  = `a?.b` is the number 5
+
+=== a-chain-in-every-place
+let s = null; console.log([1, s?.a, 2], { a: s?.b.c }, `${s?.x}`, s?.length() ?? 0, -(s?.x ?? 1), !(s?.x == null));
+if (s?.x != null) { console.log("no"); } else { console.log("yes"); }
+let f = (n) => { let m = n?.next; return m?.next?.value ?? "end"; }; console.log(f(null), f({ next: { next: { value: 1 } } }));
+s?.x; s?.f(missing);
+--- out
+[1, null, 2] {a: null} null 0 -1 false
+yes
+end 1
+
+=== a-chain-that-changes-its-own-variable
+class N { next = null; constructor(public v) { } } let a = new N(1); a.next = new N(2);
+let n = a; let t = 0; while (n != null) { t += n.v; n = n?.next; } console.log(t);
+let k = a; k = k.next?.next; console.log(k); let z = [a]; z = z?.[0]?.v; console.log(z);
+--- out
+3
+null
+1
+
+=== spreading-a-map
+let a = 1; let m = { a, b: 2 }; let n = { ...m, b: 3, ...{ c: 4 }, ...{} }; console.log(n, m, { ...m, a: 5 }, { a: 5, ...m });
+--- out
+{a: 1, b: 3, c: 4} {a: 1, b: 2} {a: 5, b: 2} {a: 1, b: 2}
+
+=== spreading-null-in-a-map
+console.log({ ...null });
+--- err
+type error: can't spread null in a map, only a map
+ --> main.gs:1:15
+  |
+1 | console.log({ ...null });
+  |               ^^^
+  |
+  = help: `...` puts in all that a map has, as in `{ ...map, key: value }`
+
+=== spreading-a-list-in-a-map
+let list = [1]; console.log({ a: 1, ...list });
+--- err
+type error: can't spread a list in a map, only a map
+ --> main.gs:1:37
+  |
+1 | let list = [1]; console.log({ a: 1, ...list });
+  |                                     ^^^
+  |
+  = help: `...` puts in all that a map has, as in `{ ...map, key: value }`
+
+=== spreading-a-map-in-a-list
+console.log([...{ a: 1 }]);
+--- err
+type error: can't spread a map, only a list
+ --> main.gs:1:14
+  |
+1 | console.log([...{ a: 1 }]);
+  |              ^^^
+  |
+  = help: `...` expands a list's elements in place, as in `f(...list)` or `[...list, 1]`
+
+=== spreading-what-an-operator-gives
+console.log([...1 .. 3, ...null ?? [5]]);
+--- out
+[1, 2, 3, 5]
+
+=== a-map-pattern-has-no-rest
+let { ...a } = { b: 1 };
+--- err
+syntax error: a map pattern can't have `...`
+ --> main.gs:1:5
+  |
+1 | let { ...a } = { b: 1 };
+  |     ^
+
+=== a-map-pattern-has-no-rest-after-names
+let { a, ...b } = { b: 1 };
+--- err
+syntax error: a map pattern can't have `...`
+ --> main.gs:1:5
+  |
+1 | let { a, ...b } = { b: 1 };
+  |     ^
+
+=== a-range-without-its-end
+console.log(0 ..< 3, 0..<0, 3..<1, 2..<3, -1..<1);
+let t = 0; let l = [5, 6, 7]; for (let i in 0..<l.length()) { t += l[i]; } console.log(t);
+for (let i, n in 4..<6) { console.log(i, n); }
+--- out
+[0, 1, 2] [] [] [2] [-1, 0]
+18
+0 4
+1 5
+
+=== a-range-without-its-end-to-text
+console.log(0 ..< "a");
+--- err
+type error: can't make a range from a number to a string
+ --> main.gs:1:15
+  |
+1 | console.log(0 ..< "a");
+  |               ^^^
+
+=== a-range-without-its-end-to-a-fraction
+for (let i in 0 ..< 1.5) { }
+--- err
+value error: both ends of a range have to be whole numbers
+ --> main.gs:1:17
+  |
+1 | for (let i in 0 ..< 1.5) { }
+  |                 ^^^

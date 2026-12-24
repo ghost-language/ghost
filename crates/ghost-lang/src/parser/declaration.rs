@@ -6,7 +6,7 @@ use crate::source::Span;
 use crate::token::TokenKind;
 use crate::tree::{
     Block, Class, ExprId, ExprKind, Function, Interface, Member, MemberKind, Name, Parameter, Sort,
-    Trait,
+    Stmt, Trait,
 };
 
 /// What to do about two kinds of member with one name.
@@ -62,6 +62,61 @@ impl Parser<'_> {
         Some(Function { name, parameters, rest, body: self.function_body() })
     }
 
+    /// `x => …`, starting on the `x`.
+    pub(super) fn arrow_of_one(&mut self) -> ExprId {
+        let name = self.name();
+        self.arrow(name.span.start, vec![Parameter::plain(name)], false)
+    }
+
+    /// Reads the rest of a short function, whose `=>` comes next. What follows is an
+    /// expression to return, an assignment, or a block like that of any function.
+    pub(super) fn arrow(&mut self, start: u32, parameters: Vec<Parameter>, rest: bool) -> ExprId {
+        self.advance();
+        let span = self.current.span;
+        self.advance();
+        let body = if self.at(TokenKind::LeftBrace) {
+            let (reported, open) = (self.faults.len(), self.current.span);
+            let body = self.function_body();
+            if self.faults.len() > reported && self.looks_like_a_map(open) {
+                self.faults.truncate(reported);
+                self.recovered = self.recovered.min(reported);
+                self.report(open, "this `{` begins the block of a function, not a map").help =
+                    Some("put brackets around the map: `() => ({ … })`".into());
+            }
+            body
+        } else {
+            let (loops, assigned) = (std::mem::take(&mut self.loops), self.assigned.take());
+            self.blocks += 1;
+            let start = self.current.span.start;
+            let statement = match self.assignment_or_expression() {
+                Stmt::Expression(value) => Stmt::Return { value: Some(value), span },
+                assignment => assignment,
+            };
+            self.blocks -= 1;
+            (self.loops, self.assigned) = (loops, assigned);
+            let span = Span { start, end: self.current.span.end };
+            Block { statements: vec![statement], span }
+        };
+        let function = Function { name: None, parameters, rest, body };
+        let arrow = self.add(ExprKind::Function(Box::new(function)), span);
+        self.expressions[arrow.0 as usize].whole.start = start;
+        self.after_arrow = Some(arrow);
+        arrow
+    }
+
+    /// Whether what follows a `{` reads like the first entry of a map.
+    fn looks_like_a_map(&self, open: Span) -> bool {
+        let inside = self.scanner.text()[open.end as usize..].trim_start();
+        let after = match inside.chars().next() {
+            Some(quote @ ('"' | '\'')) => inside[1..].split_once(quote).map(|parts| parts.1),
+            _ => Some(inside.trim_start_matches(|c: char| c.is_alphanumeric() || c == '_')),
+        };
+        inside.starts_with("...")
+            || after.is_some_and(|after| {
+                after.len() < inside.len() && after.trim_start().starts_with([':', ','])
+            })
+    }
+
     /// Reads a block that no loop outside it reaches into, and whose assignments
     /// to `this` are not those of a constructor around it.
     fn function_body(&mut self) -> Block {
@@ -73,13 +128,18 @@ impl Parser<'_> {
 
     /// Reads the parameters and whether the last is `...rest`, from the `(` to
     /// the `)`. Those of a constructor can be `fields` as well.
-    fn parameters(
+    fn parameters(&mut self, fields: Option<&mut Vec<Member>>) -> Option<(Vec<Parameter>, bool)> {
+        self.advance();
+        self.parameter_list(fields)
+    }
+
+    /// The same from what follows the `(`.
+    pub(super) fn parameter_list(
         &mut self,
         mut fields: Option<&mut Vec<Member>>,
     ) -> Option<(Vec<Parameter>, bool)> {
         let mut parameters: Vec<Parameter> = Vec::new();
         let mut rest = false;
-        self.advance();
 
         while !self.at(TokenKind::RightParen) {
             if self.at(TokenKind::EndOfFile) {

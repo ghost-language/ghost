@@ -202,6 +202,9 @@ struct Building {
     /// The first register not in use.
     next: usize,
     loops: Vec<Loop>,
+    /// The jumps out of the chain being compiled, for when what is before a `?.` is
+    /// null.
+    skips: Vec<usize>,
     /// How many `try` blocks the code being compiled is in.
     attempts: usize,
 }
@@ -223,6 +226,7 @@ impl Building {
             // The first holds the function itself.
             next: 1,
             loops: Vec::new(),
+            skips: Vec::new(),
             attempts: 0,
         }
     }

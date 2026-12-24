@@ -65,9 +65,16 @@ pub(crate) fn explain(fault: &mut Fault, sources: &Sources) {
     };
     fault.origin = program.origin(null.code, fault);
     let written = null.code.span.of(program.text);
-    if let (Some(consequence), true) = (so, is_path(written)) {
+    if let (Some(consequence), true) = (so, is_path(written) && written != "null") {
         fault.message = format!("`{written}` is null, so {consequence}");
-        fault.help = Some(format!("check it first, as in `if ({written} != null) {{ … }}`"));
+        // What reads something can also go without.
+        let rest = match consequence.as_str() {
+            "there is nothing to look up in it" => Some("[…]"),
+            "it can't be called" => Some("(…)"),
+            other => other.strip_prefix("it has no `").and_then(|rest| rest.strip_suffix('`')),
+        };
+        let or = rest.map(|rest| format!(", or write `{written}?.{rest}`")).unwrap_or_default();
+        fault.help = Some(format!("check it first, as in `if ({written} != null) {{ … }}`{or}"));
         if let Some(label) = fault.labels.get_mut(index) {
             label.what.clear();
         }
@@ -101,7 +108,7 @@ fn name_the_calls(fault: &mut Fault) {
 /// Whether some code is only names and dots.
 fn is_path(code: &str) -> bool {
     code.chars().count() <= QUOTED
-        && code.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.')
+        && code.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '?'))
 }
 
 /// A piece of code, which most of the time is an expression.

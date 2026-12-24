@@ -500,7 +500,7 @@ syntax error: can't assign to this expression with `++`
 console.log("ran");
 let x = ...[1];
 --- err
-syntax error: `...` can only be used in a call's arguments or a list literal
+syntax error: `...` can only be used in a call's arguments, a list or a map
  --> main.gs:2:9
   |
 2 | let x = ...[1];

@@ -260,7 +260,7 @@ type error: can't spread a number, only a list
 === spread-expression-errors-2
 let x = ...[1, 2];
 --- err
-syntax error: `...` can only be used in a call's arguments or a list literal
+syntax error: `...` can only be used in a call's arguments, a list or a map
  --> main.gs:1:9
   |
 1 | let x = ...[1, 2];

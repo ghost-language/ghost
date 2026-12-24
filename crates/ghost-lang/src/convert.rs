@@ -224,6 +224,7 @@ impl Walk<'_> {
             | ExprKind::Index { index: second, .. }
             | ExprKind::Step { target: Place::Index { index: second, .. }, .. }
             | ExprKind::Spread(second)
+            | ExprKind::Chain(second)
             | ExprKind::Unary(_, second) => self.expression(*second),
             ExprKind::Call { arguments: ids, .. }
             | ExprKind::Method { arguments: ids, .. }
@@ -247,6 +248,7 @@ impl Walk<'_> {
                 self.expression(first);
                 rest.into_iter().rev().for_each(|right| self.expression(right));
             }
+            ExprKind::Fallback(left, right) => self.all(&[*left, *right]),
             ExprKind::Ternary { condition, then, otherwise } => {
                 self.all(&[*condition, *then, *otherwise]);
             }

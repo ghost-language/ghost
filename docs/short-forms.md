@@ -1,0 +1,119 @@
+# Short forms
+
+A few ways to say common things with less.
+
+## Short functions
+
+A function that only works out a value can be written with `=>`. What comes after it is
+what the function returns.
+
+```ghost
+let scores = [12, 40, 31];
+
+console.log(scores.map(score => score * 2));      // [24, 80, 62]
+console.log(scores.filter(score => score > 20));  // [40, 31]
+console.log(scores.sort((a, b) => b - a));        // [40, 31, 12]
+```
+
+One parameter needs no brackets. None, several, or one with a default do:
+
+```ghost
+let hello = () => "Hello!";
+let area = (width, height = width) => width * height;
+
+console.log(hello(), area(3), area(3, 4)); // Hello! 9 12
+```
+
+It can also change something, which is what many callbacks are for:
+
+```ghost
+let total = 0;
+
+[1, 2, 3].each(n => total += n);
+
+console.log(total); // 6
+```
+
+For more than one statement, use a block. As in any function, `return` says what it
+answers.
+
+```ghost
+let grade = score => {
+    if (score >= 40) { return "gold"; }
+    return "silver";
+};
+
+console.log(grade(40), grade(12)); // gold silver
+```
+
+Since `{` begins a block, a map to return goes in brackets:
+
+```ghost
+let point = (x, y) => ({ x, y });
+
+console.log(point(1, 2)); // {x: 1, y: 2}
+```
+
+In a method, `this` means the same in a short function as around it.
+
+## When something may be null
+
+`?.` goes on only if there is something to go on with. If not, the whole chain is `null`.
+
+```ghost
+let player = { name: "Ada", weapon: null };
+let nobody = null;
+
+console.log(player.weapon?.damage); // null
+console.log(nobody?.name.length()); // null
+```
+
+It works for methods, for `[ ]` and for calling a function that may not be there:
+
+```ghost
+let scores = null;
+let onFinish = null;
+
+console.log(scores?.first(), scores?.[0]); // null null
+onFinish?.("done");                        // does nothing
+```
+
+Only what stands right before the `?.` may be `null`. A property that does not exist is
+still a mistake, and is reported.
+
+`??` gives something else to use instead of `null`:
+
+```ghost
+let settings = { volume: 0, name: null };
+
+console.log(settings.volume ?? 5);          // 0
+console.log(settings.name ?? "Player one"); // Player one
+```
+
+The two go well together: `player.weapon?.damage ?? 1`.
+
+## Putting maps together
+
+`...` puts all that a map has into another. If both have a key, the later one counts.
+
+```ghost
+let defaults = { volume: 5, music: true };
+let chosen = { volume: 8 };
+
+console.log({ ...defaults, ...chosen, name: "Ada" }); // {volume: 8, music: true, name: "Ada"}
+```
+
+## Counting without the end
+
+`0..3` counts from 0 up to and including 3. `0..<3` stops before it, which is what the
+places in a list need.
+
+```ghost
+let names = ["Ada", "Bo"];
+
+for (let i in 0..<names.length()) {
+    console.log(i, names[i]);
+}
+// 0 Ada
+// 1 Bo
+```

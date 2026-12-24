@@ -34,6 +34,7 @@ impl BinaryOp {
             BinaryOp::Greater => ">",
             BinaryOp::GreaterEqual => ">=",
             BinaryOp::Range => "..",
+            BinaryOp::RangeBelow => "..<",
             BinaryOp::Is => "is",
         }
     }
@@ -358,6 +359,12 @@ fn same_contents(left: Value, right: Value) -> bool {
     true
 }
 
+/// The first number of `left..<right` and how many there are.
+pub(crate) fn range_below(left: Value, right: Value) -> Outcome<(i64, i64)> {
+    let (first, count) = range(left, right)?;
+    Ok((first, count.saturating_sub(1).max(0)))
+}
+
 /// The first number of `left..right` and how many there are.
 pub(crate) fn range(left: Value, right: Value) -> Outcome<(i64, i64)> {
     if decimals(left, right).is_none() {
@@ -392,7 +399,7 @@ pub(crate) fn unsuited(operator: BinaryOp, left: Value, right: Value) -> Box<Fau
 /// The same for values inside of the operands.
 #[cold]
 pub(crate) fn unsuited_items(operator: BinaryOp, left: Value, right: Value) -> Fault {
-    use BinaryOp::{Add, Divide, Multiply, Range, Remainder, Subtract};
+    use BinaryOp::{Add, Divide, Multiply, Range, RangeBelow, Remainder, Subtract};
     let kind = left.type_name();
     let alike = kind == right.type_name() && kind != "null";
     let (a, b) = if alike {
@@ -414,7 +421,7 @@ pub(crate) fn unsuited_items(operator: BinaryOp, left: Value, right: Value) -> F
             Multiply => format!("can't multiply {a} by {b}"),
             Divide => format!("can't divide {a} by {b}"),
             Remainder => format!("can't take the remainder of {both}"),
-            Range => format!("can't make a range from {a} to {b}"),
+            Range | RangeBelow => format!("can't make a range from {a} to {b}"),
             _ if alike => format!("can't compare {both} with `{}`", operator.symbol()),
             _ => format!("can't compare {a} with {b}"),
         },

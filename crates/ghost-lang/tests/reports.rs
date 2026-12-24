@@ -222,7 +222,8 @@ player.name;
     │                ───────────────────────┬────────────────────────
     │                                       ╰ null when nothing matches
 
-  Help  check it first, as in `if (player != null) { … }`";
+  Help  check it first, as in `if (player != null) { … }`, or write
+        `player?.name`";
     assert_eq!(drawn(80, program), expected);
 }
 

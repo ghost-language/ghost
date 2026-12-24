@@ -1,18 +1,13 @@
 === scan-tokens [L16]
 ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar hello1 true false class trait use whilefoo こんにちは 世界 += -= *= /= import from as .. index++ index--
 --- err
-syntax error: `)` can't start an expression
- --> main.gs:1:3
-  |
-1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
-  |   ^
-  |
-  = help: check for a missing opening `(` or an extra `)`
-syntax error: expected `)`, found `[`
+syntax error: expected `=>`, found `[`
  --> main.gs:1:5
   |
 1 | ( ) [ ] { } , . - + ; * % ? : > < >= <= ! != = == "hello world" 42 3.14 6.67428e-11 foo foobar h...
   |     ^
+  |
+  = help: a function is written `() => …`, and brackets need a value
 syntax error: `]` can't start an expression
  --> main.gs:1:7
   |
@@ -75,7 +70,7 @@ syntax error: the end of the file can't start an expression
 === scan-ellipsis-4
 ...a
 --- err
-syntax error: `...` can only be used in a call's arguments or a list literal
+syntax error: `...` can only be used in a call's arguments, a list or a map
  --> main.gs:1:1
   |
 1 | ...a

@@ -173,10 +173,14 @@ impl Compiler<'_> {
         let place = self.reserve(3);
         match tree[parts.items].kind {
             // Counting needs no list of the numbers.
-            ExprKind::Binary(BinaryOp::Range, first, last) => {
+            ExprKind::Binary(op @ (BinaryOp::Range | BinaryOp::RangeBelow), first, last) => {
                 let first = self.held(first, &[last]);
                 let last = self.value(last, None);
-                self.emit(Op::WalkRange(place, first, last), tree[parts.items].span);
+                let op = match op {
+                    BinaryOp::Range => Op::WalkRange(place, first, last),
+                    _ => Op::WalkRangeBelow(place, first, last),
+                };
+                self.emit(op, tree[parts.items].span);
             }
             _ => {
                 let items = self.value(parts.items, None);

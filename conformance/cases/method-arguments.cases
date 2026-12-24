@@ -2104,13 +2104,11 @@ argument error: `null.toString()` expects 0 arguments, got 4
 === null-missing
 null.missing();
 --- err
-property error: `null` is null, so it has no `missing()`
+property error: null has no method `missing`
  --> main.gs:1:6
   |
 1 | null.missing();
   |      ^^^^^^^
-  |
-  = help: check it first, as in `if (null != null) { … }`
 
 === date-toString
 import "ghost:date";

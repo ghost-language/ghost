@@ -339,7 +339,7 @@ property error: `player` is null, so it has no `name`
   |       ^
   |
   = `player` got its value at main.gs:2:14, null when nothing matches
-  = help: check it first, as in `if (player != null) { … }`
+  = help: check it first, as in `if (player != null) { … }`, or write `player?.name`
 
 === null-that-was-passed-in
 class Enemy {
@@ -355,7 +355,7 @@ property error: `target` is null, so it has no `health`
   |
   = `target` was passed in at main.gs:4:17
   = in Enemy.hit(), called at main.gs:4:13
-  = help: check it first, as in `if (target != null) { … }`
+  = help: check it first, as in `if (target != null) { … }`, or write `target?.health`
 
 === null-that-could-have-come-from-anywhere
 let player = null;
@@ -368,7 +368,7 @@ property error: `player` is null, so it has no `name`
 3 | player.name;
   |       ^
   |
-  = help: check it first, as in `if (player != null) { … }`
+  = help: check it first, as in `if (player != null) { … }`, or write `player?.name`
 
 === null-that-is-called
 let handler;
@@ -381,7 +381,7 @@ type error: `handler` is null, so it can't be called
   | ^^^^^^^
   |
   = `handler` was made at main.gs:1:5, without a value
-  = help: check it first, as in `if (handler != null) { … }`
+  = help: check it first, as in `if (handler != null) { … }`, or write `handler?.(…)`
 
 === null-that-is-indexed
 let scores;
@@ -394,7 +394,7 @@ type error: `scores` is null, so there is nothing to look up in it
   |       ^
   |
   = `scores` was made at main.gs:1:5, without a value
-  = help: check it first, as in `if (scores != null) { … }`
+  = help: check it first, as in `if (scores != null) { … }`, or write `scores?.[…]`
 
 === null-that-is-changed
 let player;

@@ -57,8 +57,8 @@ fn is_word(name: Symbol) -> bool {
 fn role(kind: TokenKind) -> Role {
     use TokenKind::*;
     match kind {
-        Name | Dot | LeftBrace | RightBrace | LeftBracket | RightBracket | LeftParen
-        | RightParen => Role::Normal,
+        Name | Dot | QuestionDot | LeftBrace | RightBrace | LeftBracket | RightBracket
+        | LeftParen | RightParen => Role::Normal,
         String | TemplateText | TemplateEnd => Role::Text,
         Number | True | False | Null => Role::Constant,
         Semicolon | Comma | Colon => Role::Dim,

@@ -92,6 +92,7 @@ impl Printer<'_> {
                     let key = match key {
                         MapKey::Name(name) => self.text(name.symbol).to_string(),
                         MapKey::Value(key) => format!("<{}>", self.expression(*key)),
+                        MapKey::Spread => return self.expression(*value),
                     };
                     format!("{key}: {}", self.expression(*value))
                 };
@@ -109,6 +110,23 @@ impl Printer<'_> {
             ExprKind::Logical(operator, left, right) => {
                 let operator = if *operator == LogicalOp::And { "and" } else { "or" };
                 format!("({} {operator} {})", self.expression(*left), self.expression(*right))
+            }
+            ExprKind::Fallback(left, right) => {
+                format!("({} ?? {})", self.expression(*left), self.expression(*right))
+            }
+            ExprKind::Maybe(object) => format!("{}?", self.expression(*object)),
+            ExprKind::Chain(chain) => format!("<{}>", self.expression(*chain)),
+            ExprKind::Function(function) => {
+                let parameters = function.parameters.iter().map(|parameter| {
+                    let name = self.text(parameter.name.symbol);
+                    let default = parameter.default.map(|value| self.expression(value));
+                    default.map_or(name.to_string(), |value| format!("{name} = {value}"))
+                });
+                let mut parameters: Vec<_> = parameters.collect();
+                if function.rest {
+                    parameters.last_mut().unwrap().insert_str(0, "...");
+                }
+                format!("({} => {{{}}})", parameters.join(", "), self.block(&function.body))
             }
             ExprKind::Ternary { condition, then, otherwise } => {
                 let [condition, then, otherwise] =
@@ -172,6 +190,7 @@ fn symbol(operator: BinaryOp) -> &'static str {
         BinaryOp::Greater => ">",
         BinaryOp::GreaterEqual => ">=",
         BinaryOp::Range => "..",
+        BinaryOp::RangeBelow => "..<",
         BinaryOp::Is => "is",
     }
 }
@@ -408,4 +427,54 @@ fn a_long_program_is_not_a_deep_one() {
         let accepted = accepts(&text);
         assert_eq!(accepted, !start.starts_with(')'), "{start}");
     }
+}
+
+#[test]
+fn short_functions_go_on_for_as_long_as_they_can() {
+    check(&[
+        ("x => x + 1", "(x => {return (x + 1)})"),
+        ("() => a", "( => {return a})"),
+        ("(a, b = 1, ...c) => a", "(a, b = 1, ...c => {return a})"),
+        ("a => b => c", "(a => {return (b => {return c})})"),
+        ("(a) => a ? b : c", "(a => {return (a ? b : c)})"),
+        ("f(x => x, 1)", "f((x => {return x}), 1)"),
+        ("(x => x)(1)", "(x => {return x})(1)"),
+        ("a ?? x => x or b", "(a ?? (x => {return (x or b)}))"),
+        ("x => a.b = x", "(x => {a.b := x})"),
+        ("x => a += x", "(x => {a += x})"),
+        ("x => { a; }", "(x => {a})"),
+        ("x => {}", "(x => {})"),
+        ("() => ({ a })", "( => {return {a: a}})"),
+        ("(a)\n=> a", "(a => {return a})"),
+    ]);
+}
+
+#[test]
+fn a_chain_ends_where_its_members_do() {
+    check(&[
+        ("a?.b", "<a?.b>"),
+        ("a?.b.c(d)[e] + f", "(<a?.b.c(d)[e]> + f)"),
+        ("a?.b?.c", "<a?.b?.c>"),
+        ("(a?.b).c", "<a?.b>.c"),
+        ("a?.[b]", "<a?[b]>"),
+        ("a?.(b)", "<a?(b)>"),
+        ("-a?.b", "(-<a?.b>)"),
+        ("a ? b : c", "(a ? b : c)"),
+        ("a\n?.b", "<a?.b>"),
+        ("a?.if", "<a?.if>"),
+    ]);
+}
+
+#[test]
+fn a_fallback_is_looser_than_a_sum_and_tighter_than_a_comparison() {
+    check(&[
+        ("a ?? b ?? c", "(a ?? (b ?? c))"),
+        ("a ?? 0 > 5", "((a ?? 0) > 5)"),
+        ("a == b ?? c", "(a == (b ?? c))"),
+        ("a ?? b + 1", "(a ?? (b + 1))"),
+        ("a ?? b or c", "((a ?? b) or c)"),
+        ("0 ..< a ?? 1", "(0 ..< (a ?? 1))"),
+        ("a?.b ?? c", "(<a?.b> ?? c)"),
+        ("{ ...a ?? {}, b: 1 }.c", "{...(a ?? {}), b: 1}.c"),
+    ]);
 }
