@@ -80,7 +80,7 @@ impl Machine {
         let traits = used;
 
         let body = self.make_body(around, plan, interfaces);
-        let body = self.heap.add(body);
+        let body = self.place_body(body);
         if matches!(plan.sort, Sort::Trait | Sort::Interface) {
             self.set(first, Value::Trait(body));
             return Ok(());
@@ -137,7 +137,7 @@ impl Machine {
 
         let constructor = making.members.get(&Symbol::CONSTRUCTOR).copied();
         let Making { members, statics, template, initializers, promises, kinds, .. } = making;
-        let class = self.heap.add(Class {
+        let class = self.place_class(Class {
             body,
             parent,
             members,
@@ -170,6 +170,11 @@ impl Machine {
             let Some(Member::Static { cell, .. }) = class.statics.get(&declared.name) else {
                 unreachable!("each case is a static member");
             };
+            if let Value::Instance(case) = cell.get() {
+                // It was there before the program was changed.
+                case.set(&mut self.heap, CASE_VALUE, value);
+                continue;
+            }
             let name = self.strings.get(declared.name, &self.names, &mut self.heap);
             let case = Instance::new(class);
             case.set(&mut self.heap, CASE_NAME, name);
@@ -288,6 +293,7 @@ impl Machine {
             statics: plan.statics.map(&mut make),
             types: plan.types.map(&mut make),
             name: self.names.shared(plan.name.symbol),
+            was: Vec::new(),
             at: around.chunk.source.map(|source| Position { source, span: plan.whole }),
         }
     }
@@ -301,6 +307,9 @@ impl Machine {
     pub(super) fn set_up_class(&mut self, register: Reg) -> Outcome<()> {
         let made = self.get(register);
         let Value::Class(class) = made else { unreachable!("the class was just made") };
+        if self.renewal.is_some() && !self.begins_statics(class) {
+            return Ok(());
+        }
         self.set(register + 1, made);
         let statics = class.body.statics.expect("there are some to set");
         self.enter::<true>(statics, self.base() + register as usize + 1, 0)
@@ -426,8 +435,8 @@ impl Machine {
         let outside = self.frames.last().map(|frame| &frame.function.chunk.outside);
         let outside = outside.into_iter().flat_map(|outside| outside.iter().copied());
         let mut places = self.position().into_iter().chain(outside);
-        body.at.is_some_and(|owner| {
-            places.any(|at| {
+        places.any(|at| {
+            body.at.iter().chain(&body.was).any(|owner| {
                 at.source == owner.source
                     && owner.span.start <= at.span.start
                     && at.span.end <= owner.span.end
@@ -654,7 +663,7 @@ impl Machine {
     }
 
     /// Makes a method into a function that keeps hold of what it was read from.
-    fn bind(&mut self, method: Gc<Function>, receiver: Value) -> Value {
+    pub(super) fn bind(&mut self, method: Gc<Function>, receiver: Value) -> Value {
         let bound = Function { receiver, ..(*method).clone() };
         Value::Function(self.heap.add(bound))
     }

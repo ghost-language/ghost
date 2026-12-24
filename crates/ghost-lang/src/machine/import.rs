@@ -42,6 +42,8 @@ pub(crate) struct Files {
 /// A file that something has imported.
 struct File {
     path: PathBuf,
+    /// What was read there last.
+    source: Option<SourceId>,
     state: State,
     /// What it offers: each name outside, and in the file.
     exports: Rc<[(Symbol, Symbol)]>,
@@ -94,7 +96,7 @@ impl Files {
     /// Keeps what a file declares for as long as there is a program.
     pub fn keep(&mut self, globals: Gc<Globals>) {
         let state = State::Done(globals);
-        self.all.push(File { path: PathBuf::new(), state, exports: Rc::new([]) });
+        self.all.push(File { path: PathBuf::new(), source: None, state, exports: Rc::new([]) });
     }
 
     /// Lets go of all that [`Self::keep`] has kept.
@@ -137,9 +139,33 @@ impl Files {
         let mut paths = order.into_iter().chain(around.map(|folder| place(folder, name)));
         let path = paths.find(|path| path.is_file())?;
         Some(*self.by_path.entry(path.clone()).or_insert_with(|| {
-            self.all.push(File { path, state: State::New, exports: Rc::new([]) });
+            self.all.push(File { path, source: None, state: State::New, exports: Rc::new([]) });
             self.all.len() - 1
         }))
+    }
+
+    /// The files that have run, with what they declare and what was read there last.
+    pub fn done(&self) -> impl Iterator<Item = (usize, SourceId, Gc<Globals>)> {
+        self.all.iter().enumerate().filter_map(|(index, file)| match file.state {
+            State::Done(globals) => Some((index, file.source?, globals)),
+            _ => None,
+        })
+    }
+
+    /// The file that some code imports by a name, if it has run.
+    pub fn found(&mut self, from: SourceId, name: &str) -> Option<usize> {
+        let file = self.find(Some(from), name)?;
+        matches!(self.all[file].state, State::Done(_)).then_some(file)
+    }
+
+    /// Says that a file now says something else, which is about to be read.
+    pub fn is_now(&mut self, file: usize, source: SourceId) {
+        self.by_source.insert(source, file);
+    }
+
+    /// The same, once it is known to be right.
+    pub fn becomes(&mut self, file: usize, source: SourceId, exports: Rc<[(Symbol, Symbol)]>) {
+        (self.all[file].source, self.all[file].exports) = (Some(source), exports);
     }
 
     /// How reports refer to a file: from the folder of the program.
@@ -225,7 +251,7 @@ impl Machine {
         unsafe { *globals.at(place) }
     }
 
-    fn compile_file(&mut self, tree: &Tree, globals: Gc<Globals>) -> Outcome<Rc<Chunk>> {
+    pub(super) fn compile_file(&mut self, tree: &Tree, globals: Gc<Globals>) -> Outcome<Rc<Chunk>> {
         self.compile(tree, Whole::File, globals, Rc::default())
     }
 
@@ -257,7 +283,7 @@ impl Machine {
     }
 
     /// The names that `import *` would bring in, without running anything.
-    fn offered(&mut self, from: SourceId, path: Symbol) -> Outcome<Vec<Symbol>> {
+    pub(super) fn offered(&mut self, from: SourceId, path: Symbol) -> Outcome<Vec<Symbol>> {
         let text = self.names.shared(path);
         if let Some((scheme, name)) = scheme(&text) {
             let module = self.registered_module(scheme, name)?;
@@ -282,6 +308,7 @@ impl Machine {
             .map_err(|faults| Box::new(faults.into_iter().next().expect("there was a fault")))?;
         self.files.by_source.insert(source, file);
         let found = &mut self.files.all[file];
+        found.source = Some(source);
         found.exports = compiler::exports(&tree).into();
         found.state = State::Read(Box::new(tree));
         Ok(())

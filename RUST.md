@@ -1048,6 +1048,15 @@ ghost.call("update", &[dt.into()])?;
   same parts as the one in a terminal.
 - **Properties can be read and not set.** Go hosts could only offer methods.
 
+- **A program can be changed while it runs**, with `Interpreter::reload`. Godot does that
+  for scripts too, and says little about what is kept. Here the rule is one sentence: what
+  was changed is run again, and everything else keeps what it has. A new class takes the
+  place in memory of the old one, so nothing that leads there has to be found, and every
+  object is looked at once, for functions that have other code now and instances that have
+  other fields. Copying what a program has into a new one was the other way. It can't
+  carry over a function that the host keeps, or tell a value that was tuned from one that
+  the program worked out.
+
 Of what Phase 5 should allow for (see *Rune* below), keeping functions and calling in when
 something happens are there. Another thread hands its result to the host, which then calls
 the program: a queue for that waits for promises (4e). The test

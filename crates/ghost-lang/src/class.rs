@@ -21,6 +21,9 @@ pub(crate) struct Body {
     pub name: Rc<str>,
     /// All of the declaration. The code in there can use what is private.
     pub at: Option<Position>,
+    /// Where it was before the program was changed while it ran. Code from then may
+    /// still be there.
+    pub was: Vec<Position>,
     pub members: Vec<Declared>,
     /// The interfaces it implements, or that an interface extends.
     pub interfaces: Vec<Gc<Body>>,
@@ -297,6 +300,16 @@ pub(crate) struct Site {
 impl Site {
     pub fn new(name: Symbol) -> Site {
         Site { name, ..Site::default() }
+    }
+
+    /// Forgets what was found, which is not so any more.
+    pub fn forget(&self) {
+        self.class.set(None);
+        self.method.set(None);
+        self.accessor.set(None);
+        self.on_class.set(None);
+        self.typed.set(None);
+        self.wanted.set(None);
     }
 
     /// Marks what is remembered. Another object could be where one of these was

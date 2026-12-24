@@ -48,6 +48,12 @@ back into the program keeps what it needs in `Machine::hold`.
 `host.rs` is what programs in Rust use to add modules and classes and to call programs:
 `docs/embedding.md` is its page, whose examples run as tests, and Lumen is its largest
 user. `crates/ghost-lang/tests/host.rs` tests it.
+`machine/reload.rs` is `Interpreter::reload`, which changes a program while it runs: it
+goes through a file one statement at a time, runs what is written differently, and puts a
+class or function in the place in memory where the old one was. Whatever keeps something it
+found out about a class has to forget it in `renewed` (`heap.rs`), and `tests/reloading.rs`
+needs a row for anything new that can be declared. `machine/inspect.rs` is how a tool sees
+and changes variables, tested in `tests/inspecting.rs`.
 `machine/import.rs` finds and runs the files a program
 imports, and `machine/execute.rs` the text it gives to `ghost.execute()`.
 Everything that is true of an operator, whoever applies it, is in `ops.rs`.
