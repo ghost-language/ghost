@@ -1,0 +1,148 @@
+//! Reading the map that says how something is drawn, as in `{ padding: 1 }`.
+
+use super::{Args, color_of};
+use crate::color::Color;
+use crate::fault::{Fault, Kind, Part};
+use crate::machine::Machine;
+use crate::suggest::nearest;
+use crate::value::{Gc, Key, Map, Outcome, Value};
+
+/// The largest width, height or gap.
+pub(super) const LARGEST: usize = 10_000;
+
+/// The options of one call.
+pub(super) struct Options {
+    args: Args,
+    index: usize,
+    map: Option<Gc<Map>>,
+}
+
+impl Options {
+    /// Reads an argument, which may be left out. `known` has the name of every option.
+    pub fn new(machine: &Machine, args: Args, index: usize, known: &[&str]) -> Outcome<Options> {
+        if index >= args.count {
+            return Ok(Options { args, index, map: None });
+        }
+        let map = machine.map(args, index)?;
+        for (key, _) in map.snapshot() {
+            let name = match key {
+                Value::String(name) if known.contains(&&**name) => continue,
+                Value::String(name) => name.to_string(),
+                other => crate::display::text(other),
+            };
+            let message = format!("`{}` has no option `{name}`", args.name);
+            let help = match nearest(&name, known.iter().copied()) {
+                Some(meant) => format!("did you mean `{meant}`?"),
+                None => format!("it has {}", listed(known, "and")),
+            };
+            let fault = Fault::new(Kind::Argument, message).with_help(help);
+            return Err(Box::new(fault.about(Part::Argument(index), Value::Map(map))));
+        }
+        Ok(Options { args, index, map: Some(map) })
+    }
+
+    /// One of them, unless it is left out or null.
+    pub fn get(&self, machine: &mut Machine, name: &str) -> Option<Value> {
+        let name = machine.heap.string(name);
+        let value = self.map?.get(Key::new(name)?)?;
+        (!matches!(value, Value::Null)).then_some(value)
+    }
+
+    /// Reports a value that an option can't have. `is_kind` says whether it is at least of
+    /// the right type.
+    fn refuse(&self, name: &str, wanted: &str, value: Value, is_kind: bool) -> Box<Fault> {
+        let kind = if is_kind { Kind::Value } else { Kind::Argument };
+        let got = match value {
+            Value::Integer(_) | Value::Decimal(_) => crate::display::text(value),
+            Value::String(text) if text.len() < 40 => format!("{:?}", &**text),
+            other => other.described(),
+        };
+        let message = format!("`{}` expects `{name}` to be {wanted}, got {got}", self.args.name);
+        Box::new(Fault::new(kind, message).about(Part::Argument(self.index), value))
+    }
+
+    /// A whole number that is not less than another.
+    pub fn number(&self, machine: &mut Machine, name: &str, low: usize) -> Outcome<Option<usize>> {
+        let Some(value) = self.get(machine, name) else { return Ok(None) };
+        match whole(value) {
+            Some(number) if (low..=LARGEST).contains(&number) => Ok(Some(number)),
+            _ => {
+                let wanted = format!("a whole number from {low} to {LARGEST}");
+                Err(self.refuse(name, &wanted, value, is_number(value)))
+            }
+        }
+    }
+
+    pub fn boolean(&self, machine: &mut Machine, name: &str) -> Outcome<bool> {
+        match self.get(machine, name) {
+            None => Ok(false),
+            Some(Value::Bool(value)) => Ok(value),
+            Some(other) => Err(self.refuse(name, "a boolean", other, false)),
+        }
+    }
+
+    /// One of a few words.
+    pub fn choice<T: Copy>(
+        &self,
+        machine: &mut Machine,
+        name: &str,
+        choices: &[(&str, T)],
+    ) -> Outcome<Option<T>> {
+        let Some(value) = self.get(machine, name) else { return Ok(None) };
+        if let Value::String(text) = value
+            && let Some((_, choice)) = choices.iter().find(|(word, _)| *word == &**text)
+        {
+            return Ok(Some(*choice));
+        }
+        let words: Vec<_> = choices.iter().map(|(word, _)| format!("{word:?}")).collect();
+        let (last, others) = words.split_last().expect("there are some");
+        let wanted = format!("{} or {last}", others.join(", "));
+        Err(self.refuse(name, &wanted, value, matches!(value, Value::String(_))))
+    }
+
+    pub fn color(&self, machine: &mut Machine, name: &str) -> Outcome<Option<Color>> {
+        let value = self.get(machine, name);
+        value.map(|value| color_of(self.args, Part::Argument(self.index), value)).transpose()
+    }
+
+    /// How many lines there are above and below something, and columns at its sides.
+    pub fn padding(&self, machine: &mut Machine, name: &str) -> Outcome<Option<(usize, usize)>> {
+        let Some(value) = self.get(machine, name) else { return Ok(None) };
+        let amount = |value| whole(value).filter(|amount| *amount <= LARGEST);
+        let both = match value {
+            Value::List(list) => match list.snapshot()[..] {
+                [above, beside] => amount(above).zip(amount(beside)),
+                _ => None,
+            },
+            // A character is about twice as high as it is wide, so this looks the same.
+            _ => amount(value).map(|amount| (amount, 2 * amount)),
+        };
+        let wanted = "a whole number or a list of two, as in `[1, 2]`";
+        let is_kind = is_number(value) || matches!(value, Value::List(_));
+        both.map(Some).ok_or_else(|| self.refuse(name, wanted, value, is_kind))
+    }
+}
+
+fn is_number(value: Value) -> bool {
+    matches!(value, Value::Integer(_) | Value::Decimal(_))
+}
+
+fn whole(value: Value) -> Option<usize> {
+    match value {
+        Value::Integer(number) => usize::try_from(number).ok(),
+        Value::Decimal(number) => {
+            crate::value::whole(number).and_then(|number| usize::try_from(number).ok())
+        }
+        _ => None,
+    }
+}
+
+/// Some names in a sentence.
+fn listed(names: &[&str], and: &str) -> String {
+    let names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
+    match names.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, others)) => format!("{} {and} {last}", others.join(", ")),
+        None => String::new(),
+    }
+}

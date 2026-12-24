@@ -1,6 +1,6 @@
 //! Running programs: the way in for whoever embeds Ghost.
 
-use crate::color::Profile;
+use crate::color::{Palette, Profile};
 use crate::explain::explain_all;
 use crate::fault::{Fault, Kind};
 use crate::heap::STOP;
@@ -59,6 +59,12 @@ impl Interpreter {
     /// Chooses whether `console` styles what it prints. It does not by default.
     pub fn set_profile(&mut self, profile: Profile) {
         self.machine.profile = profile;
+    }
+
+    /// Chooses how many colours programs are shown with, if any. By default the
+    /// environment says, as `Palette::detect` reads it.
+    pub fn set_palette(&mut self, palette: Palette) {
+        self.machine.set_palette(palette);
     }
 
     /// Says which folder a program's own folder is, where the modules it imports

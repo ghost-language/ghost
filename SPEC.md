@@ -1715,6 +1715,46 @@ there is no type, and **`nullable`**, whether it takes `null`.
 
 Functions that are part of Ghost say nothing about themselves: they are an `Argument` error.
 
+### 9.15 `terminal`
+
+Import: `import { box, style } from "ghost:terminal"` (§8.9). Only in Rust. What makes output
+nice to look at. `docs/terminal.md` is the page, `conformance/cases/terminal.cases` has the
+cases.
+
+Each function answers a string, which may have several lines and, on a terminal with colour,
+styles as escape sequences. A value that is not a string is drawn as `console.log()` shows
+it. Escape sequences in what is given to them are read as styles; any other, and any other
+control character, is left out. Options come in a map: one that a function does not have is an
+`Argument` error, `null` is as good as none, a value of the wrong type is an `Argument` error
+and one that is out of range or no known word a `Value` error.
+
+| Method/Property | Arity | Behavior |
+|---|---|---|
+| `bars(amounts, options?)` | 1–2 | A bar for each entry of a map with numbers that are not below zero. Options: `width` of the whole chart (60, or that of the terminal if it is less), `color`. |
+| `box(content, options?)` | 1–2 | A line around something. Options: `border` (`"rounded"`, `"square"`, `"thick"`, `"double"`, `"ascii"`, `"none"`), `color` of the border, `background`, `title`, `padding` (lines above and below, and twice as many columns at the sides; or a list of both; `[0, 1]` by default), `width` and `height` of the whole box, `align` (`"left"`, `"center"`, `"right"`). Content is wrapped to the width, or to that of the terminal. |
+| `bullets(items, options?)` | 1–2 | A line for each item. A list inside it belongs to the item before it. Options: `numbered`, `marker` (`"•"`), `color` of the markers. |
+| `code(text)` | 1 | A program in Ghost, in the colours of reports. |
+| `column(blocks, options?)` | 1–2 | Blocks below each other, without those that are `null`. Options: `gap`, `align` (`"left"`, `"center"`, `"right"`). |
+| `gradient(text, colors)` | 2 | A text whose colour goes from one to the next of at least two. |
+| `height` (property) | — | How many lines the terminal has, or 24. |
+| `markdown(text, options?)` | 1–2 | Headings, paragraphs, lists, tasks, quotes, tables, code, links and rules. Option: `width` (80, or that of the terminal if it is less). |
+| `measure(text)` | 1 | How many columns the widest line takes up. |
+| `row(blocks, options?)` | 1–2 | Blocks beside each other, without those that are `null`. Options: `gap`, `align` (`"top"`, `"center"`, `"bottom"`). |
+| `sparkline(numbers)` | 1 | How numbers go up and down, in one line. `null` is a gap. |
+| `strip(text)` | 1 | The text without styles. |
+| `style(options)` | 1 | A function that gives a text a look. Options: `color`, `background`, `bold`, `dim`, `italic`, `underline`, `strike`, `reverse`. Inside each other, the inner one has the last word. |
+| `table(rows, options?)` | 1–2 | Rows that are maps or lists. Options: `columns` (a list of names, which are the keys if rows are maps, or a map with a name for each key), `border` and `color` as for a box, `lines` between rows, `width`. Columns with only numbers are at the right. |
+| `tree(value)` | 1 | A map as branches, with maps and lists in it as branches of those. |
+| `truncate(text, width)` | 2 | Each line cut to a width, with `…` at the end of one that was longer. |
+| `width` (property) | — | How many columns the terminal has, or 80. |
+| `wrap(text, width)` | 2 | Lines broken between words, or inside one that is longer than the width. |
+
+A colour is one of the sixteen of the terminal (`black`, `red`, `green`, `yellow`, `blue`,
+`magenta`, `cyan`, `white`, `gray`, and `brightRed` to `brightWhite`), `orange`, `pink`,
+`purple`, `teal`, or a mix such as `"#ff7eb6"` or `"#f7b"`. A terminal with fewer colours gets
+the nearest it has. There are no styles where the output is not a terminal, with `NO_COLOR`,
+in a page that a server answers, and under `ghost test`.
+
 ---
 
 ## 10. CLI and Embedding

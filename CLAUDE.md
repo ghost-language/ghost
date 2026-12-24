@@ -126,6 +126,12 @@ that nobody does with `drop_answer`. `Interpreter::begin` and `turn` are for hos
 SPEC §8.12 has the rules, and `conformance/cases/waiting.cases`, `yielding.cases`,
 `docs/waiting.md` and `docs/generators.md` go with it.
 
+`ghost:terminal` is `library/terminal.rs` and the folder beside it. Everything it draws is a
+string: `styled.rs` reads one into lines of `Glyph`s, each with its `Style` and width, and
+writes them again, and no other code may measure text or put it together. `Style`, `Color` and
+`Palette` are in `color.rs`. `tests/terminal.rs` has what it draws in colour,
+`conformance/cases/terminal.cases` and `docs/terminal.md` the rest.
+
 Only `false` and `null` count as false. `and` and `or` take any value and answer a
 boolean, and `Parser::check_sides` reports `name or "nobody"`.
 

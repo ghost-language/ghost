@@ -104,6 +104,7 @@ pub(crate) struct Machine {
     pub profile: Profile,
     /// Whether that is a terminal, which can be cleared.
     pub on_terminal: bool,
+    pub terminal: library::terminal::Terminal,
     /// Where faults that do not stop the program are reported, and how styled.
     #[cfg(feature = "http")]
     pub reports: (Box<dyn Write>, Look),
@@ -175,6 +176,7 @@ impl Machine {
             out,
             profile: Profile::Plain,
             on_terminal: false,
+            terminal: Default::default(),
             #[cfg(feature = "http")]
             reports: (Box::new(std::io::stderr()), Profile::Plain.into()),
             #[cfg(feature = "http")]
@@ -1590,6 +1592,7 @@ impl Machine {
         let answer = match &native.run {
             Run::Own(run) => run(self, args),
             Run::Host(run) => self.call_host(run, args),
+            Run::Style(style) => library::terminal::paint(self, args, *style),
         };
         self.held.truncate(held);
         answer

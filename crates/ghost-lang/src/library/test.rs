@@ -29,6 +29,13 @@ pub(crate) struct Tests {
     only: Option<String>,
 }
 
+impl Tests {
+    /// Whether somebody wants to know what comes of the tests.
+    pub fn are_wanted(&self) -> bool {
+        self.found.is_some()
+    }
+}
+
 struct Current {
     name: String,
     started: Instant,
