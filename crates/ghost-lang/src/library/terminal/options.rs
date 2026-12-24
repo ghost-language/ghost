@@ -46,6 +46,27 @@ impl Options {
         Ok(options)
     }
 
+    /// The options in a map that something has answered. `before` is what they are called.
+    pub fn answered(
+        args: Args,
+        index: usize,
+        value: Value,
+        before: &'static str,
+        known: &[&str],
+    ) -> Outcome<Options> {
+        let mut options = Options { args, index, map: None, before: "" };
+        options.map = match value {
+            Value::Map(map) => Some(map),
+            Value::Null => None,
+            other => {
+                return Err(options.refuse(before, "a function that answers a map", other, false));
+            }
+        };
+        options.before = before;
+        options.check(known)?;
+        Ok(options)
+    }
+
     /// The name of an option, with that of the one it is in.
     fn full(&self, name: &str) -> String {
         if self.before.is_empty() { name.into() } else { format!("{}.{name}", self.before) }
@@ -80,7 +101,7 @@ impl Options {
 
     /// Reports a value that an option can't have. `is_kind` says whether it is at least of
     /// the right type.
-    fn refuse(&self, name: &str, wanted: &str, value: Value, is_kind: bool) -> Box<Fault> {
+    pub fn refuse(&self, name: &str, wanted: &str, value: Value, is_kind: bool) -> Box<Fault> {
         let kind = if is_kind { Kind::Value } else { Kind::Argument };
         let got = match value {
             Value::Integer(_) | Value::Decimal(_) => crate::display::text(value),
@@ -104,11 +125,27 @@ impl Options {
         }
     }
 
+    /// An option that is there, even if it is null, which takes something back.
+    pub fn given(&self, machine: &mut Machine, name: &str) -> Option<Value> {
+        let name = Key::new(machine.heap.string(name)).expect("a string can be a key");
+        self.map.and_then(|map| map.get(name))
+    }
+
     pub fn boolean(&self, machine: &mut Machine, name: &str) -> Outcome<bool> {
         match self.get(machine, name) {
             None => Ok(false),
             Some(Value::Bool(value)) => Ok(value),
             Some(other) => Err(self.refuse(name, "a boolean", other, false)),
+        }
+    }
+
+    /// Any number.
+    pub fn decimal(&self, machine: &mut Machine, name: &str) -> Outcome<Option<f64>> {
+        match self.get(machine, name) {
+            None => Ok(None),
+            Some(Value::Integer(number)) => Ok(Some(number as f64)),
+            Some(Value::Decimal(number)) if number.is_finite() => Ok(Some(number)),
+            Some(other) => Err(self.refuse(name, "a number", other, is_number(other))),
         }
     }
 

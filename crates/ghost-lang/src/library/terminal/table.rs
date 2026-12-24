@@ -1,7 +1,8 @@
 //! `table()`: rows and columns with lines between them.
 
+use super::look::{LETTERS, letters};
 use super::options::Options;
-use super::{Args, BORDERS, Border, LINES, ROUNDED, check_size};
+use super::{ACROSS, Args, BORDERS, Border, LINES, ROUNDED, check_size};
 use crate::color::Style;
 use crate::fault::{Fault, Kind, Part};
 use crate::machine::Machine;
@@ -22,12 +23,27 @@ pub(super) struct Table {
     pub line: Style,
     /// Whether there is a line between all rows.
     pub has_lines: bool,
+    /// Whether it is as wide as it may be, even if it needs less.
+    pub is_filled: bool,
+    /// How each cell looks, the names first, if anybody has said.
+    pub looks: Vec<Vec<(Style, Option<Side>)>>,
 }
+
+/// What can be said of one cell.
+const OF_CELL: [&str; LETTERS.len() + 1] = {
+    let mut all = ["align"; LETTERS.len() + 1];
+    let mut at = 0;
+    while at < LETTERS.len() {
+        all[at] = LETTERS[at];
+        at += 1;
+    }
+    all
+};
 
 /// How far columns are apart if there is no line between them.
 const GAP: usize = 2;
 
-const KNOWN: &[&str] = &["border", "borderColor", "columns", "lines", "width"];
+const KNOWN: &[&str] = &["border", "borderColor", "columns", "fill", "lines", "style", "width"];
 
 /// `table(rows, options)`
 pub(super) fn table(machine: &mut Machine, args: Args) -> Outcome {
@@ -64,6 +80,7 @@ fn read(machine: &mut Machine, args: Args, known: &[&str]) -> Outcome<(Table, us
     let color = options.color(machine, "borderColor")?;
     let border = options.choice(machine, "border", &BORDERS)?.unwrap_or(ROUNDED);
     let has_lines = options.boolean(machine, "lines")?;
+    let is_filled = options.boolean(machine, "fill")?;
     let limit = options.number(machine, "width", 1)?.unwrap_or(machine.limit());
     let columns = options.get(machine, "columns");
     let rows = machine.list(args, 0)?.snapshot();
@@ -113,11 +130,37 @@ fn read(machine: &mut Machine, args: Args, known: &[&str]) -> Outcome<(Table, us
     }
     machine.hold(keys.iter().chain(names.iter().flatten()).copied().collect());
 
-    let mut table = Table { border, has_lines, line: line_style(color), ..Table::default() };
+    let style = match options.get(machine, "style") {
+        Some(style @ (Value::Function(_) | Value::Native(_))) => Some(style),
+        Some(other) => return Err(options.refuse("style", "a function", other, false)),
+        None => None,
+    };
+    let mut table =
+        Table { border, has_lines, is_filled, line: line_style(color), ..Table::default() };
+    // What a column is called where it is asked for the look of a cell.
+    let called: Vec<Value> = if names.is_some() { keys.clone() } else { Vec::new() };
+    let look = |machine: &mut Machine, values: &[Value], row: Value| {
+        let Some(style) = style else { return Ok(Vec::new()) };
+        let cells = values.iter().enumerate();
+        cells
+            .map(|(index, value)| {
+                let column = called.get(index).copied().unwrap_or(Value::Integer(index as i64));
+                let answer = machine.call(args, style, &[*value, column, row])?;
+                machine.hold(vec![answer]);
+                let options = Options::answered(args, 1, answer, "style", &OF_CELL)?;
+                let side = options.choice(machine, "align", &ACROSS)?;
+                Ok((letters(machine, &options)?, side))
+            })
+            .collect::<Outcome<Vec<_>>>()
+    };
     if let Some(names) = names {
+        machine.hold(names.clone());
+        table.looks.push(look(machine, &names, Value::Null)?);
         table.names = Some(cells(machine, args, names)?);
+    } else {
+        table.looks.push(Vec::new());
     }
-    for row in rows {
+    for (place, row) in rows.into_iter().enumerate() {
         let values = match row {
             Value::List(list) => list.snapshot(),
             Value::Map(map) => {
@@ -130,6 +173,8 @@ fn read(machine: &mut Machine, args: Args, known: &[&str]) -> Outcome<(Table, us
                 return Err(args.refuse_for(0, wanted, &got, other));
             }
         };
+        machine.hold(values.clone());
+        table.looks.push(look(machine, &values, Value::Integer(place as i64))?);
         table.rows.push(cells(machine, args, values)?);
     }
     let count = table.count();
@@ -197,6 +242,12 @@ impl Table {
         }
         let between = if self.border.is_some() { 3 * count + 1 } else { GAP * (count - 1) };
         narrow(&mut widths, limit.saturating_sub(between));
+        if self.is_filled {
+            let left = limit.saturating_sub(widths.iter().sum::<usize>() + between);
+            for (place, width) in widths.iter_mut().enumerate() {
+                *width += left / count + usize::from(place < left % count);
+            }
+        }
         let whole = widths.iter().sum::<usize>() + between;
         check_size(args, self.rows.len(), whole)?;
 
@@ -207,7 +258,7 @@ impl Table {
             for name in &mut names {
                 styled::paint(name, Style::marked(Style::BOLD));
             }
-            self.row(&names, &widths, &mut lines);
+            self.row(&names, 0, &widths, &mut lines);
             lines.extend(self.across(&widths, [3, 4, 1]));
         }
         for (index, row) in self.rows.iter().enumerate() {
@@ -215,7 +266,7 @@ impl Table {
                 lines.extend(self.across(&widths, [3, 4, 1]));
             }
             starts.push(lines.len());
-            self.row(row, &widths, &mut lines);
+            self.row(row, index + 1, &widths, &mut lines);
             check_size(args, lines.len(), whole)?;
         }
         starts.push(lines.len());
@@ -244,18 +295,23 @@ impl Table {
         Some(line)
     }
 
-    fn row(&self, cells: &[Cell], widths: &[usize], lines: &mut Vec<Line>) {
+    /// Draws one row, or the names, which come first.
+    fn row(&self, cells: &[Cell], place: usize, widths: &[usize], lines: &mut Vec<Line>) {
         let cells = cells.iter().zip(widths);
         let cells: Vec<_> =
             cells.map(|(cell, width)| styled::wrap_all(cell.clone(), *width)).collect();
         let height = cells.iter().map(Vec::len).max().unwrap_or(1);
-        let none = Style::default();
         for index in 0..height {
             let mut line = Line::new();
             for (column, width) in widths.iter().enumerate() {
                 let part = cells.get(column).and_then(|cell| cell.get(index));
                 let mut part = part.cloned().unwrap_or_default();
-                let side = self.sides.get(column).copied().unwrap_or(Side::Start);
+                let looks = self.looks.get(place).and_then(|looks| looks.get(column));
+                let (look, own) = looks.copied().unwrap_or_default();
+                let side = own.or(self.sides.get(column).copied()).unwrap_or(Side::Start);
+                styled::paint(std::slice::from_mut(&mut part), look);
+                // Behind the room around it there is only its background.
+                let none = Style { background: look.background, ..Style::default() };
                 let is_last = column + 1 == widths.len();
                 match self.border {
                     Some(border) => {
@@ -270,7 +326,7 @@ impl Table {
                     None => {
                         styled::pad(&mut part, *width, side, none);
                         line.append(&mut part);
-                        line.extend(styled::blank(if is_last { 0 } else { GAP }, none));
+                        line.extend(styled::blank(if is_last { 0 } else { GAP }, Style::default()));
                     }
                 }
             }

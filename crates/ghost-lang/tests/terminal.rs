@@ -27,7 +27,7 @@ fn shown(palette: Palette, program: &str) -> String {
     ghost.set_profile(Profile::Colored);
     ghost.set_palette(palette);
     let names = "bars, box, bullets, code, column, gradient, markdown, measure, meter, \
-                 overlay, row, strip, style, table, tree, truncate, wrap";
+                 overlay, pixels, row, strip, style, table, tree, truncate, wrap";
     let program = format!("import {{ {names} }} from \"ghost:terminal\";\n{program}");
     ghost.run("main.gs", &program).unwrap_or_else(|faults| panic!("{faults:?}"));
     let text = String::from_utf8(output.0.take()).unwrap();
@@ -152,6 +152,43 @@ fn a_layout_paints_only_what_it_should() {
     let program = "const red = style({ color: \"red\" });
         console.log(overlay(red(\"abcde\"), \"X\"));";
     assert_eq!(shown(Palette::Full, program), r"\e[31mab\e[0mX\e[31mde\e[0m");
+}
+
+#[test]
+fn what_has_several_colours_gets_them() {
+    for (program, expected) in [
+        ("style({ color: 9, background: 200 })(1)", r"\e[91;48;5;200m1\e[0m"),
+        // Downwards, and from one corner to the other.
+        (
+            "gradient(\"a\\nb\", [\"#000\", \"#fff\"], { angle: 90 })",
+            "\\e[38;2;0;0;0ma\\e[0m\n\\e[38;2;255;255;255mb\\e[0m",
+        ),
+        (
+            "pixels([[\"red\", null, 200], [\"blue\", 1, null]])",
+            r"\e[31;44m▀\e[0;31m▄\e[0;38;5;200m▀\e[0m",
+        ),
+        (
+            "table([[1]], { border: \"none\", style: () => ({ color: \"red\", bold: true }) })",
+            r"\e[1;31m1\e[0m",
+        ),
+        ("tree({ a: [1] }, { color: (above) => { return \"red\"; } })", "a\n\\e[31m╰ \\e[0m1"),
+        // A marker with a colour keeps it, and one without is dim.
+        (
+            "bullets([1], { marker: style({ color: \"red\" })(\"-\") + \"-\" })",
+            r"\e[31m-\e[0;2m-\e[0m 1",
+        ),
+    ] {
+        let shown = shown(Palette::Full, &format!("console.log({program});"));
+        assert_eq!(shown, expected, "{program}");
+    }
+    // Around a border it ends where it began.
+    let border = |turn: &str| {
+        let options =
+            format!("{{ borderColor: [\"red\", \"#00ff00\", \"red\"], borderTurn: {turn} }}");
+        shown(Palette::Full, &format!("console.log(box(\"a\", {options}));"))
+    };
+    assert_eq!(border("0"), border("1"));
+    assert_ne!(border("0"), border("0.5"));
 }
 
 /// The same for the parts of apps.

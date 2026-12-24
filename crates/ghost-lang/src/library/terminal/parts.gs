@@ -25,12 +25,15 @@ function follow(top, at, height) {
 
 const spinners = {
     dots: { frames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], time: 80 },
+    dot: { frames: ["⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"], time: 100 },
+    jump: { frames: ["⢄", "⢂", "⢁", "⡁", "⡈", "⡐", "⡠"], time: 100 },
     line: { frames: ["|", "/", "-", "\\"], time: 100 },
     points: { frames: ["∙∙∙", "●∙∙", "∙●∙", "∙∙●"], time: 150 },
     pulse: { frames: ["█", "▓", "▒", "░", "▒", "▓"], time: 120 },
     bounce: { frames: ["▁", "▃", "▄", "▅", "▆", "▇", "▆", "▅", "▄", "▃"], time: 90 },
     moon: { frames: ["🌑", "🌒", "🌓", "🌔", "🌕", "🌖", "🌗", "🌘"], time: 120 },
     globe: { frames: ["🌍", "🌎", "🌏"], time: 220 },
+    monkey: { frames: ["🙈", "🙉", "🙊"], time: 330 },
 };
 
 class Spinner extends App {
@@ -268,9 +271,11 @@ class List extends App {
     private search = null;
     private top = 0;
     private marked = [];
+    private isPaged;
 
     constructor(items, options = {}) {
-        expectOptions("new List()", options, { height: "size", many: "boolean", search: "boolean", draw: "function" });
+        expectOptions("new List()", options, { height: "size", many: "boolean", search: "boolean", draw: "function", pages: "boolean" });
+        this.isPaged = options.pages ?? false;
         this.items = choices("new List()", items, true);
         this.height = options.height ?? 8;
         this.many = options.many ?? false;
@@ -313,11 +318,27 @@ class List extends App {
     go(place) {
         const last = this.found.length() - 1;
         this.at = math.max(0, math.min(place, last));
-        this.top = follow(this.top, this.at, this.height);
+        this.top = if (this.isPaged) {
+            this.at - this.at % this.height;
+        } else {
+            follow(this.top, this.at, this.height);
+        };
+    }
+
+    // One dot for each page, and which of them is seen.
+    private dots() {
+        const pages = new Pages(this.found, { size: this.height });
+        pages.at = math.floor(this.top / this.height);
+        return if (pages.count > 1) { `\n  ${pages.view()}`; } else { null; };
     }
 
     key(key) {
         const last = this.found.length() - 1;
+        if (this.isPaged and this.search == null and (key == "left" or key == "right")) {
+            return this.go(this.at + if (key == "left") { -this.height; } else { this.height; });
+        }
+        // With a search these are letters like any other.
+        if (this.search == null and (key == "j" or key == "k")) { return this.key(if (key == "j") { "down"; } else { "up"; }); }
         if (this.many and (key == " " or key == "tab")) { return this.toggle(); }
         switch (key) {
             case "up", "shift+tab" { this.go(if (this.at > 0) { this.at - 1; } else { last; }); }
@@ -373,7 +394,13 @@ class List extends App {
         if (found.isEmpty()) { lines.push(quiet(if (this.words == "") { "  nothing here"; } else { "  nothing like that"; })); }
         const more = found.length() - end + this.top;
         const search = if (this.words != "") { `${quiet("/")} ${this.search.view()}`; } else { null; };
-        const rest = if (more > 0) { quiet(`  ${more} more`); } else { null; };
+        const rest = if (this.isPaged) {
+            this.dots();
+        } else if (more > 0) {
+            quiet(`  ${more} more`);
+        } else {
+            null;
+        };
         return column([search, ...lines, rest]);
     }
 }
@@ -410,8 +437,8 @@ class Table extends App {
 
     key(key) {
         switch (key) {
-            case "up" { this.go(this.at - 1); }
-            case "down" { this.go(this.at + 1); }
+            case "up", "k" { this.go(this.at - 1); }
+            case "down", "j" { this.go(this.at + 1); }
             case "pageUp" { this.go(this.at - this.height); }
             case "pageDown" { this.go(this.at + this.height); }
             case "home" { this.go(0); }
@@ -448,9 +475,11 @@ class Viewport extends App {
     private lines = [];
     private text = "";
     private hasBar;
+    private numbers;
 
     constructor(text = "", options = {}) {
-        expectOptions("new Viewport()", options, { width: "size", height: "size", bar: "boolean" });
+        expectOptions("new Viewport()", options, { width: "size", height: "size", bar: "boolean", numbers: "boolean" });
+        this.numbers = options.numbers ?? false;
         this.width = options.width ?? width();
         this.height = options.height ?? 12;
         this.hasBar = options.bar ?? true;
@@ -462,8 +491,23 @@ class Viewport extends App {
 
     change(text) {
         this.text = text;
-        this.lines = wrap(text, math.max(1, this.width - if (this.hasBar) { 2; } else { 0; })).split("\n");
+        const room = this.width - if (this.hasBar) { 2; } else { 0; };
+        this.lines = if (this.numbers) { this.numbered(text, room); } else { wrap(text, math.max(1, room)).split("\n"); };
         this.go(this.top);
+    }
+
+    private numbered(text, room) {
+        const all = text.split("\n");
+        const wide = `${all.length()}`.length();
+        const lines = [];
+        for (let place, line in all) {
+            const parts = wrap(line, math.max(1, room - wide - 3)).split("\n");
+            for (let index, part in parts) {
+                const number = if (index == 0) { `${place + 1}`; } else { ""; };
+                lines.push(quiet(number.padStart(wide, " ") + " │ ") + part);
+            }
+        }
+        return lines;
     }
 
     resize(width, height) {
@@ -476,8 +520,8 @@ class Viewport extends App {
 
     key(key) {
         switch (key) {
-            case "up" { this.go(this.top - 1); }
-            case "down", "enter" { this.go(this.top + 1); }
+            case "up", "k" { this.go(this.top - 1); }
+            case "down", "j", "enter" { this.go(this.top + 1); }
             case "pageUp" { this.go(this.top - this.height); }
             case "pageDown", " " { this.go(this.top + this.height); }
             case "ctrl+u" { this.go(this.top - math.floor(this.height / 2)); }
@@ -581,7 +625,8 @@ class Tabs extends App {
         }
     }
 
-    view() {
+    // The tabs, and `page` in a window that hangs from them.
+    view(page = null) {
         const edge = borders().rounded;
         const tab = { borderColor: this.color, padding: [0, 1] };
         const closed = style({ ...tab, border: { ...edge, bottomLeft: "┴", bottomRight: "┴" } });
@@ -589,7 +634,13 @@ class Tabs extends App {
         const all = row(this.names.map((name, place) => if (place == this.at) { open(name); } else { closed(name); }));
         const rest = math.max(1, (this.width ?? width()) - measure(all) - 1);
         const line = style({ color: this.color });
-        return row([line("─"), all, line("─".repeat(rest))], { align: "bottom" });
+        const [start, end] = if (page == null) { ["─", "─"]; } else { ["╭", "╮"]; };
+        const tabs = row([line(start), all, line("─".repeat(rest - 1) + end)], { align: "bottom" });
+        if (page == null) { return tabs; }
+        const { left, right, bottom, bottomLeft, bottomRight } = edge;
+        const sides = { left: left, right: right, bottom: bottom, bottomLeft: bottomLeft, bottomRight: bottomRight };
+        const pane = style({ width: measure(tabs), padding: [0, 1], borderColor: this.color, border: sides });
+        return column([tabs, pane(page)]);
     }
 }
 
@@ -675,17 +726,36 @@ class TextArea extends App {
     private at = 0;
     private top = 0;
     private numbers;
+    // How many lines it has at least and at most, if it grows with its text.
+    private least = null;
+    private most = null;
 
     constructor(options = {}) {
-        expectOptions("new TextArea()", options, { text: "string", placeholder: "string", width: "size", height: "size", numbers: "boolean" });
+        expectOptions("new TextArea()", options, {
+            text: "string",
+            placeholder: "string",
+            width: "size",
+            height: "size",
+            numbers: "boolean",
+            grow: "size",
+            isFocused: "boolean",
+        });
+        this.isFocused = options.isFocused ?? true;
         this.width = options.width ?? math.min(60, width());
         this.height = options.height ?? 6;
         this.placeholder = options.placeholder ?? "";
         this.numbers = options.numbers ?? false;
+        if (options.grow != null) {
+            this.least = this.height;
+            this.most = math.max(options.grow, this.height);
+        }
         this.change(options.text ?? "");
     }
 
     get text() { return this.lines.join("\n"); }
+    // The line and the column that the cursor is in, counted from zero.
+    get row() { return this.line; }
+    get column() { return this.at; }
 
     change(text) {
         this.lines = text.split("\n");
@@ -794,6 +864,7 @@ class TextArea extends App {
     }
 
     view() {
+        if (this.most != null) { this.height = math.max(this.least, math.min(this.most, this.seen().length())); }
         const block = style({ width: this.width, height: this.height });
         if (this.text == "" and this.placeholder != "") {
             return block(new TextField({ placeholder: this.placeholder, isFocused: this.isFocused }).view());

@@ -1734,21 +1734,25 @@ and one that is out of range or no known word a `Value` error.
 | `blend(colors, count)` | 2 | A list of so many colours, as `"#rrggbb"`, from the first to the last of at least two. They are mixed as eyes see them (Oklab), as in `gradient()`. |
 | `borders` (property) | — | A map with the characters of each border that has a name, in the form that `border` takes. |
 | `box(content, options?)` | 1–2 | A line around something: `style()` with `border: "rounded"` and `padding: [0, 1]` unless they are given. |
-| `bullets(items, options?)` | 1–2 | A line for each item. A list inside it belongs to the item before it. Options: `numbered`, `marker` (`"•"`, or a function that gets the item), `color` of the markers. |
+| `bullets(items, options?)` | 1–2 | A line for each item. A list inside it belongs to the item before it. Options: `numbered` (`true` or `"roman"`), `marker` (`"•"`, or a function that gets the item), `color` of the markers. A marker that has a colour keeps it, and one with several lines goes on beside the item. |
 | `code(text)` | 1 | A program in Ghost, in the colours of reports. |
+| `colors` (property) | — | How many colours the terminal has: 16777216, 256, 16 or 0. |
 | `column(blocks, options?)` | 1–2 | Blocks below each other, without those that are `null`. Options: `gap`, `align` (`"left"`, `"center"`, `"right"`). |
-| `gradient(text, colors)` | 2 | A text whose colour goes from one to the next of at least two. |
+| `gradient(text, colors, options?)` | 2–3 | A text whose colour goes from one to the next of at least two. Option: `angle` in degrees (0: from left to right; 90: from top to bottom), for which a line counts as twice as high as a column is wide. |
 | `height` (property) | — | How many lines the terminal has, or 24. |
+| `isDark` (property) | — | Whether what is behind the letters is dark. `COLORFGBG` says it, or the terminal is asked and has 300 ms to answer; `true` if nobody knows. |
 | `markdown(text, options?)` | 1–2 | Headings, paragraphs, lists, tasks, quotes, tables, code, links and rules. Option: `width` (80, or that of the terminal if it is less). |
 | `measure(text)` | 1 | How many columns the widest line takes up. |
 | `meter(share, options?)` | 1–2 | A bar that is filled to a part from 0 to 1; anything else is a `Value` error. Options: `width` with the label (40, or that of the terminal if it is less), `color` (a list blends), `label` (the percentage, rounded down). |
+| `notify(text)` | 1 | Has the desktop show a text (OSC 9). Nothing happens without a terminal. |
 | `overlay(under, over, options?)` | 2–3 | Something in front of something else. Options: `align` and `vertical` (`"center"`), or `column` and `row`, from 0. Of a wide letter that is half covered nothing is seen. |
+| `pixels(rows)` | 1 | A picture from a list of rows, which are lists of colours or `null` for nothing. Two rows are one line. Without colours, ` ░▒▓█` say how light they are. |
 | `row(blocks, options?)` | 1–2 | Blocks beside each other, without those that are `null`. Options: `gap`, `align` (`"top"`, `"center"`, `"bottom"`). |
 | `sparkline(numbers)` | 1 | How numbers go up and down, in one line. `null` is a gap. |
 | `strip(text)` | 1 | The text without styles. |
-| `style(options)` | 1 | A function that gives a text a look. Options for letters: `color`, `background`, `bold`, `dim`, `italic`, `underline`, `strike`, `reverse`. Inside each other, the inner one has the last word. Any other option makes a block (below). |
-| `table(rows, options?)` | 1–2 | Rows that are maps or lists. Options: `columns` (a list of names, which are the keys if rows are maps, or a map with a name for each key), `border` (a name) and `borderColor`, `lines` between rows, `width`. Columns with only numbers are at the right. |
-| `tree(value)` | 1 | A map as branches, with maps and lists in it as branches of those. |
+| `style(options)` | 1 | A function that gives a text a look. Options for letters: `color`, `background`, `bold`, `dim`, `italic`, `underline`, `strike`, `reverse`, and `cursor` (`true`, `"block"`, `"underline"`, `"bar"`), which puts the cursor of the terminal on the first letter while an app runs; `blink` says whether that one blinks. Inside each other, the inner one has the last word. Any other option makes a block (below). |
+| `table(rows, options?)` | 1–2 | Rows that are maps or lists. Options: `columns` (a list of names, which are the keys if rows are maps, or a map with a name for each key), `border` (a name) and `borderColor`, `lines` between rows, `width`, `fill` (as wide as `width` even if it needs less), `style(value, column, row)`, which answers options for letters and `align` or `null`; `row` counts from 0 and is `null` for the names. Columns with only numbers are at the right. |
+| `tree(value, options?)` | 1–2 | A map as branches, with maps and lists in it as branches of those. Options: `color` of the branches, or a function that gets what they are below, and `marks`, a map with `item`, `last`, `down` and `gap`. |
 | `truncate(text, width)` | 2 | Each line cut to a width, with `…` at the end of one that was longer. |
 | `width` (property) | — | How many columns the terminal has, or 80. |
 | `wrap(text, width)` | 2 | Lines broken between words, or inside one that is longer than the width. |
@@ -1767,11 +1771,12 @@ The options of `style()` that make a block, from the inside out:
 - `border` is `"rounded"`, `"square"`, `"thick"`, `"double"`, `"ascii"`, `"none"`, or a map with a character
   for `top`, `right`, `bottom`, `left`, `topLeft`, `topRight`, `bottomLeft` and `bottomRight`. A side that
   is not in it is not drawn, and a corner that is not is as the line it belongs to. `borderColor` is
-  its colour; without one it is dim. `title` goes into the line at the top, if there is one.
+  its colour, or a list of them that go around it, turned by `borderTurn` from 0 to 1; without
+  one it is dim. `title` goes into the line at the top, if there is one.
 
 A colour is one of the sixteen of the terminal (`black`, `red`, `green`, `yellow`, `blue`,
 `magenta`, `cyan`, `white`, `gray`, and `brightRed` to `brightWhite`), `orange`, `pink`,
-`purple`, `teal`, or a mix such as `"#ff7eb6"` or `"#f7b"`. A terminal with fewer colours gets
+`purple`, `teal`, a mix such as `"#ff7eb6"` or `"#f7b"`, or a number from 0 to 255. A terminal with fewer colours gets
 the nearest it has. There are no styles where the output is not a terminal, with `NO_COLOR`,
 in a page that a server answers, and under `ghost test`.
 
@@ -1780,12 +1785,12 @@ cases. Options are checked as above.
 
 | Method/Property | Arity | Behavior |
 |---|---|---|
-| `App` | — | The abstract class of an app. `view()` has to be there; `start()`, `key(key)`, `paste(text)`, `mouse(event)`, `resize(width, height)` and `interrupt()` can be, and may be `async`. It has `quit(answer?)`, `every(milliseconds, work)` and `isRunning`. |
+| `App` | — | The abstract class of an app. `view()` has to be there; `start()`, `key(key)`, `paste(text)`, `mouse(event)`, `resize(width, height)`, `focused(isFocused)`, `release(key)` and `interrupt()` can be, and may be `async`. It has `quit(answer?)`, `every(milliseconds, work)`, `window(options)`, `suspend()` and `isRunning`. |
 | `ask(question, options?)` | 1–2 | A promise of a text, or `null` after escape. Options: `default`, `text`, `placeholder`, `secret`, `check` (a function that gets the text and answers what is wrong or `null`; it may be `async`). |
 | `choose(question, items, options?)` | 2–3 | A promise of one of a list, or of a key of a map whose values are shown; `null` after escape. Options: `many` (the answer is a list, in the order of the items), `height` (8). Nothing to choose from is a `Value` error. |
 | `confirm(question, options?)` | 1–2 | A promise of a boolean, `false` after escape. Option: `default` (`true`). |
 | `progress(items, title?)` | 1–2 | A generator of what is in a list or a generator, which shows how far a loop has got. |
-| `run(app, options?)` | 1–2 | A promise of what the app gave to `quit()`. Options: `fullScreen`, `mouse`, `keep` (`true`: the last picture stays). Rejected if anything in the app fails. An app that runs already is a `Value` error. |
+| `run(app, options?)` | 1–2 | A promise of what the app gave to `quit()`. Options: `fullScreen`, `mouse`, `releases` (kitty's keyboard protocol), `title`, `color` and `background` of the terminal, `progress` (0 to 1, or `true`; OSC 9;4), all of which `app.window()` changes and the end undoes, and `keep` (`true`: the last picture stays). Rejected if anything in the app fails. An app that runs already is a `Value` error. |
 | `simulate(app, options?)` | 1–2 | A `Simulation` of a terminal, for tests, with an app or a function without parameters in it. Options: `width` (80), `height` (24). It has `press(...keys)`, `type(text)`, `paste(text)`, `click(column, row)` and `resize(width, height)`, which are `async` and throw what fails in the app, and `text`, `answer`, `isRunning`, `width` and `height`. There is one at a time. |
 | `spin(title, work)` | 2 | A spinner until a promise, or what a function answers, has settled; then the same as that. |
 
@@ -1796,17 +1801,17 @@ but `keyHelp` is a class that extends `App`, and can be run or be a part of anot
 |---|---|---|
 | `FilePicker(options?)` | `folder` (`"."`), `endings`, `hidden`, `height` (10) | Answers the path of a file, or `null` after escape. `file`, `folder`. A folder that can't be opened is a `System` error of `new`, and shown afterwards. |
 | `keyHelp(keys, options?)` | `full` (a line for each), `width` | A function: the keys of a map and what they do. |
-| `List(items, options?)` | `height` (8), `search`, `many`, `draw(item, isHere)` | `item`, `chosen`, `labels`, `words`, `at`, `go(place)`, `toggle()`, `change(items)`. It can be empty. |
+| `List(items, options?)` | `height` (8), `search`, `many`, `pages`, `draw(item, isHere)` | `item`, `chosen`, `labels`, `words`, `at`, `go(place)`, `toggle()`, `change(items)`. It can be empty. |
 | `Motion(value?, options?)` | `time` (400), `ease` (`"inOut"`, `"linear"`, `"in"`, `"out"`, `"spring"`) | `value`, `goal`, `isMoving`, `to(number)`, `jump(number)`. Where it is follows from the time alone; on a new way it starts from where it is, and a spring also as fast as it was. |
 | `Pages(items, options?)` | `size` (10), `numbers` | `items` of the open page, `count`, `at`, `go(page)`, `change(items)`. |
 | `Spinner(options?)` | `kind` (`"dots"`), `title`, `color`, `frames`, `time` | |
 | `Stopwatch()` | | `time`, `isGoing`, `start()`, `stop()`, `reset()`. |
 | `Table(rows, options?)` | Those of `table()`, `height` (8) | `item`, `at`, `go(place)`, `change(rows)`. |
-| `Tabs(names, options?)` | `width`, `color` | `name`, `at`. |
-| `TextArea(options?)` | `text`, `placeholder`, `width` (60), `height` (6), `numbers` | `text`, `isFocused`, `change(text)`, `write(text)`. |
+| `Tabs(names, options?)` | `width`, `color` | `name`, `at`, `view(page?)`, which hangs a page below them. |
+| `TextArea(options?)` | `text`, `placeholder`, `width` (60), `height` (6), `grow` (the height it may get to), `numbers`, `isFocused` | `text`, `row`, `column`, `isFocused`, `change(text)`, `write(text)`. |
 | `TextField(options?)` | `text`, `placeholder`, `secret`, `width`, `limit`, `suggestions`, `isFocused` | `text`, `cursor`, `change(text)`, `write(text)`. Tab, right or end take the suggestion that is shown. |
 | `Timer(milliseconds)` | | `left`, `isOver`, `isGoing`, `start()`, `stop()`, `reset()`. Answers whether it got to the end. |
-| `Viewport(text?, options?)` | `width`, `height` (12), `bar` (`true`) | `top`, `last`, `share`, `go(line)`, `change(text)`, `resize(width, height)`. |
+| `Viewport(text?, options?)` | `width`, `height` (12), `bar` (`true`), `numbers` | `top`, `last`, `share`, `go(line)`, `change(text)`, `resize(width, height)`. |
 
 - A part that moves asks for the next picture while `view()` is called, so an app that shows it is
   drawn again without `every()`, and one that does not costs nothing.
@@ -1820,6 +1825,7 @@ but `keyHelp` is a class that extends `App`, and can be run or be a part of anot
 - Ctrl-C calls `interrupt()`, which ends the program with status 130 unless the app has its own.
 - What the program prints meanwhile goes above the app, or comes after it with `fullScreen`.
 - The terminal is as it was before a report is printed, and whenever the program ends.
+- Keys come from the terminal of the output if the input is something else.
 - Without a terminal, `run()` is a `System` error, a question writes itself and reads a line,
   `progress()` shows nothing and `spin()` only its title. At the end of the input `ask()` answers its
   `default` or `null`, `choose()` `null` and `confirm()` `false`.

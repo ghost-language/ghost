@@ -84,6 +84,10 @@ pub(crate) struct Look {
     vertical: Side,
     /// What is in the room that is left over, again and again.
     fill: Line,
+    /// The colours that the line goes through, if there are several, and how much of the way
+    /// round it begins.
+    blend: Vec<Color>,
+    turn: f64,
 }
 
 const MARKS: [(&str, u8); 6] = [
@@ -96,10 +100,11 @@ const MARKS: [(&str, u8); 6] = [
 ];
 
 /// The options that make a block.
-const BLOCK: [&str; 11] = [
+const BLOCK: [&str; 12] = [
     "align",
     "border",
     "borderColor",
+    "borderTurn",
     "fill",
     "fillColor",
     "height",
@@ -110,13 +115,57 @@ const BLOCK: [&str; 11] = [
     "width",
 ];
 
+/// The options that are about letters.
+pub(super) const LETTERS: [&str; 10] = [
+    "background",
+    "blink",
+    "bold",
+    "color",
+    "cursor",
+    "dim",
+    "italic",
+    "reverse",
+    "strike",
+    "underline",
+];
+
+const CURSORS: [(&str, u8); 3] = [("block", 1), ("underline", 3), ("bar", 5)];
+
+/// Reads the options that are about letters.
+pub(super) fn letters(machine: &mut Machine, options: &Options) -> Outcome<Style> {
+    let mut text = Style {
+        color: options.color(machine, "color")?,
+        background: options.color(machine, "background")?,
+        ..Style::default()
+    };
+    for (name, mark) in MARKS {
+        if options.boolean(machine, name)? {
+            text.marks |= mark;
+        }
+    }
+    let blinks = options.boolean(machine, "blink")?;
+    text.cursor = match options.get(machine, "cursor") {
+        None | Some(Value::Bool(false)) => 0,
+        // However it is where the reader is at home.
+        Some(Value::Bool(true)) => 1,
+        Some(_) => {
+            let shape = options.choice(machine, "cursor", &CURSORS)?.unwrap_or(1);
+            1 + shape + u8::from(!blinks)
+        }
+    };
+    Ok(text)
+}
+
 const KNOWN: &[&str] = &[
     "align",
     "background",
+    "blink",
     "bold",
     "border",
     "borderColor",
+    "borderTurn",
     "color",
+    "cursor",
     "dim",
     "fill",
     "fillColor",
@@ -135,26 +184,22 @@ const KNOWN: &[&str] = &[
 impl Look {
     fn read(machine: &mut Machine, args: Args, index: usize, is_box: bool) -> Outcome<Look> {
         let options = Options::new(machine, args, index, KNOWN)?;
-        let mut text = Style {
-            color: options.color(machine, "color")?,
-            background: options.color(machine, "background")?,
-            marks: 0,
-        };
-        for (name, mark) in MARKS {
-            if options.boolean(machine, name)? {
-                text.marks |= mark;
-            }
-        }
+        let text = letters(machine, &options)?;
         let is_block = is_box || BLOCK.iter().any(|name| options.get(machine, name).is_some());
         let frame = match frame(machine, &options)? {
             Some(frame) => frame,
             None if is_box => ROUNDED.map(Frame::from).unwrap_or_default(),
             None => Frame::default(),
         };
-        let line = match options.color(machine, "borderColor")? {
-            None => Style { background: text.background, ..LINES },
-            color => Style { color, background: text.background, marks: 0 },
+        let mut blend = options.colors(machine, "borderColor")?;
+        let line = match blend[..] {
+            [] => Style { background: text.background, ..LINES },
+            [color, ..] => {
+                Style { color: Some(color), background: text.background, ..Style::default() }
+            }
         };
+        blend.truncate(if blend.len() > 1 { blend.len() } else { 0 });
+        let turn = options.decimal(machine, "borderTurn")?.unwrap_or(0.0).rem_euclid(1.0);
         let title = match options.get(machine, "title") {
             Some(title) => machine.block(args, title)?.swap_remove(0),
             None => Line::new(),
@@ -180,6 +225,8 @@ impl Look {
             align: options.choice(machine, "align", &ACROSS)?.unwrap_or(Side::Start),
             vertical: options.choice(machine, "vertical", &DOWN)?.unwrap_or(Side::Start),
             fill,
+            blend,
+            turn,
         })
     }
 
@@ -187,7 +234,8 @@ impl Look {
     fn blank(&self) -> Style {
         let is_reversed = self.text.marks & Style::REVERSE != 0;
         let color = self.text.color.filter(|_| is_reversed);
-        Style { color, background: self.text.background, marks: self.text.marks & Style::REVERSE }
+        let marks = self.text.marks & Style::REVERSE;
+        Style { color, background: self.text.background, marks, cursor: 0 }
     }
 
     /// Fills a line up to a width.
@@ -286,6 +334,42 @@ impl Look {
         }
         if let Some(bottom) = bottom {
             lines.push(across(bottom, bottom_left, bottom_right, Line::new()));
+        }
+        if !self.blend.is_empty() {
+            let frame = [top, right, bottom, left].map(|side| usize::from(side.is_some()));
+            self.color_round(lines, wide + frame[1] + frame[3], frame);
+        }
+    }
+
+    /// Gives the lines around it their colours, as a clock goes from the top left.
+    fn color_round(&self, lines: &mut [Line], wide: usize, [top, right, bottom, left]: [usize; 4]) {
+        let high = lines.len();
+        let round = (2 * (wide + high)).saturating_sub(4).max(1);
+        let title = Style { background: self.text.background, ..Style::default() };
+        for (row, line) in lines.iter_mut().enumerate() {
+            let is_across = row < top || row + bottom >= high;
+            let mut column = 0;
+            for glyph in line {
+                let at = column;
+                column += usize::from(glyph.width);
+                let is_side = at < left || at + right >= wide;
+                // What has another style is the title.
+                let is_line = glyph.style == self.line && glyph.style != title;
+                if !(is_across || is_side) || !is_line {
+                    continue;
+                }
+                let place = if row == 0 {
+                    at
+                } else if at + 1 >= wide {
+                    wide - 1 + row
+                } else if row + 1 == high {
+                    2 * wide + high - 3 - at
+                } else {
+                    round - row
+                };
+                let share = (place as f64 / round as f64 + self.turn).fract();
+                glyph.style.color = Some(mix_at(&self.blend, share));
+            }
         }
     }
 
@@ -414,7 +498,12 @@ pub(super) fn blend(machine: &mut Machine, args: Args) -> Outcome {
 
 /// The colour at one of some steps from the first to the last.
 pub(super) fn mix(colors: &[Color], at: usize, last: usize) -> Color {
-    let place = at as f64 / last.max(1) as f64 * (colors.len() - 1) as f64;
+    mix_at(colors, at as f64 / last.max(1) as f64)
+}
+
+/// The colour after some part of the way from the first to the last.
+pub(super) fn mix_at(colors: &[Color], share: f64) -> Color {
+    let place = share.clamp(0.0, 1.0) * (colors.len() - 1) as f64;
     let from = (place as usize).min(colors.len() - 2);
     let far = place - from as f64;
     if far == 0.0 || far == 1.0 {
@@ -503,4 +592,50 @@ pub(super) fn meter(machine: &mut Machine, args: Args) -> Outcome {
         line.extend(label);
     }
     machine.draw(&[line])
+}
+
+/// `pixels(rows)`: a picture made of colours. Each letter shows two of them, one above the other.
+pub(super) fn pixels(machine: &mut Machine, args: Args) -> Outcome {
+    let rows = machine.list(args, 0)?.snapshot();
+    let wrong = |value: Value| {
+        let got = format!("one with {} in it", value.described());
+        args.refuse_for(0, "a list with a list of colors for each row", &got, value)
+    };
+    let part = crate::fault::Part::Argument(0);
+    let mut picture = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Value::List(row) = row else { return Err(wrong(row)) };
+        check_size(args, picture.len() + 1, row.len())?;
+        let colors = row.snapshot().into_iter().map(|color| match color {
+            Value::Null => Ok(None),
+            color => super::color_of(args, part, color).map(Some),
+        });
+        picture.push(colors.collect::<Outcome<Vec<_>>>()?);
+    }
+    let has_styles = machine.has_styles();
+    let lines = picture.chunks(2).map(|rows| {
+        let below = rows.get(1).map_or(&[][..], |row| &row[..]);
+        let at = |row: &[Option<Color>], column: usize| row.get(column).copied().flatten();
+        let columns = 0..rows[0].len().max(below.len());
+        let glyphs = columns.map(|column| {
+            let (above, below) = (at(&rows[0], column), at(below, column));
+            if !has_styles {
+                // Darker and lighter is all that is left.
+                let light = |color: Option<Color>| color.map_or(0.0, |color| seen(color)[0]);
+                let light = (light(above) + light(below)) / 2.0;
+                let character = [' ', '░', '▒', '▓', '█'][(light * 4.0).round().min(4.0) as usize];
+                return Glyph { character, width: 1, style: Style::default() };
+            }
+            let (character, color, background) = match (above, below) {
+                (None, None) => (' ', None, None),
+                (None, below) => ('▄', below, None),
+                (above, below) => ('▀', above, below),
+            };
+            let style = Style { color, background, ..Style::default() };
+            Glyph { character, width: 1, style }
+        });
+        glyphs.collect::<Line>()
+    });
+    let lines: Vec<Line> = lines.collect();
+    machine.draw(&lines)
 }

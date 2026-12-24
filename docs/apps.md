@@ -179,6 +179,8 @@ be `async`: the app goes on answering keys while one waits.
 | `paste(text)` | A text was pasted |
 | `mouse(event)` | The mouse did something, if `run()` was asked for it |
 | `resize(width, height)` | The terminal has another size |
+| `focused(isFocused)` | Its window has the keyboard now, or has it no more |
+| `release(key)` | A key was let go, if `run()` was asked for it and the terminal can tell |
 | `interrupt()` | Ctrl-C was pressed. If the app has no such method, the program ends |
 
 And these it has already:
@@ -187,6 +189,8 @@ And these it has already:
 |---|---|
 | `quit(answer)` | Ends the app |
 | `every(milliseconds, work)` | Calls a function again and again until the app ends |
+| `window(options)` | Changes what `run()` was told, such as `{ fullScreen: true }` |
+| `suspend()` | Gives the terminal back to the shell until somebody writes `fg` |
 | `isRunning` | Whether it runs |
 
 `run()` takes these options:
@@ -195,7 +199,34 @@ And these it has already:
 |---|---|
 | `fullScreen` | Uses the whole terminal, and gives back what was on it afterwards |
 | `mouse` | Calls `mouse()` with `action`, `button`, `column` and `row` |
+| `title` | The title of the window |
+| `color`, `background` | The colours of the terminal itself |
+| `progress` | How far the program has got, from 0 to 1, for terminals that show it beside their name or in the dock. `true` if nobody knows |
+| `releases` | Calls `release()` too, and tells apart keys that are the same without it, such as `ctrl+i` and `tab` |
 | `keep` | `false` takes the app away once it ends. Otherwise the last of it stays |
+
+All of it is as it was once the app has ended. While it runs, `this.window()` takes the same options but
+for `keep`:
+
+```ghost
+import { App, run } from "ghost:terminal";
+
+class Build extends App {
+    private share = 0;
+
+    start() {
+        this.every(100, () => {
+            this.share += 0.05;
+            this.window({ title: `Building ${(this.share * 100).round()}%`, progress: this.share.clamp(0, 1) });
+            if (this.share >= 1) { this.quit(); }
+        });
+    }
+
+    view() { return "Building"; }
+}
+
+async function build() { await run(new Build(), { title: "Building" }); }
+```
 
 What `console.log()` prints goes above the app. With `fullScreen` it comes once the app has ended.
 If anything fails, the terminal is given back before the report is printed.
@@ -206,6 +237,18 @@ A key is called what it writes: `"a"`, `"A"`, `"?"`, `" "`. The others are `ente
 `backspace`, `delete`, `insert`, `up`, `down`, `left`, `right`, `home`, `end`, `pageUp`, `pageDown`
 and `f1` to `f12`. `ctrl+`, `alt+` and `shift+` go before them, in that order: `"ctrl+s"`,
 `"alt+left"`, `"shift+tab"`.
+
+### The cursor
+
+An app has no cursor of its own, and a `TextField` draws one. For the real one, which the terminal
+shows and lets blink, give it to a letter: `style({ cursor: "bar" })(" ")`. It is `"block"`, `"underline"`,
+`"bar"`, or `true` for the one the reader has chosen, and `blink` says whether it blinks. There is one, so
+only the first is seen.
+
+### Input from another program
+
+Keys come from the terminal even if the input does not. So `git log | ghost view.gs` can read all of its
+input and then run an app about it. `examples/terminal/apps/pipe.gs` does that.
 
 ### Apps in apps
 
@@ -265,6 +308,9 @@ await screen.press("q", "y");
 console.log(screen.isRunning);
 // false
 ```
+
+`examples/terminal/apps` has the examples of Bubble Tea, written in Ghost: from a countdown to
+windows that can be dragged around.
 
 ## Testing
 

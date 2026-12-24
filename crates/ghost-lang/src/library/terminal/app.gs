@@ -15,6 +15,10 @@ abstract class App {
     paste(text) {}
     mouse(event) {}
     resize(width, height) {}
+    // Only if `run()` is asked for it, and the terminal can tell.
+    release(key) {}
+    // Whether the window has the keyboard now.
+    focused(isFocused) {}
     interrupt() { if (isPlayed()) { simulation.stop(); } else { interrupt(); } }
 
     get isRunning() { return entryOf(this) != null; }
@@ -26,6 +30,12 @@ abstract class App {
         end(entry);
         entry.done.resolve(answer);
     }
+
+    // Changes what `run()` was told: the title of the window, whether it takes all of it.
+    window(options) { change(options); }
+
+    // Gives the terminal back to the shell, until somebody asks for the program again.
+    suspend() { if (this.isRunning and !isPlayed()) { suspend(); } }
 
     every(milliseconds, work) {
         const entry = entryOf(this);
@@ -77,6 +87,8 @@ async function tell(app, kind, given) {
             case "paste" { await app.paste(given[0]); }
             case "mouse" { await app.mouse(given[0]); }
             case "resize" { await app.resize(given[0], given[1]); }
+            case "release" { await app.release(given[0]); }
+            case "focused" { await app.focused(given[0]); }
             case "over" { await app.interrupt(); }
         }
     } catch (error) {

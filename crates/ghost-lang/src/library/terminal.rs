@@ -34,14 +34,16 @@ pub(super) const METHODS: Functions = &[
     ("bullets", "bullets()", Arity(1, 2), bullets),
     ("code", "code()", Arity(1, 1), code),
     ("column", "column()", Arity(1, 2), column),
-    ("gradient", "gradient()", Arity(2, 2), gradient),
+    ("gradient", "gradient()", Arity(2, 3), gradient),
     ("markdown", "markdown()", Arity(1, 2), markdown::markdown),
     ("measure", "measure()", Arity(1, 1), |machine, args| {
         let lines = machine.block(args, machine.argument(args, 0))?;
         Ok(Value::Integer(styled::widest(&lines) as i64))
     }),
     ("meter", "meter()", Arity(1, 2), look::meter),
+    ("notify", "notify()", Arity(1, 1), live::notify),
     ("overlay", "overlay()", Arity(2, 3), look::overlay),
+    ("pixels", "pixels()", Arity(1, 1), look::pixels),
     ("row", "row()", Arity(1, 2), row),
     ("sparkline", "sparkline()", Arity(1, 1), chart::sparkline),
     ("strip", "strip()", Arity(1, 1), |machine, args| {
@@ -56,7 +58,7 @@ pub(super) const METHODS: Functions = &[
     }),
     ("style", "style()", Arity(1, 1), look::style),
     ("table", "table()", Arity(1, 2), table::table),
-    ("tree", "tree()", Arity(1, 1), tree),
+    ("tree", "tree()", Arity(1, 2), tree),
     ("truncate", "truncate()", Arity(2, 2), |machine, args| {
         let mut lines = machine.block(args, machine.argument(args, 0))?;
         let width = machine.width_at(args, 1)?;
@@ -97,6 +99,17 @@ pub(super) const PARTS: Properties = &[
 
 pub(super) const PROPERTIES: Properties = &[
     ("borders", look::borders),
+    // How many there are: 16777216, 256, 16 or none.
+    ("colors", |machine| {
+        let count = match machine.palette() {
+            _ if !machine.has_styles() => 0,
+            Palette::Full => 1 << 24,
+            Palette::Many => 256,
+            Palette::Basic => 16,
+        };
+        Ok(Value::Integer(count))
+    }),
+    ("isDark", live::is_dark),
     ("height", |machine| Ok(Value::Integer(machine.screen().1 as i64))),
     ("width", |machine| Ok(Value::Integer(machine.screen().0 as i64))),
 ];
@@ -117,6 +130,8 @@ pub(crate) struct Terminal {
     early: VecDeque<live::Event>,
     /// How large the terminal is that a test plays.
     played: Option<(usize, usize)>,
+    /// Whether what is behind the letters is dark, once the terminal has said so.
+    is_dark: Option<bool>,
     /// When a program first wanted to know how long something takes.
     start: Option<Instant>,
 }
@@ -208,8 +223,11 @@ impl Machine {
             return self.text(styled::write(lines, palette));
         }
         let mut lines = lines.to_vec();
+        // Without colours somebody still has to see where they write.
+        let has_cursor = self.terminal.live.is_some();
         for glyph in lines.iter_mut().flatten() {
-            glyph.style = Style::default();
+            let cursor = if has_cursor { glyph.style.cursor } else { 0 };
+            glyph.style = Style { cursor, ..Style::default() };
         }
         self.text(styled::write(&lines, palette))
     }
@@ -262,10 +280,20 @@ fn check_size(args: Args, lines: usize, width: usize) -> Outcome<()> {
 
 /// The colour with a name.
 fn color_of(args: Args, part: Part, value: Value) -> Outcome<Color> {
-    let Value::String(text) = value else {
-        let message =
-            format!("`{}` expects a color to be a string, got {}", args.name, value.described());
-        return Err(Box::new(Fault::new(Kind::Argument, message).about(part, value)));
+    let text = match value {
+        Value::String(text) => text,
+        Value::Integer(number @ 0..=255) => return Ok(Color::Numbered(number as u8)),
+        Value::Integer(number) => {
+            let message = format!("there is no color {number}");
+            let help = "the colors with a number go from 0 to 255";
+            let fault = Fault::new(Kind::Value, message).with_help(help);
+            return Err(Box::new(fault.about(part, value)));
+        }
+        _ => {
+            let got = value.described();
+            let message = format!("`{}` expects a color to be a string, got {got}", args.name);
+            return Err(Box::new(Fault::new(Kind::Argument, message).about(part, value)));
+        }
     };
     Color::named(&text).ok_or_else(|| {
         let fault = Fault::new(Kind::Value, format!("there is no color {:?}", &**text));
@@ -290,15 +318,28 @@ fn colors(machine: &mut Machine, args: Args, index: usize) -> Outcome<Vec<Color>
     Ok(colors)
 }
 
-/// `gradient(text, colors)`: a text that goes from one colour to the next.
+/// `gradient(text, colors, options)`: a text that goes from one colour to the next.
 fn gradient(machine: &mut Machine, args: Args) -> Outcome {
     let mut lines = machine.block(args, machine.argument(args, 0))?;
     let colors = colors(machine, args, 1)?;
+    let options = Options::new(machine, args, 2, &["angle"])?;
+    let angle = options.decimal(machine, "angle")?.unwrap_or(0.0).to_radians();
     let last = styled::widest(&lines).saturating_sub(1).max(1);
-    for line in &mut lines {
+    // How far from the middle each place is in the direction that the colours go. A line is
+    // twice as high as a letter is wide.
+    let (right, down) = (angle.cos(), angle.sin());
+    let half = [last as f64 / 2.0, lines.len().saturating_sub(1) as f64];
+    let most = (half[0] * right).abs() + (half[1] * down).abs();
+    for (row, line) in lines.iter_mut().enumerate() {
         let mut at = 0;
         for glyph in line {
-            let color = look::mix(&colors, at.min(last), last);
+            let color = if angle == 0.0 {
+                look::mix(&colors, at.min(last), last)
+            } else {
+                let place = [at as f64 - half[0], 2.0 * row as f64 - half[1]];
+                let far = place[0] * right + place[1] * down;
+                look::mix_at(&colors, if most > 0.0 { (far / most + 1.0) / 2.0 } else { 0.0 })
+            };
             glyph.style = glyph.style.over(Style { color: Some(color), ..Style::default() });
             at += usize::from(glyph.width);
         }
@@ -372,10 +413,21 @@ fn bullets(machine: &mut Machine, args: Args) -> Outcome {
     let given = options.get(machine, "marker");
     let asks = matches!(given, Some(Value::Function(_) | Value::Native(_)));
     let marker = match given.filter(|_| !asks) {
-        Some(marker) => machine.block(args, marker)?.swap_remove(0),
-        None => styled::plain("•", Style::default()),
+        Some(marker) => machine.block(args, marker)?,
+        None => vec![styled::plain("•", Style::default())],
     };
-    let is_numbered = options.boolean(machine, "numbered")?;
+    let is_roman = options
+        .get(machine, "numbered")
+        .is_some_and(|numbered| matches!(numbered, Value::String(kind) if &**kind == "roman"));
+    let is_numbered = is_roman
+        || match options.get(machine, "numbered") {
+            None => false,
+            Some(Value::Bool(is_numbered)) => is_numbered,
+            Some(other) => {
+                let is_text = matches!(other, Value::String(_));
+                return Err(options.refuse("numbered", "a boolean or \"roman\"", other, is_text));
+            }
+        };
     let list = machine.list(args, 0)?;
     // The lists that are open, how far each is, and which number is next.
     machine.hold(list.snapshot());
@@ -396,10 +448,18 @@ fn bullets(machine: &mut Machine, args: Args) -> Outcome {
         let margin = *margins.last().expect("each list has one");
         let mut mark = marker.clone();
         if is_numbered {
-            let digits = list.len().to_string().len();
-            mark = styled::plain(&format!("{number:>digits$}."), Style::default());
+            let called = |number: usize| match is_roman {
+                true => roman(number),
+                false => number.to_string(),
+            };
+            // They end below each other.
+            let last = if is_roman { list.len().min(100) } else { 0 };
+            let widest = (0..=last).map(|number| called(number).len()).max().unwrap_or(0);
+            let digits = widest.max(if is_roman { 0 } else { list.len().to_string().len() });
+            let text = format!("{:>digits$}.", called(*number));
+            mark = vec![styled::plain(&text, Style::default())];
         }
-        let mut step = styled::width(&mark) + 1;
+        let mut step = styled::widest(&mark) + 1;
         if let Value::List(inner) = item {
             if !inside.insert(inner.address()) {
                 return Err(fault(Kind::Value, "a list that contains itself can't be drawn"));
@@ -415,19 +475,25 @@ fn bullets(machine: &mut Machine, args: Args) -> Outcome {
             // Each item has a mark of its own.
             let own = machine.call(args, marker, &[item])?;
             machine.hold(vec![item]);
-            mark = machine.block(args, own)?.swap_remove(0);
-            step = styled::width(&mark) + 1;
+            mark = machine.block(args, own)?;
+            step = styled::widest(&mark) + 1;
         }
-        styled::paint(std::slice::from_mut(&mut mark), style);
+        // One that has a colour of its own keeps it as bright as it is.
+        for glyph in mark.iter_mut().flatten() {
+            if glyph.style.color.is_none() {
+                glyph.style = glyph.style.over(style);
+            }
+        }
         let room = limit.saturating_sub(margin + step).max(1);
-        let content = styled::wrap_all(machine.block(args, item)?, room);
-        for (index, mut part) in content.into_iter().enumerate() {
+        let mut content = styled::wrap_all(machine.block(args, item)?, room);
+        // A mark can go on beside the lines below the first.
+        content.resize(content.len().max(mark.len()), Line::new());
+        let mut marks = mark.into_iter();
+        for mut part in content {
             let mut line: Line = styled::blank(margin, Style::default()).collect();
-            if index == 0 {
-                line.append(&mut mark);
-                line.extend(styled::blank(1, Style::default()));
-            } else {
-                line.extend(styled::blank(step, Style::default()));
+            line.append(&mut marks.next().unwrap_or_default());
+            if !part.is_empty() || styled::width(&line) > margin {
+                styled::pad(&mut line, margin + step, Side::Start, Style::default());
             }
             line.append(&mut part);
             lines.push(line);
@@ -436,15 +502,73 @@ fn bullets(machine: &mut Machine, args: Args) -> Outcome {
     machine.draw(&lines)
 }
 
-/// `tree(value)`: a map as branches, with what is in each below it.
+/// A number as the Romans wrote it.
+fn roman(number: usize) -> String {
+    const ONES: [(usize, &str); 13] = [
+        (1000, "M"),
+        (900, "CM"),
+        (500, "D"),
+        (400, "CD"),
+        (100, "C"),
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I"),
+    ];
+    let (mut left, mut text) = (number, String::new());
+    for (value, letters) in ONES {
+        text.push_str(&letters.repeat(left / value));
+        left %= value;
+    }
+    text
+}
+
+/// How the branches of a tree are drawn.
+struct Branches {
+    /// Before an item, before the last one, below an item that others follow, and below the
+    /// last.
+    marks: [String; 4],
+    color: Option<Color>,
+    /// A function that is asked for the colour below each branch.
+    asked: Option<Value>,
+}
+
+/// `tree(value, options)`: a map as branches, with what is in each below it.
 fn tree(machine: &mut Machine, args: Args) -> Outcome {
     let value = machine.argument(args, 0);
     if !matches!(value, Value::Map(_) | Value::List(_)) {
         return Err(args.refuse(0, "a map or a list", value));
     }
+    let options = Options::new(machine, args, 1, &["color", "marks"])?;
+    let given = options.get(machine, "color");
+    let asked = given.filter(|given| matches!(given, Value::Function(_) | Value::Native(_)));
+    let color = if asked.is_some() { None } else { options.color(machine, "color")? };
+    let mut marks = ["├ ", "╰ ", "│ ", "  "].map(String::from);
+    match options.get(machine, "marks") {
+        None => {}
+        Some(Value::Map(_)) => {
+            const NAMES: [&str; 4] = ["down", "gap", "item", "last"];
+            let own = options.inside(machine, "marks", &NAMES)?;
+            for (mark, name) in marks.iter_mut().zip(["item", "last", "down", "gap"]) {
+                if let Some(value) = own.get(machine, name) {
+                    let Value::String(text) = value else {
+                        return Err(own.refuse(name, "a string", value, false));
+                    };
+                    *mark = text.to_string();
+                }
+            }
+        }
+        Some(other) => return Err(options.refuse("marks", "a map", other, false)),
+    }
+    let mut look = Branches { marks, color, asked };
     let mut lines = Vec::new();
     let mut inside = HashSet::new();
-    branches(machine, args, value, &mut Line::new(), true, &mut inside, &mut lines)?;
+    let top = (Value::Null, &mut Line::new());
+    branches(machine, args, value, top, &mut look, &mut inside, &mut lines)?;
     machine.draw(&lines)
 }
 
@@ -455,8 +579,9 @@ fn branches(
     machine: &mut Machine,
     args: Args,
     value: Value,
-    margin: &mut Line,
-    is_top: bool,
+    // What these are below, which is nothing for the first.
+    (above, margin): (Value, &mut Line),
+    look: &mut Branches,
     inside: &mut HashSet<usize>,
     lines: &mut Vec<Line>,
 ) -> Outcome<()> {
@@ -483,6 +608,17 @@ fn branches(
         return Err(fault(Kind::Value, message));
     }
     machine.hold(items.iter().flat_map(|(name, value)| [*name, *value]).collect());
+    let is_top = inside.len() == 1;
+    let before = look.color;
+    if let Some(asked) = look.asked.filter(|_| !is_top) {
+        let color = machine.call(args, asked, &[above])?;
+        machine.hold(vec![color]);
+        if !matches!(color, Value::Null) {
+            look.color = Some(color_of(args, Part::Argument(1), color)?);
+        }
+    }
+    let style =
+        if look.color.is_some() { Style { color: look.color, ..Style::default() } } else { LINES };
     let count = items.len();
     for (index, (name, value)) in items.into_iter().enumerate() {
         let is_last = index + 1 == count;
@@ -499,12 +635,12 @@ fn branches(
             let mut line = margin.clone();
             if !is_top {
                 let mark = match (row, is_last) {
-                    (0, true) => "╰ ",
-                    (0, false) => "├ ",
-                    (_, true) => "  ",
-                    (_, false) => "│ ",
+                    (0, false) => 0,
+                    (0, true) => 1,
+                    (_, false) => 2,
+                    (_, true) => 3,
                 };
-                line.extend(styled::plain(mark, LINES));
+                line.extend(styled::plain(&look.marks[mark], style));
             }
             line.append(&mut part);
             lines.push(line);
@@ -512,13 +648,15 @@ fn branches(
         if has_branches {
             let length = margin.len();
             if !is_top {
-                margin.extend(styled::plain(if is_last { "  " } else { "│ " }, LINES));
+                let mark = &look.marks[if is_last { 3 } else { 2 }];
+                margin.extend(styled::plain(mark, style));
             }
-            branches(machine, args, value, margin, false, inside, lines)?;
+            branches(machine, args, value, (name, margin), look, inside, lines)?;
             margin.truncate(length);
         }
         check_size(args, lines.len(), margin.len())?;
     }
+    look.color = before;
     inside.remove(&address);
     Ok(())
 }

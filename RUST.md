@@ -691,8 +691,10 @@ const count = await run(new Counter());
   `{ ...button, color: "red" }`, and needs no methods to copy or inherit. `color` is always that of
   the text, and `borderColor` that of the line. `examples/gloss.gs` is the example of Lip Gloss.
 - **Colours are mixed in Oklab,** because halfway between two amounts of light looks nothing like it.
-- **Not now:** links that can be clicked, other colours on a light background, and a style for each
-  cell of a table.
+- **Not now:** links that can be clicked.
+- **Tried on Charm's own examples:** `examples/terminal` has those of Lip Gloss and Bubble Tea, written
+  in Ghost, and its README says which are not. What was missing for them is there now, such as a style for
+  each cell of a table, `isDark`, `pixels()`, `app.window()` and `app.suspend()`.
 
 **Questions and programs are built** too: `docs/apps.md` is the page. What was decided:
 

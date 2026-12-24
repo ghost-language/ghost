@@ -24,5 +24,5 @@ console.log(column([
         box(kills, { title: "Kills" }),
         box(column([sparkline(waves), dim("per wave")]), { title: "Enemies" }),
     ], { gap: 1 }),
-    box(next, { title: "To do", color: "teal" }),
+    box(next, { title: "To do", borderColor: "teal" }),
 ], { gap: 1 }));

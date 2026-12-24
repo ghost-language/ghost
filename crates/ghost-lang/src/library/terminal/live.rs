@@ -13,7 +13,7 @@ use crate::machine::wait::{Arrival, Promise};
 use crate::screen::{Manner, Screen};
 use crate::styled::{self, Line};
 use crate::suggest::nearest;
-use crate::tty::{Raw, Reader, Typed};
+use crate::tty::{self, Raw, Reader, Typed};
 use crate::value::{Arity, Gc, Key, Map, Outcome, Value};
 use std::collections::{BTreeSet, VecDeque};
 use std::io::{IsTerminal, Write, stdin, stdout};
@@ -162,6 +162,11 @@ pub(super) const FUNCTIONS: Functions = &[
         machine.close_terminal(stays);
         Ok(Value::Null)
     }),
+    ("change", "app.window()", Arity(1, 1), change),
+    ("suspend", "app.suspend()", Arity(0, 0), |machine, _| {
+        machine.suspend();
+        Ok(Value::Null)
+    }),
     ("draw", "app.view()", Arity(1, 1), draw),
     ("next", "run()", Arity(0, 0), |machine, _| {
         let (value, promise) = machine.new_promise(false);
@@ -206,6 +211,9 @@ const LOOK: Duration = Duration::from_millis(100);
 
 /// After this long an escape is a key, and not the beginning of one.
 const ESCAPE: Duration = Duration::from_millis(25);
+
+/// How long a terminal has to say what its colours are.
+const ANSWER: Duration = Duration::from_millis(300);
 
 /// What an app is told about.
 #[derive(Clone, Debug, PartialEq)]
@@ -537,19 +545,105 @@ fn expect_app(machine: &mut Machine, args: Args) -> Outcome {
     Err(Box::new(fault.about(Part::Argument(0), value)))
 }
 
-fn open(machine: &mut Machine, args: Args) -> Outcome {
-    let options = Options::new(machine, args, 1, &["fullScreen", "mouse", "keep"])?;
-    let manner = Manner {
-        is_full: options.boolean(machine, "fullScreen")?,
-        has_mouse: options.boolean(machine, "mouse")?,
-        is_passive: false,
+/// What `run()` and `app.window()` can say.
+const WINDOW: [&str; 7] =
+    ["background", "color", "fullScreen", "mouse", "progress", "releases", "title"];
+
+/// Reads how an app wants the terminal to be. What it says nothing about stays as it is.
+fn window(machine: &mut Machine, options: &Options, mut manner: Manner) -> Outcome<Manner> {
+    let given = |machine: &mut Machine, name| options.given(machine, name).is_some();
+    if given(machine, "fullScreen") {
+        manner.is_full = options.boolean(machine, "fullScreen")?;
+    }
+    if given(machine, "mouse") {
+        manner.has_mouse = options.boolean(machine, "mouse")?;
+    }
+    if given(machine, "releases") {
+        manner.has_releases = options.boolean(machine, "releases")?;
+    }
+    if given(machine, "title") {
+        manner.title = match options.get(machine, "title") {
+            None => None,
+            Some(Value::String(title)) => Some(title.to_string()),
+            Some(other) => return Err(options.refuse("title", "a string", other, false)),
+        };
+    }
+    for (index, name) in ["color", "background"].into_iter().enumerate() {
+        if given(machine, name) {
+            manner.colors[index] = options.color(machine, name)?;
+        }
+    }
+    if given(machine, "progress") {
+        manner.progress = match options.get(machine, "progress") {
+            // It goes on, and nobody knows for how long.
+            Some(Value::Bool(true)) => Some((3, 0)),
+            None | Some(Value::Bool(false)) => None,
+            Some(value) => match options.decimal(machine, "progress")? {
+                Some(share) if (0.0..=1.0).contains(&share) => {
+                    Some((1, (share * 100.0).round() as u8))
+                }
+                _ => return Err(options.refuse("progress", "a number from 0 to 1", value, true)),
+            },
+        };
+    }
+    Ok(manner)
+}
+
+/// `app.window(options)`: changes what `run()` was told, while the app runs.
+fn change(machine: &mut Machine, args: Args) -> Outcome {
+    let options = Options::new(machine, args, 0, &WINDOW)?;
+    let manner = match &machine.terminal.live {
+        Some(Live { screen: Some(screen), raw: Some(_), .. }) => screen.manner().clone(),
+        // A test plays it, and has nothing to change.
+        _ => Manner::default(),
     };
+    let manner = window(machine, &options, manner)?;
+    let Some(live) = &mut machine.terminal.live else { return Ok(Value::Null) };
+    if live.raw.is_none() {
+        return Ok(Value::Null);
+    }
+    let was_full = std::mem::replace(&mut live.is_full, manner.is_full);
+    let mut out = String::new();
+    if let Some(screen) = &mut live.screen {
+        screen.change(manner, &mut out);
+    }
+    live.is_stirred = true;
+    let is_open = was_full && !live.is_full && !live.printed.is_empty();
+    machine.show_now(&out);
+    if is_open {
+        // What was printed meanwhile has a place now.
+        machine.print_above("");
+    }
+    Ok(Value::Null)
+}
+
+/// `isDark`: whether what is behind the letters is dark.
+pub(super) fn is_dark(machine: &mut Machine) -> Outcome {
+    if let Some(is_dark) = machine.terminal.is_dark {
+        return Ok(Value::Bool(is_dark));
+    }
+    // Some terminals tell every program, as the numbers of two colours.
+    let told = std::env::var("COLORFGBG").ok();
+    let told = told.and_then(|told| told.rsplit(';').next()?.parse::<u8>().ok());
+    if let Some(number) = told {
+        machine.terminal.is_dark = Some(number != 7 && number < 9);
+    } else if machine.is_playable() && machine.has_styles() {
+        machine.ask_background();
+    }
+    Ok(Value::Bool(machine.terminal.is_dark.unwrap_or(true)))
+}
+
+fn open(machine: &mut Machine, args: Args) -> Outcome {
+    let mut known = vec!["keep"];
+    known.extend(WINDOW);
+    let options = Options::new(machine, args, 1, &known)?;
+    let manner = window(machine, &options, Manner::default())?;
     let keeps = options.get(machine, "keep").is_none() || options.boolean(machine, "keep")?;
     // A loop that shows how far it has got makes room.
     machine.close_terminal(true);
-    let raw = if machine.is_interactive() { Raw::new() } else { None };
+    let raw = if machine.is_playable() { Raw::new() } else { None };
     let Some(raw) = raw else {
-        let help = "run the program in a terminal, without sending its input or output elsewhere; \
+        let help = "run the program in a terminal, without sending its output elsewhere; \
                     a test can use `simulate()`";
         let message = "an app can't run without a terminal";
         return Err(Box::new(Fault::new(Kind::System, message).with_help(help)));
@@ -585,6 +679,20 @@ fn step(machine: &mut Machine, args: Args) -> Outcome {
     Ok(Value::Null)
 }
 
+/// `notify(text)`: has the desktop show a text, if the terminal can.
+pub(super) fn notify(machine: &mut Machine, args: Args) -> Outcome {
+    let value = machine.argument(args, 0);
+    let mut text = String::new();
+    machine.write(args, &mut text, value)?;
+    let text: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    if machine.is_playable() && machine.has_styles() {
+        // A number at the beginning would mean something else.
+        let gap = if text.starts_with(|c: char| c.is_ascii_digit()) { " " } else { "" };
+        machine.show_now(&format!("\x1b]9;{gap}{text}\x07"));
+    }
+    Ok(Value::Null)
+}
+
 fn draw(machine: &mut Machine, args: Args) -> Outcome {
     let lines = machine.view(args)?;
     machine.show_lines(lines);
@@ -592,12 +700,73 @@ fn draw(machine: &mut Machine, args: Args) -> Outcome {
 }
 
 impl Machine {
-    /// Whether somebody is there to look and to press keys.
+    /// Whether somebody is there to look and to answer questions.
     pub(super) fn is_interactive(&self) -> bool {
+        self.is_playable() && stdin().is_terminal()
+    }
+
+    /// Whether an app could run. Its keys come from the terminal, whatever the input is.
+    fn is_playable(&self) -> bool {
         self.is_shown()
             && !self.tests.are_wanted()
-            && stdin().is_terminal()
             && std::env::var_os("TERM").is_none_or(|term| term != "dumb")
+    }
+
+    /// Asks the terminal which colour is behind the letters.
+    fn ask_background(&mut self) {
+        const QUESTION: &str = "\x1b]11;?\x07";
+        if self.terminal.live.is_some() {
+            // The answer comes in like a key, and then the app is drawn again.
+            self.terminal.is_dark = Some(true);
+            self.show_now(QUESTION);
+            return;
+        }
+        let Some(raw) = Raw::new() else { return };
+        // Every terminal answers the second question, so nobody waits for the first in vain.
+        self.show_now(&format!("{QUESTION}\x1b[c"));
+        let (mut reader, mut keyboard) = (Reader::new(), Keyboard::default());
+        let (end, mut is_answered) = (Instant::now() + ANSWER, false);
+        while !is_answered && Instant::now() < end {
+            let Typed::Bytes(bytes) = reader.read(end - Instant::now()) else { break };
+            is_answered = bytes.windows(3).any(|part| part == b"\x1b[?") && bytes.contains(&b'c');
+            for input in keyboard.take(&bytes) {
+                match input {
+                    Input::Dark(is_dark) => self.terminal.is_dark = Some(is_dark),
+                    // Somebody who types ahead means the next question.
+                    other => self.terminal.early.push_back(Event::Input(other)),
+                }
+            }
+        }
+        drop(raw);
+        self.terminal.is_dark.get_or_insert(true);
+    }
+
+    /// Lets the shell go on until somebody wants this program again.
+    fn suspend(&mut self) {
+        let mut out = String::new();
+        let Some(live) = &mut self.terminal.live else { return };
+        if live.raw.is_none() {
+            return;
+        }
+        if let Some(screen) = &mut live.screen {
+            screen.leave(true, &mut out);
+        }
+        self.show_now(&out);
+        if let Some(live) = &mut self.terminal.live {
+            // This sets the terminal as it was.
+            live.raw = None;
+        }
+        tty::suspend();
+        let raw = Raw::new();
+        out.clear();
+        if let Some(live) = &mut self.terminal.live {
+            live.raw = raw;
+            live.is_stirred = true;
+            if let Some(screen) = &mut live.screen {
+                screen.return_to(&mut out);
+            }
+        }
+        self.show_now(&out);
     }
 
     /// What an app answers for how it looks.
@@ -615,6 +784,7 @@ impl Machine {
     fn take_terminal(&mut self, manner: Manner, raw: Option<Raw>) {
         let palette = self.palette();
         let mut text = String::new();
+        let is_full = manner.is_full;
         let screen = Screen::new(manner, palette, &mut text);
         self.terminal.live = Some(Live {
             screen: Some(screen),
@@ -627,7 +797,7 @@ impl Machine {
             moves: None,
             drawn: Instant::now(),
             printed: String::new(),
-            is_full: manner.is_full,
+            is_full,
         });
         self.show_now(&text);
     }
@@ -676,7 +846,7 @@ impl Machine {
     pub(crate) fn close_terminal(&mut self, stays: bool) {
         let Some(mut live) = self.terminal.live.take() else { return };
         let mut out = String::new();
-        if let Some(screen) = live.screen.take() {
+        if let Some(mut screen) = live.screen.take() {
             screen.leave(stays, &mut out);
         }
         // Somebody who types ahead means the next question.
@@ -725,6 +895,11 @@ impl Machine {
         if live.waiting.is_none() {
             return false;
         }
+        while let Some(Event::Input(Input::Dark(is_dark))) = live.events.front() {
+            self.terminal.is_dark = Some(*is_dark);
+            live.events.pop_front();
+            live.is_stirred = true;
+        }
         let event = live.events.pop_front();
         if event.is_none() && live.rest().is_none_or(|rest| !rest.is_zero()) {
             return false;
@@ -751,6 +926,9 @@ impl Machine {
         let (name, given) = match event {
             Event::Input(Input::Key(key)) => ("key", vec![self.heap.string(key)]),
             Event::Input(Input::Paste(text)) => ("paste", vec![self.heap.string(text)]),
+            Event::Input(Input::Released(key)) => ("release", vec![self.heap.string(key)]),
+            Event::Input(Input::Focus(is_focused)) => ("focused", vec![Value::Bool(is_focused)]),
+            Event::Input(Input::Dark(_)) => unreachable!("that is heard before"),
             Event::Input(Input::Mouse(mouse)) => ("mouse", vec![self.mouse(&mouse)]),
             Event::Size => {
                 let (width, height) = self.screen();

@@ -258,8 +258,8 @@ console.log(new Spinner().view(), new Spinner({ title: "Saving", kind: "line" })
 t(() => new Spinner({ kind: "zork" })); t(() => new Spinner({ kind: 1 })); t(() => new Spinner({ frames: [] }).view());
 --- out
 ⠋ | Saving x
-value error: `new Spinner()` expects `kind` to be "dots", "line", "points", "pulse", "bounce", "moon" or "globe", got "zork"
-argument error: `new Spinner()` expects `kind` to be "dots", "line", "points", "pulse", "bounce", "moon" or "globe", got a number
+value error: `new Spinner()` expects `kind` to be "dots", "dot", "jump", "line", "points", "pulse", "bounce", "moon", "globe" or "monkey", got "zork"
+argument error: `new Spinner()` expects `kind` to be "dots", "dot", "jump", "line", "points", "pulse", "bounce", "moon", "globe" or "monkey", got a number
 value error: `new Spinner()` expects `frames` to be a list with something in it, got []
 
 === clocks
@@ -409,3 +409,96 @@ console.log(field);
   a
 › b
 hi
+
+=== lists-with-pages
+import { List } from "ghost:terminal";
+const list = new List(["a", "b", "c", "d", "e"], { height: 2, pages: true, draw: (item, isHere) => `${item}\n${isHere}` });
+console.log(list.view());
+list.key("right");
+list.key("j");
+console.log(list.view(), list.item);
+list.key("right");
+list.key("right");
+list.key("k");
+console.log(list.item);
+list.key("left");
+console.log(list.item);
+const searched = new List(["jam", "ham"], { search: true });
+searched.key("j");
+console.log(searched.words, searched.item);
+--- out
+› a
+  true
+  b
+  false
+
+  ● ○ ○
+  c
+  false
+› d
+  true
+
+  ○ ● ○ d
+d
+b
+j jam
+
+=== tabs-with-a-page
+import { Tabs } from "ghost:terminal";
+const tabs = new Tabs(["One", "Two"], { width: 20 });
+tabs.key("right");
+console.log(tabs.view("some words that go on"));
+console.log(new Tabs(["A long name", "Another"], { width: 5 }).view("x"));
+--- out
+ ╭─────╮╭─────╮
+ │ One ││ Two │
+╭┴─────┴┘     └────╮
+│ some words that  │
+│ go on            │
+╰──────────────────╯
+ ╭─────────────╮╭─────────╮
+ │ A long name ││ Another │
+╭┘             └┴─────────┴╮
+│ x                        │
+╰──────────────────────────╯
+
+=== a-viewport-with-numbers
+import { Viewport } from "ghost:terminal";
+const page = new Viewport("one two three\n\nfour", { width: 12, height: 3, bar: false, numbers: true });
+console.log(page.view());
+page.key("j");
+console.log(page.view(), page.top);
+page.key("k");
+console.log(page.top);
+--- out
+1 │ one two 
+  │ three   
+2 │         
+  │ three   
+2 │         
+3 │ four     1
+0
+
+=== a-text-area-that-grows
+import { TextArea } from "ghost:terminal";
+const area = new TextArea({ height: 2, grow: 4, width: 10, isFocused: false });
+const heights = [area.height];
+for (let line in 0..<5) {
+    area.write(`${line}\n`);
+    heights.push(area.height);
+}
+console.log(heights, area.row, area.column);
+area.change("a");
+console.log(area.height, area.row, area.column);
+--- out
+[2, 2, 2, 2, 2, 2] 5 0
+2 0 1
+
+=== spinners-of-every-kind
+import { Spinner } from "ghost:terminal";
+for (let kind in ["dots", "dot", "jump", "line", "points", "pulse", "bounce", "moon", "globe", "monkey"]) {
+    assert new Spinner({ kind: kind }).view() != "";
+}
+try { new Spinner({ kind: "square" }); } catch (error) { console.log(error.message); }
+--- out
+`new Spinner()` expects `kind` to be "dots", "dot", "jump", "line", "points", "pulse", "bounce", "moon", "globe" or "monkey", got "square"

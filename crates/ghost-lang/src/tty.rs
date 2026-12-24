@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-pub(crate) use system::{Raw, Reader};
+pub(crate) use system::{Raw, Reader, suspend};
 
 /// What came of waiting for the keyboard.
 pub(crate) enum Typed {
@@ -22,7 +22,7 @@ fn milliseconds(time: Duration) -> u32 {
 #[cfg(unix)]
 mod system {
     use super::{Duration, Typed, milliseconds};
-    use std::ffi::{c_int, c_short, c_void};
+    use std::ffi::{c_char, c_int, c_short, c_void};
 
     /// How the terminal is set. Every system lays this out in its own way, and only its own
     /// functions look inside, so all that matters here is that it is big enough. The
@@ -50,9 +50,32 @@ mod system {
         fn cfmakeraw(settings: *mut Settings);
         fn poll(files: *mut Poll, count: Count, milliseconds: c_int) -> c_int;
         fn read(file: c_int, into: *mut c_void, size: usize) -> isize;
+        fn ttyname_r(file: c_int, into: *mut c_char, size: usize) -> c_int;
+        fn kill(process: c_int, signal: c_int) -> c_int;
     }
 
-    const INPUT: c_int = 0;
+    /// Where keys come from: the input, or the terminal that the output goes to if something
+    /// else is sent to the input.
+    fn input() -> c_int {
+        use std::io::IsTerminal;
+        use std::os::fd::IntoRawFd;
+        static INPUT: std::sync::OnceLock<c_int> = std::sync::OnceLock::new();
+        *INPUT.get_or_init(|| {
+            if std::io::stdin().is_terminal() {
+                return 0;
+            }
+            let mut name = [0; 256];
+            // SAFETY: there is room for as many bytes as this says.
+            if unsafe { ttyname_r(1, name.as_mut_ptr(), name.len()) } != 0 {
+                return 0;
+            }
+            let end = name.iter().position(|byte| *byte == 0).unwrap_or(0);
+            let bytes: Vec<u8> = name[..end].iter().map(|byte| *byte as u8).collect();
+            let path = String::from_utf8_lossy(&bytes).into_owned();
+            std::fs::File::open(path).map_or(0, IntoRawFd::into_raw_fd)
+        })
+    }
+
     /// Once what was written has been shown.
     const TCSADRAIN: c_int = 1;
     const POLLIN: c_short = 1;
@@ -65,14 +88,14 @@ mod system {
         pub fn new() -> Option<Raw> {
             let mut before = Settings([0; 256]);
             // SAFETY: there is room for the settings of any system.
-            if unsafe { tcgetattr(INPUT, &raw mut before) } != 0 {
+            if unsafe { tcgetattr(input(), &raw mut before) } != 0 {
                 return None;
             }
             let mut raw = before;
             // SAFETY: as above, and they have just been filled in.
             let changed = unsafe {
                 cfmakeraw(&raw mut raw);
-                tcsetattr(INPUT, TCSADRAIN, &raw const raw)
+                tcsetattr(input(), TCSADRAIN, &raw const raw)
             };
             (changed == 0).then_some(Raw(before))
         }
@@ -81,7 +104,7 @@ mod system {
     impl Drop for Raw {
         fn drop(&mut self) {
             // SAFETY: these came from `tcgetattr`.
-            unsafe { tcsetattr(INPUT, TCSADRAIN, &raw const self.0) };
+            unsafe { tcsetattr(input(), TCSADRAIN, &raw const self.0) };
         }
     }
 
@@ -94,7 +117,7 @@ mod system {
         }
 
         pub fn read(&mut self, time: Duration) -> Typed {
-            let mut file = Poll { file: INPUT, wanted: POLLIN, found: 0 };
+            let mut file = Poll { file: input(), wanted: POLLIN, found: 0 };
             // SAFETY: this is one file, and it is there for the whole call.
             let count = unsafe { poll(&raw mut file, 1, milliseconds(time) as c_int) };
             if count <= 0 {
@@ -103,7 +126,7 @@ mod system {
             }
             let mut bytes = vec![0; 4096];
             // SAFETY: there is room for as many bytes as this says.
-            let count = unsafe { read(INPUT, bytes.as_mut_ptr().cast(), bytes.len()) };
+            let count = unsafe { read(input(), bytes.as_mut_ptr().cast(), bytes.len()) };
             match usize::try_from(count) {
                 Ok(0) => Typed::Over,
                 Ok(count) => {
@@ -114,6 +137,18 @@ mod system {
                 Err(_) => Typed::Over,
             }
         }
+    }
+
+    /// Lets the shell go on, until somebody asks for this program again.
+    pub fn suspend() {
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        const SIGTSTP: c_int = 20;
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        const SIGTSTP: c_int = 18;
+        // SAFETY: this only sends a signal, to all that the shell has started with this program.
+        unsafe { kill(0, SIGTSTP) };
+        // Another thread may be the one that hears it, which takes a moment.
+        std::thread::sleep(Duration::from_millis(20));
     }
 
     fn is_interrupted() -> bool {
@@ -161,9 +196,23 @@ mod system {
     /// Keys as other systems send them, and what lets the mouse be told about.
     const ON: u32 = 0x200 | 0x80;
 
+    /// Where keys come from: the input, or the console if something else is sent to that.
     fn input() -> RawHandle {
-        std::io::stdin().as_raw_handle()
+        use std::io::IsTerminal;
+        use std::os::windows::io::IntoRawHandle;
+        static INPUT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        *INPUT.get_or_init(|| {
+            let own = std::io::stdin();
+            if own.is_terminal() {
+                return own.as_raw_handle() as usize;
+            }
+            let console = std::fs::File::options().read(true).write(true).open("CONIN$");
+            console.map_or(own.as_raw_handle() as usize, |file| file.into_raw_handle() as usize)
+        }) as RawHandle
     }
+
+    /// There is no shell here that could go on.
+    pub fn suspend() {}
 
     /// While there is one, the terminal hands over each key and shows nothing by itself.
     pub struct Raw(u32);
@@ -239,6 +288,8 @@ mod system {
 #[cfg(not(any(unix, windows)))]
 mod system {
     use super::{Duration, Typed};
+
+    pub fn suspend() {}
 
     pub struct Raw;
 

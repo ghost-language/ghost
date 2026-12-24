@@ -16,12 +16,17 @@ as `red`, `gray` or `brightBlue`, or a mix such as `"#ff7eb6"`.
 
 ### `style(options: map): function`
 
-A function that gives a text a look. Options are `color`, `background`, `bold`, `dim`, `italic`,
-`underline`, `strike` and `reverse`.
+A function that gives a text a look. Options for its letters are `color`, `background`, `bold`, `dim`, `italic`,
+`underline`, `strike` and `reverse`. Those for its room are `padding`, `margin`, `border`, `borderColor`, `title`,
+`width`, `height`, `align`, `vertical` and `fill`.
 
-### `gradient(text: string, colors: list): string`
+### `gradient(text: string, colors: list, options?: map): string`
 
-A text that goes from one color to the next.
+A text that goes from one color to the next. The option is `angle`.
+
+### `blend(colors: list, count: number): list`
+
+That many colors, from the first to the last.
 
 ### `markdown(text: string, options?: map): string`
 
@@ -50,6 +55,14 @@ Blocks beside each other. Options are `gap` and `align` (`"top"`, `"center"` or 
 
 Blocks below each other. Options are `gap` and `align` (`"left"`, `"center"` or `"right"`).
 
+### `overlay(below, above, options?: map): string`
+
+Something in front of something else. Options are `align`, `vertical`, `column` and `row`.
+
+### `borders: map`
+
+The characters of each border, to make one of your own from.
+
 ### `wrap(text: string, width: number): string`
 
 A text in lines that aren't longer than `width`.
@@ -73,13 +86,21 @@ Rows that are maps or lists. Options are `columns`, `border`, `color`, `lines` a
 A line for each item, with those of a list in it below the one before. Options are `numbered`, `marker` and
 `color`.
 
-### `tree(value: map): string`
+### `tree(value: map, options?: map): string`
 
-A map as branches.
+A map as branches. Options are `color` and `marks`.
 
 ### `bars(amounts: map, options?: map): string`
 
 A bar for each number in a map. Options are `width` and `color`.
+
+### `meter(share: number, options?: map): string`
+
+A part of a whole, from 0 to 1. Options are `width`, `color` and `label`.
+
+### `pixels(rows: list): string`
+
+A picture, from a list of colors for each row. `null` is nothing.
 
 ### `sparkline(numbers: list): string`
 
@@ -126,12 +147,18 @@ Turns a spinner while a function or a promise is at work, and answers what that 
 
 ## Apps
 
-A class that extends `App` is an app, and `TextField` is one that can be a part of others. Both have a page
-of their own.
+A class that extends `App` is an app. `TextField`, `TextArea`, `List`, `Table`, `Viewport`, `Pages`, `Tabs`,
+`FilePicker`, `Spinner`, `Stopwatch`, `Timer` and `Motion` are apps that can be parts of others. Each has a page
+of its own.
 
 ### `run(app: App, options?: map): Promise`
 
-Runs an app until it ends, and answers what it gave to `quit()`. Options are `fullScreen`, `mouse` and `keep`.
+Runs an app until it ends, and answers what it gave to `quit()`. Options are `fullScreen`, `mouse`,
+`title`, `color`, `background`, `progress`, `releases` and `keep`.
+
+### `keyHelp(keys: map, options?: map): string`
+
+Which keys there are and what they do. Options are `full`, for a line for each, and `width`.
 
 ### `simulate(app, options?: map)`
 
@@ -147,7 +174,19 @@ await screen.press("y");
 console.log(screen.answer); // true
 ```
 
-## Its size
+## The terminal itself
+
+### `isDark: boolean`
+
+Whether its background is dark. One that doesn't say counts as dark.
+
+### `colors: number`
+
+How many colors it has: 16777216, 256, 16 or 0.
+
+### `notify(text: string)`
+
+Has the desktop show a message, if the terminal can do that.
 
 ### `width: number`
 

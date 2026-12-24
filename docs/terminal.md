@@ -33,8 +33,9 @@ console.log(good("12 passed"), bad(" 1 failed "));
 
 | Option | |
 |---|---|
-| `color`, `background` | A name, or a mix such as `"#ff7eb6"` |
+| `color`, `background` | A name, a mix such as `"#ff7eb6"`, or a number from 0 to 255 for those that terminals count |
 | `bold`, `dim`, `italic`, `underline`, `strike`, `reverse` | `true` or `false` |
+| `cursor`, `blink` | Where an app wants the cursor of the terminal, in [Apps](apps.md#the-cursor) |
 
 Styles can be inside each other. What the inner one does not say is as the outer one says.
 
@@ -53,6 +54,22 @@ console.log(gradient("G H O S T", ["pink", "purple", "teal"]));
 console.log(blend(["#ff7eb6", "#7d56f4"], 4));
 // ["#ff7eb6", "#d277cd", "#a76ae2", "#7d56f4"]
 ```
+
+A gradient can also cross a text of several lines at an angle: `{ angle: 90 }` goes from the top to the
+bottom, and `45` from one corner to the other.
+
+`isDark` says whether the terminal is dark, and `colors` how many colours it has: 16777216, 256, 16 or
+0. So a program can choose what goes well with either:
+
+```ghost
+import { isDark, style } from "ghost:terminal";
+
+const quiet = style({ color: if (isDark) { "#a0aec0"; } else { "#4a5568"; } });
+console.log(quiet("Nothing has changed."));
+// Nothing has changed.
+```
+
+A terminal that does not say counts as dark.
 
 **Where there is no colour, there is none.** A terminal that shows fewer colours gets the
 nearest it has. In a file, a pipe or a test, a styled text is just the text. `NO_COLOR` turns
@@ -80,7 +97,8 @@ console.log(card("Are you sure?"));
 | `padding` | Room inside. A number is for the lines above and below, with twice as many columns at the sides, which looks the same. `[1, 4]` sets both, and `{ left: 2 }` one side |
 | `margin` | Room outside, said in the same ways |
 | `border` | `"rounded"`, `"square"`, `"thick"`, `"double"`, `"ascii"`, `"none"`, or one of your own |
-| `borderColor` | The colour of the border |
+| `borderColor` | The colour of the border, or a list to go from one to the next around it |
+| `borderTurn` | How far a list of colours is turned, from 0 to 1, which makes it run around |
 | `title` | A text in the line at the top |
 | `width`, `height` | The size with the border, but without the margin. It gets higher if there is more in it |
 | `align` | `"left"`, `"center"` or `"right"` |
@@ -228,6 +246,32 @@ the right.
 | `border`, `borderColor` | The name of a border, and its colour |
 | `lines` | `true` for a line between all rows |
 | `width` | How wide it may be. Text in the widest columns goes on in the next line |
+| `fill` | `true` to be that wide even if it needs less |
+| `style` | A function that is asked how each cell looks |
+
+That function gets the value, the key or name of its column, and the number of its row from 0, or `null`
+for the names at the top. It answers what `style()` takes for letters, and `align`:
+
+```ghost
+import { table } from "ghost:terminal";
+
+const stock = [["Yuzu", 12], ["Citron", 0], ["Pomelo", 3]];
+
+console.log(table(stock, {
+    columns: ["Fruit", "Left"],
+    style: (value, column, row) => {
+        if (row == null) { return { color: "pink", align: "center" }; }
+        if (column == "Left" and value == 0) { return { color: "red", bold: true }; }
+    },
+}));
+// ╭────────┬──────╮
+// │ Fruit  │ Left │
+// ├────────┼──────┤
+// │ Yuzu   │   12 │
+// │ Citron │    0 │
+// │ Pomelo │    3 │
+// ╰────────┴──────╯
+```
 
 ## Lists and trees
 
@@ -268,6 +312,50 @@ console.log(bullets(isDone.keys(), { marker: (name) => isDone[name] ? "✓" : " 
 //   Citron
 // ✓ Pomelo
 ```
+
+`numbered: "roman"` counts `I`, `II`, `III`.
+
+`tree()` has `color` for its branches, which can be a function that gets what they are below, and
+`marks` for other branches:
+
+```ghost
+import { tree } from "ghost:terminal";
+
+const marks = { item: "├── ", last: "└── ", down: "│   ", gap: "    " };
+
+console.log(tree({ src: ["main.gs", { towers: ["arrow.gs"] }] }, { marks: marks }));
+// src
+// ├── main.gs
+// └── towers
+//     └── arrow.gs
+```
+
+## Pictures
+
+`pixels()` takes a list of rows, each a list of colours, and puts two of them above each other in every
+letter. `null` is nothing:
+
+```ghost
+import { pixels } from "ghost:terminal";
+
+const [o, x] = [null, "red"];
+
+console.log(pixels([
+    [o, x, o, x, o],
+    [x, x, x, x, x],
+    [x, x, x, x, x],
+    [o, x, x, x, o],
+    [o, o, x, o, o],
+]));
+```
+
+```text
+▄█▄█▄
+▀███▀
+  ▀
+```
+
+Where there is no colour, darker and lighter letters stand for them.
 
 ## Charts
 
@@ -341,6 +429,13 @@ import "ghost:terminal";
 console.log("=".repeat(terminal.width / 2));
 // ========================================
 ```
+
+These change when somebody changes the size of the window. Write `terminal.width` and not
+`import { width }` in an app: a name that is imported is read once and stays as it was.
+
+`notify("The build is done")` has the desktop show a message, if the terminal can do that.
+
+`examples/terminal/drawing` has the examples of Lip Gloss, written in Ghost.
 
 Questions, progress and whole programs are in [Questions and apps](apps.md), and lists, fields and
 tabs in [Parts of apps](parts.md).

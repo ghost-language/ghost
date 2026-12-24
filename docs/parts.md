@@ -45,6 +45,7 @@ shown.
 | `height` | How many are seen at once, which is 8 if nothing is said |
 | `search` | `true` to leave only what fits when somebody writes |
 | `many` | `true` to choose several, with space |
+| `pages` | `true` to turn pages with left and right, with a dot for each |
 | `draw` | A function that gets an item and whether it is under the mark, and answers what it looks like |
 
 | Member | |
@@ -70,6 +71,9 @@ console.log(list.view());
 console.log(list.chosen);
 // ["Citron"]
 ```
+
+An item can take several lines. Then `height` still counts items. Without `search`, `j` and `k` move as
+the arrows do, and so they do in a table and a viewport.
 
 ## Tables
 
@@ -126,14 +130,15 @@ console.log(town.text);
 | `isFocused` | `false` for one that does not have the keys, and so shows no cursor. It can be changed later |
 
 A field also has `secret` for passwords, `limit` for how long the text can be, and `suggestions`. An
-area has `height`, and `numbers` for numbers beside the lines. Both have `text`, and `change(text)`
+area has `height`, `numbers` for numbers beside the lines, and `grow` for how high it may get as more is
+written. `row` and `column` say where its cursor is. Both have `text`, and `change(text)`
 to put another there.
 
 ## Much to see
 
 `new Viewport(text, options)` shows a part of a long text, and moves with the arrows, `pageUp`,
-`pageDown` and the mouse wheel. It takes `width`, `height`, and `bar: false` to leave out the bar at the
-side. `top` is its first line, `go(line)` moves it and `share` says how far down it is, from 0 to 1.
+`pageDown` and the mouse wheel. It takes `width`, `height`, `bar: false` to leave out the bar at the side, and `numbers: true` for numbers beside
+the lines. `top` is its first line, `go(line)` moves it and `share` says how far down it is, from 0 to 1.
 
 `new Pages(items, options)` shows a list by the page. `items` are those of the page that is open, and
 `size` says how many that are:
@@ -167,6 +172,20 @@ console.log(tabs.name);
 // Towers
 ```
 
+`view()` takes the page that is open, and hangs it below the tabs in a window:
+
+```ghost
+import { Tabs } from "ghost:terminal";
+
+const tabs = new Tabs(["Maps", "Towers"], { width: 24 });
+console.log(tabs.view("Two maps so far"));
+//  ╭──────╮╭────────╮
+//  │ Maps ││ Towers │
+// ╭┘      └┴────────┴────╮
+// │ Two maps so far      │
+// ╰──────────────────────╯
+```
+
 ## Files
 
 `FilePicker` goes through folders and answers the path of a file:
@@ -186,7 +205,7 @@ Enter opens a folder, backspace leaves it, and writing leaves only what fits. Th
 
 | Part | |
 |---|---|
-| `new Spinner(options)` | Turns as long as something goes on. `kind` is `"dots"`, `"line"`, `"points"`, `"pulse"`, `"bounce"`, `"moon"` or `"globe"`, and `title` what is beside it. For another there are `frames`, `time` in milliseconds, and `color` |
+| `new Spinner(options)` | Turns as long as something goes on. `kind` is `"dots"`, `"dot"`, `"jump"`, `"line"`, `"points"`, `"pulse"`, `"bounce"`, `"moon"`, `"globe"` or `"monkey"`, and `title` what is beside it. For another there are `frames`, `time` in milliseconds, and `color` |
 | `new Stopwatch()` | Counts up. `time` is how many milliseconds it has |
 | `new Timer(milliseconds)` | Counts down. `left` is what is left and `isOver` whether that is nothing |
 

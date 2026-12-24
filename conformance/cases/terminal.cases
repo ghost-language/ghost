@@ -515,13 +515,13 @@ argument error: `box()` expects argument 2 to be a map, got a number
 │ x │
 ╰───╯
 value error: there is no color "pnik"
-argument error: `style()` expects a color to be a string, got a number
+function
 argument error: `style()` expects `bold` to be a boolean, got 1
 argument error: `style(…)()` expects 1 argument, got 0
 value error: `column()` expects `gap` to be a whole number from 0 to 10000, got 10001
 value error: `row()` expects `align` to be "top", "center" or "bottom", got "left"
 argument error: `table()` expects `columns` to be a list of names, or a map with a name for each key, got a number
-argument error: `bullets()` expects `numbered` to be a boolean, got "yes"
+value error: `bullets()` expects `numbered` to be a boolean or "roman", got "yes"
 argument error: `bars()` has no option `max`
 value error: `wrap()` expects argument 2 to be between 1 and 10000, got 0
 argument error: `truncate()` expects argument 2 to be a number, got a string
@@ -769,3 +769,119 @@ console.log(style({ width: 12, margin: { left: 2 }, border: { left: "|" }, align
   |  the quick
   |  brown fox
   |      jumps
+
+=== cells-have-looks-of-their-own
+import { table } from "ghost:terminal";
+const rows = [{ name: "a", cost: 5 }, { name: "bcd", cost: 10 }];
+const seen = [];
+console.log(table(rows, { style: (value, column, row) => {
+    seen.push([value, column, row]);
+    return if (column == "name") { { align: "right" }; } else { null; };
+} }));
+console.log(seen);
+console.log(table([[1, 2]], { width: 20, fill: true, border: "ascii" }));
+console.log(table([["ab"]], { fill: true, width: 3, border: "none" }), "|");
+for (let options in [{ style: 1 }, { style: () => 1 }, { style: () => ({ padding: 1 }) }, { fill: 2 }]) {
+    try { table(rows, options); } catch (error) { console.log(error.kind, error.message); }
+}
+--- out
+╭──────┬──────╮
+│ name │ cost │
+├──────┼──────┤
+│    a │    5 │
+│  bcd │   10 │
+╰──────┴──────╯
+[["name", "name", null], ["cost", "cost", null], ["a", "name", 0], [5, "cost", 0], ["bcd", "name", 1], [10, "cost", 1]]
++---------+--------+
+|       1 |      2 |
++---------+--------+
+ab |
+argument error `table()` expects `style` to be a function, got 1
+argument error `table()` expects `style` to be a function that answers a map, got 1
+argument error `table()` has no option `style.padding`
+argument error `table()` expects `fill` to be a boolean, got 2
+
+=== pictures-have-two-spots-in-a-letter
+import { pixels } from "ghost:terminal";
+console.log(pixels([["red", null, 9, null], ["#123", "blue", null, null], [null, "teal"]]));
+console.log(pixels([]) == "", pixels([[]]) == "");
+for (let rows in ["a", [1], [["nothing"]], [[256]]]) {
+    try { pixels(rows); } catch (error) { console.log(error.kind, error.message); }
+}
+--- out
+▒░░ 
+ ▒
+true true
+argument error `pixels()` expects argument 1 to be a list, got a string
+argument error `pixels()` expects argument 1 to be a list with a list of colors for each row, got one with a number in it
+value error there is no color "nothing"
+value error there is no color 256
+
+=== trees-with-other-branches
+import { tree } from "ghost:terminal";
+const fruits = { fruits: ["yuzu", { citrus: ["lime", "pomelo"] }, "fig"] };
+console.log(tree(fruits, { marks: { item: "+-", last: "\\-", down: "| ", gap: "  " } }));
+const asked = [];
+tree(fruits, { color: (above) => { asked.push(above); return "red"; } });
+console.log(asked);
+for (let options in [{ marks: 1 }, { marks: { item: 2 } }, { marks: { first: "a" } }, { color: () => "redd" }]) {
+    try { tree(fruits, options); } catch (error) { console.log(error.kind, error.message); }
+}
+--- out
+fruits
++-yuzu
++-citrus
+| +-lime
+| \-pomelo
+\-fig
+["fruits", "citrus"]
+argument error `tree()` expects `marks` to be a map, got 1
+argument error `tree()` expects `marks.item` to be a string, got 2
+argument error `tree()` has no option `marks.first`
+value error there is no color "redd"
+
+=== roman-numbers-and-tall-markers
+import { bullets } from "ghost:terminal";
+console.log(bullets((0..<9).map((n) => `item ${n + 1}`), { numbered: "roman" }));
+console.log(bullets(["one", "two\nlines", "three"], { marker: () => "/\\\n\\/" }));
+try { bullets(["a"], { numbered: "greek" }); } catch (error) { console.log(error.kind, error.message); }
+--- out
+   I. item 1
+  II. item 2
+ III. item 3
+  IV. item 4
+   V. item 5
+  VI. item 6
+ VII. item 7
+VIII. item 8
+  IX. item 9
+/\ one
+\/ 
+/\ two
+\/ lines
+/\ three
+\/ 
+value error `bullets()` expects `numbered` to be a boolean or "roman", got "greek"
+
+=== colours-with-numbers-and-angles
+import { box, colors, gradient, isDark, notify, style } from "ghost:terminal";
+console.log(style({ color: 0, background: 255, blink: true, cursor: "bar" })("letters"));
+console.log(gradient("ab\ncd", ["red", "blue"], { angle: 45 }), colors, isDark, notify("done"));
+console.log(box("a", { borderColor: ["red", "blue"], borderTurn: 0.5 }));
+for (let options in [{ color: 256 }, { color: -1 }, { color: 1.5 }, { cursor: "circle" }, { border: "rounded", borderColor: ["red"] }, { borderTurn: "a" }]) {
+    try { style(options); } catch (error) { console.log(error.kind, error.message); }
+}
+try { gradient("a", ["red", "blue"], { angle: "up" }); } catch (error) { console.log(error.kind, error.message); }
+--- out
+letters
+ab
+cd 0 true null
+╭───╮
+│ a │
+╰───╯
+value error there is no color 256
+value error there is no color -1
+argument error `style()` expects a color to be a string, got a number
+value error `style()` expects `cursor` to be "block", "underline" or "bar", got "circle"
+argument error `style()` expects `borderTurn` to be a number, got "a"
+argument error `gradient()` expects `angle` to be a number, got "up"

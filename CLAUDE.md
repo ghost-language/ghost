@@ -143,7 +143,8 @@ SPEC §8.12 has the rules, and `conformance/cases/waiting.cases`, `yielding.case
 string: `styled.rs` reads one into lines of `Glyph`s, each with its `Style` and width, and
 writes them again, and no other code may measure text or put it together. `Style`, `Color` and
 `Palette` are in `color.rs`. `tests/terminal.rs` has what it draws in colour,
-`conformance/cases/terminal.cases` and `docs/terminal.md` the rest.
+`conformance/cases/terminal.cases` and `docs/terminal.md` the rest. `examples/terminal` has the
+examples of Lip Gloss and Bubble Tea in Ghost, and `ghost-cli/tests/apps.rs` runs all of them.
 `look.rs` is `style()` and `box()`: both read a `Look`, which is only letters or a whole block.
 Apps, their parts and questions are Ghost code, `app.gs`, `parts.gs` and `questions.gs`, which is only
 loaded once a program asks for it. They are one file to the compiler, which stops with an internal
