@@ -21,6 +21,7 @@ use crate::items::Items;
 use crate::library::Args;
 use crate::library::error::Raised;
 use crate::machine::Machine;
+use crate::machine::wait::{Generator, Promise};
 use crate::map::Entries;
 pub(crate) use crate::map::Key;
 use crate::names::{Symbol, Symbols};
@@ -68,6 +69,10 @@ pub(crate) enum Value {
     Cell(Gc<Cell<Value>>),
     /// What an error knows. No program ever sees one.
     Raised(Gc<Raised>),
+    /// What a promise knows. No program ever sees one.
+    Promise(Gc<Promise>),
+    /// What a generator knows. No program ever sees one.
+    Generator(Gc<Generator>),
 }
 
 const _: () = assert!(size_of::<Value>() == 16);
@@ -112,7 +117,12 @@ impl Value {
     /// What `type()` answers and what messages call it.
     pub fn type_name(self) -> &'static str {
         match self {
-            Value::Unset | Value::Null | Value::Cell(_) | Value::Raised(_) => "null",
+            Value::Unset
+            | Value::Null
+            | Value::Cell(_)
+            | Value::Raised(_)
+            | Value::Promise(_)
+            | Value::Generator(_) => "null",
             Value::Bool(_) => "boolean",
             Value::Integer(_) | Value::Decimal(_) => "number",
             Value::String(_) => "string",
@@ -136,6 +146,7 @@ impl Value {
         match self {
             Value::Instance(instance) => match instance.case() {
                 Some(case) => format!("`{case}`"),
+                None if let Some(what) = instance.waits() => what.into(),
                 None => format!("an instance of `{}`", instance.class.body.name),
             },
             Value::Module(_) => "a module".into(),
@@ -184,6 +195,8 @@ impl Kinds {
                 Value::Object(_) => 17,
                 Value::Cell(_) => 18,
                 Value::Raised(_) => 19,
+                Value::Promise(_) => 20,
+                Value::Generator(_) => 21,
             },
         )
     }
@@ -561,6 +574,11 @@ impl Instance {
     #[inline(always)]
     pub fn get(&self, place: u32) -> Value {
         self.fields[place as usize].get()
+    }
+
+    /// The first of its fields, which is all that Rust looks at in some classes.
+    pub fn first(&self) -> Value {
+        self.fields.first().map_or(Value::Unset, Cell::get)
     }
 
     /// Copies a field to `to`.

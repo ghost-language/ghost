@@ -259,7 +259,9 @@ impl Surveyor<'_> {
                 self.expression(*value);
                 true
             }
-            Stmt::Return { value, .. } => value.is_some_and(|value| self.expression(value)),
+            Stmt::Return { value, .. } | Stmt::Yield { value, .. } => {
+                value.is_some_and(|value| self.expression(value))
+            }
             Stmt::Assert(condition) => self.expression(*condition),
         }
     }
@@ -527,7 +529,7 @@ impl Surveyor<'_> {
                 }
                 true
             }
-            ExprKind::Throw(error) => self.expression(*error),
+            ExprKind::Throw(value) | ExprKind::Await(value) => self.expression(*value),
             ExprKind::Try(parts) => {
                 self.scoped_block(&parts.body);
                 let before = self.open(false);

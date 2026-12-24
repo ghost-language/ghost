@@ -56,11 +56,11 @@ for (let member in reflect.members(A)) { console.log(member); }
 {name: "id", kind: "field", static: false, private: false, readonly: true, abstract: false, types: [], nullable: true}
 {name: "secret", kind: "field", static: false, private: true, readonly: false, abstract: false, types: ["string"], nullable: true}
 {name: "made", kind: "field", static: true, private: false, readonly: false, abstract: false, types: ["number"], nullable: false}
-{name: "make", kind: "method", static: true, private: false, readonly: false, abstract: false, types: [class A], nullable: false, parameters: []}
+{name: "make", kind: "method", static: true, private: false, readonly: false, abstract: false, async: false, types: [class A], nullable: false, parameters: []}
 {name: "size", kind: "getter", static: false, private: false, readonly: false, abstract: false, types: ["number"], nullable: false}
 {name: "area", kind: "getter", static: false, private: false, readonly: true, abstract: false, types: [], nullable: true}
 {name: "only", kind: "setter", static: false, private: false, readonly: false, abstract: false, types: ["list"], nullable: false}
-{name: "go", kind: "method", static: false, private: false, readonly: false, abstract: false, types: [class A], nullable: false, parameters: [{name: "by", types: ["number"], nullable: false, optional: false, rest: false}, {name: "far", types: [], nullable: true, optional: true, default: true, rest: false}]}
+{name: "go", kind: "method", static: false, private: false, readonly: false, abstract: false, async: false, types: [class A], nullable: false, parameters: [{name: "by", types: ["number"], nullable: false, optional: false, rest: false}, {name: "far", types: [], nullable: true, optional: true, default: true, rest: false}]}
 {name: "name", kind: "field", static: false, private: false, readonly: true, abstract: false, types: ["string"], nullable: false}
 {name: "late", kind: "field", static: false, private: false, readonly: false, abstract: false, types: [], nullable: true}
 

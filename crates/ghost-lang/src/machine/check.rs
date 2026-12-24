@@ -16,6 +16,7 @@ use super::class::not_a_class;
 use super::import::{kept_private, not_found, nothing_to_take, place, reason};
 use super::{Machine, not_callable};
 use crate::bindings::{Binding, From, contains};
+use crate::bytecode::Nature;
 use crate::class::{Class, Member as ClassMember};
 use crate::compiler::{self, Declaration, Findings, Stars, Unknown, Whole};
 use crate::explain::explain_all;
@@ -618,6 +619,26 @@ enum Known<'a> {
     Like(Value),
 }
 
+impl Known<'_> {
+    /// What sort of function a method of it is.
+    fn nature_of(&self, name: Symbol) -> Option<Nature> {
+        let (class, is_static) = match self {
+            Known::Class(class) => (class, true),
+            Known::Instance(class) | Known::Kind(class) => (class, false),
+            Known::This(inside) => (&inside.class, inside.is_static),
+            _ => return Some(Nature::Plain),
+        };
+        match class.table(is_static).get(&name)? {
+            ClassMember::Method { function, .. } => Some(function.chunk.nature),
+            _ => Some(Nature::Plain),
+        }
+    }
+
+    fn is_promise(&self, machine: &Machine) -> bool {
+        matches!(self, Known::Instance(class) | Known::Kind(class) if Some(*class) == machine.promise)
+    }
+}
+
 /// The class that some code is in.
 #[derive(Clone, Copy)]
 struct Inside {
@@ -842,19 +863,57 @@ impl<'a> Declared<'a> {
                 },
                 object => self.of_member(code, machine, object, name.symbol, false, steps - 1),
             },
-            ExprKind::Method { object, name, .. } => {
-                let object = next(*object)?;
-                self.of_member(code, machine, object, name.symbol, true, steps - 1)
+            ExprKind::Method { .. } | ExprKind::Call { .. } => {
+                self.called_for(code, machine, id, steps, false)
             }
-            ExprKind::Call { callee, .. } => match next(*callee)? {
-                Known::Function(function, source) => {
-                    let file = code.files.iter().find(|file| file.source == source)?;
-                    file.of_type(code, machine, function.gives.as_ref()?, steps - 1)
+            ExprKind::Await(inner) => match &self.tree[*inner].kind {
+                ExprKind::Method { .. } | ExprKind::Call { .. } => {
+                    self.called_for(code, machine, *inner, steps, true)
                 }
-                _ => None,
+                _ => next(*inner).filter(|known| !known.is_promise(machine)),
             },
             _ => None,
         }
+    }
+
+    /// What a call answers, or what that comes to if it is waited for.
+    fn called_for(
+        &self,
+        code: &Code<'a>,
+        machine: &Machine,
+        call: ExprId,
+        steps: usize,
+        is_awaited: bool,
+    ) -> Option<Known<'a>> {
+        let next = |id: ExprId| self.resolve(code, machine, id, steps - 1);
+        let made = |nature: Nature| match nature {
+            Nature::Async if !is_awaited => machine.promise.map(Known::Instance),
+            Nature::Generator => machine.generator.map(Known::Instance),
+            _ => None,
+        };
+        let answer = match &self.tree[call].kind {
+            ExprKind::Method { object, name, .. } => {
+                let object = next(*object)?;
+                made(object.nature_of(name.symbol)?)
+                    .or_else(|| self.of_member(code, machine, object, name.symbol, true, steps - 1))
+            }
+            ExprKind::Call { callee, .. } => match next(*callee)? {
+                Known::Function(function, source) => {
+                    let nature = match (function.is_async, function.yields) {
+                        (true, _) => Nature::Async,
+                        (_, true) => Nature::Generator,
+                        _ => Nature::Plain,
+                    };
+                    made(nature).or_else(|| {
+                        let file = code.files.iter().find(|file| file.source == source)?;
+                        file.of_type(code, machine, function.gives.as_ref()?, steps - 1)
+                    })
+                }
+                _ => None,
+            },
+            _ => unreachable!("only calls are asked about"),
+        }?;
+        (!is_awaited || !answer.is_promise(machine)).then_some(answer)
     }
 
     /// What a name stands for at a place. An empty one is the top of the file.

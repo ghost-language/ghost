@@ -9,7 +9,7 @@ use crate::library::random::Random;
 use crate::machine::Machine;
 use crate::render::Look;
 use crate::source::Sources;
-use crate::value::Value;
+use crate::value::{Outcome, Value};
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -28,6 +28,26 @@ use std::time::Duration;
 /// ```
 pub struct Interpreter {
     machine: Machine,
+}
+
+impl Machine {
+    /// Runs a program until it ends or waits. What the program fails with is in the answer.
+    fn begin_program(&mut self, name: &str, text: &str) -> Result<Outcome<()>, Vec<Fault>> {
+        self.exit = None;
+        self.session = None;
+        self.forget_waits();
+        let (chunk, globals) = self.compile_program(name, text)?;
+        self.session = Some(globals);
+        Ok(self.execute(chunk, globals))
+    }
+
+    /// What the host is told of how a program went. One that ends itself has not failed.
+    fn ended(&mut self, outcome: Outcome<()>) -> Result<(), Vec<Fault>> {
+        match outcome {
+            Err(fault) if self.exit.is_none() => Err(vec![*fault]),
+            _ => Ok(()),
+        }
+    }
 }
 
 impl Interpreter {
@@ -87,17 +107,72 @@ impl Interpreter {
     /// failed: see [`Interpreter::exit_status`].
     pub fn run(&mut self, name: &str, text: &str) -> Result<(), Vec<Fault>> {
         let outcome = self.guarded(|machine| {
-            machine.exit = None;
-            machine.session = None;
-            let (chunk, globals) = machine.compile_program(name, text)?;
-            machine.session = Some(globals);
-            match machine.execute(chunk, globals) {
-                Err(fault) if machine.exit.is_none() => Err(vec![*fault]),
-                _ => Ok(()),
-            }
+            let outcome = machine.begin_program(name, text)?;
+            let outcome = outcome.and_then(|()| machine.finish());
+            machine.forget_waits();
+            machine.ended(outcome)
         });
         self.machine.flush();
         outcome
+    }
+
+    /// Begins a program whose time the host keeps, as a game does with each frame it draws.
+    /// It runs until it has to wait. From then on it only goes on in
+    /// [`Interpreter::turn`], however long that takes.
+    ///
+    /// ```
+    /// use std::time::Duration;
+    ///
+    /// let mut ghost = ghost_lang::Interpreter::new(std::io::stdout());
+    /// let program = r#"
+    ///     import { wait } from "ghost:os";
+    ///     let isOpen = false;
+    ///     async function openDoor() { await wait(100); isOpen = true; }
+    ///     openDoor();
+    /// "#;
+    /// ghost.begin("main.gs", program).unwrap();
+    /// assert!(ghost.turn(Duration::from_millis(60)).unwrap());
+    /// assert_eq!(ghost.evaluate("prompt", "isOpen").unwrap().unwrap(), "false");
+    /// assert!(!ghost.turn(Duration::from_millis(60)).unwrap());
+    /// assert_eq!(ghost.evaluate("prompt", "isOpen").unwrap().unwrap(), "true");
+    /// ```
+    pub fn begin(&mut self, name: &str, text: &str) -> Result<(), Vec<Fault>> {
+        let outcome = self.guarded(|machine| {
+            let outcome = machine.begin_program(name, text)?;
+            machine.stop_clock();
+            machine.ended(outcome)
+        });
+        self.machine.flush();
+        outcome
+    }
+
+    /// Lets some time pass for a program that waits, and goes on with whatever that is the
+    /// time for. It answers whether something else is going to happen by itself, which is
+    /// so while there is a time to wait for, or work that is not done.
+    ///
+    /// The fault is that of the program, or of an `async` function whose promise nobody
+    /// waited for. The host can go on after it if it likes.
+    pub fn turn(&mut self, time: Duration) -> Result<bool, Vec<Fault>> {
+        let outcome = self.guarded(|machine| match machine.turn(time) {
+            Ok(goes_on) => Ok(goes_on),
+            Err(fault) => machine.ended(Err(fault)).map(|()| false),
+        });
+        self.machine.flush();
+        outcome
+    }
+
+    /// Settles a promise that the host has made with
+    /// [`Call::promise`](host::Call::promise), or one that a program has made with
+    /// `new Promise()`. Whoever waits for it goes on in the next turn. It answers false if
+    /// it was settled already.
+    pub fn settle(&mut self, promise: &Kept, outcome: host::Answer) -> Result<bool, Box<Fault>> {
+        self.machine.settle_kept(promise, outcome)
+    }
+
+    /// What a promise has come to, or `None` while that is not known. Anything else is what
+    /// it is. The host has then taken note of what went wrong, if something did.
+    pub fn outcome(&mut self, promise: &Kept) -> Option<host::Answer> {
+        self.machine.outcome_of(promise)
     }
 
     /// Runs a program with tests, which it makes with `ghost:test`, and answers what came
@@ -148,8 +223,16 @@ impl Interpreter {
         let outcome = self.guarded(|machine| {
             machine.exit = None;
             let (chunk, globals) = machine.compile_text(name, text)?;
-            match machine.execute(chunk, globals) {
+            let outcome = machine.execute(chunk, globals);
+            match outcome.and_then(|()| machine.finish_program()) {
                 Ok(Value::Null) => Ok(None),
+                Ok(answer) if machine.promise_in(answer).is_some() => {
+                    // Nobody but the host has it, and the host gets only its text.
+                    let shown = machine.shown(answer).map(Some);
+                    machine.drop_answer(answer);
+                    let failure = machine.unheard().map_or(Ok(()), Err);
+                    failure.and(shown).map_err(|fault| vec![*fault])
+                }
                 Ok(answer) => machine.shown(answer).map(Some).map_err(|fault| vec![*fault]),
                 Err(_) if machine.exit.is_some() => Ok(None),
                 Err(fault) => Err(vec![*fault]),

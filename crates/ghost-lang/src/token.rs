@@ -86,6 +86,8 @@ tokens! {
     And "and"
     As "as"
     Assert "assert"
+    Async "async"
+    Await "await"
     Break "break"
     Case "case"
     Catch "catch"
@@ -117,16 +119,17 @@ tokens! {
     Try "try"
     Use "use"
     While "while"
+    Yield "yield"
 
     EndOfFile "the end of the file"
 }
 
-const KEYWORDS: [TokenKind; 34] = {
+const KEYWORDS: [TokenKind; 37] = {
     use TokenKind::*;
     [
-        And, As, Assert, Break, Case, Catch, Class, Const, Continue, Default, Else, Export,
-        Extends, False, For, From, Function, If, Import, In, Let, New, Null, Or, Return, Super,
-        Switch, This, Throw, Trait, True, Try, Use, While,
+        And, As, Assert, Async, Await, Break, Case, Catch, Class, Const, Continue, Default, Else,
+        Export, Extends, False, For, From, Function, If, Import, In, Let, New, Null, Or, Return,
+        Super, Switch, This, Throw, Trait, True, Try, Use, While, Yield,
     ]
 };
 

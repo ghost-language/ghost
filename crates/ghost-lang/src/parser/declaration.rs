@@ -1,6 +1,6 @@
 //! Functions, classes and traits.
 
-use super::{Level, Parser};
+use super::{Code, Level, Parser};
 use crate::names::Symbol;
 use crate::source::Span;
 use crate::token::TokenKind;
@@ -21,9 +21,8 @@ pub(crate) fn clash_help(name: &str, one: &str, other: &str) -> String {
 }
 
 impl Parser<'_> {
-    pub(super) fn function_expression(&mut self) -> ExprId {
-        let span = self.current.span;
-        match self.function() {
+    pub(super) fn function_expression(&mut self, span: Span, is_async: bool) -> ExprId {
+        match self.function(is_async) {
             Some(function) => self.add(ExprKind::Function(Box::new(function)), span),
             None => self.missing(),
         }
@@ -47,7 +46,7 @@ impl Parser<'_> {
     }
 
     /// Reads a function, starting on the word `function`.
-    fn function(&mut self) -> Option<Function> {
+    fn function(&mut self, is_async: bool) -> Option<Function> {
         let mut name = None;
         if !self.next_is(TokenKind::LeftParen) {
             name = Some(self.new_name()?);
@@ -60,13 +59,15 @@ impl Parser<'_> {
         if !self.expect(TokenKind::LeftBrace) {
             return None;
         }
-        Some(Function { name, parameters, rest, gives, body: self.function_body() })
+        let code = if is_async { Code::Async } else { Code::Function };
+        let (body, yields) = self.function_body(code);
+        Some(Function { name, parameters, rest, is_async, yields, gives, body })
     }
 
     /// `x => …`, starting on the `x`.
-    pub(super) fn arrow_of_one(&mut self) -> ExprId {
+    pub(super) fn arrow_of_one(&mut self, start: u32, is_async: bool) -> ExprId {
         let name = self.name();
-        self.arrow(name.span.start, vec![Parameter::plain(name)], false, None)
+        self.arrow(start, vec![Parameter::plain(name)], false, None, is_async)
     }
 
     /// Reads the rest of a short function, whose `=>` comes next. What follows is an
@@ -77,13 +78,15 @@ impl Parser<'_> {
         parameters: Vec<Parameter>,
         rest: bool,
         gives: Option<Type>,
+        is_async: bool,
     ) -> ExprId {
         self.advance();
         let span = self.current.span;
         self.advance();
-        let body = if self.at(TokenKind::LeftBrace) {
+        let code = if is_async { Code::Async } else { Code::Function };
+        let (body, yields) = if self.at(TokenKind::LeftBrace) {
             let (reported, open) = (self.faults.len(), self.current.span);
-            let body = self.function_body();
+            let body = self.function_body(code);
             if self.faults.len() > reported && self.looks_like_a_map(open) {
                 self.faults.truncate(reported);
                 self.recovered = self.recovered.min(reported);
@@ -95,16 +98,17 @@ impl Parser<'_> {
             let (loops, assigned) = (std::mem::take(&mut self.loops), self.assigned.take());
             self.blocks += 1;
             let start = self.current.span.start;
-            let statement = match self.assignment_or_expression() {
+            let (read, _) = self.code(code, Self::assignment_or_expression);
+            let statement = match read {
                 Stmt::Expression(value) => Stmt::Return { value: Some(value), span },
                 assignment => assignment,
             };
             self.blocks -= 1;
             (self.loops, self.assigned) = (loops, assigned);
             let span = Span { start, end: self.current.span.end };
-            Block { statements: vec![statement], span }
+            (Block { statements: vec![statement], span }, false)
         };
-        let function = Function { name: None, parameters, rest, gives, body };
+        let function = Function { name: None, parameters, rest, is_async, yields, gives, body };
         let arrow = self.add(ExprKind::Function(Box::new(function)), span);
         self.expressions[arrow.0 as usize].whole.start = start;
         self.after_arrow = Some(arrow);
@@ -125,14 +129,19 @@ impl Parser<'_> {
     }
 
     /// Reads a block that no loop outside it reaches into, and whose assignments
-    /// to `this` are not those of a constructor around it.
-    fn function_body(&mut self) -> Block {
+    /// to `this` are not those of a constructor around it. Answers whether there is a
+    /// `yield` in it as well.
+    fn function_body(&mut self, code: Code) -> (Block, bool) {
         let (loops, assigned) = (std::mem::take(&mut self.loops), self.assigned.take());
         let around = std::mem::take(&mut self.gives_value);
-        let body = self.block();
+        let (body, found) = self.code(code, Self::block);
         self.gives_value = around;
         (self.loops, self.assigned) = (loops, assigned);
-        body
+        if let Some(span) = found.returns.filter(|_| found.yields) {
+            self.report(span, "a function with `yield` can't give anything back with `return`")
+                .help = Some("`yield` the last value too; `return;` only ends the function".into());
+        }
+        (body, found.yields)
     }
 
     /// Reads the parameters and whether the last is `...rest`, from the `(` to
@@ -175,7 +184,7 @@ impl Parser<'_> {
                     return None;
                 }
                 name.symbol = Symbol::ARGUMENT;
-                pattern = Some(self.pattern()?);
+                pattern = Some(self.code(Code::Value("a default"), Self::pattern).0?);
             } else if !self.at(TokenKind::Name) {
                 self.expected("a parameter name", self.current);
                 break;
@@ -205,7 +214,8 @@ impl Parser<'_> {
                     break;
                 }
                 self.advance();
-                parameter.default = Some(self.expression(Level::Lowest));
+                let read = |parser: &mut Self| parser.expression(Level::Lowest);
+                parameter.default = Some(self.code(Code::Value("a default"), read).0);
                 self.advance();
             }
             parameter.is_field = words.is_any() && fields.is_some();
@@ -683,30 +693,38 @@ impl Parser<'_> {
         let is_constructor = name.symbol == Symbol::CONSTRUCTOR;
         let (parameters, rest) = self.method_heading(name, words, given)?;
         let gives = self.method_result(is_constructor, words);
+        let is_async = words.is_async.is_some();
         if self.next_is(TokenKind::Semicolon) && !self.older {
             let body = Block::default();
-            let function = Function { name: Some(name), parameters, rest, gives, body };
-            return Some(self.method_without_body(sort, of, name, words, function));
+            let name = Some(name);
+            let function =
+                Function { name, parameters, rest, is_async, yields: false, gives, body };
+            return Some(self.method_without_body(sort, of, function.name?, words, function));
         }
         if !self.expect(TokenKind::LeftBrace) {
             return None;
         }
-        let body = if is_constructor {
+        let (body, yields) = if is_constructor {
             let (loops, around) = (std::mem::take(&mut self.loops), self.assigned.take());
             self.assigned = Some(Vec::new());
-            let body = self.block();
+            let (body, _) = self.code(Code::Constructor, Self::block);
             assigned.append(self.assigned.as_mut().expect("nothing takes it for good"));
             (self.loops, self.assigned) = (loops, around);
-            body
+            (body, false)
         } else {
-            self.function_body()
+            self.function_body(match words.accessor {
+                Some(_) => Code::Accessor,
+                None if is_async => Code::Async,
+                None => Code::Function,
+            })
         };
         if sort == Sort::Interface {
             let text = self.text(name.symbol);
             self.report(name.span, format!("an interface can't give `{text}` a body")).help =
                 Some("end it with `;`, or write a trait to share code".into());
         }
-        let function = Function { name: Some(name), parameters, rest, gives, body };
+        let name = Some(name);
+        let function = Function { name, parameters, rest, is_async, yields, gives, body };
         Some(words.member(match words.accessor {
             Some(Name { symbol: Symbol::GET, .. }) => MemberKind::Get(function),
             Some(_) => MemberKind::Set(function),
@@ -730,6 +748,16 @@ impl Parser<'_> {
         if is_constructor && let Some(word) = words.is_static.or(words.accessor) {
             let word_text = self.text(word.symbol);
             self.report(word.span, format!("the constructor can't be `{word_text}`"));
+        }
+        if let Some(word) = words.is_async {
+            let problem = if is_constructor {
+                Some(("a constructor", "write a `static async` method that makes the instance"))
+            } else {
+                words.accessor.map(|_| ("a getter or a setter", "write an `async` method instead"))
+            };
+            if let Some((what, help)) = problem {
+                self.report(word.span, format!("{what} can't be `async`")).help = Some(help.into());
+            }
         }
         self.advance();
         let (parameters, rest) = self.parameters(is_constructor.then_some(given))?;
@@ -799,6 +827,9 @@ impl Parser<'_> {
         if has_value {
             self.advance();
         }
+        if let Some(word) = words.is_async {
+            self.report(word.span, "only a method can be `async`");
+        }
         if name.symbol == Symbol::CONSTRUCTOR {
             self.report(
                 self.current.span,
@@ -808,7 +839,8 @@ impl Parser<'_> {
         }
         if has_value {
             self.advance();
-            value = Some(self.expression(Level::Lowest));
+            let code = Code::Value("the first value of a field");
+            value = Some(self.code(code, |parser| parser.expression(Level::Lowest)).0);
         }
         self.end_member();
         Some(Member { wanted, ..words.member(MemberKind::Field { name, value }) })
@@ -832,13 +864,14 @@ impl Parser<'_> {
     /// on the name.
     fn modifiers(&mut self) -> Words {
         let mut words = Words::default();
-        while self.at(TokenKind::Name)
+        while matches!(self.current.kind, TokenKind::Name | TokenKind::Async)
             && !self.older
             && (matches!(self.next.kind, TokenKind::Name | TokenKind::Ellipsis)
                 || self.next.kind.is_keyword())
         {
             let word = self.name();
             let place = match word.symbol {
+                _ if self.at(TokenKind::Async) => &mut words.is_async,
                 Symbol::PUBLIC => &mut words.public,
                 Symbol::PRIVATE => &mut words.private,
                 Symbol::STATIC => &mut words.is_static,
@@ -874,7 +907,7 @@ impl Parser<'_> {
 
     /// Reports the words before a parameter that cannot be there.
     fn check_parameter_words(&mut self, words: &Words, in_constructor: bool) {
-        if let Some(word) = words.is_static.or(words.accessor) {
+        if let Some(word) = words.is_static.or(words.accessor).or(words.is_async) {
             let text = self.text(word.symbol);
             self.report(word.span, format!("a parameter can't be `{text}`"));
         } else if !in_constructor && let Some(word) = words.any() {
@@ -985,13 +1018,15 @@ pub(super) struct Words {
     private: Option<Name>,
     is_static: Option<Name>,
     readonly: Option<Name>,
+    is_async: Option<Name>,
     /// `get` or `set`.
     pub accessor: Option<Name>,
 }
 
 impl Words {
     fn any(&self) -> Option<Name> {
-        self.public.or(self.private).or(self.is_static).or(self.readonly).or(self.accessor)
+        let first = self.public.or(self.private).or(self.is_static).or(self.readonly);
+        first.or(self.is_async).or(self.accessor)
     }
 
     fn is_any(&self) -> bool {

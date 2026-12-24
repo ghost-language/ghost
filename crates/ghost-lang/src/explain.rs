@@ -19,6 +19,9 @@ const QUOTED: usize = 30;
 /// The same for code that a program asserts, which is what its report is about.
 const ASSERTED: usize = 60;
 
+/// What to do about a promise where its value was meant.
+pub(crate) const AWAIT_HELP: &str = "write `await` before it to get what it comes to";
+
 /// Works a fault's clues into what a report shows.
 pub(crate) fn explain(fault: &mut Fault, sources: &Sources) {
     explain_with(fault, sources, &mut None);
@@ -38,6 +41,10 @@ fn explain_with<'a>(fault: &mut Fault, sources: &'a Sources, last: &mut Option<P
         explain_with(cause, sources, last);
     }
     let clues = std::mem::take(&mut fault.clues);
+    if clues.iter().any(|clue| matches!(clue, Clue::Value(_, kind, _) if kind == "promise")) {
+        fault.help = Some(AWAIT_HELP.into());
+        fault.fix = None;
+    }
     if clues.contains(&Clue::Depth) {
         name_the_calls(fault);
     }

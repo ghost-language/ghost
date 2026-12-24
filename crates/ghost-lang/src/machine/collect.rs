@@ -50,7 +50,9 @@ impl Machine {
 
     /// Begins a round by marking all that the machine holds.
     fn begin(&mut self) {
+        let lost = self.heap.lost.clone();
         let marker = self.heap.begin();
+        marker.mark_all(&lost);
         let in_use = match self.frames.last() {
             Some(frame) => frame.base + frame.function.chunk.registers,
             None => 0,
@@ -62,7 +64,8 @@ impl Machine {
         unused.fill(Value::Unset);
         marker.mark_all(self.frames.iter().map(|frame| &frame.function));
         marker.values(&self.held);
-        marker.mark_all(&self.error);
+        marker.mark_all([&self.error, &self.promise, &self.generator].into_iter().flatten());
+        self.waits.trace(marker);
         marker.mark_all(&self.thrown);
         self.files.trace(marker);
         self.host.trace(marker);

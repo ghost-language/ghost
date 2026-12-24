@@ -17,7 +17,7 @@ Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
 what Go gets wrong. `crates/ghost-lang` is the Rust implementation: so far the
 scanner, parser, compiler, bytecode machine, error reports, colour, classes,
 imports, the methods of values, every module, `try` and `catch`, and a collector.
-`let`, `const`, `;`, `export`, `try`, `enum`, `x => …`, `?.`, `??`, `..<`, `...` in a
+`let`, `const`, `;`, `export`, `try`, `async`, `yield`, `enum`, `x => …`, `?.`, `??`, `..<`, `...` in a
 map, defaults in patterns and most of what classes can do are only in Rust:
 Go stays as it was, and the two no longer read the same programs.
 `crates/ghost-cli` is the `ghost` command, its prompt and line editor.
@@ -108,6 +108,16 @@ checks and their reports, `machine/check/types.rs` what `ghost check` makes of t
 `library/reflect.rs` is `ghost:reflect`. What a type costs is counted, so measure after
 changing these. `conformance/cases/types.cases`, `reflect.cases` and `docs/types.md` go with
 them.
+
+`machine/wait.rs` has all that waits: `Promise`, `Paused` (the registers of an `async` function
+that waits, and of the calls it is in) and `Generator`. What programs see are the classes in
+`library/promise.gs` and `generator.gs`, whose first field holds the real one. `Op::Begin` makes
+the promise of a call, `Op::Await` answers at once or sets the call aside, and `Op::Settle` ends
+it. `Waits` has what can go on, the timers and the jobs of threads, and only `go_through` lets
+anything go on. Code in Rust that calls a function waits for its answer with `wait_here`, or says
+that nobody does with `drop_answer`. `Interpreter::begin` and `turn` are for hosts with frames.
+SPEC §8.12 has the rules, and `conformance/cases/waiting.cases`, `yielding.cases`,
+`docs/waiting.md` and `docs/generators.md` go with it.
 
 Only `false` and `null` count as false. `and` and `or` take any value and answer a
 boolean, and `Parser::check_sides` reports `name or "nobody"`.

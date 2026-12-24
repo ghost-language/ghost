@@ -276,7 +276,8 @@ fn calls(fault: &Fault, sources: &Sources) -> Vec<Call> {
     let name = |frame: &Frame| cleaned(frame.name.as_deref().unwrap_or("an anonymous function"));
     let place = |frame: &Frame| {
         let place = frame.position.and_then(|position| sources.locate(position));
-        place.map_or(String::new(), |place| format!("{}:{}", place.name, place.line))
+        let how = if frame.awaited { ", awaited" } else { "" };
+        place.map_or(String::new(), |place| format!("{}:{}{how}", place.name, place.line))
     };
     let mut calls = Vec::new();
     for (index, frame) in fault.trace.iter().enumerate() {

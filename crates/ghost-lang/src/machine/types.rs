@@ -2,7 +2,7 @@
 
 use super::Machine;
 use super::class::{Making, placed};
-use crate::bytecode::{Op, Reg, Subject, TypePlan, Wanted};
+use crate::bytecode::{Nature, Op, Reg, Subject, TypePlan, Wanted};
 use crate::class::{Body, By, Declared, Member, Site, Typed, What};
 use crate::display;
 use crate::fault::{Fault, Kind, Label, Origin, Part};
@@ -162,11 +162,14 @@ impl Machine {
                 let own = self.own_name(&function);
                 let called = own.as_ref().map(|name| format!("`{name}`"));
                 let called = called.unwrap_or_else(|| "this function".into());
+                let yields = function.chunk.nature == Nature::Generator;
+                let verb = if yields { "yield" } else { "give back" };
                 let got = match subject {
+                    Subject::End if yields => "got null".into(),
                     Subject::End => "but gives nothing back".into(),
                     _ => format!("got {}", value.described()),
                 };
-                let message = format!("{called} has to give back {said}, {got}");
+                let message = format!("{called} has to {verb} {said}, {got}");
                 let own = own.unwrap_or_default();
                 return Box::new(self.unfit_fault(message, &function, plan, &own, value));
             }
@@ -401,6 +404,9 @@ impl Making {
                 );
                 return Some((message, takes.written.span));
             }
+        }
+        if own.chunk.nature != other.chunk.nature {
+            return None;
         }
         let gives = own.chunk.gives.map(|plan| &own.chunk.types[plan as usize])?;
         let promised = other.chunk.gives.map(|plan| &other.chunk.types[plan as usize])?;

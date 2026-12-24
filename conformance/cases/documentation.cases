@@ -2681,6 +2681,244 @@ field health ["number"] false
 field secret [] true
 method hit [] false
 
+=== waiting-page-1
+import { wait } from "ghost:os";
+
+async function cook(dish) {
+    console.log(`cooking ${dish}`);
+    await wait(20);
+    return `hot ${dish}`;
+}
+
+console.log(await cook("soup"));
+// cooking soup
+// hot soup
+--- out
+cooking soup
+hot soup
+
+=== waiting-page-2
+import { wait } from "ghost:os";
+
+async function cook(dish) {
+    await wait(20);
+    return `hot ${dish}`;
+}
+
+const soup = cook("soup");
+
+console.log("setting the table", soup); // setting the table Promise (waiting)
+console.log(await soup);                // hot soup
+--- out
+setting the table Promise (waiting)
+hot soup
+
+=== waiting-page-3
+import { wait } from "ghost:os";
+
+class Shop {
+    static async open() {
+        await wait(5);
+        return new Shop();
+    }
+
+    async price(item) {
+        await wait(5);
+        return item.length();
+    }
+}
+
+const shop = await Shop.open();
+const twice = async item => await shop.price(item) * 2;
+
+console.log(await twice("tea")); // 6
+--- out
+6
+
+=== waiting-page-4
+async function price() { return 3; }
+
+try {
+    price() + 1;
+} catch (error) {
+    console.log(error.message); // can't add a promise and a number
+}
+--- out
+can't add a promise and a number
+
+=== waiting-page-5
+import { wait } from "ghost:os";
+
+async function load(name, time) {
+    await wait(time);
+    console.log("loaded", name);
+    return name.toUpperCase();
+}
+
+console.log(await Promise.all([load("map", 20), load("music", 5)]));
+// loaded music
+// loaded map
+// ["MAP", "MUSIC"]
+--- out
+loaded music
+loaded map
+["MAP", "MUSIC"]
+
+=== waiting-page-6
+import { wait } from "ghost:os";
+
+async function answer() { await wait(5); return "yes"; }
+async function timeout() { await wait(500); return "too late"; }
+
+console.log(await Promise.race([answer(), timeout()])); // yes
+--- out
+yes
+
+=== waiting-page-7
+import { wait } from "ghost:os";
+
+async function load(name) {
+    await wait(5);
+    throw new Error(`there is no ${name}`);
+}
+
+try {
+    await load("map");
+} catch (error) {
+    console.log(error.message); // there is no map
+}
+--- out
+there is no map
+
+=== waiting-page-8
+import { wait } from "ghost:os";
+
+const pressed = new Promise();
+
+async function player() {
+    await wait(5);
+    pressed.resolve("space");
+}
+
+player();
+console.log("press a key");
+console.log(await pressed);
+// press a key
+// space
+--- out
+press a key
+space
+
+=== waiting-page-9
+async function price(item: string): number {
+    return item.length();
+}
+
+console.log(await price("tea")); // 3
+--- out
+3
+
+=== waiting-page-10
+import "ghost:http";
+import "ghost:os";
+
+http.handle("/slow", async (request) => {
+    await os.wait(1000);
+    console.log("That took a while.");
+});
+
+=== generators-page-1
+function countdown(count) {
+    while (count > 0) {
+        yield count;
+        count -= 1;
+    }
+    yield "lift-off";
+}
+
+for (let step in countdown(3)) {
+    console.log(step);
+}
+// 3
+// 2
+// 1
+// lift-off
+--- out
+3
+2
+1
+lift-off
+
+=== generators-page-2
+function squares() {
+    let number = 1;
+    while (true) {
+        yield number * number;
+        number += 1;
+    }
+}
+
+for (let square in squares()) {
+    if (square > 20) { break; }
+    console.log(square);
+}
+// 1
+// 4
+// 9
+// 16
+--- out
+1
+4
+9
+16
+
+=== generators-page-3
+function dice(sides) {
+    for (let side in 1..sides) { yield side; }
+}
+
+console.log([0, ...dice(4)]); // [0, 1, 2, 3, 4]
+--- out
+[0, 1, 2, 3, 4]
+
+=== generators-page-4
+function files(folder) {
+    for (let entry in folder.entries) {
+        if (entry.entries == null) {
+            yield entry.name;
+        } else {
+            for (let name in files(entry)) { yield `${entry.name}/${name}`; }
+        }
+    }
+}
+
+const music = { name: "music", entries: [{ name: "intro.ogg" }] };
+const game = { name: "game", entries: [{ name: "map.json" }, music] };
+
+for (let name in files(game)) { console.log(name); }
+// map.json
+// music/intro.ogg
+--- out
+map.json
+music/intro.ogg
+
+=== generators-page-5
+function door() {
+    yield "closed";
+    yield "opening";
+    yield "open";
+}
+
+const state = door();
+
+console.log(state.next(), state.next()); // closed opening
+console.log(state.next(), state.next()); // open null
+console.log(state.isDone);               // true
+--- out
+closed opening
+open null
+true
+
 === formatting-page-1
 let total = 0;
 for (let i = 0; i < 3; i++) { total += i; }

@@ -28,6 +28,7 @@
 #![allow(unsafe_code)]
 
 use crate::bytecode::Chunk;
+use crate::machine::wait::Promise;
 use crate::value::Value;
 use std::cell::Cell;
 use std::ops::Deref;
@@ -231,6 +232,8 @@ impl Marker {
             Value::Object(object) => self.mark(object),
             Value::Cell(object) => self.mark(object),
             Value::Raised(object) => self.mark(object),
+            Value::Promise(object) => self.mark(object),
+            Value::Generator(object) => self.mark(object),
         }
     }
 
@@ -297,6 +300,11 @@ pub(crate) struct Heap {
     unvisited: *mut Header,
     /// Those that are never freed.
     permanent: *mut Header,
+    /// The promises that something has gone wrong with before anybody waited for them.
+    /// This does not keep them.
+    pub failed: Vec<Gc<Promise>>,
+    /// Those of them that nobody can wait for any more.
+    pub lost: Vec<Gc<Promise>>,
 }
 
 impl Default for Heap {
@@ -320,6 +328,8 @@ impl Default for Heap {
             kept: ptr::null_mut(),
             unvisited: ptr::null_mut(),
             permanent: ptr::null_mut(),
+            failed: Vec::new(),
+            lost: Vec::new(),
         }
     }
 }
@@ -378,6 +388,28 @@ impl Heap {
     #[inline(never)]
     fn keep(&mut self, value: Value) {
         self.marker.value(value);
+    }
+
+    /// The same as [`Heap::lose`], for what is no value of its own.
+    pub fn lose_object<T: Trace>(&mut self, old: Gc<T>) {
+        if self.marking {
+            self.marker.mark(old);
+        }
+    }
+
+    /// Finds out which of those nobody can wait for any more, now that everything else has
+    /// been marked. What they lead to has to be marked then.
+    fn find_lost(&mut self) {
+        self.failed.retain(|promise| {
+            // SAFETY: what is on this list has not been freed, because it goes off it here
+            // before that could happen.
+            let is_known = unsafe { promise.0.as_ref().header.color() } != self.marker.white;
+            if !is_known && !promise.is_heard.get() {
+                self.marker.mark(*promise);
+                self.lost.push(*promise);
+            }
+            is_known && !promise.is_heard.get()
+        });
     }
 
     /// Changes a variable that closures share.
@@ -477,9 +509,12 @@ impl Heap {
             let rest = unsafe { (object.as_ref().kind.trace)(object, from, &mut self.marker) };
             self.partial = rest.map(|place| (object, place));
         } else if !self.marker.next_chunk() {
-            // Everything has been found.
-            self.marking = false;
-            self.unvisited = std::mem::replace(&mut self.kept, ptr::null_mut());
+            // Everything has been found, unless this finds more.
+            self.find_lost();
+            if self.marker.waiting.is_empty() {
+                self.marking = false;
+                self.unvisited = std::mem::replace(&mut self.kept, ptr::null_mut());
+            }
         }
         self.marker.done - before + STEP_COST
     }

@@ -1,0 +1,853 @@
+=== a-call-runs-until-it-waits
+import { wait } from "ghost:os";
+async function cook(dish) {
+    console.log("start", dish);
+    await wait(1);
+    console.log("done", dish);
+    return `hot ${dish}`;
+}
+const soup = cook("soup");
+console.log("meanwhile", soup);
+console.log(await soup, soup);
+--- out
+start soup
+meanwhile Promise (waiting)
+done soup
+hot soup Promise (done)
+
+=== things-wait-side-by-side
+import { wait } from "ghost:os";
+async function say(text, time = 0) { await wait(time); console.log(text); return text; }
+const slow = say("slow", 30);
+const quick = say("quick", 5);
+console.log([await slow, await quick]);
+--- out
+quick
+slow
+["slow", "quick"]
+
+=== one-after-the-other
+import { wait } from "ghost:os";
+async function say(text, time = 0) { await wait(time); console.log(text); return text; }
+for (let text in ["a", "b", "c"]) { await say(text, 1); }
+console.log("over");
+--- out
+a
+b
+c
+over
+
+=== the-program-ends-once-nothing-waits
+import { wait } from "ghost:os";
+async function say(text, time = 0) { await wait(time); console.log(text); return text; }
+say("later", 5);
+console.log("the last line");
+--- out
+the last line
+later
+
+=== times-that-are-over-together-ring-in-order
+import { wait } from "ghost:os";
+async function say(text, time = 0) { await wait(time); console.log(text); return text; }
+say("three", 3); say("one", 1); say("two", 2); say("another one", 1);
+await wait(10);
+--- out
+one
+another one
+two
+three
+
+=== a-promise-can-be-waited-for-by-many
+import { wait } from "ghost:os";
+const news = new Promise();
+async function reader(name) { console.log(name, "reads", await news); }
+reader("Ada"); reader("Bo");
+await wait(1);
+console.log(news.resolve("rain"), news.resolve("sun"), news);
+reader("Cy");
+console.log("after");
+await reader("Di");
+--- out
+true false Promise (done)
+Cy reads rain
+after
+Di reads rain
+Ada reads rain
+Bo reads rain
+
+=== a-value-that-is-no-promise-is-not-waited-for
+async function f() { console.log("in"); return await 3; }
+console.log(await 5, await null, await [1], await f());
+const later = f();
+console.log("after");
+console.log(await later);
+--- out
+in
+5 null [1] 3
+in
+after
+3
+
+=== a-promise-in-a-promise
+async function inner() { return 1; }
+async function outer() { return inner(); }
+async function both() { return [inner(), await inner()]; }
+console.log(await outer(), await both(), await await outer());
+--- out
+1 [Promise (done), 1] 1
+
+=== wherever-a-value-can-be
+import { wait } from "ghost:os";
+async function n(value) { await wait(0); return value; }
+const m = { a: await n(1), b: await n(2) };
+console.log(m, [await n(3), ...await n([4, 5])], `${await n("six")}!`);
+console.log(await n(1) + await n(2) * await n(3), -await n(4), !await n(true));
+console.log(await n(false) or await n(true), await n(null) ?? await n("else"), await n(1) == 1 ? await n("y") : "n");
+if (await n(true)) { console.log((await n("abc")).length(), (await n([7]))[await n(0)]); }
+switch (await n(2)) { case await n(1) { console.log("one"); } case await n(2) { console.log("two"); } }
+let i = 0;
+while (await n(i) < 2) { i += await n(1); }
+let list = [1, 2];
+list[await n(0)] += await n(5);
+console.log(i, list);
+--- out
+{a: 1, b: 2} [3, 4, 5] six!
+7 -4 false
+true else y
+3 7
+two
+2 [6, 2]
+
+=== arrows-methods-and-statics
+import { wait } from "ghost:os";
+class Shop {
+    private static shops = 0;
+    prices = { tea: 3 };
+    static async open() { await wait(1); Shop.shops += 1; return new Shop(); }
+    async price(item) { await wait(1); return this.prices[item]; }
+}
+class Stall extends Shop {
+    async price(item) { return await super.price(item) - 1; }
+}
+const shop = await Shop.open();
+const twice = async item => await shop.price(item) * 2;
+const quiet = async () => { await wait(1); };
+const named = async function(a, b = 2, ...c) { return [a, b, c]; };
+console.log(await shop.price("tea"), await new Stall().price("tea"), await twice("tea"), await quiet(), await named(1));
+--- out
+3 2 6 null [1, 2, []]
+
+=== what-is-around-it-stays-its-own
+import { wait } from "ghost:os";
+const adders = [];
+async function run(name) {
+    let sum = 0;
+    adders.push(() => { sum += 1; return `${name} ${sum}`; });
+    await wait(1);
+    sum += 10;
+    await wait(1);
+    return sum;
+}
+const all = [run("a"), run("b")];
+adders[0](); adders[0](); adders[1]();
+console.log(await all[0], await all[1], adders[0]());
+--- out
+12 11 a 13
+
+=== a-failure-comes-out-where-it-is-waited-for
+import { wait } from "ghost:os";
+async function read(name) { await wait(1); throw new Error(`no ${name}`); }
+async function load() { return await read("map"); }
+try { await load(); } catch (error) { console.log(error.message); console.log(error.report()); }
+await load();
+--- out
+no map
+error: no map
+ --> main.gs:2:44
+  |
+2 | async function read(name) { await wait(1); throw new Error(`no ${name}`); }
+  |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in read(), awaited at main.gs:3:32
+  = in load(), awaited at main.gs:4:7
+--- err
+error: no map
+ --> main.gs:2:44
+  |
+2 | async function read(name) { await wait(1); throw new Error(`no ${name}`); }
+  |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in read(), awaited at main.gs:3:32
+  = in load(), awaited at main.gs:5:1
+
+=== a-failure-before-the-first-wait
+async function read() { null.size; }
+const file = read();
+console.log(file);
+try { await file; } catch (error) { console.log(error.message); }
+try { await file; } catch (error) { console.log(error.message); }
+--- out
+Promise (failed)
+null has no property `size`
+null has no property `size`
+
+=== try-and-finally-of-waiting-code
+import { wait } from "ghost:os";
+async function f(fails) {
+    try {
+        await wait(1);
+        if (fails) { throw new Error("oh"); }
+        return "fine";
+    } catch (error) {
+        await wait(1);
+        return error.message;
+    }
+}
+console.log(await f(true), await f(false));
+--- out
+oh fine
+
+=== a-failure-that-nobody-waits-for
+import { wait } from "ghost:os";
+async function save() { await wait(1); null.size; }
+save();
+console.log("saving");
+await wait(20);
+console.log("never");
+--- out
+saving
+--- err
+property error: null has no property `size`
+ --> main.gs:2:44
+  |
+2 | async function save() { await wait(1); null.size; }
+  |                                            ^
+  |
+  = in save()
+  = help: nothing waits for `save()`; with `await` it can be caught
+
+=== a-failure-that-is-kept-and-never-looked-at
+import { wait } from "ghost:os";
+async function save() { throw new Error("the disk is full"); }
+const saved = save();
+await wait(1);
+console.log("over");
+--- out
+over
+--- err
+error: the disk is full
+ --> main.gs:2:25
+  |
+2 | async function save() { throw new Error("the disk is full"); }
+  |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in save()
+  = help: nothing waits for `save()`; with `await` it can be caught
+
+=== a-failure-that-is-looked-at-later
+import { wait } from "ghost:os";
+async function save() { throw new Error("the disk is full"); }
+const saved = save();
+await wait(1);
+try { await saved; } catch (error) { console.log(error.message); }
+--- out
+the disk is full
+
+=== a-promise-that-is-rejected
+import { wait } from "ghost:os";
+const door = new Promise();
+async function open() { await wait(1); door.reject(new Error("locked")); }
+open();
+try { await door; } catch (error) { console.log(error.message, door); }
+console.log(door.reject(new Error("again")), door.resolve());
+new Promise().reject(new Error("unheard"));
+--- out
+locked Promise (failed)
+false false
+--- err
+error: unheard
+
+=== a-promise-that-nothing-settles
+const p = new Promise();
+async function f() { await p; }
+f();
+console.log("here");
+await p;
+--- out
+here
+--- err
+value error: this promise is never going to be settled
+ --> main.gs:5:1
+  |
+5 | await p;
+  | ^^^^^
+  |
+  = help: nothing is left in the program that could settle it
+
+=== a-function-that-waits-for-ever-is-let-go
+const p = new Promise();
+async function f() { await p; console.log("never"); }
+f();
+console.log("here");
+--- out
+here
+
+=== all-of-them
+import { wait } from "ghost:os";
+async function n(value, time) { await wait(time); return value; }
+console.log(await Promise.all([n(1, 5), n(2, 1), 3]));
+console.log(await Promise.all({ a: n(1, 2), b: 2 }), await Promise.all([]), await Promise.all({}));
+async function bad() { await wait(1); throw new Error("bad"); }
+try { await Promise.all([n(1, 5), bad(), bad()]); } catch (error) { console.log(error.report()); }
+--- out
+[1, 2, 3]
+{a: 1, b: 2} [] {}
+error: bad
+ --> main.gs:5:39
+  |
+5 | async function bad() { await wait(1); throw new Error("bad"); }
+  |                                       ^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in bad()
+
+=== the-first-of-them
+import { wait } from "ghost:os";
+async function n(value, time) { await wait(time); return value; }
+async function bad() { await wait(1); throw new Error("bad"); }
+console.log(await Promise.race([n("slow", 20), n("quick", 1)]), await Promise.race([n("slow", 1), "now"]));
+try { await Promise.race([n("slow", 20), bad()]); } catch (error) { console.log(error.message); }
+console.log(await Promise.race([n("quick", 0), bad()]));
+--- out
+quick now
+bad
+quick
+
+=== all-wants-a-list-or-a-map
+async function f() {}
+try { Promise.all(3); } catch (e) { console.log(e.report()); }
+try { Promise.all(f(), f()); } catch (e) { console.log(e.report()); }
+try { Promise.race("a"); } catch (e) { console.log(e.report()); }
+--- out
+argument error: `Promise.all()` expects a list or a map, got a number
+ --> main.gs:2:15
+  |
+2 | try { Promise.all(3); } catch (e) { console.log(e.report()); }
+  |               ^^^
+  |
+  = help: write `Promise.all([…])`
+argument error: `Promise.all()` expects a list or a map, got a promise
+ --> main.gs:3:15
+  |
+3 | try { Promise.all(f(), f()); } catch (e) { console.log(e.report()); }
+  |               ^^^
+  |
+  = `f()` is a promise
+  = help: write `await` before it to get what it comes to
+argument error: `Promise.race()` expects a list or a map, got a string
+ --> main.gs:4:15
+  |
+4 | try { Promise.race("a"); } catch (e) { console.log(e.report()); }
+  |               ^^^^
+  |
+  = help: write `Promise.race([…])`
+
+=== only-ones-own-promises-can-be-settled
+async function f() { return 1; }
+const p = new Promise();
+try { f().resolve(2); } catch (e) { console.log(e.report()); }
+try { p.resolve(f()); } catch (e) { console.log(e.report()); }
+try { p.reject("text"); } catch (e) { console.log(e.report()); }
+try { new Promise(1); } catch (e) { console.log(e.report()); }
+--- out
+value error: `promise.resolve()` can't be used on this promise
+ --> main.gs:3:11
+  |
+3 | try { f().resolve(2); } catch (e) { console.log(e.report()); }
+  |           ^^^^^^^
+  |
+  = help: it belongs to an `async` function, which settles it when it ends; only what `new Promise()` makes is yours to settle
+type error: `promise.resolve()` can't be given another promise
+ --> main.gs:4:9
+  |
+4 | try { p.resolve(f()); } catch (e) { console.log(e.report()); }
+  |         ^^^^^^^
+  |
+  = help: wait for that one first, as in `promise.resolve(await other)`
+argument error: `promise.reject()` expects an error, got a string
+ --> main.gs:5:9
+  |
+5 | try { p.reject("text"); } catch (e) { console.log(e.report()); }
+  |         ^^^^^^
+  |
+  = help: write `promise.reject(new Error("…"))`
+argument error: `new Promise()` takes no arguments
+ --> main.gs:6:7
+  |
+6 | try { new Promise(1); } catch (e) { console.log(e.report()); }
+  |       ^^^
+
+=== a-promise-where-its-value-was-meant
+class Shop { async price(item) { return 3; } }
+const shop = new Shop();
+const price = shop.price("tea");
+function show(n: number) { return n; }
+for (let act in [() => price + 1, () => price.length(), () => price.size, () => -price, () => price[0], () => [1].contains(...price), () => show(price), () => price(), () => 1..price, () => `${price}`.toUpperCase()]) {
+    try { console.log(act()); } catch (error) { console.log(error.report()); }
+}
+for (let x in price) {}
+--- out
+type error: can't add a promise and a number
+ --> main.gs:5:30
+  |
+5 | for (let act in [() => price + 1, () => price.length(), () => price.size, () => -price, () => pr...
+  |                              ^
+  |
+  = `price` is a promise
+  = in act(), called at main.gs:6:23
+  = help: write `await` before it to get what it comes to
+property error: a promise has no method `length`
+ --> main.gs:5:47
+  |
+5 | ...or (let act in [() => price + 1, () => price.length(), () => price.size, () => -price, () => pri...
+  |                                                 ^^^^^^
+  |
+  = in act(), called at main.gs:6:23
+  = help: write `await` before it to get what it comes to
+property error: a promise has no property `size`
+ --> main.gs:5:69
+  |
+5 | ... price + 1, () => price.length(), () => price.size, () => -price, () => price[0], () => [1].cont...
+  |                                                  ^^^^
+  |
+  = in act(), called at main.gs:6:23
+  = help: write `await` before it to get what it comes to
+type error: can't negate a promise
+ --> main.gs:5:81
+  |
+5 | ..., () => price.length(), () => price.size, () => -price, () => price[0], () => [1].contains(...pr...
+  |                                                    ^
+  |
+  = `price` is a promise
+  = in act(), called at main.gs:6:23
+  = help: write `await` before it to get what it comes to
+type error: can't index a promise
+ --> main.gs:5:100
+  |
+5 | ...h(), () => price.size, () => -price, () => price[0], () => [1].contains(...price), () => show(pr...
+  |                                                    ^
+  |
+  = `price` is a promise
+  = in act(), called at main.gs:6:23
+  = help: write `await` before it to get what it comes to
+type error: can't spread a promise, only a list
+ --> main.gs:5:124
+  |
+5 | ... => -price, () => price[0], () => [1].contains(...price), () => show(price), () => price(), () =...
+  |                                                   ^^^
+  |
+  = `price` is a promise
+  = in act(), called at main.gs:6:23
+  = help: write `await` before it to get what it comes to
+type error: `show()` expects `n` to be a number, got a promise
+ --> main.gs:5:141
+  |
+5 | ...price[0], () => [1].contains(...price), () => show(price), () => price(), () => 1..price, () => ...
+  |                                                  ^^^^
+  |
+  = `price` is a promise
+  = `n` is declared at main.gs:4:18
+  = in act(), called at main.gs:6:23
+  = help: write `await` before it to get what it comes to
+type error: can't call a promise, which is not a function
+ --> main.gs:5:160
+  |
+5 | ....contains(...price), () => show(price), () => price(), () => 1..price, () => `${price}`.toUpperC...
+  |                                                  ^^^^^
+  |
+  = `price` is a promise
+  = in act(), called at main.gs:6:23
+  = help: write `await` before it to get what it comes to
+type error: can't make a range from a number to a promise
+ --> main.gs:5:176
+  |
+5 | ...(...price), () => show(price), () => price(), () => 1..price, () => `${price}`.toUpperCase()]) {
+  |                                                         ^^
+  |
+  = `price` is a promise
+  = in act(), called at main.gs:6:23
+  = help: write `await` before it to get what it comes to
+PROMISE (DONE)
+--- err
+type error: can't loop over a promise
+ --> main.gs:8:1
+  |
+8 | for (let x in price) {}
+  | ^^^
+  |
+  = `price` is a promise
+  = help: write `await` before it to get what it comes to
+
+=== what-a-promise-is
+async function f() { return 1; }
+const p = f();
+console.log(type(p), p is Promise, p == p, p == f(), p, [p], new Promise(), type(f), f);
+class Mine extends Promise {}
+--- out
+instance true true false Promise (done) [Promise (done)] Promise (waiting) function function
+
+=== types-of-what-comes-of-it
+import { wait } from "ghost:os";
+async function price(item: string): number { await wait(1); return item; }
+async function none(): number { await wait(1); }
+async function later(): number { return price("tea"); }
+async function fine(): string? { return null; }
+console.log(await fine());
+try { await none(); } catch (e) { console.log(e.report()); }
+try { price(1); } catch (e) { console.log(e.report()); }
+await later();
+--- out
+null
+type error: `none()` has to give back a number, but gives nothing back
+ --> main.gs:3:48
+  |
+3 | async function none(): number { await wait(1); }
+  |                                                ^
+  |
+  = `none()` is declared at main.gs:3:24
+  = in none(), awaited at main.gs:7:7
+  = help: if it can be null, write `number?` as its type
+type error: `price()` expects `item` to be a string, got a number
+ --> main.gs:8:7
+  |
+8 | try { price(1); } catch (e) { console.log(e.report()); }
+  |       ^^^^^
+  |
+  = `item` is declared at main.gs:2:28
+  = help: `toString()` makes a string of it
+--- err
+type error: `price()` has to give back a number, got a string
+ --> main.gs:2:68
+  |
+2 | async function price(item: string): number { await wait(1); return item; }
+  |                                                                    ^^^^
+  |
+  = `price()` is declared at main.gs:2:37
+  = in price(), awaited at main.gs:4:34
+  = in later(), awaited at main.gs:9:1
+
+=== where-await-can-not-be
+function f() { await g(); }
+async function outer() { return () => { await g(); }; }
+class A {
+    constructor() { await g(); }
+    get x() { return await g(); }
+    y = await g();
+    m(a = await g()) {}
+}
+--- err
+syntax error: only an `async` function can `await`
+ --> main.gs:1:16
+  |
+1 | function f() { await g(); }
+  |                ^^^^^
+  |
+  = help: write `async` before the function that this is in
+syntax error: only an `async` function can `await`
+ --> main.gs:2:41
+  |
+2 | async function outer() { return () => { await g(); }; }
+  |                                         ^^^^^
+  |
+  = help: write `async` before the function that this is in
+syntax error: a constructor can't `await`
+ --> main.gs:4:21
+  |
+4 |     constructor() { await g(); }
+  |                     ^^^^^
+  |
+  = help: write a `static async` method that waits, and then makes the instance
+syntax error: a getter or a setter can't `await`
+ --> main.gs:5:22
+  |
+5 |     get x() { return await g(); }
+  |                      ^^^^^
+  |
+  = help: write an `async` method instead
+syntax error: the first value of a field can't `await`
+ --> main.gs:6:9
+  |
+6 |     y = await g();
+  |         ^^^^^
+  |
+  = help: wait in an `async` function, and hand over what comes of it
+syntax error: a default can't `await`
+ --> main.gs:7:11
+  |
+7 |     m(a = await g()) {}
+  |           ^^^^^
+  |
+  = help: wait in an `async` function, and hand over what comes of it
+
+=== where-async-can-not-be
+class A {
+    async constructor() {}
+    async get x() { return 1; }
+    async y = 2;
+}
+async 5;
+let async = 1;
+--- err
+syntax error: a constructor can't be `async`
+ --> main.gs:2:5
+  |
+2 |     async constructor() {}
+  |     ^^^^^
+  |
+  = help: write a `static async` method that makes the instance
+syntax error: a getter or a setter can't be `async`
+ --> main.gs:3:5
+  |
+3 |     async get x() { return 1; }
+  |     ^^^^^
+  |
+  = help: write an `async` method instead
+syntax error: only a method can be `async`
+ --> main.gs:4:5
+  |
+4 |     async y = 2;
+  |     ^^^^^
+syntax error: `async` has to stand before a function
+ --> main.gs:6:1
+  |
+6 | async 5;
+  | ^^^^^
+  |
+  = help: write `async function name() {…}` or `async () => …`
+syntax error: expected a name, found `async`
+ --> main.gs:7:5
+  |
+7 | let async = 1;
+  |     ^^^^^
+  |
+  = help: `async` is a reserved word, so nothing can be declared with that name
+
+=== where-yield-can-not-be
+yield 1;
+async function f() { yield 1; }
+function g() { yield 1; return 2; }
+function h() { let x = yield 1; }
+class A { constructor() { yield 1; } get x() { yield 1; } }
+--- err
+syntax error: only a function can `yield`
+ --> main.gs:1:1
+  |
+1 | yield 1;
+  | ^^^^^
+  |
+  = help: a loop then takes its values
+syntax error: an `async` function can't `yield`
+ --> main.gs:2:22
+  |
+2 | async function f() { yield 1; }
+  |                      ^^^^^
+  |
+  = help: give back a list, or call a function with each value
+syntax error: a function with `yield` can't give anything back with `return`
+ --> main.gs:3:25
+  |
+3 | function g() { yield 1; return 2; }
+  |                         ^^^^^^
+  |
+  = help: `yield` the last value too; `return;` only ends the function
+syntax error: `yield` has no value
+ --> main.gs:4:24
+  |
+4 | function h() { let x = yield 1; }
+  |                        ^^^^^
+  |
+  = help: it is a statement of its own: `yield value;`
+syntax error: a constructor can't `yield`
+ --> main.gs:5:27
+  |
+5 | class A { constructor() { yield 1; } get x() { yield 1; } }
+  |                           ^^^^^
+  |
+  = help: a method can
+syntax error: a getter or a setter can't `yield`
+ --> main.gs:5:48
+  |
+5 | class A { constructor() { yield 1; } get x() { yield 1; } }
+  |                                                ^^^^^
+  |
+  = help: a method can
+
+=== await-needs-a-value
+await;
+--- err
+syntax error: `;` can't start an expression
+ --> main.gs:1:6
+  |
+1 | await;
+  |      ^
+
+=== a-file-that-waits
+import { price } from "shop";
+console.log("price", price);
++++ shop.gs
+import { wait } from "ghost:os";
+console.log("opening");
+await wait(1);
+export const price = 3;
+console.log("open");
+--- out
+opening
+open
+price 3
+
+=== a-file-imported-in-a-function-can-not-wait
+function load() { import "slow"; }
+load();
++++ slow.gs
+import { wait } from "ghost:os";
+await wait(1);
+--- err
+value error: a file that is imported inside a function can't `await`
+ --> slow.gs:2:1
+  |
+2 | await wait(1);
+  | ^^^^^
+  |
+  = in import of `slow`, called at main.gs:1:19
+  = in load(), called at main.gs:2:1
+  = help: import it at the top of a file, where the program can wait for it
+
+=== text-that-is-run-can-not-wait
+import "ghost:ghost";
+ghost.execute("import \"ghost:os\"; await os.wait(1);");
+--- err
+value error: text that `ghost.execute()` runs can't `await`
+ --> ghost.execute:1:20
+  |
+1 | import "ghost:os"; await os.wait(1);
+  |                    ^^^^^
+  |
+  = help: have it call an `async` function, and wait for what it answers
+
+=== a-callback-can-wait
+import { wait } from "ghost:os";
+const done = [];
+[3, 1, 2].each(async (n) => { await wait(n); done.push(n); });
+console.log(await Promise.all([3, 1, 2].map(async (n) => { await wait(n); return n * 2; })), done);
+--- out
+[6, 2, 4] [1, 2, 3]
+
+=== deep-in-waiting
+async function down(n) { return n == 0 ? 0 : 1 + await down(n - 1); }
+console.log(await down(200));
+async function forever(n) { return await forever(n + 1); }
+await forever(0);
+--- out
+200
+--- err
+stack overflow: `forever()` never stops calling itself
+ --> main.gs:3:42
+  |
+3 | async function forever(n) { return await forever(n + 1); }
+  |                                          ^^^^^^^
+  |
+  = in forever(), awaited at main.gs:3:36
+  = the same call 4094 more times
+  = in forever(), awaited at main.gs:4:1
+  = help: check the condition that should end it
+
+=== many-at-once
+import { wait } from "ghost:os";
+let sum = 0;
+async function add(n) { await wait(n % 7); await wait(0); sum += n; }
+const all = [];
+for (let i in 0..<2000) { all.push(add(i)); }
+await Promise.all(all);
+console.log(sum);
+--- out
+1999000
+
+=== wait-wants-a-time
+import "ghost:os";
+try { os.wait("a"); } catch (e) { console.log(e.report()); }
+try { os.wait(-1); } catch (e) { console.log(e.report()); }
+try { os.wait(); } catch (e) { console.log(e.report()); }
+console.log(await os.wait(0), await os.wait(0.5));
+--- out
+argument error: `os.wait()` expects argument 1 to be a number, got a string
+ --> main.gs:2:10
+  |
+2 | try { os.wait("a"); } catch (e) { console.log(e.report()); }
+  |          ^^^^
+value error: `os.wait()` expects a duration of zero or greater, got -1
+ --> main.gs:3:10
+  |
+3 | try { os.wait(-1); } catch (e) { console.log(e.report()); }
+  |          ^^^^
+argument error: `os.wait()` expects 1 argument, got 0
+ --> main.gs:4:10
+  |
+4 | try { os.wait(); } catch (e) { console.log(e.report()); }
+  |          ^^^^
+--- err
+argument error: `os.wait()` expects argument 1 to be a whole number, got 0.5
+ --> main.gs:5:40
+  |
+5 | console.log(await os.wait(0), await os.wait(0.5));
+  |                                        ^^^^
+
+=== ending-while-others-wait
+import "ghost:os";
+async function f() { await os.wait(1); console.log("ending"); os.exit(3); }
+f();
+await os.wait(5000);
+console.log("never");
+--- out
+ending
+--- exit 3
+
+=== an-interface-with-async-methods
+interface Store { load(name); }
+class Disk implements Store { async load(name) { return `disk ${name}`; } }
+class Memory implements Store { load(name) { return `memory ${name}`; } }
+for (let store in [new Disk(), new Memory()]) { console.log(await store.load("a")); }
+--- out
+disk a
+memory a
+
+=== a-server-answers-while-another-request-waits
+import "ghost:http";
+import "ghost:os";
+const quick = new Promise();
+http.handle("/slow", async (request) => { console.log("slow"); await quick; console.log("done"); });
+http.handle("/quick", (request) => { console.log("quick"); });
+http.handle("/wrong", async (request) => { await os.wait(1); console.log("lost"); null.size; });
+http.handle("/waits", async (request) => { await os.wait(1); console.log(request.path ?? "waited"); });
+http.listen({{port}}, async () => { console.log("ready"); await os.wait(1); quick.resolve(); });
+--- request GET /slow
+--- request GET /quick
+--- request GET /wrong
+--- request GET /waits
+--- out
+ready
+GET /slow -> 200
+slow
+done
+GET /quick -> 200
+quick
+GET /wrong -> 500
+GET /waits -> 200
+waited
+--- err
+property error: null has no property `size`
+ --> main.gs:6:87
+  |
+6 | http.handle("/wrong", async (request) => { await os.wait(1); console.log("lost"); null.size; });
+  |                                                                                       ^
+  |
+  = in an anonymous function, awaited at main.gs:8:6
+--- exit 0

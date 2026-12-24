@@ -489,6 +489,13 @@ impl Compiler<'_> {
                 self.control(id, Some(to));
                 to
             }
+            ExprKind::Await(promise) => {
+                let promise = self.value(*promise, None);
+                self.release(mark);
+                let to = to_or_new(self);
+                self.emit(Op::Await(to, promise), span);
+                to
+            }
             ExprKind::Break | ExprKind::Continue | ExprKind::Throw(_) => {
                 self.control(id, None);
                 to_or_new(self)
@@ -594,6 +601,11 @@ impl Compiler<'_> {
             }
             _ => {
                 self.value(id, None);
+                let end = self.here() - 1;
+                let chunk = &mut self.building().chunk;
+                if matches!(chunk.code[end], Op::Call(..) | Op::CallSpread(_) | Op::Site(_)) {
+                    chunk.dropped.push(end as u32);
+                }
             }
         }
         self.release(mark);

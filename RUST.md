@@ -421,7 +421,7 @@ the cause and removed it (see *Performance*).
 | `enum State { Idle, Running }` *(done)* | A few named values. A misspelled one is a fault. |
 | `case is Type` *(done)* | Chooses a `switch` case by type |
 | `try { … } catch (error) { … }`, `throw error` *(done)* | Handles and raises errors. `try` gives back a value, as `if` does. See below. |
-| `yield` | A function that gives its values one by one, for `for … in`. After `async`, whose machinery it shares. |
+| `yield` | A function that gives its values one by one, for `for … in`. It shares the machinery of `async`. *(done)* |
 
 - **Errors.** *Built.* SPEC §8.11 has the rules and `docs/errors.md` is the page for the
   documentation site. Only an `Error` can be thrown, so whoever catches one can count on
@@ -568,6 +568,25 @@ const [tea, cake] = await Promise.all([price("tea"), price("cake")]);
 - **The host owns the clock.** `ghost` runs until nothing is left to wait for. Lumen
   gives waiting functions a turn each frame, so a scene can be written from
   top to bottom: `await say("Hello"); await wait(2);`.
+
+This is built, but for `fetch`, which comes with the library (4f). SPEC §8.12 has the rules.
+What was decided on the way:
+
+- **No `then`.** `await` says the same, and one way is enough. `new Promise()` takes no
+  function either: `resolve` and `reject` are methods of the promise.
+- **A paused function moves out of the stack and back.** What it has in registers is copied
+  into the heap at an `await` that has to wait, and back when it goes on. Each function runs
+  where the stack ends just then, so calls stay as fast as they were.
+- **A failure is lost once nobody can get at its promise any more,** which the collector finds
+  out. A call whose answer is thrown away, such as `save();`, is known at once.
+- **`os.wait` is in milliseconds, as `os.sleep` is.** Lumen can offer a `wait` in seconds.
+- **`Interpreter::begin` and `turn` are what a game uses.** Every timer finds the clock at its
+  own time, so a program does the same whether frames are short or long.
+- **`Call::work` runs a job on a thread,** and `Call::promise` is for what happens at some
+  time. Neither lets another thread near a value of the program.
+
+Ending something that waits, such as a scene that is skipped, is not there yet. It should be
+decided with the first modules that have something to end.
 
 ### A library for any program
 
@@ -1050,7 +1069,7 @@ ghost.call("update", &[dt.into()])?;
 
 Of what Phase 5 should allow for (see *Rune* below), keeping functions and calling in when
 something happens are there. Another thread hands its result to the host, which then calls
-the program: a queue for that waits for promises (4e). The test
+the program, or uses `Call::work`, whose answer is a promise. The test
 of it all is Lumen, which uses nothing that isn't public.
 
 ### Lumen
@@ -1271,7 +1290,7 @@ Each phase ends on a check that either passes or does not.
 | **4c. Classes** *(done)* | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
 | **4d. The rest of the language** *(done)* | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` *(done)* and `test` *(done)*. | The same. |
 | **4d½. Types** *(done)* | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
-| **4e. Waiting** | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
+| **4e. Waiting** *(done)* | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
 | **4f. The library** | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
 | **5. Embedding** *(done, but for trying a sound card and a gamepad)* | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |

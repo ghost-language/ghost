@@ -1,7 +1,7 @@
 //! Expressions, by operator precedence.
 
-use super::Parser;
 use super::types::is_type_before_arrow;
+use super::{Code, Parser};
 use crate::names::Symbol;
 use crate::source::Span;
 use crate::token::TokenKind;
@@ -162,7 +162,9 @@ impl Parser<'_> {
             return Some(self.declared_type(sort));
         }
         let simple = match token.kind {
-            Name if self.next_is(Arrow) => return Some(self.arrow_of_one()),
+            Name if self.next_is(Arrow) => {
+                return Some(self.arrow_of_one(token.span.start, false));
+            }
             Name => ExprKind::Name(token.text),
             String => ExprKind::String(token.text),
             Null => ExprKind::Null,
@@ -174,7 +176,7 @@ impl Parser<'_> {
             TemplateText | TemplateEnd => return Some(self.template()),
             Bang | Minus => return Some(self.unary()),
             Ellipsis => return Some(self.misplaced_spread()),
-            LeftParen => return Some(self.group()),
+            LeftParen => return Some(self.group(token.span.start, false)),
             LeftBracket => {
                 let Some(items) = self.items(RightBracket) else { return Some(self.missing()) };
                 ExprKind::List(items)
@@ -188,7 +190,14 @@ impl Parser<'_> {
             Try => return Some(self.giving(!is_statement, Self::attempt)),
             Throw => return Some(self.throw()),
             Break | Continue => return Some(self.jump()),
-            Function => return Some(self.function_expression()),
+            Function => return Some(self.function_expression(token.span, false)),
+            Async => return Some(self.async_function()),
+            Await => return Some(self.awaited()),
+            Yield => {
+                self.report(token.span, "`yield` has no value").help =
+                    Some("it is a statement of its own: `yield value;`".into());
+                return Some(self.missing());
+            }
             Use => return Some(self.misplaced_use()),
             Import => return Some(self.import()),
             _ => {
@@ -406,6 +415,67 @@ impl Parser<'_> {
         self.add(ExprKind::Unary(UnaryOp::Negate, operand), token.span)
     }
 
+    /// Reads a function with `async` before it.
+    #[inline(never)]
+    fn async_function(&mut self) -> ExprId {
+        use TokenKind::{Arrow, Function, LeftParen, Name};
+        let span = self.current.span;
+        match self.next.kind {
+            Function => {
+                self.advance();
+                return self.function_expression(self.current.span, true);
+            }
+            Name => {
+                self.advance();
+                if self.next_is(Arrow) {
+                    return self.arrow_of_one(span.start, true);
+                }
+            }
+            LeftParen => {
+                self.advance();
+                let read = self.group(span.start, true);
+                if self.after_arrow == Some(read) || self.is_missing(read) {
+                    return read;
+                }
+            }
+            _ => {}
+        }
+        self.report(span, "`async` has to stand before a function").help =
+            Some("write `async function name() {…}` or `async () => …`".into());
+        self.missing()
+    }
+
+    /// Reads `await promise`.
+    #[inline(never)]
+    fn awaited(&mut self) -> ExprId {
+        let span = self.current.span;
+        let problem = match self.around.code {
+            Code::File | Code::Async => None,
+            Code::Function => Some((
+                "only an `async` function can `await`".to_owned(),
+                "write `async` before the function that this is in",
+            )),
+            Code::Constructor => Some((
+                "a constructor can't `await`".to_owned(),
+                "write a `static async` method that waits, and then makes the instance",
+            )),
+            Code::Accessor => Some((
+                "a getter or a setter can't `await`".to_owned(),
+                "write an `async` method instead",
+            )),
+            Code::Value(what) => Some((
+                format!("{what} can't `await`"),
+                "wait in an `async` function, and hand over what comes of it",
+            )),
+        };
+        if let Some((problem, help)) = problem {
+            self.report(span, problem).help = Some(help.into());
+        }
+        self.advance();
+        let promise = self.expression(Level::Prefix);
+        self.add(ExprKind::Await(promise), span)
+    }
+
     fn number(&mut self) -> ExprId {
         let span = self.current.span;
         let digits = span.of(self.scanner.text());
@@ -476,7 +546,7 @@ impl Parser<'_> {
 
     /// An expression in brackets, or the parameters of a short function. Which it is
     /// shows after the first name, or with the `=>`.
-    fn group(&mut self) -> ExprId {
+    fn group(&mut self, start: u32, is_async: bool) -> ExprId {
         use TokenKind::{Arrow, Colon, Comma, Ellipsis, Equal, Name, RightParen};
         let open = self.current.span;
         let is_empty = self.next_is(RightParen);
@@ -494,7 +564,7 @@ impl Parser<'_> {
                 if self.faults.len() > reported && !self.next_is(Arrow) {
                     return self.missing();
                 }
-                return self.arrow(open.start, parameters, rest, gives);
+                return self.arrow(start, parameters, rest, gives, is_async);
             }
             if after.kind == Equal {
                 self.report_assignment(after.span);
@@ -529,7 +599,7 @@ impl Parser<'_> {
                     return self.missing();
                 }
             };
-            return self.arrow(open.start, vec![Parameter::plain(name)], false, gives);
+            return self.arrow(start, vec![Parameter::plain(name)], false, gives, is_async);
         }
         let whole = Span { start: open.start, end: self.current.span.end };
         self.expressions[inside.0 as usize].whole = whole;
