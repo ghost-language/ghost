@@ -59,6 +59,15 @@ what has to be added or taken out.
 answers. Where a line ends is the author's. New syntax needs a look at `needs_space` and
 a row in `tests/formatting.rs`; `docs/formatting.md` is the page. Run it on `examples/`
 and `benchmarks/` after changing them.
+`machine/check.rs` is `ghost check`, and `Checker` its door from outside. It has no rules
+of its own: it compiles with `Findings` to get every fault and unknown name, makes the
+classes at the top of a file from an outline without code, and puts what the program does
+with values it is sure of to the functions that the machine asks, such as `check_read`,
+`check_assigned` and `no_method`. A new rule for members or calls belongs in one of
+those. `what_is_found_without_running_is_wrong` in `conformance/src/front_end.rs` holds
+it to the suite: nothing may be reported in a program that runs. `bindings.rs` says what
+each name in a tree can stand for, for this and for `explain.rs`.
+`conformance/cases/checking.cases` and `docs/checking.md` go with it.
 
 In a class, `private`, `static`, `readonly`, `get`, `set`, `abstract`, `interface`,
 `implements` and `is` are names that the parser takes for words only where they can

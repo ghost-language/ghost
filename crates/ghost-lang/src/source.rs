@@ -5,8 +5,15 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SourceId(u32);
 
+impl SourceId {
+    /// Which one it is, in the order they were added.
+    pub(crate) fn number(self) -> u32 {
+        self.0
+    }
+}
+
 /// A stretch of source text, in bytes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Span {
     /// Where it begins.
     pub start: u32,
@@ -28,7 +35,7 @@ impl Span {
 }
 
 /// A place in a particular source.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Position {
     /// Which source.
     pub source: SourceId,

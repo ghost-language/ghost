@@ -1,10 +1,10 @@
 //! What a program written in Rust can add to Ghost, and how the two call each other.
 
-use ghost_lang::Interpreter;
 use ghost_lang::color::Profile;
 use ghost_lang::fault::Kind;
 use ghost_lang::host::{Class, Kept, Module, Value};
 use ghost_lang::render::Call;
+use ghost_lang::{Checker, Interpreter};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -377,4 +377,35 @@ fn what_is_no_longer_used_is_freed() {
 fn a_module_has_a_name_of_its_own() {
     let mut ghost = World::default().interpreter();
     ghost.add_module("game", Module::new("world"));
+}
+
+#[test]
+fn programs_that_use_a_host_are_checked_without_calling_it() {
+    let mut checker = Checker::new();
+    let wall = Class::<Wall>::new("Wall", "a wall");
+    let wall = wall.made_by(1, |_| -> Result<Wall, _> { panic!("nothing is made") });
+    let module = Module::new("scene")
+        .function("draw", 1, |_| panic!("nothing is called"))
+        .property("width", |_| panic!("nothing is read"))
+        .class(wall);
+    checker.add_module("game", module);
+    let program = "import \"game:scene\";\n\
+        import { Wall, Wal, draw } from \"game:scene\";\n\
+        class Door extends Wall {}\n\
+        const wall = new Wall(1);\n\
+        wall.anything(scene.width);\n\
+        scene.drow(wall); scene.height; draw();\n\
+        new scene.Wall(2) is Wall;";
+    checker.add_text("main.gs", program);
+    let faults = checker.finish();
+    let messages: Vec<&str> = faults.iter().map(|fault| fault.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "module `scene` does not define `Wal`",
+            "module `scene` has no method `drow`",
+            "module `scene` has no property `height`",
+            "`scene.draw()` expects 1 argument, got 0",
+        ]
+    );
 }

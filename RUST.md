@@ -507,8 +507,9 @@ was at fault and nothing else. `explain.rs` then reads the source again to find 
 code each value came from, so what a report says of an origin is only said when it is
 certain: of a variable that is never changed, or a parameter whose call is known.
 
-**Still to come:** `ghost test` shows only what differs between two lists or maps,
-and `--json` is for programs that read reports. Both come with those tools in 4d.
+`ghost check --json` is for programs that read reports.
+
+**Still to come:** `ghost test` shows only what differs between two lists or maps, in 4d.
 After them: a way to look around after a crash, with the calls on one
 side and their variables on the other, and a watch mode that runs a program again
 when a file is saved and says when a mistake is gone.
@@ -1237,7 +1238,7 @@ Each phase ends on a check that either passes or does not.
 | **4b. Variables and statements** *(done)* | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
 | **4b½. Error reports** *(done)* | *What the terminal shows* in §6, but for what needs `ghost test` and `ghost check`. | What fails in the suite, and where, is as before, and each change of wording was compared. Every failure in the suite can be drawn at any width. |
 | **4c. Classes** *(done)* | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
-| **4d. The rest of the language** | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` and `test`. | The same. |
+| **4d. The rest of the language** | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` *(done)* and `test`. | The same. |
 | **4d½. Types** | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
 | **4f. The library** | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |

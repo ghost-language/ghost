@@ -36,7 +36,7 @@ pub(super) fn fields(members: &[Member], is_static: bool) -> Vec<(Name, Option<E
 }
 
 /// A declaration of any of the kinds that have members.
-pub(super) struct Declaration<'a> {
+pub(crate) struct Declaration<'a> {
     pub sort: Sort,
     pub name: Name,
     pub parent: Option<Name>,

@@ -128,6 +128,21 @@ impl Methods {
 }
 
 impl Methods {
+    /// What messages call a method of a value, and how many arguments it takes.
+    pub fn arity(&self, value: Value, name: Symbol) -> Option<(&'static str, Arity)> {
+        fn of<T>(table: &Table<T>, name: Symbol) -> Option<(&'static str, Arity)> {
+            table.get(name).map(|method| (method.name, method.arity))
+        }
+        match value {
+            Value::List(_) => of(&self.list, name),
+            Value::Map(_) => of(&self.map, name),
+            Value::String(_) => of(&self.string, name),
+            Value::Integer(_) | Value::Decimal(_) => of(&self.number, name),
+            Value::Duration(_) => of(&self.duration, name),
+            _ => None,
+        }
+    }
+
     /// The names of the methods a value has. For reports, so not fast.
     pub fn names_for(&self, value: Value) -> Vec<&'static str> {
         let mut names: Vec<_> = match value {

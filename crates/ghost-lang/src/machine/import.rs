@@ -11,7 +11,7 @@ use crate::compiler::{self, Stars, Surroundings, Whole};
 use crate::fault::{Fault, Frame, Kind};
 use crate::heap::Marker;
 use crate::library::{self, SCHEME};
-use crate::names::Symbol;
+use crate::names::{Names, Symbol};
 use crate::ops::fault;
 use crate::parser::{self, scheme};
 use crate::source::{Position, SourceId};
@@ -82,6 +82,17 @@ impl Files {
         }
     }
 
+    /// Keeps what a file declares for as long as there is a program.
+    pub fn keep(&mut self, globals: Gc<Globals>) {
+        let state = State::Done(globals);
+        self.all.push(File { path: PathBuf::new(), state, exports: Rc::new([]) });
+    }
+
+    /// Lets go of all that [`Self::keep`] has kept.
+    pub fn let_go(&mut self) {
+        self.all.clear();
+    }
+
     /// Forgets the file whose import has just failed, so that it can be tried
     /// again.
     pub fn give_up(&mut self) {
@@ -124,7 +135,7 @@ impl Files {
 }
 
 /// Where a module would be if its name is counted from a folder.
-fn place(folder: &Path, name: &str) -> PathBuf {
+pub(super) fn place(folder: &Path, name: &str) -> PathBuf {
     let mut path = folder.to_path_buf();
     for part in format!("{name}.gs").split(['/', path::MAIN_SEPARATOR]) {
         match part {
@@ -189,6 +200,7 @@ impl Machine {
             stars: &Stars::default(),
             outside: Rc::default(),
             is_hidden: true,
+            findings: None,
         };
         let chunk = compiler::compile(&tree.expect("it is right"), Whole::File, &globals, around);
         let outcome = self.execute(chunk.expect("it is right"), globals);
@@ -224,6 +236,7 @@ impl Machine {
             stars: &stars,
             outside,
             is_hidden: false,
+            findings: None,
         };
         compiler::compile(tree, whole, &globals, around)
     }
@@ -345,12 +358,7 @@ impl Machine {
             Value::Integer(file) => self.take_from_file(first, file as usize, plan),
             Value::Module(module) => self.take_from_module(first, module, plan),
             _ if plan.names.is_empty() && !plan.everything => Ok(()),
-            _ => {
-                let path = self.names.text(plan.path);
-                let (scheme, name) = scheme(path).expect("only those have functions");
-                let help = "a standalone function has nothing to import by name";
-                Err(Box::new(standalone(scheme, name).with_help(help)))
-            }
+            _ => Err(nothing_to_take(self.names.text(plan.path))),
         }
     }
 
@@ -392,7 +400,7 @@ impl Machine {
                     let known = known.filter(|name| offered(*name).is_some());
                     let fault = self.not_offered(plan.path, *name, known);
                     return Err(match value(*name) {
-                        Some(_) => self.kept_private(plan.path, *name),
+                        Some(_) => kept_private(&self.names, plan.path, *name),
                         None => fault,
                     });
                 }
@@ -432,7 +440,7 @@ impl Machine {
     }
 
     #[cold]
-    fn not_offered(
+    pub(super) fn not_offered(
         &self,
         module: Symbol,
         name: Symbol,
@@ -454,23 +462,14 @@ impl Machine {
         })
     }
 
-    /// For a name that a file has and does not offer.
-    #[cold]
-    fn kept_private(&self, module: Symbol, name: Symbol) -> Box<Fault> {
-        let (module, name) = (self.names.text(module), self.names.text(name));
-        let message = format!("module `{module}` does not export `{name}`");
-        let help = format!("if it is meant for others, add `export {{ {name} }}` to that file");
-        Box::new(Fault::new(Kind::Import, message).with_help(help))
-    }
-
     /// What is registered as `scheme:name`: a module, or a function by itself.
-    fn registered(&self, scheme: &str, name: &str) -> Outcome {
+    pub(super) fn registered(&self, scheme: &str, name: &str) -> Outcome {
         self.look_up(scheme, name, "module or function", |_| true).map_err(|(fault, meant)| {
             hint(fault, meant, |meant| format!("import \"{scheme}:{meant}\""))
         })
     }
 
-    fn registered_module(&self, scheme: &str, name: &str) -> Outcome<Gc<Module>> {
+    pub(super) fn registered_module(&self, scheme: &str, name: &str) -> Outcome<Gc<Module>> {
         let found = self
             .look_up(scheme, name, "module", |value| matches!(value, Value::Module(_)))
             .map_err(|(fault, meant)| {
@@ -524,12 +523,29 @@ fn hint(mut fault: Box<Fault>, meant: Option<&str>, import: impl Fn(&str) -> Str
     fault
 }
 
+/// For a name that a file has and does not offer.
+#[cold]
+pub(super) fn kept_private(names: &Names, module: Symbol, name: Symbol) -> Box<Fault> {
+    let (module, name) = (names.text(module), names.text(name));
+    let message = format!("module `{module}` does not export `{name}`");
+    let help = format!("if it is meant for others, add `export {{ {name} }}` to that file");
+    Box::new(Fault::new(Kind::Import, message).with_help(help))
+}
+
+/// For names that are asked of a function which is registered by itself.
+#[cold]
+pub(super) fn nothing_to_take(path: &str) -> Box<Fault> {
+    let (scheme, name) = scheme(path).expect("only those have functions");
+    let help = "a standalone function has nothing to import by name";
+    Box::new(standalone(scheme, name).with_help(help))
+}
+
 fn standalone(scheme: &str, name: &str) -> Fault {
     let message = format!("`{name}` is a standalone function under `{scheme}:`, not a module");
     Fault::new(Kind::Import, message)
 }
 
-fn not_found(name: &str) -> Box<Fault> {
+pub(super) fn not_found(name: &str) -> Box<Fault> {
     let message = format!("no module found at `{name}.gs`");
     let help = "modules are looked for next to the file importing them";
     Box::new(Fault::new(Kind::Import, message).with_help(help))

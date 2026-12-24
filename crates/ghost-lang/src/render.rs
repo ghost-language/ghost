@@ -37,9 +37,11 @@
 //! A part with nothing to say is left out.
 
 mod drawn;
+mod json;
 mod parts;
 mod plain;
 
+pub(crate) use json::json;
 pub use parts::{Advice, Call, Cause, Excerpt, Line, Mark, Origin, Parts};
 
 use crate::color::{self, Profile, Role, Stream};

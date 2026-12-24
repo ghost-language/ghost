@@ -1,7 +1,7 @@
 //! Running programs: the way in for whoever embeds Ghost.
 
 use crate::color::Profile;
-use crate::explain::explain;
+use crate::explain::explain_all;
 use crate::fault::{Fault, Kind};
 use crate::heap::STOP;
 use crate::host::{self, Kept, Module};
@@ -219,14 +219,11 @@ impl Interpreter {
         let machine = &mut self.machine;
         catch_unwind(AssertUnwindSafe(|| {
             work(machine).map_err(|mut faults| {
-                faults.iter_mut().for_each(|fault| explain(fault, &machine.sources));
+                explain_all(&mut faults, &machine.sources);
                 faults
             })
         }))
-        .unwrap_or_else(|_| {
-            let help = "this is a bug in Ghost, not in your program; please report it";
-            Err(vec![Fault::new(Kind::Internal, "Ghost stopped unexpectedly").with_help(help)])
-        })
+        .unwrap_or_else(|_| Err(vec![broken()]))
     }
 
     /// A fault as its reader sees it. There is no newline at the end.
@@ -248,6 +245,12 @@ impl Interpreter {
     pub fn stopper(&self) -> Stopper {
         Stopper(self.machine.heap.signal.clone())
     }
+}
+
+/// For a bug in Ghost.
+pub(crate) fn broken() -> Fault {
+    let help = "this is a bug in Ghost, not in your program; please report it";
+    Fault::new(Kind::Internal, "Ghost stopped unexpectedly").with_help(help)
 }
 
 /// Stops a program that is running, however busy it is.

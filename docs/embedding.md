@@ -163,6 +163,25 @@ A panic in a function of the host becomes a report of an internal error, and the
 be used again. `ghost.stopper()` answers something that another thread can stop a program with,
 such as one that never ends. If a program calls `os.exit()`, `exit_status()` has the number.
 
+## Checking programs
+
+`Checker` is what `ghost check` uses. Given the host's modules it knows about those too, and
+calls nothing in them.
+
+```rust
+use ghost_lang::Checker;
+use ghost_lang::host::{Module, Value};
+
+let mut checker = Checker::new();
+let window = Module::new("window").function("resize", 2, |_| Ok(Value::Null));
+checker.add_module("lumen", window);
+checker.add_text("main.gs", "import \"lumen:window\";\nwindow.resize(320);");
+let faults = checker.finish();
+assert_eq!(faults[0].message, "`window.resize()` expects 2 arguments, got 1");
+```
+
+`add_file` reads a file and all that it imports, and `to_json` writes what `--json` answers.
+
 ## Memory and threads
 
 An interpreter belongs to one thread, and so does everything it hands out. Two interpreters
