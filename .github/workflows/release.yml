@@ -5,107 +5,136 @@ on:
   # a draft is exactly the state where binaries should not be built yet.
   release:
     types: [published]
-  # A dry run. Builds every archive without publishing anything, so the release
-  # pipeline can be exercised from a branch before a tag is cut.
+  # Builds the archives for a release that has none, such as one whose build failed.
+  # Without a tag nothing is published.
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to add the archives to, such as v1.2.3. Empty for a dry run.
+        default: ""
+  # A change to this file is tried before it is needed.
+  pull_request:
+    paths: [.github/workflows/release.yml]
 
-# One release at a time.
 concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
+env:
+  # On a release event the default ref is the branch, not the tag. The tag is what is
+  # being shipped, so build from that.
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
 jobs:
 
-  # A release is the one build nobody gets to re-run cheaply, so it is checked
-  # before anything is published rather than after.
   verify:
     name: Verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
 
     - name: Check out code
       uses: actions/checkout@v4
       with:
-        # On a release event the default ref is the branch, not the tag. The
-        # tag is what is being shipped, so build from that.
-        ref: ${{ github.event.release.tag_name || github.ref }}
+        ref: ${{ env.TAG || github.ref }}
 
-    - name: Set up Go
-      uses: actions/setup-go@v5
-      with:
-        go-version-file: go.mod
-
-    # version/version.go is a constant, so it cannot be stamped in at link
-    # time. It has to be bumped by hand before tagging, which means it can
-    # disagree with the tag. Publishing a `v0.31.0` binary that reports 0.30.0
-    # is worse than not publishing at all.
-    - name: Check the tag matches version/version.go
-      if: github.event_name == 'release'
-      env:
-        TAG: ${{ github.event.release.tag_name }}
+    # What `ghost -v` answers is written in Cargo.toml, so it can disagree with
+    # the tag. Publishing a `v1.1.0` binary that reports 1.0.0 is worse than not
+    # publishing at all.
+    - name: Check the tag matches Cargo.toml
+      id: version
       run: |
-        declared=$(sed -n 's/^const Version = "\(.*\)"$/\1/p' version/version.go)
-        if [ -z "$declared" ]; then
-          echo "::error file=version/version.go::could not read the version constant"
+        version=$(cargo metadata --locked --no-deps --format-version 1 |
+          jq -r '.packages[] | select(.name == "ghost-cli") | .version')
+        if [ -n "$TAG" ] && [ "$TAG" != "v$version" ]; then
+          echo "::error file=Cargo.toml::tag $TAG does not match Cargo.toml (v$version)"
+          echo "Change the version in Cargo.toml to match the tag, or retag, then run this again."
           exit 1
         fi
-        if [ "$TAG" != "v$declared" ]; then
-          echo "::error file=version/version.go::tag $TAG does not match version/version.go (v$declared)"
-          echo "Bump version/version.go to match the tag, or retag, then re-run this workflow."
-          exit 1
-        fi
-        echo "$TAG matches version/version.go"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
 
-    # fmt, vet, test and bench - the same gate a pull request has to pass.
-    - name: Check
-      run: make check
+    - name: Test
+      run: cargo test --locked
 
-  release:
-    name: Release
+  # Each is built and tried on a computer of its own, both at the same time. Until 1.0
+  # there are only releases for macOS. Another system is another line here, with the name
+  # that `install.sh` looks for.
+  build:
+    name: Build
     needs: verify
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: darwin_arm64, os: macos-latest }
+          - { name: darwin_amd64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+
+    - name: Check out code
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ env.TAG || github.ref }}
+
+    - name: Build
+      run: cargo build --locked --release -p ghost-cli
+
+    - name: Pack
+      env:
+        ARCHIVE: ghost_${{ needs.verify.outputs.version }}_${{ matrix.name }}.tar.gz
+      run: |
+        mkdir dist
+        tar -czf "dist/$ARCHIVE" -C target/release ghost -C ../.. LICENSE README.md
+
+    # What is in the archive, and not what it was made from.
+    - name: Run the suite
+      run: |
+        mkdir try
+        tar -xzf dist/*.tar.gz -C try
+        file try/ghost
+        try/ghost -v
+        cargo run --locked -p ghost-conformance -- try/ghost --light
+
+    - name: Keep the archive
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ matrix.name }}
+        path: dist/*
+        if-no-files-found: error
+        retention-days: 7
+
+  # Nothing is published unless both archives passed.
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       # Uploading archives to the release, and nothing else.
       contents: write
     steps:
 
-    - name: Check out code
-      uses: actions/checkout@v4
+    - name: Get the archives
+      uses: actions/download-artifact@v4
       with:
-        ref: ${{ github.event.release.tag_name || github.ref }}
-        # GoReleaser derives the version from the tag and the changelog from
-        # the commits since the previous one. Both need full history.
-        fetch-depth: 0
+        path: dist
+        merge-multiple: true
 
-    - name: Set up Go
-      uses: actions/setup-go@v5
-      with:
-        go-version-file: go.mod
+    - name: Add up their checksums
+      run: |
+        cd dist
+        sha256sum ghost_* | tee checksums.txt
 
-    - name: Run GoReleaser
-      uses: goreleaser/goreleaser-action@v6
-      with:
-        version: "~> v2"
-        # A manual run builds everything but publishes nothing, so the pipeline
-        # can be proven without a tag.
-        args: >-
-          release --clean
-          ${{ github.event_name == 'workflow_dispatch' && '--snapshot --skip=publish,announce' || '' }}
+    - name: Upload them to the release
+      if: env.TAG
       env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Upload the dry run's archives
-      if: github.event_name == 'workflow_dispatch'
-      uses: actions/upload-artifact@v4
-      with:
-        name: dist
-        path: |
-          dist/*.tar.gz
-          dist/*.zip
-          dist/checksums.txt
-        retention-days: 7
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"

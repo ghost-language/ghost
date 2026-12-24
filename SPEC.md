@@ -167,13 +167,13 @@ or in §14, however firmly it is worded (`RUST.md` D14).
 
 | | |
 |---|---|
-| Version | `0.30.0` (`version/version.go`) |
+| Version | `1.0.0-beta.4` (`Cargo.toml`), the first from the Rust implementation |
 | Stability | Beta, per `README.md` |
 | Release branch | `1.0` |
 | Language | Go (`go 1.21.1`, per `go.mod`) |
 | External dependencies | `github.com/peterh/liner` (REPL line editing) only |
-| Distribution | GitHub Releases via GoReleaser, `install.sh` for macOS and Linux, `go install` |
-| CI | GitHub Actions: format check, vet, build, test, benchmarks (single-iteration, to catch parse breaks), GoReleaser config validation |
+| Distribution | GitHub Releases, built by the `Release` workflow, `install.sh` for macOS and Linux, `go install` |
+| CI | GitHub Actions: format check, vet, build, test, benchmarks (single-iteration, to catch parse breaks), the Rust tests and the conformance suite on Linux, macOS and Windows |
 | Test coverage | Present for scanner, parser, evaluator (per-feature files), object equality/broadcast, math, date, JSON, OS — no end-to-end coverage of the CLI flags themselves (which is how §13.4's `-i` gap went unnoticed) |
 
 ## 6. Architecture
@@ -2149,7 +2149,7 @@ argument instead of the receiver, matching the new shape.
 Go's `plugin` package (used by `ghost.extend`, §9.12) only supports
 Linux and macOS; there is no Windows implementation at all (it's a build
 failure/`ErrNotSupported` situation, not a degraded one). Ghost itself
-builds and ships Windows binaries (`Makefile`, `.goreleaser.yml`). The only
+builds and ships Windows binaries (`Makefile`, `.goreleaser.yml` until `1.0.0-beta.4`). The only
 in-language way to extend Ghost with native code is therefore unavailable
 on a third of Ghost's own supported platforms, with no fallback and no
 documented caveat. At minimum, this needs a documented caveat before 1.0;

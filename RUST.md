@@ -225,7 +225,7 @@ a stack overflow or an exhausted heap, so C1–C6 and C9 end the process, host i
 
 | ID | Today | Rust | Breaks | Evidence |
 |---|---|---|---|---|
-| T1 | `ghost.extend()` answers "plugin: not implemented" in any binary built with `CGO_ENABLED=0`, which `.goreleaser.yml` sets. | D6. | | run |
+| T1 | `ghost.extend()` answers "plugin: not implemented" in any binary built with `CGO_ENABLED=0`, which the releases in Go set. | D6. | | run |
 | T2 | Inside `sub/outer.gs`, `import "inner"` does not find `sub/inner.gs`. The help text says it looks "next to the file importing them". | D7. | yes | run |
 | T3 | Importing a module that failed once reports a circular import the second time (seen in the REPL). | Forget the failure. | | run |
 | T4 | An imported module prints its names in random order. | Declaration order. | | run |
@@ -1266,7 +1266,8 @@ represented.
    `install.sh` works unchanged. Its archives for Linux have to run on any
    distribution, as Go's do, so build them against musl. Release Lumen's port
    alongside it, with an `install.sh` of the same kind and nothing else: no Homebrew
-   cask and no crate. Keep the check that the tag matches the version.
+   cask and no crate. Keep the check that the tag matches the version. *(Pre-releases
+   from `1.0.0-beta.4` on are Rust, and only for macOS.)*
 5. Publish `ghost-lang`. Swap `go install` for `cargo install` on the site.
 6. Publish release notes built from the *Breaks* column of §4, with a before
    and after for each.

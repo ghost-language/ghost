@@ -1,6 +1,6 @@
 [package]
 name = "ghost-lang"
-version = "0.0.0"
+version.workspace = true
 description = "The Ghost scripting language, as a library for programs that embed it"
 edition.workspace = true
 license.workspace = true
