@@ -21,7 +21,7 @@ class Ada {
         "your": "my",
         "yours": "mine",
         "you": "I",
-        "me": "you"
+        "me": "you",
     };
 
     load(knowledge) {
@@ -44,9 +44,9 @@ class Ada {
         for (let knowledge in this.knowledge) {
             if (text.toLowerCase().matches(knowledge.pattern) and foundMatch == false) {
                 foundMatch = true;
-                let matches    = text.toLowerCase().findAll(knowledge.pattern);
-                let last       = knowledge.responses.length() - 1;
-                let response   = knowledge.responses[random.integer(0, last)];
+                let matches = text.toLowerCase().findAll(knowledge.pattern);
+                let last = knowledge.responses.length() - 1;
+                let response = knowledge.responses[random.integer(0, last)];
 
                 for (let index, match in matches) {
                     response = response.replace(`{${index}}`, this.reflect(match));
@@ -86,8 +86,8 @@ let ada = new Ada();
 ada.load([
     {
         "pattern": "hello",
-        "responses": ["Hello... I'm glad you could drop by today."]
-    }
+        "responses": ["Hello... I'm glad you could drop by today."],
+    },
 ]).respond("Hello, Ada");
 
 // ada.respond()

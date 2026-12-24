@@ -3,7 +3,7 @@ let glossary = [
     "algorithm",
     "approximation error",
     "artificial neural network",
-    "autonomous robot"
+    "autonomous robot",
 ];
 
 let index = 0;

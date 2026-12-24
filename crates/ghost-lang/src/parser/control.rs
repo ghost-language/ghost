@@ -26,6 +26,14 @@ impl Parser<'_> {
         body
     }
 
+    /// Reads something with blocks that do or do not give a value.
+    pub(super) fn giving(&mut self, value: bool, read: fn(&mut Self) -> ExprId) -> ExprId {
+        let around = std::mem::replace(&mut self.gives_value, value);
+        let read = read(self);
+        self.gives_value = around;
+        read
+    }
+
     pub(super) fn if_expression(&mut self) -> ExprId {
         let span = self.current.span;
         let mut branches = Vec::new();
@@ -167,7 +175,7 @@ impl Parser<'_> {
         } else if self.expect(TokenKind::Name) {
             let name = self.name();
             if !made && self.older {
-                self.unsaid.loops.push(name.span.start);
+                self.notes.loops.push(name.span.start);
             } else if !made {
                 let text = self.text(name.symbol);
                 self.report(name.span, "the variable of a loop needs `let` or `const`").help =
@@ -275,8 +283,10 @@ impl Parser<'_> {
         }
         let open = self.current.span;
         let mut cases = Vec::new();
+        self.notes.blocks.push(open.start);
         self.advance();
         while !self.at(TokenKind::RightBrace) {
+            self.notes.statements.push(self.current.span.start);
             let Some(case) = self.case(open) else { return self.missing() };
             cases.push(case);
             self.advance();

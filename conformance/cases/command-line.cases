@@ -26,6 +26,7 @@ console.log("ran");
 Usage:
 
     ghost [flags] {file}
+    ghost fmt [--check] {files or folders}
     ghost convert {files or folders}
 
 Flags:
@@ -50,6 +51,11 @@ Examples:
             Execute source file (example.gs)
             and enter interactive mode (REPL)
             with the scripts environment intact
+
+    ghost fmt src
+
+            Format every program in src. With --check,
+            only name those that are not formatted
 
     ghost convert src
 
@@ -198,6 +204,7 @@ console.log("ran");
 Usage:
 
     ghost [flags] {file}
+    ghost fmt [--check] {files or folders}
     ghost convert {files or folders}
 
 Flags:
@@ -222,6 +229,11 @@ Examples:
             Execute source file (example.gs)
             and enter interactive mode (REPL)
             with the scripts environment intact
+
+    ghost fmt src
+
+            Format every program in src. With --check,
+            only name those that are not formatted
 
     ghost convert src
 
@@ -381,3 +393,70 @@ Press Ctrl + C to exit
 >> >> >> >> [null]
 >> null
 >> 
+
+=== formatting
+let  total=1
++++ lib/a.gs
+if(total){print('a')}
++++ lib/b.gs
+print("b");
+--- args fmt main.gs lib
+--- out
+2 files formatted
+
+=== formatting-only-checks
+let  total=1
++++ lib/a.gs
+if(total){print('a')}
++++ lib/b.gs
+print("b");
+--- args fmt --check main.gs lib
+--- out
+main.gs
+lib/a.gs
+2 files to format
+--- exit 1
+--- windows out
+main.gs
+lib\a.gs
+2 files to format
+
+=== formatting-what-is-formatted
+print("b");
+--- args fmt --check main.gs
+
+=== formatting-what-can-not-be-read
+let = 1;
++++ a.gs
+print('a')
+--- args fmt main.gs a.gs
+--- out
+1 file formatted
+1 file left as before
+--- err
+syntax error: expected a name, found `=`
+ --> main.gs:1:5
+  |
+1 | let = 1;
+  |     ^
+
+=== formatting-standard-input
+--- args fmt -
+--- stdin
+if(total){print('a')}
+--- out
+if (total) { print("a"); }
+
+=== formatting-nothing
+print("b");
+--- args fmt
+--- err
+error: there is nothing to format: name a file or a folder
+--- exit 2
+
+=== formatting-with-an-unknown-flag
+print("b");
+--- args fmt --chekc main.gs
+--- err
+error: unknown flag --chekc
+--- exit 2

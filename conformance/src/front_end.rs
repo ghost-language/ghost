@@ -8,6 +8,7 @@ use crate::{load, run, stem};
 use ghost_lang::Interpreter;
 use ghost_lang::color::Profile;
 use ghost_lang::fault::Kind;
+use ghost_lang::format::format;
 use ghost_lang::names::Names;
 use ghost_lang::parser;
 use ghost_lang::render::{Layout, Look};
@@ -65,6 +66,21 @@ fn every_case_is_read_as_expected() {
         .filter_map(|(file, case)| Some(format!("{file}/{}", problem(case)?)))
         .collect();
     assert!(problems.is_empty(), "{} cases differ:\n\n{}", problems.len(), problems.join("\n"));
+}
+
+/// `format` itself makes sure that the result says the same.
+#[test]
+fn every_program_can_be_formatted() {
+    for (file, case) in cases() {
+        let program = run::expand(&case.program);
+        if !faults(&program).is_empty() {
+            continue;
+        }
+        let once = format("main.gs", &program, Profile::Plain);
+        let once = once.unwrap_or_else(|why| panic!("{file}/{}\n{why}", case.name));
+        let twice = format("main.gs", &once, Profile::Plain).unwrap();
+        assert_eq!(once, twice, "{file}/{} is not done after once", case.name);
+    }
 }
 
 /// Everything that fails while it runs is explained by reading its source again,

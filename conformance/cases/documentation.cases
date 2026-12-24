@@ -173,7 +173,7 @@ console.log(point.x, point.y); // 3 0
 
 === classes-page-5
 class Point {
-    constructor(public x, public y = 0) { }
+    constructor(public x, public y = 0) {}
 }
 
 console.log(new Point(3).x); // 3
@@ -184,7 +184,7 @@ console.log(new Point(3).x); // 3
 class Account {
     private balance = 0;
 
-    constructor(readonly owner) { }
+    constructor(readonly owner) {}
 
     deposit(amount) {
         if (amount > 0) { this.balance += amount; }
@@ -212,7 +212,7 @@ property error: `balance` is private to `Account`
 
 === classes-page-7
 class Temperature {
-    constructor(public celsius) { }
+    constructor(public celsius) {}
 
     get fahrenheit() { return this.celsius * 9 / 5 + 32; }
     set fahrenheit(value) { this.celsius = (value - 32) * 5 / 9; }
@@ -232,7 +232,7 @@ class Color {
 
     static gray(level) { return new Color(level, level, level); }
 
-    constructor(readonly red, readonly green, readonly blue) { }
+    constructor(readonly red, readonly green, readonly blue) {}
 }
 
 console.log(Color.gray(128).red, Color.black.blue); // 128 0
@@ -241,7 +241,7 @@ console.log(Color.gray(128).red, Color.black.blue); // 128 0
 
 === classes-page-9
 class Animal {
-    constructor(readonly name) { }
+    constructor(readonly name) {}
 
     speak() { return "..."; }
 }
@@ -266,7 +266,7 @@ abstract class Shape {
 }
 
 class Square extends Shape {
-    constructor(private side) { }
+    constructor(private side) {}
 
     area() { return this.side * this.side; }
 }
@@ -278,12 +278,12 @@ It covers 9.
 === classes-page-11
 abstract class Shape { area(); }
 
-class Circle extends Shape { } // type error: class `Circle` leaves out `area()` from `Shape`
+class Circle extends Shape {} // type error: class `Circle` leaves out `area()` from `Shape`
 --- err
 type error: class `Circle` leaves out `area()` from `Shape`
  --> main.gs:3:7
   |
-3 | class Circle extends Shape { } // type error: class `Circle` leaves out `area()` from `Shape`
+3 | class Circle extends Shape {} // type error: class `Circle` leaves out `area()` from `Shape`
   |       ^^^^^^
   |
   = help: write it, or make this an `abstract class`
@@ -320,8 +320,8 @@ WOOF!
 
 === classes-page-14
 interface Drawable { draw(); }
-class Shape { }
-class Circle extends Shape implements Drawable { draw() { } }
+class Shape {}
+class Circle extends Shape implements Drawable { draw() {} }
 
 let thing = new Circle();
 console.log(thing is Circle, thing is Shape, thing is Drawable, 5 is Shape);
@@ -332,8 +332,8 @@ if (!(thing is Shape)) { console.log("something else"); }
 true true true false
 
 === classes-page-15
-class Circle { constructor(readonly radius) { } }
-class Square { constructor(readonly side) { } }
+class Circle { constructor(readonly radius) {} }
+class Square { constructor(readonly side) {} }
 
 let area = shape => switch (shape) {
     case is Circle { 3 * shape.radius * shape.radius }
@@ -347,15 +347,15 @@ console.log(area(new Square(4)), area(new Circle(1)), area("a line")); // 16 3 0
 
 === classes-page-16
 class Point {
-    constructor(public x, public y) { }
+    constructor(public x, public y) {}
 
     toString() { return `(${this.x}, ${this.y})`; }
 }
 
 let point = new Point(1, 2);
-console.log(point);              // (1, 2)
-console.log([point, point]);     // [(1, 2), (1, 2)]
-console.log(`Go to ${point}`);   // Go to (1, 2)
+console.log(point);            // (1, 2)
+console.log([point, point]);   // [(1, 2), (1, 2)]
+console.log(`Go to ${point}`); // Go to (1, 2)
 --- out
 (1, 2)
 [(1, 2), (1, 2)]
@@ -369,7 +369,7 @@ let circle = new Circle();
 +++ shapes.gs
 // shapes.gs
 export interface Drawable { draw(canvas); }
-export class Circle implements Drawable { draw(canvas) { } }
+export class Circle implements Drawable { draw(canvas) {} }
 
 === classes-1
 class Player {
@@ -2276,9 +2276,9 @@ value error
 === short-forms-page-1
 let scores = [12, 40, 31];
 
-console.log(scores.map(score => score * 2));      // [24, 80, 62]
-console.log(scores.filter(score => score > 20));  // [40, 31]
-console.log(scores.sort((a, b) => b - a));        // [40, 31, 12]
+console.log(scores.map(score => score * 2));     // [24, 80, 62]
+console.log(scores.filter(score => score > 20)); // [40, 31]
+console.log(scores.sort((a, b) => b - a));       // [40, 31, 12]
 --- out
 [24, 80, 62]
 [40, 31]
@@ -2349,8 +2349,8 @@ Player one
 === short-forms-page-9
 let player = { name: "Ada", score: 0, weapon: null };
 
-if (player.score) { console.log("has a score"); }      // has a score
-if (!player.weapon) { console.log("has no weapon"); }  // has no weapon
+if (player.score) { console.log("has a score"); }     // has a score
+if (!player.weapon) { console.log("has no weapon"); } // has no weapon
 --- out
 has a score
 has no weapon
@@ -2434,9 +2434,9 @@ enum State { Idle, Running, Done }
 
 let state = State.Idle;
 
-console.log(state);                  // State.Idle
-console.log(state == State.Idle);    // true
-console.log(state is State);         // true
+console.log(state);               // State.Idle
+console.log(state == State.Idle); // true
+console.log(state is State);      // true
 --- out
 State.Idle
 true
@@ -2514,3 +2514,19 @@ let speed = { Tile.Grass: 1.0, Tile.Water: 0.4 };
 console.log(speed[Tile.Water]); // 0.4
 --- out
 0.4
+
+=== formatting-page-1
+let total = 0;
+for (let i = 0; i < 3; i++) { total += i; }
+let ada = { name: "Ada", langs: ["ghost", "rust"] };
+
+=== formatting-page-2
+let scores = [12, 40, 31];
+
+let best = scores
+    .filter(score => score > 20)
+    .map(score => score * 2);
+
+console.log(best); // [80, 62]
+--- out
+[80, 62]

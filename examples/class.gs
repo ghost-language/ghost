@@ -1,7 +1,7 @@
 abstract class Beverage {
     static served = 0;
 
-    constructor(readonly name, private volume = 250) { }
+    constructor(readonly name, private volume = 250) {}
 
     prepare();
 

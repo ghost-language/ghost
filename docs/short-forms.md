@@ -10,9 +10,9 @@ what the function returns.
 ```ghost
 let scores = [12, 40, 31];
 
-console.log(scores.map(score => score * 2));      // [24, 80, 62]
-console.log(scores.filter(score => score > 20));  // [40, 31]
-console.log(scores.sort((a, b) => b - a));        // [40, 31, 12]
+console.log(scores.map(score => score * 2));     // [24, 80, 62]
+console.log(scores.filter(score => score > 20)); // [40, 31]
+console.log(scores.sort((a, b) => b - a));       // [40, 31, 12]
 ```
 
 One parameter needs no brackets. None, several, or one with a default do:
@@ -100,8 +100,8 @@ Only `false` and `null` count as false. Everything else counts as true, `0`, `""
 ```ghost
 let player = { name: "Ada", score: 0, weapon: null };
 
-if (player.score) { console.log("has a score"); }      // has a score
-if (!player.weapon) { console.log("has no weapon"); }  // has no weapon
+if (player.score) { console.log("has a score"); }     // has a score
+if (!player.weapon) { console.log("has no weapon"); } // has no weapon
 ```
 
 `and` and `or` take any value and answer `true` or `false`. The right side is left alone

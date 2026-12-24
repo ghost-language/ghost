@@ -427,7 +427,7 @@ Small integers (`-128..1024`) are interned singletons.
 const limit = 3;
 let count = 0;
 
-function add() { count = count + 1; }   // changes the one outside
+function add() { count = count + 1; } // changes the one outside
 ```
 
 These are faults found before anything runs: assigning to a name that nothing
@@ -594,19 +594,19 @@ function greet(name, greeting = "Hello") {
     return `${greeting}, ${name}!`;
 }
 
-let add = function(a, b) { return a + b; };   // anonymous, assignable
+let add = function(a, b) { return a + b; }; // anonymous, assignable
 
-function sum(...numbers) {              // rest parameter
+function sum(...numbers) { // rest parameter
     let total = 0;
     for (let n in numbers) { total = total + n; }
     return total;
 }
 
-sum(...[1, 2, 3]);                      // spread at a call site
-[0, ...[1, 2], 3];                      // spread in a list literal
-{ ...defaults, volume: 3 };             // spread in a map literal
+sum(...[1, 2, 3]);          // spread at a call site
+[0, ...[1, 2], 3];          // spread in a list literal
+{ ...defaults, volume: 3 }; // spread in a map literal
 
-let double = n => n * 2;                // a short function
+let double = n => n * 2; // a short function
 let area = (w, h = w) => w * h;
 button.onClick = () => this.open = true;
 ```
@@ -667,20 +667,20 @@ button.onClick = () => this.open = true;
 interface Drawable { draw(canvas); }
 
 trait Loud {
-    speak();                        // whoever uses it has to have this
+    speak(); // whoever uses it has to have this
 
     shout() { return this.speak().toUpperCase(); }
 }
 
 abstract class Animal implements Drawable {
-    static count = 0;               // belongs to the class
-    legs = 4;                       // worked out for each instance
+    static count = 0; // belongs to the class
+    legs = 4;         // worked out for each instance
 
     constructor(readonly name, private secret = null) {
         Animal.count += 1;
     }
 
-    speak();                        // no body: a subclass provides it
+    speak(); // no body: a subclass provides it
 
     get title() { return `${this.name} on ${this.legs} legs`; }
 }
@@ -692,8 +692,8 @@ class Dog extends Animal {
     draw(canvas) { canvas.text(this.title); }
 }
 
-new Dog("Fido").shout();            // WOOF
-new Dog("Rex") is Drawable;         // true
+new Dog("Fido").shout();    // WOOF
+new Dog("Rex") is Drawable; // true
 ```
 
 - **`class Name [extends Parent] [implements A, B] { ... }`** extends one class
@@ -778,13 +778,13 @@ JSON does not use it.
 
 ```ghost
 enum Suit implements Named {
-    Hearts = "H", Spades = "S";     // a `;` only if something follows
+    Hearts = "H", Spades = "S"; // a `;` only if something follows
 
     label() { return this.name.toLowerCase(); }
 }
 
-Suit.Hearts.value;                  // H
-Suit.from("S");                     // Suit.Spades
+Suit.Hearts.value; // H
+Suit.from("S");    // Suit.Spades
 ```
 
 - An enum has at least one case. They are separated by commas, and one may follow the
@@ -809,24 +809,24 @@ Suit.from("S");                     // Suit.Spades
 Two things can appear on the right of an `import`, told apart by scheme:
 
 ```ghost
-import "helpers";                       // a .gs file, whole-file import for side effects
+import "helpers";                         // a .gs file, whole-file import for side effects
 import { add, subtract } from "math_ext"; // named imports from a .gs file
-import { add as plus } from "math_ext"; // aliased
-import * from "math_ext";               // everything
+import { add as plus } from "math_ext";   // aliased
+import * from "math_ext";                 // everything
 
-import "ghost:math";                    // the whole standard library module, bound to `math`
-import "ghost:math" as m;               // aliased
-import { pi, sqrt } from "ghost:math";  // named imports from the standard library
+import "ghost:math";                   // the whole standard library module, bound to `math`
+import "ghost:math" as m;              // aliased
+import { pi, sqrt } from "ghost:math"; // named imports from the standard library
 
-import "lumen:font";                    // an embedding host's own scheme, resolved the same way
-import { load } from "lumen:font";      // named imports work identically for any scheme
+import "lumen:font";               // an embedding host's own scheme, resolved the same way
+import { load } from "lumen:font"; // named imports work identically for any scheme
 
-import { Audio } from "lumen:audio";    // a class exported from a module works the same way too
-new Audio("path/to/file.mp3");          // `new` on it works exactly like a Ghost-defined class
+import { Audio } from "lumen:audio"; // a class exported from a module works the same way too
+new Audio("path/to/file.mp3");       // `new` on it works exactly like a Ghost-defined class
 
-import image, { Spritesheet } from "lumen:image";  // JS-style: `image` *and* `Spritesheet`, one statement
-image.something();                                  // the whole module, same as `import "lumen:image" as image`
-new Spritesheet("sheet.png");                       // the named export, same as `import { Spritesheet } from ...`
+import image, { Spritesheet } from "lumen:image"; // JS-style: `image` *and* `Spritesheet`, one statement
+image.something();                                // the whole module, same as `import "lumen:image" as image`
+new Spritesheet("sheet.png");                     // the named export, same as `import { Spritesheet } from ...`
 ```
 
 **File imports** (no scheme — any other string) name a `.gs` file:
@@ -1601,6 +1601,7 @@ Reflective/meta operations over the running Ghost instance itself.
 
 ```
 ghost [flags] [file]
+ghost fmt [--check] {files or folders}
 ghost convert {files or folders}
 ```
 
@@ -1612,6 +1613,16 @@ ghost convert {files or folders}
 | `-v` | Prints the binary name and version. | Works. |
 | `-t` | Prints how long execution took. | Works, and documented in `helpCommand()`'s own printed help (§13.10, done). |
 | `-i` | Runs a file, then drops into a REPL with the script's environment intact — same `Scope`, so every binding the script made is there to inspect, even one made before a mid-script failure. Composes with `-t` (timing prints before the prompt starts); with no file argument it is a no-op, same as plain `ghost` alone. | Works (§13.4, done). |
+
+`ghost fmt` writes programs in one style, in place: four spaces for a level, double
+quotes, a `;` after every statement, one space where one belongs. Where a line ends is
+up to whoever wrote it, except that a statement begins a new one unless its block is on
+one line. It only writes what says the same, token for token and comment for comment.
+With `--check` it changes nothing, names the files it would change and ends with 1 if
+there are any. `-` alone stands for standard input, and the answer goes to standard
+output. A folder stands for every `.gs` file in it. What cannot be read as a program is
+reported and left alone, and the status is 1. `docs/formatting.md` is the page for the
+documentation site.
 
 `ghost convert` rewrites programs from before 1.0 in place: it adds `let`, `;` and the
 braces of an import, and takes the `function` from in front of a method. A folder

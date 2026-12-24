@@ -20,12 +20,12 @@ export class Ada {
             "your": "my",
             "yours": "mine",
             "you": "I",
-            "me": "you"
+            "me": "you",
         };
     }
 
     greet() {
-        this.respond('hello');
+        this.respond("hello");
     }
 
     load(module) {

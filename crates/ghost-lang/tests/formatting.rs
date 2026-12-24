@@ -1,0 +1,122 @@
+//! Writing programs in one style.
+
+use ghost_lang::color::Profile;
+use ghost_lang::format::format;
+
+fn formatted(text: &str) -> String {
+    format("main.gs", text, Profile::Plain).unwrap()
+}
+
+fn check(table: &[(&str, &str)]) {
+    for (before, after) in table {
+        assert_eq!(formatted(before), *after);
+        // What is formatted already stays as it is.
+        assert_eq!(formatted(after), *after);
+    }
+}
+
+#[test]
+fn spaces_go_where_they_belong() {
+    check(&[
+        ("let a=1+2*-3;", "let a = 1 + 2 * -3;\n"),
+        ("let n = - - 1 - - 2;", "let n = - -1 - -2;\n"),
+        ("if(a){b()}else if(c){d()}else{}", "if (a) { b(); } else if (c) { d(); } else {}\n"),
+        ("let m={a:1,'b':[ 1,2 ]};", "let m = { a: 1, \"b\": [1, 2] };\n"),
+        ("let r = 0 ..< 10; ", "let r = 0..<10;\n"),
+        ("x = a?.b ?. (1) ?? !c;", "x = a?.b?.(1) ?? !c;\n"),
+        ("x = a?b:c?d:e;", "x = a ? b : c ? d : e;\n"),
+        ("let f=function (a,b=1,...c){return};", "let f = function(a, b = 1, ...c) { return; };\n"),
+        ("let f=(a)=>({a});", "let f = (a) => ({ a });\n"),
+        ("for(;;){break}", "for (;;) { break }\n"),
+        ("for(let i=0;i<3;i ++){}", "for (let i = 0; i < 3; i++) {}\n"),
+        ("let t=`a${ {b:1}.b+1 }c`;", "let t = `a${{ b: 1 }.b + 1}c`;\n"),
+        ("import \"a\";import{b as c}from\"d\";", "import \"a\";\nimport { b as c } from \"d\";\n"),
+        ("enum E{A,B=2;get x(){return 1}}", "enum E { A, B = 2; get x() { return 1; } }\n"),
+        ("a . class . if ( 1 ) [ 2 ];", "a.class.if(1)[2];\n"),
+    ]);
+}
+
+#[test]
+fn strings_have_double_quotes_unless_they_hold_some() {
+    check(&[
+        ("a('b');", "a(\"b\");\n"),
+        (r"a('it\'s');", "a(\"it's\");\n"),
+        (r"a('\\\'\n\q');", "a(\"\\\\'\\n\\q\");\n"),
+        ("a('say \"b\"');", "a('say \"b\"');\n"),
+    ]);
+}
+
+#[test]
+fn a_line_ends_where_it_did() {
+    check(&[
+        ("a();b();", "a();\nb();\n"),
+        ("\n\na();\n\n\n\nb();\n\n", "a();\n\nb();\n"),
+        ("if (a) {\n\nb()\n\n}", "if (a) {\n    b();\n}\n"),
+        ("if (a) {\nb() }\nelse\n{ c() }", "if (a) {\n    b();\n} else { c(); }\n"),
+        ("let l = [\n1,\n2\n];", "let l = [\n    1,\n    2,\n];\n"),
+        ("let l = [1,\n2\n];", "let l = [1,\n    2];\n"),
+        ("import {\n*\n} from \"a\";", "import {\n    *\n} from \"a\";\n"),
+        ("let l = [1, 2,];", "let l = [1, 2];\n"),
+        ("a(b, {\nc: 1\n}, d);", "a(b, {\n    c: 1,\n}, d);\n"),
+        (
+            "let x = a\n.b()\n.c(d => {\ne()\n});",
+            "let x = a\n    .b()\n    .c(d => {\n        e();\n    });\n",
+        ),
+        ("let x = a or\nb;", "let x = a or\n    b;\n"),
+        ("function f(a,\nb) {\nreturn a;\n}", "function f(a,\n    b) {\n    return a;\n}\n"),
+        ("let s = \"a\n  b\";\nc();", "let s = \"a\n  b\";\nc();\n"),
+    ]);
+}
+
+#[test]
+fn comments_stay_with_what_they_are_about() {
+    check(&[
+        ("// a", "// a\n"),
+        ("", ""),
+        ("a();// b\nccc(); # d", "a();   // b\nccc(); # d\n"),
+        ("a(); // b\n\nccc(); // d", "a(); // b\n\nccc(); // d\n"),
+        ("if (a) {// b\n// c\n}", "if (a) { // b\n    // c\n}\n"),
+        (
+            "let m = {\na: 1 // b\n, c: 2 // d\n};",
+            "let m = {\n    a: 1, // b\n    c: 2, // d\n};\n",
+        ),
+        ("let a = 1 // b\n;", "let a = 1; // b\n"),
+        ("a(/* b */ c, d /* e */);", "a(/* b */ c, d /* e */);\n"),
+        (
+            "class A {\n/**\n* b\n*/\nc() {}\n}",
+            "class A {\n    /**\n     * b\n     */\n    c() {}\n}\n",
+        ),
+        ("if (a) {\nb();\n// c\n}\n// d", "if (a) {\n    b();\n    // c\n}\n// d\n"),
+    ]);
+}
+
+#[test]
+fn the_answer_of_a_block_stays_bare_on_one_line() {
+    check(&[
+        ("let a = try { b() } catch { null };", "let a = try { b() } catch { null };\n"),
+        ("let a = if (b) { c() } else { d };", "let a = if (b) { c() } else { d };\n"),
+        ("let a = if (b) {\nc() } else { d };", "let a = if (b) {\n    c();\n} else { d };\n"),
+        ("try { b() } catch { c() }", "try { b(); } catch { c(); }\n"),
+        ("let a = () => { b() };", "let a = () => { b(); };\n"),
+        ("let a = if (b) { () => { c() } };", "let a = if (b) { () => { c(); } };\n"),
+    ]);
+}
+
+#[test]
+fn semicolons_that_end_nothing_go() {
+    check(&[
+        ("a()", "a();\n"),
+        ("if (a) {};b()", "if (a) {}\nb();\n"),
+        ("class A { b() {}; c }", "class A { b() {} c; }\n"),
+        (
+            "let f = x => switch (x) { case 1 { 2 } };",
+            "let f = x => switch (x) { case 1 { 2 } };\n",
+        ),
+    ]);
+}
+
+#[test]
+fn what_can_not_be_read_is_reported() {
+    let report = format("main.gs", "let = 1;", Profile::Plain).unwrap_err();
+    assert!(report.starts_with("syntax error: expected a name, found `=`\n --> main.gs:1:5"));
+}

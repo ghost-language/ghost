@@ -2,6 +2,8 @@
 
 mod convert;
 mod editor;
+mod files;
+mod format;
 mod history;
 mod interrupt;
 mod options;
@@ -43,10 +45,13 @@ fn main() -> ExitCode {
     }
 
     if let Some((command, files)) = options.rest.split_first()
-        && command == "convert"
         && !Path::new(command).is_file()
     {
-        return convert::convert(files);
+        match command.as_str() {
+            "convert" => return convert::convert(files),
+            "fmt" => return format::format(files),
+            _ => {}
+        }
     }
 
     // A bug in Ghost is reported like any other fault. The details are for

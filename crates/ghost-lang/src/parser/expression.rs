@@ -156,6 +156,7 @@ impl Parser<'_> {
     pub(super) fn prefix(&mut self) -> Option<ExprId> {
         use TokenKind::*;
         let token = self.current;
+        let is_statement = std::mem::take(&mut self.is_statement);
         if let Some(sort) = self.sort_here() {
             return Some(self.declared_type(sort));
         }
@@ -179,11 +180,11 @@ impl Parser<'_> {
             }
             LeftBrace => return Some(self.map()),
             New => return Some(self.new_instance()),
-            If => return Some(self.if_expression()),
-            While => return Some(self.while_loop()),
-            For => return Some(self.for_loop()),
-            Switch => return Some(self.switch()),
-            Try => return Some(self.attempt()),
+            If => return Some(self.giving(!is_statement, Self::if_expression)),
+            While => return Some(self.giving(false, Self::while_loop)),
+            For => return Some(self.giving(false, Self::for_loop)),
+            Switch => return Some(self.giving(!is_statement, Self::switch)),
+            Try => return Some(self.giving(!is_statement, Self::attempt)),
             Throw => return Some(self.throw()),
             Break | Continue => return Some(self.jump()),
             Function => return Some(self.function_expression()),

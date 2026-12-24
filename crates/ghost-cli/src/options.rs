@@ -5,6 +5,7 @@ pub const HELP: &str = "\
 Usage:
 
     ghost [flags] {file}
+    ghost fmt [--check] {files or folders}
     ghost convert {files or folders}
 
 Flags:
@@ -29,6 +30,11 @@ Examples:
             Execute source file (example.gs)
             and enter interactive mode (REPL)
             with the scripts environment intact
+
+    ghost fmt src
+
+            Format every program in src. With --check,
+            only name those that are not formatted
 
     ghost convert src
 

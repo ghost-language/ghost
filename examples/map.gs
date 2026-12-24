@@ -1,7 +1,7 @@
 let profile = {
     "name": "Soma",
     "age": 3,
-    "breed": "Shiba Inu"
+    "breed": "Shiba Inu",
 };
 
 console.log(profile["name"]);

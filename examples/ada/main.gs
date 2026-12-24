@@ -1,8 +1,8 @@
-import { Ada } from 'ada';
-import { therapist } from 'modules/therapist';
+import { Ada } from "ada";
+import { therapist } from "modules/therapist";
 import "ghost:ghost";
 
-let version = '0.3';
+let version = "0.3";
 
 console.log("=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=");
 console.log("  Ada:   v%s".format(version));

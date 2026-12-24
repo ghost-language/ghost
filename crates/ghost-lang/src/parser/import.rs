@@ -131,7 +131,7 @@ impl Parser<'_> {
     /// `import a, b as c from "path"`, as it could be written before 1.0.
     fn report_no_braces(&mut self, span: Span, names: &[(Name, Name)], path: Token) {
         if self.older {
-            self.unsaid.imported.push(span);
+            self.notes.imported.push(span);
             return;
         }
         let text = self.scanner.text();
