@@ -74,8 +74,8 @@ and §6 are chosen for frame time over simplicity.
 | **D19** | **How does a program wait for something?** | `async` and `await`, as in JavaScript, on one thread. See *Waiting* in §6. |
 | **D20** | **What is the standard library for?** | Any kind of program: games, servers, command-line tools, desktop programs. See *A library for any program* in §6. |
 | **D21** | **What becomes of the comparison with Go?** | It has done its work: at `c9b6eda` all 2,421 cases agreed, or differed where §4 says they should. D16 and D17 make programs that Go cannot read, so from there the suite is Ghost's own. `ghost convert` turns older programs into new ones, the cases among them. |
-| **D22** | **How does a program add to what a class or function does?** PHP has magic methods for it. | With decorators, which are ordinary functions, and by reading what a class declares while a program runs. Nothing catches names that do not exist: that would hide misspellings, which are reported now. See *Decorators* in §6. |
-| **D23** | **Macros?** | No. Decorators and types cover what they would be for, and a program that rewrites itself is harder to read. |
+| **D22** | **How does a program add to what a class or function does?** PHP has magic methods for it, other languages decorators. | With functions and classes, and by reading what a class declares while a program runs (`ghost:reflect`). Nothing catches names that do not exist: that would hide misspellings, which are reported now. Decorators were planned and dropped: a call says the same in plain sight. To be looked at again only if Lumen's editor has to have marks on fields. |
+| **D23** | **Macros?** | No. Functions, classes and types cover what they would be for, and a program that rewrites itself is harder to read. |
 | **D24** | **Is Ghost typed?** | As PHP is: a type can be written for a parameter, a field and what a function gives back, and holds while the program runs. Code without types works as it does now. See *Types* in §6. |
 
 ## 3. What parity means
@@ -412,11 +412,11 @@ the cause and removed it (see *Performance*).
 
 | Added | What it does |
 |---|---|
-| `(a, b) => a + b` | A function whose value is the expression. With a block, it uses `return`. |
-| `a?.b`, `a?.b()`, `a?.[b]` | `null` if `a` is `null` |
-| `a ?? b` | `b` if `a` is `null` |
-| `{...map, key: value}` | Spreads a map in a map |
-| `0..<n` | A range that stops before its end |
+| `(a, b) => a + b` *(done)* | A function whose value is the expression. With a block, it uses `return`. |
+| `a?.b`, `a?.b()`, `a?.[b]`, `a?.()` *(done)* | `null` if `a` is `null` |
+| `a ?? b` *(done)* | `b` if `a` is `null` |
+| `{...map, key: value}` *(done)* | Spreads a map in a map |
+| `0..<n` *(done)* | A range that stops before its end |
 | `function f({ a, b = 1 })` | Takes a map apart in the parameters |
 | `enum State { Idle, Running }` | A few named values. A misspelled one is a fault. |
 | `case is Type` | Chooses a `switch` case by type |
@@ -429,6 +429,10 @@ the cause and removed it (see *Performance*).
   more, and its name is what the report begins with. There is no `finally`: nothing in
   Ghost stays open that would have to be closed. Which errors a `catch` gets may be
   chosen by type once there are types.
+- **Short forms.** *Built.* SPEC §8.4 and §8.7 have the rules, and
+  `docs/short-forms.md` is the page. `??` binds tighter than a comparison, unlike in
+  JavaScript, because `a ?? 0 > 5` is only ever meant as `(a ?? 0) > 5`. After `=>` there can be an assignment, for the many callbacks that do
+  nothing else: `list.each(n => total += n)`.
 - **Only `false` and `null` count as false,** for `if`, `!`, `and`, `or` and `? :`
   alike. `and` and `or` take any value and answer `true` or `false`; `??` is for
   defaults.
@@ -556,6 +560,19 @@ What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`
   *Dependencies* when it is reached. The rest is `std` and our own code.
 - **What does not belong here comes from packages,** which need a design of their
   own after 1.0.
+
+**Routes** are written as in Laravel: in a file of their own, `routes/web.gs`, with a
+class whose static methods name what answers each address. Not with marks on methods.
+A sketch, to be settled when `http` is reached:
+
+```ghost
+Route.get("/towers", TowerController, "index");
+Route.get("/towers/{id}", (request, id) => Tower.find(id));
+
+Route.group({ prefix: "/admin", middleware: [SignedIn] }, () => {
+    Route.post("/towers", TowerController, "store");
+});
+```
 
 ### Programs in the terminal
 
@@ -761,52 +778,8 @@ value, and one for a class that was met there before. Fields and parameters whos
 is known save the machine code of a later phase that check. It is measured before
 the syntax is settled: a benchmark with types everywhere may not be more than 5% slower.
 
-### Decorators
-
-D22. A decorator is a function that is given what is declared after it.
-
-```ghost
-function timed(method, about) {
-    return (...given) => {
-        let start = date.now();
-        let answer = method(...given);
-        console.log(about.name, date.differenceInSeconds(date.now(), start));
-        return answer;
-    };
-}
-
-class Users {
-    rows = {};
-
-    @timed
-    find(id) { return this.rows[id]; }
-
-    @route("/users/:id")                    // route() gives back the decorator
-    show(id) { return this.find(id); }
-}
-```
-
-- **They stand before a class, a function that is declared, or any member but
-  `use`,** and before `export`. After the `@` comes a name, which can be dotted and
-  can be called.
-- **They run once,** when the class or function is made: what is nearest to it
-  first, and members before their class.
-- **`about` says what it is:** its name, its kind, the class it belongs to, whether it
-  is static or private, and its parameters.
-- **What a decorator gives back takes the place of a function or method.** `null`
-  leaves it as it was, for one that only takes note of it. A class stays the class it
-  is, so that `is` and its name mean what they say.
-- **A method that is decorated is given its instance first,** and so is what replaces
-  it. That is why `timed` above works for a function and for a method alike.
-- **For a field,** what is given back is a function that each first value goes through.
-- **A report names the decorator** in the calls that were in flight, and points at the
-  method as it was written.
-
-**Cost.** Nothing where there are none. One that gives back `null` costs nothing
-afterwards, and one that replaces a method costs a call.
-
-**Types that can be read.** A module, `ghost:reflect`, answers what a class declares:
-its members, and the names, types and defaults of parameters. With
+**Types that can be read** (D22). A module, `ghost:reflect`, answers what a class
+declares: its members, and the names, types and defaults of parameters. With
 `constructor(private mailer: Mailer)` that is what a container needs to make a `Users`
 with a `Mailer` by itself, and one is then a few lines in a program or a package.
 
@@ -1215,8 +1188,8 @@ Each phase ends on a check that either passes or does not.
 | **4b. Variables and statements** *(done)* | `let`, `const`, `;`, `export` as in TypeScript, and `ghost convert`. macOS and Windows join the checks at the same time. | Every case, example and benchmark is converted and answers as before. No benchmark is slower. |
 | **4b½. Error reports** *(done)* | *What the terminal shows* in §6, but for what needs `ghost test` and `ghost check`. | What fails in the suite, and where, is as before, and each change of wording was compared. Every failure in the suite can be drawn at any width. |
 | **4c. Classes** *(done)* | D13 and *Classes* in §6. | Every rule there has a case, and the page of the documentation is rewritten. |
-| **4d. The rest of the language** | *The rest of the language* in §6: errors first *(done)*, then short functions and `null`, then the others. `fmt`, `check` and `test`. | The same. |
-| **4d½. Types and decorators** | *Types* in §6, then *Decorators*, with `ghost:reflect`. | The same. Code without types or decorators is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
+| **4d. The rest of the language** | *The rest of the language* in §6: errors, short functions and `null` *(all done)*, then the others. `fmt`, `check` and `test`. | The same. |
+| **4d½. Types** | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
 | **4f. The library** | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
 | **5. Embedding** | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |

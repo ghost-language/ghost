@@ -100,6 +100,8 @@ struct Parser<'a> {
     /// Whether this is a program from before 1.0.
     older: bool,
     unsaid: Unsaid,
+    /// The short function that was read last.
+    after_arrow: Option<ExprId>,
     /// How many faults there were when a statement was last given up.
     recovered: usize,
     /// How many missing `;` were reported.
@@ -130,6 +132,7 @@ impl<'a> Parser<'a> {
             gave_up_after: None,
             older: false,
             unsaid: Unsaid::default(),
+            after_arrow: None,
             recovered: 0,
             unended_count: 0,
         }
@@ -228,6 +231,8 @@ impl<'a> Parser<'a> {
         let first = match kind {
             ExprKind::Binary(_, first, _)
             | ExprKind::Logical(_, first, _)
+            | ExprKind::Fallback(first, _)
+            | ExprKind::Maybe(first)
             | ExprKind::Ternary { condition: first, .. }
             | ExprKind::Call { callee: first, .. }
             | ExprKind::Method { object: first, .. }
@@ -460,9 +465,7 @@ impl<'a> Parser<'a> {
         }
         let is_assignment = self.next_is(TokenKind::Equal) || self.compound().is_some();
         if is_assignment {
-            let help = "an assignment has no value: give it a statement of its own";
-            self.report(self.next.span, "an assignment can't be part of an expression").help =
-                Some(help.into());
+            self.report_assignment(self.next.span);
             return;
         }
         self.unended_count += 1;
@@ -475,6 +478,12 @@ impl<'a> Parser<'a> {
             // Nothing else is wrong: what follows is read as it stands.
             self.recovered = self.faults.len();
         }
+    }
+
+    /// Reports a `=` where only an expression can be.
+    fn report_assignment(&mut self, span: Span) {
+        let help = "an assignment has no value: give it a statement of its own";
+        self.report(span, "an assignment can't be part of an expression").help = Some(help.into());
     }
 
     /// Reads `let` or `const` and what it makes.
@@ -530,6 +539,13 @@ impl<'a> Parser<'a> {
         let literal = matches!(self.current.kind, TokenKind::LeftBracket | TokenKind::LeftBrace);
         let left = self.expression(Level::Lowest);
 
+        if (self.next_is(TokenKind::Equal) || self.compound().is_some())
+            && let ExprKind::Chain(_) = self.kind(left)
+        {
+            self.advance();
+            self.report_not_a_place(left);
+            return Stmt::Expression(left);
+        }
         if self.next_is(TokenKind::Equal) {
             let Some(target) = self.target(left, literal) else { return Stmt::Expression(left) };
             self.note_assigned(&target);
@@ -543,7 +559,7 @@ impl<'a> Parser<'a> {
         let Some(target) = self.place(left) else {
             if !self.is_missing(left) {
                 self.advance();
-                self.report_not_a_place();
+                self.report_not_a_place(left);
             }
             return Stmt::Expression(left);
         };
@@ -577,11 +593,16 @@ impl<'a> Parser<'a> {
     }
 
     /// Reports the current operator for changing something that cannot change.
-    fn report_not_a_place(&mut self) {
+    fn report_not_a_place(&mut self, left: ExprId) {
         let Token { kind, span, .. } = self.current;
+        let help = match self.kind(left) {
+            ExprKind::Chain(_) => {
+                "with `?.` there may be nothing to assign to: check for null first, with `if`"
+            }
+            _ => "only a variable, a list or map entry, or a property can be assigned to",
+        };
         self.report(span, format!("can't assign to this expression with {}", kind.describe()))
-            .help =
-            Some("only a variable, a list or map entry, or a property can be assigned to".into());
+            .help = Some(help.into());
     }
 
     fn place(&self, id: ExprId) -> Option<Place> {
@@ -619,10 +640,14 @@ impl<'a> Parser<'a> {
             ExprKind::Map(entries) => {
                 let mut names = Vec::new();
                 let problem = entries.into_iter().find_map(|(key, value)| {
-                    let MapKey::Name(key) = key else {
-                        return Some(
-                            "a map pattern can only bind from a plain name, not a computed key",
-                        );
+                    let key = match key {
+                        MapKey::Name(key) => key,
+                        MapKey::Value(_) => {
+                            return Some(
+                                "a map pattern can only bind from a plain name, not a computed key",
+                            );
+                        }
+                        MapKey::Spread => return Some("a map pattern can't have `...`"),
                     };
                     let Some(value) = plain(self, value) else {
                         return Some(

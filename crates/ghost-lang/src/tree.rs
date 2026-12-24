@@ -49,6 +49,7 @@ impl Tree {
             | ExprKind::Method { object: first, .. }
             | ExprKind::Property { object: first, .. }
             | ExprKind::Index { object: first, .. }
+            | ExprKind::Maybe(first)
             | ExprKind::Step {
                 target: Place::Property { object: first, .. } | Place::Index { object: first, .. },
                 ..
@@ -206,9 +207,9 @@ pub enum ExprKind {
     Super,
     /// `[a, b]`
     List(Vec<ExprId>),
-    /// `{a: b}`
+    /// `{a: b}`. The value of a [`MapKey::Spread`] is an [`ExprKind::Spread`].
     Map(Vec<(MapKey, ExprId)>),
-    /// `...list`, only ever inside a list or a call's arguments.
+    /// `...list`, only ever inside a list, a map or a call's arguments.
     Spread(ExprId),
     /// `-a` or `!a`
     Unary(UnaryOp, ExprId),
@@ -216,6 +217,13 @@ pub enum ExprKind {
     Binary(BinaryOp, ExprId, ExprId),
     /// `a and b` or `a or b`, which may leave the right side alone.
     Logical(LogicalOp, ExprId, ExprId),
+    /// `a ?? b`: the right side if the left is null.
+    Fallback(ExprId, ExprId),
+    /// What stands before a `?.`. If it is null, the rest of the [`ExprKind::Chain`]
+    /// around it is left out.
+    Maybe(ExprId),
+    /// A whole chain with a `?.` in it, such as `a?.b.c()`.
+    Chain(ExprId),
     /// `a ? b : c`
     Ternary {
         /// What decides.
@@ -302,7 +310,8 @@ pub enum ExprKind {
     Break,
     /// `continue`
     Continue,
-    /// A function, with or without a name.
+    /// A function, with or without a name. One written `x => x + 1` returns its
+    /// expression.
     Function(Box<Function>),
     /// A class.
     Class(Box<Class>),
@@ -321,6 +330,8 @@ pub enum MapKey {
     Name(Name),
     /// Anything else.
     Value(ExprId),
+    /// There is none: `...map` puts in all that the map has.
+    Spread,
 }
 
 /// The operators with one operand.
@@ -349,6 +360,8 @@ pub enum BinaryOp {
     GreaterEqual,
     /// `..`
     Range,
+    /// `..<`, which leaves out its end.
+    RangeBelow,
     /// `value is Type`
     Is,
 }
@@ -434,6 +447,13 @@ pub struct Parameter {
     /// Whether it is also a field, as in `constructor(public x)`. The class has a
     /// [`Member`] for that.
     pub is_field: bool,
+}
+
+impl Parameter {
+    /// One that is only a name.
+    pub(crate) fn plain(name: Name) -> Parameter {
+        Parameter { name, default: None, is_field: false }
+    }
 }
 
 /// The four that have members.

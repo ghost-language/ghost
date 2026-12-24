@@ -671,7 +671,7 @@ class Box {
 }
 new Box().look();
 --- err
-property error: `null` is null, so it has no `length`
+property error: null has no property `length`
  --> main.gs:2:26
   |
 2 |     get size() { return null.length; }
@@ -679,7 +679,6 @@ property error: `null` is null, so it has no `length`
   |
   = in Box.size, called at main.gs:3:23
   = in Box.look(), called at main.gs:5:11
-  = help: check it first, as in `if (null != null) { … }`
 
 === a-getter-that-reads-itself
 class Box { get size() { return this.size; } }
@@ -886,13 +885,11 @@ property error: class `Point` has no static property `origin`
 === a-static-field-that-fails
 class Point { static origin = null.x; }
 --- err
-property error: `null` is null, so it has no `x`
+property error: null has no property `x`
  --> main.gs:1:35
   |
 1 | class Point { static origin = null.x; }
   |                                   ^
-  |
-  = help: check it first, as in `if (null != null) { … }`
 
 === a-static-method-found-by-its-bare-name
 class Point { static make() { } go() { make(); } }

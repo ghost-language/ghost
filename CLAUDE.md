@@ -17,7 +17,8 @@ Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
 what Go gets wrong. `crates/ghost-lang` is the Rust implementation: so far the
 scanner, parser, compiler, bytecode machine, error reports, colour, classes,
 imports, the methods of values, every module, `try` and `catch`, and a collector.
-`let`, `const`, `;`, `export`, `try` and most of what classes can do are only in Rust:
+`let`, `const`, `;`, `export`, `try`, `x => …`, `?.`, `??`, `..<`, `...` in a map and
+most of what classes can do are only in Rust:
 Go stays as it was, and the two no longer read the same programs.
 `crates/ghost-cli` is the `ghost` command, its prompt and line editor.
 `conformance/` holds the programs it is checked against, `benchmarks/` the ones it
@@ -62,6 +63,11 @@ for once something has failed. Code in Rust that calls back into the program has
 leave everything right when that call fails, because the program may go on. A fault
 that nothing may catch is made with `finally()`. SPEC §8.11 has the rules, and
 `conformance/cases/catching.cases` and `docs/errors.md` go with it.
+
+A `?.` is an `ExprKind::Maybe` in the chain it is in, and the whole chain an
+`ExprKind::Chain`: a null jumps to where the chain ends. `=>` makes the same
+`Function` as the keyword. `conformance/cases/short-forms.cases` and
+`docs/short-forms.md` go with these.
 
 A statement ends with `;`, `let` and `const` make variables, and `=` only changes
 one that exists. New reports go through `Fault`, one for each mistake.

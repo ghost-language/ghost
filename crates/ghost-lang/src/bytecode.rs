@@ -91,6 +91,8 @@ pub(crate) enum Op {
     DivideK(Reg, Reg, u16),
     RemainderK(Reg, Reg, u16),
     Range(Reg, Reg, Reg),
+    /// Without its end.
+    RangeBelow(Reg, Reg, Reg),
     Negate(Reg, Reg),
     /// Adds or takes away one, in place.
     Step(Reg, bool),
@@ -103,6 +105,8 @@ pub(crate) enum Op {
     JumpFalse(Reg, i32),
     /// Jumps if the register does not hold the marker.
     JumpSet(Reg, i32),
+    JumpNull(Reg, i32),
+    JumpNotNull(Reg, i32),
     // Comparisons take the jump that follows when their answer is the one given.
     JumpEqual(Reg, Reg, bool),
     JumpLess(Reg, Reg, bool),
@@ -126,7 +130,8 @@ pub(crate) enum Op {
     List(Reg, Reg, u16),
     /// Adds a run of registers to a list being written out.
     Append(Reg, Reg, u16),
-    /// Adds the elements of the second list to the first.
+    /// Adds the elements of the second list to the first, or what is in the second
+    /// map to the first.
     Spread(Reg, Reg),
     Map(Reg),
     /// Map, key, value.
@@ -151,6 +156,8 @@ pub(crate) enum Op {
     Walk(Reg, Reg),
     /// The same for `first .. last`, without making a list of it.
     WalkRange(Reg, Reg, Reg),
+    /// The same for `first ..< last`.
+    WalkRangeBelow(Reg, Reg, Reg),
     /// The first of the three, then where the value and the key go. Takes the
     /// jump that follows, back into the loop, unless there are no more.
     Next(Reg, Reg, Reg),
@@ -549,6 +556,7 @@ impl Op {
             | Op::Divide(a, b, c)
             | Op::Remainder(a, b, c)
             | Op::Range(a, b, c)
+            | Op::RangeBelow(a, b, c)
             | Op::SetEntry(a, b, c)
             | Op::GetIndex(a, b, c)
             | Op::SetIndex(a, b, c) => {
@@ -590,7 +598,11 @@ impl Op {
                 operands.jump = Some(distance);
                 operands.next = Follow::Nothing;
             }
-            Op::JumpTrue(a, distance) | Op::JumpFalse(a, distance) | Op::JumpSet(a, distance) => {
+            Op::JumpTrue(a, distance)
+            | Op::JumpFalse(a, distance)
+            | Op::JumpSet(a, distance)
+            | Op::JumpNull(a, distance)
+            | Op::JumpNotNull(a, distance) => {
                 registers[0].0 = a;
                 operands.jump = Some(distance);
             }
@@ -617,7 +629,7 @@ impl Op {
                 registers[0] = (first, 3);
                 registers[1].0 = items;
             }
-            Op::WalkRange(first, a, b) => {
+            Op::WalkRange(first, a, b) | Op::WalkRangeBelow(first, a, b) => {
                 registers[0] = (first, 3);
                 registers[1].0 = a;
                 registers[2].0 = b;
@@ -698,6 +710,7 @@ impl Op {
             BinaryOp::Divide => Op::Divide(to, left, right),
             BinaryOp::Remainder => Op::Remainder(to, left, right),
             BinaryOp::Range => Op::Range(to, left, right),
+            BinaryOp::RangeBelow => Op::RangeBelow(to, left, right),
             _ => return None,
         })
     }
@@ -716,7 +729,12 @@ impl Op {
     /// Fills in how far a jump goes, once that is known.
     pub fn aim(&mut self, distance: i32) {
         match self {
-            Op::Jump(to) | Op::JumpTrue(_, to) | Op::JumpFalse(_, to) | Op::JumpSet(_, to) => {
+            Op::Jump(to)
+            | Op::JumpTrue(_, to)
+            | Op::JumpFalse(_, to)
+            | Op::JumpSet(_, to)
+            | Op::JumpNull(_, to)
+            | Op::JumpNotNull(_, to) => {
                 *to = distance;
             }
             _ => unreachable!("only jumps are aimed"),

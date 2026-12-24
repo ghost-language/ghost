@@ -4,7 +4,9 @@ use super::Parser;
 use crate::names::Symbol;
 use crate::source::Span;
 use crate::token::TokenKind;
-use crate::tree::{BinaryOp, ExprId, ExprKind, LogicalOp, MapKey, Name, UnaryOp};
+use crate::tree::{
+    BinaryOp, Expr, ExprId, ExprKind, LogicalOp, MapKey, Name, Parameter, Place, UnaryOp,
+};
 
 /// How tightly an operator binds, loosest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -16,6 +18,8 @@ pub(super) enum Level {
     Range,
     Equality,
     Comparison,
+    /// `??`, so that `a ?? 0 > 5` compares what `a ?? 0` gives.
+    Fallback,
     Sum,
     Product,
     Prefix,
@@ -30,13 +34,14 @@ fn infix_level(kind: TokenKind) -> Level {
         Question => Level::Ternary,
         Or => Level::Or,
         And => Level::And,
-        DotDot => Level::Range,
+        DotDot | DotDotLess => Level::Range,
         EqualEqual | BangEqual => Level::Equality,
         Less | LessEqual | Greater | GreaterEqual => Level::Comparison,
+        QuestionQuestion => Level::Fallback,
         Plus | Minus => Level::Sum,
         Star | Slash | Percent => Level::Product,
         LeftParen => Level::Call,
-        LeftBracket | Dot | PlusPlus | MinusMinus => Level::Member,
+        LeftBracket | Dot | QuestionDot | PlusPlus | MinusMinus => Level::Member,
         _ => Level::Lowest,
     }
 }
@@ -55,6 +60,7 @@ fn binary_operator(kind: TokenKind) -> Option<BinaryOp> {
         TokenKind::Greater => BinaryOp::Greater,
         TokenKind::GreaterEqual => BinaryOp::GreaterEqual,
         TokenKind::DotDot => BinaryOp::Range,
+        TokenKind::DotDotLess => BinaryOp::RangeBelow,
         _ => return None,
     })
 }
@@ -74,11 +80,33 @@ impl Parser<'_> {
 
     fn operators(&mut self, level: Level) -> ExprId {
         let Some(mut left) = self.prefix() else { return self.missing() };
+        // A short function goes on for as long as it can.
+        if self.after_arrow == Some(left) {
+            return left;
+        }
+        let mut has_maybe = false;
         while self.next_level() > level && !self.next_begins_something_new() {
+            use TokenKind::{Dot, LeftBracket, LeftParen, QuestionDot};
+            if has_maybe && !matches!(self.next.kind, Dot | LeftBracket | LeftParen | QuestionDot) {
+                left = self.chain(left);
+                has_maybe = false;
+            }
             self.advance();
+            has_maybe |= self.at(QuestionDot);
             left = self.infix(left);
         }
-        left
+        if has_maybe { self.chain(left) } else { left }
+    }
+
+    /// Ends a chain that had a `?.` in it.
+    fn chain(&mut self, inner: ExprId) -> ExprId {
+        if self.is_missing(inner) {
+            return inner;
+        }
+        let Expr { span, whole, .. } = self.expressions[inner.0 as usize];
+        let chain = self.add(ExprKind::Chain(inner), span);
+        self.expressions[chain.0 as usize].whole = whole;
+        chain
     }
 
     /// How tightly the next token binds as an operator. `is` is one only between a
@@ -132,6 +160,7 @@ impl Parser<'_> {
             return Some(self.declared_type(sort));
         }
         let simple = match token.kind {
+            Name if self.next_is(Arrow) => return Some(self.arrow_of_one()),
             Name => ExprKind::Name(token.text),
             String => ExprKind::String(token.text),
             Null => ExprKind::Null,
@@ -212,11 +241,13 @@ impl Parser<'_> {
             }
             TokenKind::LeftBracket => self.index(left),
             TokenKind::Dot => self.member(left, true),
+            TokenKind::QuestionDot => self.maybe(left),
+            TokenKind::QuestionQuestion => self.fallback(left),
             TokenKind::Name => self.type_check(left),
             TokenKind::PlusPlus | TokenKind::MinusMinus => {
                 let Some(target) = self.place(left) else {
                     if !self.is_missing(left) {
-                        self.report_not_a_place();
+                        self.report_not_a_place(left);
                     }
                     return self.missing();
                 };
@@ -236,6 +267,33 @@ impl Parser<'_> {
                 self.add(expression, token.span)
             }
         }
+    }
+
+    /// `?.name`, `?.name(…)`, `?.[…]` and `?.(…)`, starting on the `?.`.
+    fn maybe(&mut self, left: ExprId) -> ExprId {
+        let whole = self.expressions[left.0 as usize].whole;
+        let left = self.add(ExprKind::Maybe(left), self.current.span);
+        self.expressions[left.0 as usize].whole = whole;
+        if !matches!(self.next.kind, TokenKind::LeftParen | TokenKind::LeftBracket) {
+            return self.member(left, true);
+        }
+        self.advance();
+        self.infix(left)
+    }
+
+    /// `?? b`, where `b` may have another one.
+    fn fallback(&mut self, left: ExprId) -> ExprId {
+        let span = self.current.span;
+        self.advance();
+        if self.at(TokenKind::Equal) {
+            let written = self.expressions[left.0 as usize].whole.of(self.scanner.text());
+            let help = format!("write `{written} = {written} ?? …`");
+            let whole = Span { start: span.start, end: self.current.span.end };
+            self.report(whole, "there is no `??=`").help = Some(help);
+            return self.missing();
+        }
+        let right = self.expression(Level::Comparison);
+        self.add(ExprKind::Fallback(left, right), span)
     }
 
     /// `is Type`, starting on the `is`.
@@ -332,15 +390,55 @@ impl Parser<'_> {
         self.add(ExprKind::Template { chunks, values }, span)
     }
 
+    /// An expression in brackets, or the parameters of a short function. Which it is
+    /// shows after the first name, or with the `=>`.
     fn group(&mut self) -> ExprId {
+        use TokenKind::{Arrow, Comma, Ellipsis, Equal, Name, RightParen};
         let open = self.current.span;
+        let is_empty = self.next_is(RightParen);
+        let begins = is_empty || self.next_is(Ellipsis);
         self.advance();
-        let inside = self.expression(Level::Lowest);
-        if !self.expect(TokenKind::RightParen) {
+        if begins || self.at(Name) && matches!(self.next.kind, Comma | Equal) {
+            let reported = self.faults.len();
+            let after = self.next;
+            let read = self.parameter_list(None);
+            if self.next_is(Arrow) || self.faults.len() > reported {
+                let Some((parameters, rest)) = read else { return self.missing() };
+                if self.faults.len() > reported && !self.next_is(Arrow) {
+                    return self.missing();
+                }
+                return self.arrow(open.start, parameters, rest);
+            }
+            if after.kind == Equal {
+                self.report_assignment(after.span);
+            } else if after.kind == Comma {
+                self.expected("`)`", after);
+            } else {
+                self.expected("`=>`", self.next).help =
+                    Some("a function is written `() => …`, and brackets need a value".into());
+            }
             return self.missing();
+        }
+        let inside = self.expression(Level::Lowest);
+        if !self.expect(RightParen) {
+            return self.missing();
+        }
+        if self.next_is(Arrow) {
+            let name = match self.place(inside) {
+                Some(Place::Name(name)) => name,
+                _ if self.is_missing(inside) => return self.missing(),
+                _ => {
+                    let span = self.expressions[inside.0 as usize].whole;
+                    self.report(span, "a parameter has to be a name");
+                    return self.missing();
+                }
+            };
+            return self.arrow(open.start, vec![Parameter::plain(name)], false);
         }
         let whole = Span { start: open.start, end: self.current.span.end };
         self.expressions[inside.0 as usize].whole = whole;
+        // The brackets end a short function.
+        self.after_arrow = None;
         inside
     }
 
@@ -367,7 +465,7 @@ impl Parser<'_> {
     fn spread(&mut self) -> ExprId {
         let span = self.current.span;
         self.advance();
-        let list = self.expression(Level::Prefix);
+        let list = self.expression(Level::Lowest);
         self.add(ExprKind::Spread(list), span)
     }
 
@@ -376,7 +474,8 @@ impl Parser<'_> {
         self.advance();
         let list = self.expression(Level::Prefix);
         if !self.is_missing(list) {
-            self.report(span, "`...` can only be used in a call's arguments or a list literal");
+            let message = "`...` can only be used in a call's arguments, a list or a map";
+            self.report(span, message);
         }
         self.missing()
     }
@@ -386,6 +485,14 @@ impl Parser<'_> {
         let mut entries = Vec::new();
         while !self.next_is(TokenKind::RightBrace) {
             self.advance();
+            if self.at(TokenKind::Ellipsis) {
+                let entry = (MapKey::Spread, self.spread());
+                entries.push(entry);
+                if !self.next_is(TokenKind::RightBrace) && !self.expect(TokenKind::Comma) {
+                    return self.missing();
+                }
+                continue;
+            }
             let key = self.map_key();
             let ends = matches!(self.next.kind, TokenKind::Comma | TokenKind::RightBrace);
             match key {

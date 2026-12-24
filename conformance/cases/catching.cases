@@ -381,7 +381,7 @@ property error: `player` is null, so it has no `name`
   |
   = `player` was made null at main.gs:1:5
   = in name(), called at main.gs:3:7
-  = help: check it first, as in `if (player != null) { … }`
+  = help: check it first, as in `if (player != null) { … }`, or write `player?.name`
 
 === an-error-says-what-led-to-it
 function load() { try { missing(); } catch (error) { throw new Error("can't load", error); } }

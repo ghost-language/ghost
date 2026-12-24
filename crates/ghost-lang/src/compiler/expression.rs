@@ -140,6 +140,16 @@ impl Compiler<'_> {
                 self.emit_named(op, name.span, name.symbol, name.span);
                 self.answered(left, to)
             }
+            ExprKind::Maybe(_) => {
+                // Null has to be where the answer of the chain will be.
+                if left as usize != mark {
+                    self.release(mark);
+                    left = self.copy(left);
+                }
+                let skip = self.emit(Op::JumpNull(left, 0), span);
+                self.building().skips.push(skip);
+                left
+            }
             ExprKind::Step { target, increase } => {
                 let op = Op::Step(0, *increase);
                 match *target {
@@ -392,7 +402,14 @@ impl Compiler<'_> {
                 self.emit(Op::Map(map), span);
                 for (key, value) in entries {
                     let inner = self.mark();
+                    if let Expr { kind: ExprKind::Spread(more), span, .. } = &tree[*value] {
+                        let more = self.value(*more, None);
+                        self.emit(Op::Spread(map, more), *span);
+                        self.release(inner);
+                        continue;
+                    }
                     let key = match key {
+                        MapKey::Spread => unreachable!("its value is a spread"),
                         MapKey::Name(name) => {
                             let text = self.string(name.symbol);
                             self.loaded(text, None, name.span)
@@ -419,6 +436,23 @@ impl Compiler<'_> {
                 let to = to_or_new(self);
                 self.emit(Op::Negate(to, inner), span);
                 to
+            }
+            ExprKind::Chain(inner) => {
+                let around = std::mem::take(&mut self.building().skips);
+                let made = self.value(*inner, None);
+                debug_assert_eq!(made as usize, mark, "where the null is");
+                let skips = std::mem::replace(&mut self.building().skips, around);
+                self.aim_here(skips);
+                self.settle(made, to, mark)
+            }
+            ExprKind::Fallback(left, right) => {
+                // The right side may still read what is in the register asked for.
+                let made = self.temporary();
+                self.value(*left, Some(made));
+                let done = self.emit(Op::JumpNotNull(made, 0), span);
+                self.value(*right, Some(made));
+                self.aim_here(vec![done]);
+                self.settle(made, to, mark)
             }
             ExprKind::Ternary { condition, then, otherwise } => {
                 let fails = self.jump_if(*condition, false);
@@ -489,6 +523,7 @@ impl Compiler<'_> {
             ExprKind::Name(_)
             | ExprKind::Missing
             | ExprKind::Spread(_)
+            | ExprKind::Maybe(_)
             | ExprKind::Step { .. }
             | ExprKind::Binary(..)
             | ExprKind::Call { .. }

@@ -478,7 +478,10 @@ respectively, or it is a type error. There is no chained assignment (`a = b
 | Logical | `and`, `or`, `!` | Word operators, not `&& \|\|` — there is no `&&`/`\|\|` token at all. `!` is the only prefix logical operator. **`and` and `or` short-circuit**: the right operand is evaluated only when the left one leaves the answer open, so `false and x` is `false` and `true or x` is `true` without ever reaching `x` (§13.21, §14 decision 11). Both operands are still booleans — an operand that *is* reached and is not one raises a `Type` fault naming the side at fault — but an operand that is never reached is never type-checked. |
 | Unary | `-`, `!` | `-` negates a number only. `!` follows Ghost's truthiness rules (§8.5), not "must be boolean." |
 | Range | `a..b` | Inclusive integer range, producing a `list`: `1..5` → `[1, 2, 3, 4, 5]`. Descending (`a > b`) produces an empty list rather than counting down. Not foldable at compile time (would require a shared mutable literal). |
+| Range without its end | `a..<b` | `0..<3` → `[0, 1, 2]`, and empty when `b` is not above `a`, so that `0..<list.length()` is every place in a list. Only in Rust. |
 | Ternary | `cond ? a : b` | Standard. |
+| Optional chain | `a?.b`, `a?.b()`, `a?.[b]`, `a?.()` | `null` if `a` is `null`, and then nothing after it in the chain is worked out: `a?.b.c(d())` never calls `d`. Brackets end a chain. Only what is before the `?.` may be `null`: a property that does not exist is a fault as ever, and a chain can't be assigned to. Only in Rust. |
+| Fallback | `a ?? b` | `b` if `a` is `null`, and then only. It binds tighter than comparisons and looser than sums: `a ?? 0 > 5` is `(a ?? 0) > 5`, where JavaScript reads `a ?? (0 > 5)`. There is no `??=`. Only in Rust. |
 | Assignment | `=` | Also declares. Valid targets: a bare identifier, an index expression (`list[0] =`, `map["k"] =`), or a property expression (`instance.field =`, `map.key =`). |
 | Compound assignment | `+= -= *= /=` | **No `%=`.** Desugars to `target = target OP value`. |
 | Increment/decrement | `++ --` | Postfix only (`x++`, not `++x`); operates on a variable, an index, or a property holding a number, mutating the target and evaluating to its value *before* the change — `list[i++]` reads index `i` and then advances it, `while (j++ < n)` tests the old `j`, matching C/JS postfix semantics. |
@@ -591,11 +594,22 @@ function sum(...numbers) {              // rest parameter
 
 sum(...[1, 2, 3]);                      // spread at a call site
 [0, ...[1, 2], 3];                      // spread in a list literal
+{ ...defaults, volume: 3 };             // spread in a map literal
+
+let double = n => n * 2;                // a short function
+let area = (w, h = w) => w * h;
+button.onClick = () => this.open = true;
 ```
 
 - Functions are first-class values, close over their defining scope, and may
   be named (hoisted into the enclosing scope/class at definition time) or
   anonymous.
+- A **short function**, `(parameters) => …`, returns the expression after the `=>`
+  (only in Rust). One parameter without a default needs no brackets. After the `=>`
+  there can also be an assignment, whose function returns `null`, or a block, which is
+  that of any function and uses `return`. A map to return goes in brackets,
+  `() => ({ a: 1 })`. It is the same kind of value as any other function, and neither
+  has a `this` of its own.
 - Parameters support **default values** (`name = "Hello"`), evaluated lazily
   per-call in the function's own scope (so a default can reference an
   earlier parameter or an enclosing binding). Defaults are *not* required to
@@ -609,9 +623,10 @@ sum(...[1, 2, 3]);                      // spread at a call site
 - **Spread** (`...expr`, §12) expands a list's elements in place at a call
   site (`f(...args)`, alongside ordinary arguments: `f(1, ...rest, 2)`) or
   inside a list literal (`[...a, ...b, 1]`). `expr` has to evaluate to a
-  list; spreading anything else is a type error. Written anywhere else
-  (`x = ...list`), `...` is a syntax error rather than a value — it is only
-  meaningful as an argument or a list-literal element.
+  list; spreading anything else is a type error. In a map literal,
+  `{ ...a, b: 1 }`, it has to be a map, and of two entries with one key the later
+  counts (only in Rust). Written anywhere else (`x = ...list`), `...` is a syntax
+  error rather than a value.
 - User-defined functions and methods get the same **missing-argument
   checking** every library function already has (§14 decision 1, revised): a
   call that leaves a required parameter unbound is an `Argument` fault

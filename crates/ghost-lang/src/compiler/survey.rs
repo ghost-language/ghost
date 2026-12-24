@@ -305,6 +305,7 @@ impl Surveyor<'_> {
         }
         let mut assigns = self.single(first);
         self.survey.assigns[first.0 as usize] = assigns;
+        let uncertain = self.uncertain;
         while let Some(id) = chain.pop() {
             assigns |= match &tree[id].kind {
                 ExprKind::Binary(_, _, second) | ExprKind::Index { index: second, .. } => {
@@ -325,10 +326,15 @@ impl Surveyor<'_> {
                 ExprKind::Step { target: Place::Index { index, .. }, .. } => {
                     self.expression(*index)
                 }
+                ExprKind::Maybe(_) => {
+                    self.uncertain = true;
+                    false
+                }
                 _ => false,
             };
             self.survey.assigns[id.0 as usize] = assigns;
         }
+        self.uncertain = uncertain;
         assigns
     }
 
@@ -397,7 +403,13 @@ impl Surveyor<'_> {
                 }
                 assigns
             }
-            ExprKind::Spread(inner) | ExprKind::Unary(_, inner) => self.expression(*inner),
+            ExprKind::Spread(inner) | ExprKind::Unary(_, inner) | ExprKind::Chain(inner) => {
+                self.expression(*inner)
+            }
+            ExprKind::Fallback(left, right) => {
+                let left = self.expression(*left);
+                self.maybe(*right) | left
+            }
             ExprKind::Logical(..) => {
                 // A chain of its own kind, which `first_part` leaves out because
                 // the compiler deals with it separately.
@@ -541,6 +553,7 @@ impl Surveyor<'_> {
             | ExprKind::String(_)
             | ExprKind::Break
             | ExprKind::Continue
+            | ExprKind::Maybe(_)
             | ExprKind::Binary(..)
             | ExprKind::Call { .. }
             | ExprKind::Method { .. }

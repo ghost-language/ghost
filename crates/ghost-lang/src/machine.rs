@@ -46,6 +46,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{self, AtomicU8};
 
+/// Finds the first number of a range and how many there are.
+type Counted = fn(Value, Value) -> Outcome<(i64, i64)>;
+
 /// How deeply calls can nest.
 const MAX_CALLS: usize = 4096;
 
@@ -628,7 +631,8 @@ impl Machine {
                 Op::DivideK(to, a, b) => divide!(to, at!(a), constant!(b)),
                 Op::Remainder(to, a, b) => remainder!(to, at!(a), at!(b)),
                 Op::RemainderK(to, a, b) => remainder!(to, at!(a), constant!(b)),
-                Op::Range(to, a, b) => attempt!(self.range(to, a, b)),
+                Op::Range(to, a, b) => attempt!(self.range(to, a, b, ops::range)),
+                Op::RangeBelow(to, a, b) => attempt!(self.range(to, a, b, ops::range_below)),
                 Op::Negate(to, from) => attempt!(self.negate(to, from)),
                 Op::Step(register, increase) => {
                     let change = if increase { 1 } else { -1 };
@@ -658,6 +662,16 @@ impl Machine {
                 }
                 Op::JumpSet(register, distance) => {
                     if !get!(register).is_unset() {
+                        jump!(distance);
+                    }
+                }
+                Op::JumpNull(register, distance) => {
+                    if matches!(get!(register), Value::Null) {
+                        jump!(distance);
+                    }
+                }
+                Op::JumpNotNull(register, distance) => {
+                    if !matches!(get!(register), Value::Null) {
                         jump!(distance);
                     }
                 }
@@ -764,7 +778,10 @@ impl Machine {
 
                 Op::Walk(place, from) => attempt!(self.walk(place, from)),
                 Op::WalkRange(place, first, last) => {
-                    attempt!(self.walk_range(place, first, last));
+                    attempt!(self.walk_range(place, first, last, ops::range));
+                }
+                Op::WalkRangeBelow(place, first, last) => {
+                    attempt!(self.walk_range(place, first, last, ops::range_below));
                 }
                 Op::Next(place, value, key) => jump_when!(self.next(place, value, key)),
 
@@ -992,8 +1009,8 @@ impl Machine {
     }
 
     #[inline(never)]
-    fn range(&mut self, to: Reg, first: Reg, last: Reg) -> Outcome<()> {
-        let (first, count) = ops::range(self.get(first), self.get(last))?;
+    fn range(&mut self, to: Reg, first: Reg, last: Reg, count: Counted) -> Outcome<()> {
+        let (first, count) = count(self.get(first), self.get(last))?;
         if count > ops::MAX_ITEMS as i64 {
             return Err(library::too_long());
         }
@@ -1035,6 +1052,18 @@ impl Machine {
     #[inline(never)]
     fn spread(&mut self, to: Reg, from: Reg) -> Outcome<()> {
         let value = self.get(from);
+        if let Value::Map(to) = self.get(to) {
+            let Value::Map(more) = value else {
+                let message = format!("can't spread {} in a map, only a map", value.described());
+                let help = "`...` puts in all that a map has, as in `{ ...map, key: value }`";
+                let fault = Fault::new(Kind::Type, message).with_help(help);
+                return Err(Box::new(fault.about(Part::Operand, value)));
+            };
+            for (key, value) in more.snapshot() {
+                to.set(&mut self.heap, map_key(key)?, value);
+            }
+            return Ok(());
+        }
         let Value::List(items) = value else {
             let message = format!("can't spread {}, only a list", value.described());
             let help =
@@ -1248,8 +1277,8 @@ impl Machine {
     /// Begins a loop over numbers. The three registers hold the next one, its
     /// place, and how many are left.
     #[inline(never)]
-    fn walk_range(&mut self, place: Reg, first: Reg, last: Reg) -> Outcome<()> {
-        let (first, count) = ops::range(self.get(first), self.get(last))?;
+    fn walk_range(&mut self, place: Reg, first: Reg, last: Reg, count: Counted) -> Outcome<()> {
+        let (first, count) = count(self.get(first), self.get(last))?;
         self.set(place, Value::Integer(first));
         self.set(place + 1, Value::Integer(0));
         self.set(place + 2, Value::Integer(count));

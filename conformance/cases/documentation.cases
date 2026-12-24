@@ -2258,3 +2258,96 @@ try {
 --- out
 save 3 is damaged
 value error
+
+=== short-forms-page-1
+let scores = [12, 40, 31];
+
+console.log(scores.map(score => score * 2));      // [24, 80, 62]
+console.log(scores.filter(score => score > 20));  // [40, 31]
+console.log(scores.sort((a, b) => b - a));        // [40, 31, 12]
+--- out
+[24, 80, 62]
+[40, 31]
+[40, 31, 12]
+
+=== short-forms-page-2
+let hello = () => "Hello!";
+let area = (width, height = width) => width * height;
+
+console.log(hello(), area(3), area(3, 4)); // Hello! 9 12
+--- out
+Hello! 9 12
+
+=== short-forms-page-3
+let total = 0;
+
+[1, 2, 3].each(n => total += n);
+
+console.log(total); // 6
+--- out
+6
+
+=== short-forms-page-4
+let grade = score => {
+    if (score >= 40) { return "gold"; }
+    return "silver";
+};
+
+console.log(grade(40), grade(12)); // gold silver
+--- out
+gold silver
+
+=== short-forms-page-5
+let point = (x, y) => ({ x, y });
+
+console.log(point(1, 2)); // {x: 1, y: 2}
+--- out
+{x: 1, y: 2}
+
+=== short-forms-page-6
+let player = { name: "Ada", weapon: null };
+let nobody = null;
+
+console.log(player.weapon?.damage); // null
+console.log(nobody?.name.length()); // null
+--- out
+null
+null
+
+=== short-forms-page-7
+let scores = null;
+let onFinish = null;
+
+console.log(scores?.first(), scores?.[0]); // null null
+onFinish?.("done");                        // does nothing
+--- out
+null null
+
+=== short-forms-page-8
+let settings = { volume: 0, name: null };
+
+console.log(settings.volume ?? 5);          // 0
+console.log(settings.name ?? "Player one"); // Player one
+--- out
+0
+Player one
+
+=== short-forms-page-9
+let defaults = { volume: 5, music: true };
+let chosen = { volume: 8 };
+
+console.log({ ...defaults, ...chosen, name: "Ada" }); // {volume: 8, music: true, name: "Ada"}
+--- out
+{volume: 8, music: true, name: "Ada"}
+
+=== short-forms-page-10
+let names = ["Ada", "Bo"];
+
+for (let i in 0..<names.length()) {
+    console.log(i, names[i]);
+}
+// 0 Ada
+// 1 Bo
+--- out
+0 Ada
+1 Bo
