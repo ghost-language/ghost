@@ -600,11 +600,13 @@ impl Compiler<'_> {
                 }
             }
             _ => {
+                let start = self.here();
                 self.value(id, None);
-                let end = self.here() - 1;
+                // A variable by itself does nothing, and what is before it is not its own.
                 let chunk = &mut self.building().chunk;
-                if matches!(chunk.code[end], Op::Call(..) | Op::CallSpread(_) | Op::Site(_)) {
-                    chunk.dropped.push(end as u32);
+                let last = chunk.code[start..].last();
+                if matches!(last, Some(Op::Call(..) | Op::CallSpread(_) | Op::Site(_))) {
+                    chunk.dropped.push(chunk.code.len() as u32 - 1);
                 }
             }
         }

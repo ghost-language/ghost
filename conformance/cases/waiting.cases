@@ -851,3 +851,19 @@ property error: null has no property `size`
   |
   = in an anonymous function, awaited at main.gs:8:6
 --- exit 0
+
+=== a-variable-by-itself-drops-nothing
+import { wait } from "ghost:os";
+async function save() { await wait(1); throw new Error("disk full"); }
+async function go() {
+    const saving = save();
+    saving;
+    await wait(5);
+    try { await saving; } catch (error) { console.log("caught", error.message); }
+}
+await go();
+function nothing(a) { a; }
+console.log(nothing(1));
+--- out
+caught disk full
+null
