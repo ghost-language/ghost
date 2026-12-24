@@ -242,3 +242,31 @@ console.log(made);
 --- out
 199990000
 3000
+
+=== a-default-can-t-yield
+function numbers(n = for (let i in 0..<3) { yield i; }) { return n; }
+class Deck { first = while (true) { yield 1; } }
+let { a = if (true) { yield 2; } } = {};
+function fine(f = () => { yield 3; }) { return [...f()]; }
+--- err
+syntax error: a default can't `yield`
+ --> main.gs:1:45
+  |
+1 | function numbers(n = for (let i in 0..<3) { yield i; }) { return n; }
+  |                                             ^^^^^
+  |
+  = help: call a function that does, which gives a generator
+syntax error: the first value of a field can't `yield`
+ --> main.gs:2:37
+  |
+2 | class Deck { first = while (true) { yield 1; } }
+  |                                     ^^^^^
+  |
+  = help: call a function that does, which gives a generator
+syntax error: only a function can `yield`
+ --> main.gs:3:23
+  |
+3 | let { a = if (true) { yield 2; } } = {};
+  |                       ^^^^^
+  |
+  = help: a loop then takes its values

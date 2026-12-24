@@ -713,7 +713,12 @@ impl<'a> Parser<'a> {
             )),
             Code::Constructor => Some(("a constructor can't `yield`", "a method can")),
             Code::Accessor => Some(("a getter or a setter can't `yield`", "a method can")),
-            Code::Value(_) => unreachable!("there are no statements in one"),
+            // In a loop or an `if`, which can stand where a value does.
+            Code::Value(what) => {
+                let help = "call a function that does, which gives a generator";
+                self.report(span, format!("{what} can't `yield`")).help = Some(help.into());
+                None
+            }
         };
         if let Some((problem, help)) = problem {
             self.report(span, problem).help = Some(help.into());
