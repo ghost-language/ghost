@@ -1,5 +1,6 @@
 //! The `ghost` command: it runs a file, or what is typed at a prompt.
 
+mod check;
 mod convert;
 mod editor;
 mod files;
@@ -48,6 +49,7 @@ fn main() -> ExitCode {
         && !Path::new(command).is_file()
     {
         match command.as_str() {
+            "check" => return check::check(files),
             "convert" => return convert::convert(files),
             "fmt" => return format::format(files),
             _ => {}

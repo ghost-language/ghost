@@ -204,6 +204,11 @@ pub(crate) const CASE_NAME: u32 = 0;
 pub(crate) const CASE_VALUE: u32 = 1;
 
 impl Class {
+    /// The members of its instances, or its own.
+    pub fn table(&self, is_static: bool) -> &Symbols<Member> {
+        if is_static { &self.statics } else { &self.members }
+    }
+
     pub fn is_enum(&self) -> bool {
         self.body.sort == Sort::Enum
     }

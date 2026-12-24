@@ -5,14 +5,14 @@
 
 use crate::case::{Case, Report};
 use crate::{load, run, stem};
-use ghost_lang::Interpreter;
 use ghost_lang::color::Profile;
-use ghost_lang::fault::Kind;
+use ghost_lang::fault::{Fault, Kind};
 use ghost_lang::format::format;
 use ghost_lang::names::Names;
 use ghost_lang::parser;
 use ghost_lang::render::{Layout, Look};
 use ghost_lang::source::Sources;
+use ghost_lang::{Checker, Interpreter};
 use std::io;
 use std::path::Path;
 
@@ -81,6 +81,55 @@ fn every_program_can_be_formatted() {
         let twice = format("main.gs", &once, Profile::Plain).unwrap();
         assert_eq!(once, twice, "{file}/{} is not done after once", case.name);
     }
+}
+
+/// Programs in the suite that run although something in them would fail if they ever
+/// got there, or that catch what does.
+const UNREACHED: [&str; 7] = [
+    "catching/catch-does-not-need-the-error",
+    "catching/making-an-instance-can-fail",
+    "catching/an-import-that-fails-is-caught",
+    "documentation/classes-8",
+    "documentation/classes-9",
+    "short-forms/a-fallback-is-for-null-alone",
+    "short-forms/a-chain-in-every-place",
+];
+
+/// What `ghost check` reports has to be a mistake, and most mistakes it should report.
+#[test]
+fn what_is_found_without_running_is_wrong() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let (mut found_count, mut wrong) = (0, Vec::new());
+    for (file, case) in cases() {
+        if case.args.is_some() {
+            continue;
+        }
+        let scratch = run::Scratch::new().unwrap();
+        run::lay_out(root, &case, &scratch.0, ["1", "1"]).unwrap();
+        let mut checker = Checker::new();
+        checker.set_directory(&scratch.0);
+        checker.add_file("main.gs").unwrap();
+        let faults = checker.finish();
+        assert!(faults.iter().all(|f| f.kind != Kind::Internal), "{file}/{}", case.name);
+        let name = format!("{file}/{}", case.name);
+        // The documentation has functions that no one calls, with what Lumen gives them.
+        let is_unknown = |fault: &Fault| fault.message.starts_with("there is no variable");
+        let is_fine =
+            UNREACHED.contains(&&*name) || file == "documentation" && faults.iter().all(is_unknown);
+        match &case.expected.report {
+            None if faults.is_empty() || is_fine => {}
+            None => wrong.push(format!("{name}\n{}", checker.render_all(&faults, Profile::Plain))),
+            Some(Report::Exact(want)) => {
+                let first = want.0.lines().next().unwrap_or_default();
+                let is_it =
+                    |fault: &Fault| format!("{}: {}", fault.label(), fault.message) == first;
+                found_count += usize::from(faults.iter().any(is_it));
+            }
+            Some(_) => {}
+        }
+    }
+    assert!(wrong.is_empty(), "{} are reported:\n\n{}", wrong.len(), wrong.join("\n"));
+    assert!(found_count > 900, "only {found_count} mistakes were found");
 }
 
 /// Everything that fails while it runs is explained by reading its source again,
@@ -157,6 +206,7 @@ fn damaged_programs_are_compiled_without_a_panic() {
         let mut damaged_count = 0;
         for _ in 0..10 {
             let mut ghost = Interpreter::new(io::sink());
+            let mut checker = Checker::new();
             for program in &programs {
                 let mut text: Vec<char> = program.chars().collect();
                 for _ in 0..=random(4) {
@@ -171,6 +221,9 @@ fn damaged_programs_are_compiled_without_a_panic() {
                     }
                 }
                 let text: String = text.into_iter().collect();
+                checker.add_text("main.gs", &text);
+                let found = checker.finish();
+                assert!(found.iter().all(|fault| fault.kind != Kind::Internal), "{text}");
                 let Err(faults) = ghost.check("main.gs", &text) else { continue };
                 let shown = [Layout::Drawn, Layout::Quiet, Layout::Plain].map(|layout| {
                     let look = Look { layout, profile: Profile::Colored, width: random(100) };

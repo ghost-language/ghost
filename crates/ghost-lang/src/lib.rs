@@ -12,6 +12,7 @@
 //! }
 //! ```
 
+mod bindings;
 mod broadcast;
 mod bytecode;
 mod class;
@@ -43,3 +44,4 @@ mod value;
 mod zone;
 
 pub use interpreter::{Interpreter, Stopper};
+pub use machine::check::Checker;

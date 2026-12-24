@@ -5,6 +5,7 @@ pub const HELP: &str = "\
 Usage:
 
     ghost [flags] {file}
+    ghost check [--json] {files or folders}
     ghost fmt [--check] {files or folders}
     ghost convert {files or folders}
 
@@ -30,6 +31,11 @@ Examples:
             Execute source file (example.gs)
             and enter interactive mode (REPL)
             with the scripts environment intact
+
+    ghost check src
+
+            Look for mistakes in every program in src
+            without running them
 
     ghost fmt src
 

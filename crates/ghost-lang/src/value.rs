@@ -659,6 +659,19 @@ impl Globals {
         unsafe { &*self.places.get() }.get(&name).copied()
     }
 
+    /// The value of a name, if it has one.
+    pub fn known(&self, name: Symbol) -> Option<Value> {
+        let place = self.find(name)?;
+        self.is_set(place).then(|| self.get(place))
+    }
+
+    /// Gives a name its first value.
+    pub fn fill(&self, name: Symbol, value: Value) {
+        let place = self.place(name);
+        // SAFETY: as above, and it is one of the places.
+        unsafe { *self.at(place) = value };
+    }
+
     pub fn len(&self) -> usize {
         // SAFETY: as above.
         unsafe { &*self.names.get() }.len()

@@ -8,6 +8,7 @@
 use super::Compiler;
 use super::class::Declaration;
 use crate::bytecode::{Op, Reg};
+use crate::fault::Kind;
 use crate::ops;
 use crate::source::Span;
 use crate::tree::{BinaryOp, Expr, ExprId, ExprKind, LogicalOp, MapKey, Place, UnaryOp};
@@ -552,6 +553,10 @@ impl Compiler<'_> {
         to: Option<Reg>,
         span: Span,
     ) -> Reg {
+        // Only a program that gets there fails, but `ghost check` wants to know.
+        if self.around.findings.is_some() {
+            self.report(Kind::Name, span, problem.to_string(), None);
+        }
         let failures = &mut self.building().chunk.failures;
         failures.push(problem);
         let index = failures.len() as u32 - 1;

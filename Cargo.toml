@@ -8,6 +8,10 @@ edition = "2024"
 license = "MIT"
 repository = "https://github.com/ghost-language/ghost"
 
+# The tests read programs of many megabytes. This keeps the checks of a debug build.
+[profile.dev]
+opt-level = 1
+
 [profile.release]
 codegen-units = 1
 lto = "fat"

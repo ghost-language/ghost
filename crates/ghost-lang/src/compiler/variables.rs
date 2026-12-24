@@ -1,7 +1,7 @@
 //! Which variable a name means, and reading and assigning it.
 
-use super::Compiler;
 use super::survey::Given;
+use super::{Compiler, Unknown};
 use crate::bytecode::{Location, Op, Reg, Scope};
 use crate::fault::{Clue, Fault, Kind};
 use crate::names::Symbol;
@@ -375,6 +375,9 @@ impl Compiler<'_> {
             Meaning::Nothing => match builtin {
                 Some(value) => self.load(value, to, span),
                 None => {
+                    if matches!(otherwise(to), Op::Undefined(_)) {
+                        self.find_unknown(name, span);
+                    }
                     self.emit(otherwise(to), span);
                 }
             },
@@ -398,13 +401,8 @@ impl Compiler<'_> {
             Meaning::Nothing => {
                 let names = self.around.names;
                 let text = names.text(name);
-                let scopes = self.functions.iter().flat_map(|function| &function.scopes);
-                let locals = scopes.flat_map(|scope| &scope.variables).map(|known| known.name);
-                let globals = (0..self.globals.len() as u32).map(|place| self.globals.name(place));
-                let known = locals.chain(globals);
-                let known =
-                    known.filter(|known| !matches!(*known, Symbol::THIS | Symbol::ARGUMENT));
                 let fault = Fault::unknown(text);
+                let known = self.visible_names().into_iter();
                 let fault = match nearest(text, known.map(|known| names.text(known))) {
                     Some(meant) => fault.meaning(meant),
                     None => fault.with_help(format!("write `let {text} = …` to make it")),
@@ -413,6 +411,27 @@ impl Compiler<'_> {
             }
         }
         None
+    }
+
+    /// The names of every variable that can be seen here, set or not.
+    fn visible_names(&self) -> Vec<Symbol> {
+        let scopes = self.functions.iter().flat_map(|function| &function.scopes);
+        let locals = scopes.flat_map(|scope| &scope.variables).map(|known| known.name);
+        let globals = (0..self.globals.len() as u32).map(|place| self.globals.name(place));
+        let known = locals.chain(globals);
+        known.filter(|known| !matches!(*known, Symbol::THIS | Symbol::ARGUMENT)).collect()
+    }
+
+    /// Notes a name that nothing declares, if anyone wants to know before it is used.
+    fn find_unknown(&mut self, name: Symbol, span: Span) {
+        let is_known = |fault: &Fault| fault.position.is_some_and(|known| known.span == span);
+        if self.around.findings.is_none() || self.problems.iter().any(is_known) {
+            return;
+        }
+        let visible = self.visible_names();
+        if let Some(findings) = &mut self.around.findings {
+            findings.unknown.push(Unknown { name, span, visible });
+        }
     }
 
     /// Checks that a name about to be read and assigned to can be.

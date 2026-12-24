@@ -19,6 +19,7 @@ use crate::names::{Names, Symbol, Symbols};
 use crate::source::{Position, Span};
 use crate::tree::{Block, ExprId, Function, Import, Item, Name, Place, Stmt, Target, Tree};
 use crate::value::{Globals, Heap, Outcome, Value};
+pub(crate) use class::Declaration;
 use std::collections::HashMap;
 use std::rc::Rc;
 use survey::Survey;
@@ -38,6 +39,25 @@ pub(crate) struct Surroundings<'a> {
     /// Whether this is a part of Ghost that is written in Ghost. Reports say
     /// nothing of what goes on in there.
     pub is_hidden: bool,
+    /// Where to put everything that is wrong, for `ghost check`.
+    pub findings: Option<&'a mut Findings>,
+}
+
+/// What compiling a program finds wrong with it.
+#[derive(Default)]
+pub(crate) struct Findings {
+    pub faults: Vec<Fault>,
+    pub unknown: Vec<Unknown>,
+    /// Whether it seems to run text, which can use names that are nowhere in it.
+    pub runs_text: bool,
+}
+
+/// A name that nothing declares. A program only fails when it gets there.
+pub(crate) struct Unknown {
+    pub name: Symbol,
+    pub span: Span,
+    /// The names that could be used there.
+    pub visible: Vec<Symbol>,
 }
 
 /// The names that each path gives to `import *`, for those that could be read.
@@ -115,7 +135,7 @@ pub(crate) fn compile(
         next_scope: 0,
         functions: Vec::new(),
         chain: Vec::new(),
-        problem: None,
+        problems: Vec::new(),
     };
     // A file that could not be read is reported when it is imported.
     let all_known = tree.stars.iter().all(|path| compiler.around.stars.contains_key(path));
@@ -149,8 +169,14 @@ pub(crate) fn compile(
     }
     compiler.close_scope(1);
     let chunk = compiler.finish_function();
-    match compiler.problem {
-        Some(problem) => Err(problem),
+    let problems = compiler.problems;
+    let first = problems.first().cloned();
+    if let Some(findings) = compiler.around.findings {
+        findings.faults = problems;
+        findings.runs_text = open;
+    }
+    match first {
+        Some(problem) => Err(Box::new(problem)),
         None => Ok(chunk),
     }
 }
@@ -170,8 +196,8 @@ struct Compiler<'a> {
     functions: Vec<Building>,
     /// Chains of expressions being compiled. See [`Tree::first_part`].
     chain: Vec<ExprId>,
-    /// The first thing that could not be compiled.
-    problem: Option<Box<Fault>>,
+    /// What could not be compiled. A program that is run is told of the first.
+    problems: Vec<Fault>,
 }
 
 /// What a function is for.
@@ -186,7 +212,7 @@ enum Job {
 }
 
 /// How many arguments a function has to be given.
-fn required(function: &Function) -> usize {
+pub(crate) fn required(function: &Function) -> usize {
     let fixed = function.parameters.len() - usize::from(function.rest);
     let last = function.parameters[..fixed].iter().rposition(|p| p.default.is_none());
     last.map_or(0, |last| last + 1)
@@ -333,15 +359,17 @@ impl Compiler<'_> {
     }
 
     fn report_fault(&mut self, mut fault: Fault, span: Span) {
-        if self.problem.is_none() {
-            fault.position = Some(Position { source: self.tree.source, span });
-            self.problem = Some(Box::new(fault));
+        let position = Some(Position { source: self.tree.source, span });
+        // What is read and then changed is looked up twice.
+        if !self.problems.iter().any(|known| known.position == position) {
+            fault.position = position;
+            self.problems.push(fault);
         }
     }
 
     /// Adds to what was just reported.
     fn clue(&mut self, clue: Clue) {
-        if let Some(fault) = &mut self.problem {
+        if let Some(fault) = self.problems.last_mut() {
             fault.clues = vec![clue];
         }
     }
@@ -603,7 +631,7 @@ impl Compiler<'_> {
         chunk.source = (!self.around.is_hidden).then_some(self.tree.source);
         chunk.outside = self.around.outside.clone();
         chunk.registers = chunk.registers.max(1);
-        if self.problem.is_none()
+        if self.problems.is_empty()
             && let Err(why) = chunk.verify(self.globals.len())
         {
             debug_assert!(false, "the compiler made unsound code: {why}");

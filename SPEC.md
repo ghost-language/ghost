@@ -1601,6 +1601,7 @@ Reflective/meta operations over the running Ghost instance itself.
 
 ```
 ghost [flags] [file]
+ghost check [--json] {files or folders}
 ghost fmt [--check] {files or folders}
 ghost convert {files or folders}
 ```
@@ -1613,6 +1614,21 @@ ghost convert {files or folders}
 | `-v` | Prints the binary name and version. | Works. |
 | `-t` | Prints how long execution took. | Works, and documented in `helpCommand()`'s own printed help (§13.10, done). |
 | `-i` | Runs a file, then drops into a REPL with the script's environment intact — same `Scope`, so every binding the script made is there to inspect, even one made before a mid-script failure. Composes with `-t` (timing prints before the prompt starts); with no file argument it is a no-op, same as plain `ghost` alone. | Works (§13.4, done). |
+
+`ghost check` reads programs, and the files they import, and reports what is certain to
+fail once a program gets there, without running anything: names that nothing declares,
+imports of what is not there, calls with too few arguments, classes that can't be made,
+and members that do not exist or may not be used from there. The words are those of the
+report that running would give. It knows a value if its name can only stand for one
+thing: a function, class, enum or import that nothing assigns to, or a variable that is
+never changed and holds an instance or something written out. Of anything else it says
+nothing. A file is looked for next to the one that imports it, then in the folders
+around that, up to the current one. The status is 1 if there is anything to report.
+`--json` answers `{"problems": […]}` on standard output: each has a `kind` and a
+`message`, and a `file`, `line`, `column` and `length` (from one, in characters), `help`
+and a `related` place where there is one. `-` alone stands for standard input. In Rust,
+`Checker` does the same for a host. `docs/checking.md` is the page for the documentation
+site.
 
 `ghost fmt` writes programs in one style, in place: four spaces for a level, double
 quotes, a `;` after every statement, one space where one belongs. Where a line ends is

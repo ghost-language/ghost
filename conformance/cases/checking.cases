@@ -1,0 +1,842 @@
+Finding mistakes without running a program: `ghost check` (SPEC §10.1).
+
+=== nothing-is-wrong
+import "ghost:math";
+function area(r) { return math.pi * r * r; }
+console.log(area(2));
+--- args check main.gs
+--- out
+no problems in 1 file
+
+=== nothing-runs
+console.log("this is not printed");
+--- args check main.gs
+--- out
+no problems in 1 file
+
+=== a-name-in-a-function-that-is-never-called
+let total = 1;
+function later() { return totl; }
+--- args check main.gs
+--- out
+1 problem in 1 file
+--- err
+name error: there is no variable called `totl`
+ --> main.gs:2:27
+  |
+2 | function later() { return totl; }
+  |                           ^^^^
+  |
+  = help: did you mean `total`?
+
+=== a-name-is-one-problem-however-often-it-is-used
+function area(r) { return math.pi * r * r; }
+function round(r) { return 2 * math.pi * r; }
+--- args check main.gs
+--- out
+1 problem in 1 file, 2 places in all
+--- err
+name error: there is no variable called `math`
+ --> main.gs:1:27
+  |
+1 | function area(r) { return math.pi * r * r; }
+  |                           ^^^^
+  |
+  = help: `math` is not a global — import it: `import "ghost:math"`
+
+=== every-mistake-of-a-file-is-reported
+const limit = 1;
+limit = 2;
+limit += 3;
+let a = 1; let a = 2;
+this.x;
+super.y();
+--- args check main.gs
+--- out
+4 problems in 1 file, 5 places in all
+--- err
+name error: `limit` is a `const`, so it can't be assigned to again
+ --> main.gs:2:1
+  |
+2 | limit = 2;
+  | ^^^^^
+  |
+  = `limit` is declared at main.gs:1:7
+  = help: make it with `let` if it has to change
+name error: `a` is already declared in this block
+ --> main.gs:4:16
+  |
+4 | let a = 1; let a = 2;
+  |                ^
+  |
+  = help: leave out `let` to change it, or choose another name
+name error: `this` can only be used inside a class
+ --> main.gs:5:1
+  |
+5 | this.x;
+  | ^^^^
+name error: `super` can only be used inside a class
+ --> main.gs:6:1
+  |
+6 | super.y();
+  | ^^^^^
+
+=== syntax-errors
+let = 1;
+let b = ;
+--- args check main.gs
+--- out
+2 problems in 1 file
+--- err
+syntax error: expected a name, found `=`
+ --> main.gs:1:5
+  |
+1 | let = 1;
+  |     ^
+syntax error: `;` can't start an expression
+ --> main.gs:2:9
+  |
+2 | let b = ;
+  |         ^
+
+=== files-that-are-imported-are-checked
+import { greet, secret } from "lib/greet";
+greet();
+greet("Ada");
++++ lib/greet.gs
+import "util/text";
+export function greet(name) { return text.shot(name); }
+function secret() {}
+function other() { return nam; }
++++ util/text.gs
+export function shout(it) { return it.toUpperCase(); }
+--- args check main.gs
+--- out
+4 problems in 3 files
+--- err
+import error: module `lib/greet` does not export `secret`
+ --> main.gs:1:17
+  |
+1 | import { greet, secret } from "lib/greet";
+  |                 ^^^^^^
+  |
+  = help: if it is meant for others, add `export { secret }` to that file
+argument error: `greet()` expects at least 1 argument, got 0
+ --> main.gs:2:1
+  |
+2 | greet();
+  | ^^^^^
+property error: a map has no method `shot`
+ --> lib/greet.gs:2:43
+  |
+2 | export function greet(name) { return text.shot(name); }
+  |                                           ^^^^
+  |
+  = help: did you mean `shout()`?
+name error: there is no variable called `nam`
+ --> lib/greet.gs:4:27
+  |
+4 | function other() { return nam; }
+  |                           ^^^
+
+=== a-file-that-is-imported-whole
+import "util/text";
+import "util/text" as other;
+text.shout();
+text.shot("a");
+text.keys();
+other.count();
+other();
+new other.Label("a").texts;
+let read = other.nothing;
++++ util/text.gs
+export function shout(it) { return it.toUpperCase(); }
+export const count = 1;
+export class Label { constructor(text) { this.text = text; } }
+--- args check main.gs
+--- out
+4 problems in 2 files
+--- err
+argument error: `shout()` expects at least 1 argument, got 0
+ --> main.gs:3:6
+  |
+3 | text.shout();
+  |      ^^^^^
+property error: a map has no method `shot`
+ --> main.gs:4:6
+  |
+4 | text.shot("a");
+  |      ^^^^
+  |
+  = help: did you mean `shout()`?
+type error: can't call a map, which is not a function
+ --> main.gs:7:1
+  |
+7 | other();
+  | ^^^^^
+property error: class `Label` has no property `texts`
+ --> main.gs:8:22
+  |
+8 | new other.Label("a").texts;
+  |                      ^^^^^
+  |
+  = help: did you mean `text`?
+
+=== a-file-that-is-imported-with-everything
+import * from "lib";
+first(); second; third;
++++ lib.gs
+export function first(a) {}
+export const second = 2;
+--- args check main.gs
+--- out
+2 problems in 2 files
+--- err
+argument error: `first()` expects at least 1 argument, got 0
+ --> main.gs:2:1
+  |
+2 | first(); second; third;
+  | ^^^^^
+name error: there is no variable called `third`
+ --> main.gs:2:18
+  |
+2 | first(); second; third;
+  |                  ^^^^^
+
+=== after-an-import-that-fails-names-are-not-known
+import * from "nowhere";
+anything();
+--- args check main.gs
+--- out
+1 problem in 1 file
+--- err
+import error: no module found at `nowhere.gs`
+ --> main.gs:1:1
+  |
+1 | import * from "nowhere";
+  | ^^^^^^
+  |
+  = help: modules are looked for next to the file importing them
+
+=== files-that-import-each-other
+import { b } from "b";
+export function a(x) { return b(); }
++++ b.gs
+import { a } from "a2";
+export function b(y) { return a(); }
++++ a2.gs
+import { b } from "b";
+export function a(x) { return b(1); }
+--- args check main.gs
+--- out
+2 problems in 3 files
+--- err
+argument error: `b()` expects at least 1 argument, got 0
+ --> main.gs:2:31
+  |
+2 | export function a(x) { return b(); }
+  |                               ^
+argument error: `a()` expects at least 1 argument, got 0
+ --> b.gs:2:31
+  |
+2 | export function b(y) { return a(); }
+  |                               ^
+
+=== modules
+import "ghost:math";
+import { floor, flor } from "ghost:math";
+import "ghost:maths";
+import "lumen:canvas";
+math.sqroot(2);
+math.sqrt();
+math.pie;
+floor();
+math();
+console.logg("x");
+new math();
+--- args check main.gs
+--- out
+10 problems in 1 file
+--- err
+import error: module `math` does not define `flor`
+ --> main.gs:2:17
+  |
+2 | import { floor, flor } from "ghost:math";
+  |                 ^^^^
+  |
+  = help: did you mean `floor`?
+import error: no module or function named `maths` registered under `ghost:`
+ --> main.gs:3:1
+  |
+3 | import "ghost:maths";
+  | ^^^^^^
+  |
+  = help: did you mean `import "ghost:math"`?
+import error: no scheme named `lumen:` is registered
+ --> main.gs:4:1
+  |
+4 | import "lumen:canvas";
+  | ^^^^^^
+property error: module `math` has no method `sqroot`
+ --> main.gs:5:6
+  |
+5 | math.sqroot(2);
+  |      ^^^^^^
+  |
+  = help: did you mean `math.sqrt()`?
+argument error: `math.sqrt()` expects 1 argument, got 0
+ --> main.gs:6:6
+  |
+6 | math.sqrt();
+  |      ^^^^
+property error: module `math` has no property `pie`
+ --> main.gs:7:6
+  |
+7 | math.pie;
+  |      ^^^
+  |
+  = help: did you mean `math.pi`?
+argument error: `math.floor()` expects 1 argument, got 0
+ --> main.gs:8:1
+  |
+8 | floor();
+  | ^^^^^
+type error: can't call a module, which is not a function
+ --> main.gs:9:1
+  |
+9 | math();
+  | ^^^^
+property error: module `console` has no method `logg`
+  --> main.gs:10:9
+   |
+10 | console.logg("x");
+   |         ^^^^
+   |
+   = help: did you mean `console.log()`?
+type error: can't make an instance of a module, which is not a class
+  --> main.gs:11:1
+   |
+11 | new math();
+   | ^^^
+   |
+   = help: `new` needs a class, as in `new Point(1, 2)`
+
+=== values-that-are-written-out
+"abc".toUpper();
+"abc".split();
+[1, 2].pus(3);
+[1, 2].length;
+(5).round(1, 2, 3);
+const name = "Ada";
+name.size;
+name();
+[1].toString();
+--- args check main.gs
+--- out
+7 problems in 1 file
+--- err
+property error: a string has no method `toUpper`
+ --> main.gs:1:7
+  |
+1 | "abc".toUpper();
+  |       ^^^^^^^
+argument error: `string.split()` expects 1 argument, got 0
+ --> main.gs:2:7
+  |
+2 | "abc".split();
+  |       ^^^^^
+property error: a list has no method `pus`
+ --> main.gs:3:8
+  |
+3 | [1, 2].pus(3);
+  |        ^^^
+  |
+  = help: did you mean `push()`?
+property error: a list has no property `length`
+ --> main.gs:4:8
+  |
+4 | [1, 2].length;
+  |        ^^^^^^
+  |
+  = help: it is a method, so call it: `length()`
+argument error: `number.round()` expects between 0 and 1 arguments, got 3
+ --> main.gs:5:5
+  |
+5 | (5).round(1, 2, 3);
+  |     ^^^^^
+property error: a string has no property `size`
+ --> main.gs:7:6
+  |
+7 | name.size;
+  |      ^^^^
+type error: can't call a string, which is not a function
+ --> main.gs:8:1
+  |
+8 | name();
+  | ^^^^
+
+=== what-may-change-is-not-known
+let name = "Ada";
+name = [1];
+name.push(2);
+let other = "Ada";
+function set() { other = [1]; }
+other.push(2);
+let third = null;
+third.x;
+--- args check main.gs
+--- out
+no problems in 1 file
+
+=== calls
+function area(w, h = 1) { return w * h; }
+const double = x => x * 2;
+area();
+area(1); area(1, 2, 3);
+double();
+let all = [];
+area(...all);
+(function(a) {})();
+--- args check main.gs
+--- out
+3 problems in 1 file
+--- err
+argument error: `area()` expects at least 1 argument, got 0
+ --> main.gs:3:1
+  |
+3 | area();
+  | ^^^^
+argument error: `double()` expects at least 1 argument, got 0
+ --> main.gs:5:1
+  |
+5 | double();
+  | ^^^^^^
+argument error: `function()` expects at least 1 argument, got 0
+ --> main.gs:8:2
+  |
+8 | (function(a) {})();
+  |  ^^^^^^^^
+
+=== a-parameter-hides-what-is-outside
+import "ghost:math";
+function area(w) {}
+function f(math, area) { math.anything(); area(); }
+if (true) { let area = 1; area(); }
+if (true) { function area() {} area(); }
+--- args check main.gs
+--- out
+1 problem in 1 file
+--- err
+type error: can't call a number, which is not a function
+ --> main.gs:4:27
+  |
+4 | if (true) { let area = 1; area(); }
+  |                           ^^^^
+
+=== classes
+class Player {
+    readonly id = 1;
+    score = 0;
+    private lives = 3;
+    static count = 0;
+    static readonly most = 4;
+
+    constructor(name) { this.name = name; this.id = 5; }
+
+    hit(damage) { this.lives -= damage; this.scoer = 1; this.hurt(); }
+    get rank() { return 1; }
+    static make() { return new Player(); }
+}
+
+const ada = new Player("Ada");
+ada.scroe = 1;
+ada.id = 2;
+ada.lives;
+ada.hit();
+ada.hit = 1;
+ada.rank = 2;
+Player.coutn += 1;
+Player.most = 5;
+Player.make(1).anything;
+Player();
+new Player("Ada").jump();
+--- args check main.gs
+--- out
+13 problems in 1 file
+--- err
+property error: class `Player` has no property `scoer`
+  --> main.gs:10:46
+   |
+10 |     hit(damage) { this.lives -= damage; this.scoer = 1; this.hurt(); }
+   |                                              ^^^^^
+   |
+   = help: did you mean `score`?
+property error: class `Player` has no method `hurt`
+  --> main.gs:10:62
+   |
+10 |     hit(damage) { this.lives -= damage; this.scoer = 1; this.hurt(); }
+   |                                                              ^^^^
+argument error: `Player()` expects at least 1 argument, got 0
+  --> main.gs:12:28
+   |
+12 |     static make() { return new Player(); }
+   |                            ^^^
+property error: class `Player` has no property `scroe`
+  --> main.gs:16:5
+   |
+16 | ada.scroe = 1;
+   |     ^^^^^
+   |
+   = help: did you mean `score`?
+property error: `id` is readonly, so it can't be assigned to again
+  --> main.gs:17:5
+   |
+17 | ada.id = 2;
+   |     ^^
+   |
+   = `id` is declared at main.gs:2:14
+   = help: only the constructor of `Player` can set it, as `this.id = …`
+property error: `lives` is private to `Player`
+  --> main.gs:18:5
+   |
+18 | ada.lives;
+   |     ^^^^^
+   |
+   = `lives` is declared at main.gs:4:13
+   = help: only code inside `Player` can use it
+argument error: `Player.hit()` expects at least 1 argument, got 0
+  --> main.gs:19:5
+   |
+19 | ada.hit();
+   |     ^^^
+property error: `hit` is a method, so it can't be assigned to
+  --> main.gs:20:5
+   |
+20 | ada.hit = 1;
+   |     ^^^
+   |
+   = `hit` is declared at main.gs:10:5
+   = help: a function that can change belongs in a field
+property error: `rank` has a getter and no setter
+  --> main.gs:21:5
+   |
+21 | ada.rank = 2;
+   |     ^^^^
+   |
+   = `rank` is declared at main.gs:11:9
+   = help: add one to assign to it: `set rank(value) {…}`
+property error: class `Player` has no static property `coutn`
+  --> main.gs:22:8
+   |
+22 | Player.coutn += 1;
+   |        ^^^^^
+   |
+   = help: did you mean `count`?
+property error: `most` is readonly, so it can't be assigned to again
+  --> main.gs:23:8
+   |
+23 | Player.most = 5;
+   |        ^^^^
+   |
+   = `most` is declared at main.gs:6:21
+   = help: it keeps the value it was declared with
+type error: can't call a class, which is not a function
+  --> main.gs:25:1
+   |
+25 | Player();
+   | ^^^^^^
+   |
+   = help: make an instance of it with `new Player()`
+property error: class `Player` has no method `jump`
+  --> main.gs:26:19
+   |
+26 | new Player("Ada").jump();
+   |                   ^^^^
+
+=== members-from-above
+class Animal {
+    constructor(name) { this.name = name; }
+    speak() { return this.sound() + this.legs; }
+}
+class Dog extends Animal {
+    legs = 4;
+    sound() { return this.nmae; }
+}
+trait Loud { shout() { return this.anything(); } }
+class Cat extends Animal { use Loud; sound() { return this.shout(1) + this.shuot(); } }
+new Dog();
+--- args check main.gs
+--- out
+3 problems in 1 file
+--- err
+property error: class `Dog` has no property `nmae`
+ --> main.gs:7:27
+  |
+7 |     sound() { return this.nmae; }
+  |                           ^^^^
+  |
+  = help: did you mean `name`?
+property error: class `Cat` has no method `shuot`
+  --> main.gs:10:76
+   |
+10 | class Cat extends Animal { use Loud; sound() { return this.shout(1) + this.shuot(); } }
+   |                                                                            ^^^^^
+   |
+   = help: did you mean `shout`?
+argument error: `Dog()` expects at least 1 argument, got 0
+  --> main.gs:11:1
+   |
+11 | new Dog();
+   | ^^^
+
+=== a-class-on-what-is-not-known
+function pick() { return class Base { x = 1; }; }
+const Base = pick();
+class Sub extends Base { read() { return this.x + this.anything; } }
+new Sub().whatever;
+--- args check main.gs
+--- out
+no problems in 1 file
+
+=== classes-that-can-not-be-made
+class Dog extends Animl {}
+interface Named { name(); }
+class Cat implements Named {}
+abstract class Shape { area(); twice() { return this.area() * 2; } }
+class Square extends Shape {}
+class Circle extends Shape { area() { return 1; } }
+new Shape();
+new Circle().size;
+class Puppy extends Dog {}
+--- args check main.gs
+--- out
+5 problems in 1 file
+--- err
+name error: there is no class called `Animl`
+ --> main.gs:1:19
+  |
+1 | class Dog extends Animl {}
+  |                   ^^^^^
+  |
+  = help: a class has to be declared before the class that extends it
+type error: class `Cat` leaves out `name()` from `Named`
+ --> main.gs:3:7
+  |
+3 | class Cat implements Named {}
+  |       ^^^
+  |
+  = help: write it, or make this an `abstract class`
+type error: class `Square` leaves out `area()` from `Shape`
+ --> main.gs:5:7
+  |
+5 | class Square extends Shape {}
+  |       ^^^^^^
+  |
+  = help: write it, or make this an `abstract class`
+type error: can't make an instance of `Shape`, which is abstract
+ --> main.gs:7:1
+  |
+7 | new Shape();
+  | ^^^
+  |
+  = help: make one of a class that extends it
+property error: class `Circle` has no property `size`
+ --> main.gs:8:14
+  |
+8 | new Circle().size;
+  |              ^^^^
+
+=== errors-of-ones-own
+class NotFound extends Error {
+    constructor(path) { super(`no ${path}`); this.path = path; }
+}
+new NotFound();
+new NotFound("a").mesage;
+new NotFound("a").path;
+--- args check main.gs
+--- out
+2 problems in 1 file
+--- err
+argument error: `NotFound()` expects at least 1 argument, got 0
+ --> main.gs:4:1
+  |
+4 | new NotFound();
+  | ^^^
+property error: class `NotFound` has no property `mesage`
+ --> main.gs:5:19
+  |
+5 | new NotFound("a").mesage;
+  |                   ^^^^^^
+  |
+  = help: did you mean `message`?
+
+=== enums
+enum State {
+    Idle, Busy;
+    isBusy() { return this == State.Buzy; }
+}
+State.Idel;
+State.Idle.isBusy(); State.Idle.isIdle();
+State.Idle = 1;
+State.cases(); State.from("Idle");
+new State();
+--- args check main.gs
+--- out
+5 problems in 1 file
+--- err
+property error: enum `State` has no case `Buzy`
+ --> main.gs:3:37
+  |
+3 |     isBusy() { return this == State.Buzy; }
+  |                                     ^^^^
+  |
+  = help: did you mean `Busy`?
+property error: enum `State` has no case `Idel`
+ --> main.gs:5:7
+  |
+5 | State.Idel;
+  |       ^^^^
+  |
+  = help: did you mean `Idle`?
+property error: the cases of `State` have no method `isIdle`
+ --> main.gs:6:33
+  |
+6 | State.Idle.isBusy(); State.Idle.isIdle();
+  |                                 ^^^^^^
+property error: `Idle` is readonly, so it can't be assigned to again
+ --> main.gs:7:7
+  |
+7 | State.Idle = 1;
+  |       ^^^^
+  |
+  = `Idle` is declared at main.gs:2:5
+  = help: an enum and its cases never change
+type error: can't make an instance of `State`, which is an enum
+ --> main.gs:9:1
+  |
+9 | new State();
+  | ^^^
+  |
+  = help: use one of its cases, as in `State.Idle`
+
+=== text-that-is-run-can-use-anything
+import "ghost:ghost";
+ghost.execute("let made = 1;");
+made;
+--- args check main.gs
+--- out
+no problems in 1 file
+
+=== as-json
+let total = 1;
+function later() { return totl; }
+console.log("a\tb" .size);
+--- args check --json main.gs
+--- out
+{"problems":[{"kind":"name error","message":"there is no variable called `totl`","file":"main.gs","line":2,"column":27,"length":4,"help":"did you mean `total`?","related":{"file":"main.gs","line":1,"column":5,"length":5}},{"kind":"property error","message":"a string has no property `size`","file":"main.gs","line":3,"column":21,"length":4}]}
+--- exit 1
+
+=== as-json-when-nothing-is-wrong
+console.log(1);
+--- args check --json main.gs
+--- out
+{"problems":[]}
+
+=== standard-input
+--- args check -
+--- stdin
+print("a");
+--- out
+1 problem in 1 file
+--- err
+name error: there is no variable called `print`
+ --> stdin:1:1
+  |
+1 | print("a");
+  | ^^^^^
+
+=== a-folder
+import "ui/button";
++++ ui/button.gs
+import { base } from "base";
+base(1);
++++ ui/base.gs
+export function base(a, b) {}
+--- args check .
+--- out
+1 problem in 3 files
+--- err
+argument error: `base()` expects at least 2 arguments, got 1
+ --> ui/button.gs:2:1
+  |
+2 | base(1);
+  | ^^^^
+
+=== a-file-looks-in-the-folders-around-it
+import "ui/button";
++++ ui/button.gs
+import { base } from "shared/base";
+base();
++++ shared/base.gs
+export function base(a) {}
+--- args check ui
+--- out
+1 problem in 2 files
+--- err
+argument error: `base()` expects at least 1 argument, got 0
+ --> ui/button.gs:2:1
+  |
+2 | base();
+  | ^^^^
+
+=== nothing-to-check
+--- args check
+--- err
+error: there is nothing to check: name a file or a folder
+--- exit 2
+
+=== an-unknown-flag
+console.log(1);
+--- args check --jsn main.gs
+--- err
+error: unknown flag --jsn
+--- exit 2
+
+=== the-page-in-the-documentation
+import "ghost:math";
+
+class Player {
+    score = 0;
+
+    constructor(name) { this.name = name; }
+}
+
+function report(player) {
+    console.log(`${player.name}: ${math.flor(player.score)}`);
+}
+
+const ada = new Player();
+ada.scroe = 10;
+--- args check main.gs
+--- out
+3 problems in 1 file
+--- err
+property error: module `math` has no method `flor`
+  --> main.gs:10:41
+   |
+10 |     console.log(`${player.name}: ${math.flor(player.score)}`);
+   |                                         ^^^^
+   |
+   = help: did you mean `math.floor()`?
+argument error: `Player()` expects at least 1 argument, got 0
+  --> main.gs:13:13
+   |
+13 | const ada = new Player();
+   |             ^^^
+property error: class `Player` has no property `scroe`
+  --> main.gs:14:5
+   |
+14 | ada.scroe = 10;
+   |     ^^^^^
+   |
+   = help: did you mean `score`?

@@ -9,9 +9,14 @@ pub(crate) fn nearest<'a>(
 ) -> Option<&'a str> {
     let limit = (name.len() / 3).clamp(1, 3);
     let lower = name.to_lowercase();
+    let length = lower.chars().count();
+    // Most can be ruled out at a glance.
+    let is_near = |candidate: &&str| {
+        *candidate != name && (candidate.len().abs_diff(length) <= limit || !candidate.is_ascii())
+    };
     candidates
         .into_iter()
-        .filter(|candidate| *candidate != name)
+        .filter(is_near)
         .map(|candidate| (distance(&lower, &candidate.to_lowercase()), candidate))
         .filter(|(distance, _)| *distance <= limit)
         // Of two as close, the one that agrees with it for longer reads as the

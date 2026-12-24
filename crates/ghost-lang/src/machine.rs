@@ -10,6 +10,7 @@
 //! deep they can go does not depend on where Ghost runs.
 #![allow(unsafe_code)]
 
+pub(crate) mod check;
 mod class;
 mod collect;
 mod execute;
@@ -118,6 +119,8 @@ pub(crate) struct Machine {
     stack_start: usize,
     /// What those are still using.
     pub held: Vec<Value>,
+    /// The code that `ghost check` is looking at, which is not being run.
+    pub checking: Option<Position>,
     /// The class of errors.
     pub error: Option<Gc<Class>>,
     /// The error that is on its way to whatever catches it.
@@ -156,6 +159,7 @@ impl Machine {
             callbacks: 0,
             stack_start: 0,
             held: Vec::new(),
+            checking: None,
             error: None,
             thrown: None,
         };
@@ -1164,36 +1168,41 @@ impl Machine {
                     self.set(to, value);
                     return Ok(false);
                 }
-                let name = self.names.text(name);
-                let message = format!("module `{}` has no property `{name}`", module.name);
-                let mut fault = Fault::new(Kind::Property, message);
-                let known = module.members.iter().map(|member| self.names.text(member.0));
-                if let Some(help) = library::moved(module.name, name) {
-                    fault = fault.with_help(help);
-                } else if let Some(meant) = nearest(name, known) {
-                    fault = fault.meaning(&format!("{}.{meant}", module.name));
-                }
-                // This one is about the name, which the machine has just read, and
-                // not about the dot.
-                fault.position = self.position();
-                Err(Box::new(fault))
+                Err(self.no_property(object, name))
             }
-            _ => {
-                let name = self.names.text(name);
-                let message = format!("{} has no property `{name}`", object.described());
-                let fault = Fault::new(Kind::Property, message).about(Part::Object, object);
-                let fault = fault.with_clue(Clue::So(format!("it has no `{name}`")));
-                let methods = self.methods.names_for(object);
-                Err(Box::new(match nearest(name, methods.iter().copied()) {
-                    _ if matches!(object, Value::Null) => fault,
-                    _ if methods.contains(&name) => {
-                        fault.with_help(format!("it is a method, so call it: `{name}()`"))
-                    }
-                    Some(meant) => fault.meaning(&format!("{meant}()")),
-                    None => fault,
-                }))
-            }
+            _ => Err(self.no_property(object, name)),
         }
+    }
+
+    #[cold]
+    fn no_property(&self, object: Value, name: Symbol) -> Box<Fault> {
+        let name = self.names.text(name);
+        if let Value::Module(module) = object {
+            let message = format!("module `{}` has no property `{name}`", module.name);
+            let mut fault = Fault::new(Kind::Property, message);
+            let known = module.members.iter().map(|member| self.names.text(member.0));
+            if let Some(help) = library::moved(module.name, name) {
+                fault = fault.with_help(help);
+            } else if let Some(meant) = nearest(name, known) {
+                fault = fault.meaning(&format!("{}.{meant}", module.name));
+            }
+            // This one is about the name, which the machine has just read, and
+            // not about the dot.
+            fault.position = self.position();
+            return Box::new(fault);
+        }
+        let message = format!("{} has no property `{name}`", object.described());
+        let fault = Fault::new(Kind::Property, message).about(Part::Object, object);
+        let fault = fault.with_clue(Clue::So(format!("it has no `{name}`")));
+        let methods = self.methods.names_for(object);
+        Box::new(match nearest(name, methods.iter().copied()) {
+            _ if matches!(object, Value::Null) => fault,
+            _ if methods.contains(&name) => {
+                fault.with_help(format!("it is a method, so call it: `{name}()`"))
+            }
+            Some(meant) => fault.meaning(&format!("{meant}()")),
+            None => fault,
+        })
     }
 
     /// Assigns to a property, or starts the setter that does. It answers whether it
@@ -1452,7 +1461,17 @@ impl Machine {
         let message = format!("{} has no method `{name}`", object.described());
         let fault = Fault::new(Kind::Property, message).about(Part::Object, object);
         let fault = fault.with_clue(Clue::So(format!("it has no `{name}()`")));
-        Box::new(match nearest(name, self.methods.names_for(object)) {
+        let methods = self.methods.names_for(object);
+        // A file that was imported whole is a map with functions.
+        let entries = match object {
+            Value::Map(map) => map.snapshot(),
+            _ => Vec::new(),
+        };
+        let functions = entries.iter().filter_map(|entry| match entry {
+            (Value::String(name), Value::Function(_) | Value::Native(_)) => Some(&***name),
+            _ => None,
+        });
+        Box::new(match nearest(name, methods.into_iter().chain(functions)) {
             Some(meant) if !matches!(object, Value::Null) => fault.meaning(&format!("{meant}()")),
             _ => fault,
         })
@@ -1543,6 +1562,9 @@ impl Machine {
 
     /// Where the call on top has got to.
     fn position(&self) -> Option<Position> {
+        if self.checking.is_some() {
+            return self.checking;
+        }
         let chunk = &self.frames.last()?.function.chunk;
         let span = *chunk.spans.get(self.reached() as usize)?;
         (span != Span::default()).then_some(Position { source: chunk.source?, span })
@@ -1620,6 +1642,19 @@ impl Machine {
                 None => fault.with_help(format!("write `let {name} = …` to make it")),
             });
         }
+        let home = self.frames.last().and_then(|frame| frame.function.home.get());
+        self.unknown_name(symbol, home, &self.visible_names(at))
+    }
+
+    /// Reports a name that nothing declares, in the code of a class if it is `home`.
+    #[cold]
+    fn unknown_name(
+        &self,
+        symbol: Symbol,
+        home: Option<Gc<Class>>,
+        visible: &[Symbol],
+    ) -> Box<Fault> {
+        let name = self.names.text(symbol);
         let fault = Fault::unknown(name);
         let import = |module: &str| format!("import it: `import \"ghost:{module}\"`");
         if library::MODULES.contains(&name) {
@@ -1627,7 +1662,6 @@ impl Machine {
             return Box::new(fault.with_help(help));
         }
         // A method is not a variable, and it is easy to think it is.
-        let home = self.frames.last().and_then(|frame| frame.function.home.get());
         if let Some(home) = home
             && let is_static = home.statics.contains_key(&symbol)
             && (is_static || home.members.contains_key(&symbol))
@@ -1637,7 +1671,6 @@ impl Machine {
             let help = format!("`{name}` is a member of `{class}`; reach it through `{of}.{name}`");
             return Box::new(fault.with_help(help));
         }
-        let visible = self.visible_names(at);
         let known = visible.iter().map(|name| self.names.text(*name));
         if let Some(meant) = nearest(name, known) {
             return Box::new(fault.meaning(meant));
@@ -1842,7 +1875,12 @@ fn not_indexable(object: Value) -> Box<Fault> {
 #[cold]
 fn not_callable(value: Value) -> Box<Fault> {
     let message = format!("can't call {}, which is not a function", value.described());
-    let fault = Fault::new(Kind::Type, message).about(Part::Callee, value);
+    let mut fault = Fault::new(Kind::Type, message).about(Part::Callee, value);
+    if let Value::Class(class) = value
+        && !class.is_enum()
+    {
+        fault = fault.with_help(format!("make an instance of it with `new {}()`", class.body.name));
+    }
     Box::new(fault.with_clue(Clue::So("it can't be called".into())))
 }
 

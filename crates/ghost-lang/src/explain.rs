@@ -6,21 +6,33 @@
 //! none pays nothing for it. The source is read again, and what cannot be told for
 //! certain is left out.
 
+use crate::bindings::{Binding, From, contains};
 use crate::fault::{Clue, Fault, Label, Origin, Part};
 use crate::names::{Names, Symbol};
 use crate::parser;
 use crate::source::{Position, SourceId, Sources, Span};
-use crate::tree::{
-    BinaryOp, Block, ExprId, ExprKind, Function, ModuleName, Name, Place, Stmt, Target, Tree,
-};
+use crate::tree::{BinaryOp, ExprId, ExprKind, Function, Name, Place, Stmt, Target, Tree};
 
 /// The longest a piece of code is when a sentence quotes it.
 const QUOTED: usize = 30;
 
 /// Works a fault's clues into what a report shows.
 pub(crate) fn explain(fault: &mut Fault, sources: &Sources) {
+    explain_with(fault, sources, &mut None);
+}
+
+/// The same for several, which are often in one file.
+pub(crate) fn explain_all(faults: &mut [Fault], sources: &Sources) {
+    let mut last = None;
+    for fault in faults {
+        explain_with(fault, sources, &mut last);
+    }
+}
+
+/// Needs the program a fault is in, which can be the `last` one.
+fn explain_with<'a>(fault: &mut Fault, sources: &'a Sources, last: &mut Option<Program<'a>>) {
     if let Some(cause) = &mut fault.cause {
-        explain(cause, sources);
+        explain_with(cause, sources, last);
     }
     let clues = std::mem::take(&mut fault.clues);
     if clues.contains(&Clue::Depth) {
@@ -30,7 +42,10 @@ pub(crate) fn explain(fault: &mut Fault, sources: &Sources) {
     if clues.is_empty() || clues.contains(&Clue::Depth) {
         return;
     }
-    let Some(program) = Program::read(sources, position.source) else { return };
+    if last.as_ref().is_none_or(|last| last.source != position.source) {
+        *last = Program::read(sources, position.source);
+    }
+    let Some(program) = last else { return };
 
     let mut values = Vec::new();
     let mut so = None;
@@ -126,25 +141,6 @@ struct Held<'a> {
     text: &'a str,
 }
 
-/// What a name was given to.
-#[derive(Clone, Copy)]
-struct Binding<'a> {
-    name: Name,
-    /// The code it can be used in.
-    scope: Span,
-    from: From<'a>,
-}
-
-#[derive(Clone, Copy)]
-enum From<'a> {
-    /// `let` or `const`, with the value if it has one that is a single expression.
-    Value(Option<ExprId>),
-    /// A parameter of a function, by its place.
-    Parameter(&'a Function, usize),
-    /// Anything else, about which there is no more to say.
-    Other,
-}
-
 struct Program<'a> {
     sources: &'a Sources,
     source: SourceId,
@@ -193,7 +189,7 @@ impl<'a> Program<'a> {
             _ => None,
         });
         steps.or_else(|| {
-            self.statements().into_iter().find_map(|statement| match statement {
+            self.tree.statements().into_iter().find_map(|statement| match statement {
                 Stmt::Compound { target, value, span, .. } if *span == at => match part {
                     Part::Left | Part::Argument(0) => Some(changed(target)),
                     Part::Right | Part::Argument(1) => Some(whole(*value)),
@@ -358,141 +354,6 @@ impl<'a> Program<'a> {
 
     // Where names get their values
 
-    /// Every block there is.
-    fn blocks(&self) -> Vec<&Block> {
-        let mut blocks = vec![&self.tree.body];
-        for expression in &self.tree.expressions {
-            match &expression.kind {
-                ExprKind::If { branches, otherwise } => {
-                    blocks.extend(branches.iter().map(|branch| &branch.1));
-                    blocks.extend(otherwise);
-                }
-                ExprKind::While { body, .. } => blocks.push(body),
-                ExprKind::For(parts) => blocks.push(&parts.body),
-                ExprKind::ForIn(parts) => blocks.push(&parts.body),
-                ExprKind::Try(parts) => blocks.extend([&parts.body, &parts.handler]),
-                ExprKind::Switch { cases, .. } => {
-                    blocks.extend(cases.iter().map(|case| &case.body));
-                }
-                _ => {}
-            }
-        }
-        blocks.extend(self.functions().iter().map(|(function, _)| &function.body));
-        blocks
-    }
-
-    /// Every statement there is.
-    fn statements(&self) -> Vec<&Stmt> {
-        let steps = self.tree.expressions.iter().filter_map(|expression| match &expression.kind {
-            ExprKind::For(parts) => parts.step.as_ref(),
-            _ => None,
-        });
-        self.blocks().into_iter().flat_map(|block| &block.statements).chain(steps).collect()
-    }
-
-    /// Every function and method there is, and where its parameters can be used.
-    fn functions(&self) -> Vec<(&Function, Span)> {
-        let mut functions = Vec::new();
-        for expression in &self.tree.expressions {
-            let members = match &expression.kind {
-                ExprKind::Function(function) => {
-                    functions.push((&**function, expression.whole));
-                    continue;
-                }
-                ExprKind::Class(class) => &class.members,
-                ExprKind::Trait(declared) => &declared.members,
-                ExprKind::Interface(declared) => &declared.members,
-                ExprKind::Enum(declared) => &declared.members,
-                _ => continue,
-            };
-            for member in members {
-                if let Some(function) = member.function() {
-                    let start = function.name.map_or(function.body.span.start, |n| n.span.start);
-                    functions.push((function, Span { start, end: function.body.span.end }));
-                }
-            }
-        }
-        functions
-    }
-
-    fn bindings(&self) -> Vec<Binding<'_>> {
-        let blocks = self.blocks();
-        let mut bindings = Vec::new();
-        for block in &blocks {
-            let mut bind =
-                |name: Name, from| bindings.push(Binding { name, scope: block.span, from });
-            for statement in &block.statements {
-                let Stmt::Declare { target, value, .. } = statement else { continue };
-                match target {
-                    Target::Place(Place::Name(name)) => bind(*name, From::Value(*value)),
-                    _ => target.names().into_iter().for_each(|name| bind(name, From::Other)),
-                }
-            }
-        }
-        for (function, scope) in self.functions() {
-            for (index, parameter) in function.parameters.iter().enumerate() {
-                if parameter.pattern.is_some() {
-                    let names = parameter.names().into_iter();
-                    bindings.extend(names.map(|name| Binding { name, scope, from: From::Other }));
-                    continue;
-                }
-                let from = From::Parameter(function, index);
-                bindings.push(Binding { name: parameter.name, scope, from });
-            }
-        }
-        // What the rest declare is known in the block around them.
-        for expression in &self.tree.expressions {
-            let around = || {
-                let around = blocks.iter().filter(|b| contains(b.span, expression.whole));
-                around.map(|block| block.span).min_by_key(|span| span.end - span.start)
-            };
-            let mut bind = |name: Name, scope: Option<Span>| {
-                let scope = scope.unwrap_or(self.tree.body.span);
-                bindings.push(Binding { name, scope, from: From::Other });
-            };
-            match &expression.kind {
-                ExprKind::Function(function) => {
-                    if let Some(name) = function.name {
-                        bind(name, around());
-                    }
-                }
-                ExprKind::Class(class) => bind(class.name, around()),
-                ExprKind::Trait(declared) => bind(declared.name, around()),
-                ExprKind::Interface(declared) => bind(declared.name, around()),
-                ExprKind::Enum(declared) => bind(declared.name, around()),
-                ExprKind::For(parts) => {
-                    if let Some((name, _)) = parts.start {
-                        bind(name, Some(expression.whole));
-                    }
-                }
-                ExprKind::ForIn(parts) => {
-                    let value = parts.pattern.as_ref();
-                    let value = value.map_or_else(|| vec![parts.value], Target::names);
-                    let names = parts.key.into_iter().chain(value);
-                    names.for_each(|name| bind(name, Some(expression.whole)));
-                }
-                ExprKind::Try(parts) => {
-                    if let Some(name) = parts.error {
-                        bind(name, Some(parts.handler.span));
-                    }
-                }
-                ExprKind::Import(import) => {
-                    let scope = around();
-                    import.names.iter().for_each(|(_, name)| bind(*name, scope));
-                    match import.module {
-                        ModuleName::Given(name) => bind(name, scope),
-                        ModuleName::FromPath(symbol) => {
-                            bind(Name { symbol, span: import.path_span }, scope);
-                        }
-                        ModuleName::Unbound => {}
-                    }
-                }
-                _ => {}
-            }
-        }
-        bindings
-    }
-
     /// What a name used at a place stands for: of everything it was given to, the
     /// one with the least code around it.
     fn find<'b>(bindings: &'b [Binding<'b>], name: Symbol, at: Span) -> Option<&'b Binding<'b>> {
@@ -502,7 +363,7 @@ impl<'a> Program<'a> {
 
     /// Where a name that can be used at a place was declared.
     fn declared(&self, name: &str, at: Position) -> Option<Position> {
-        let bindings = self.bindings();
+        let bindings = self.tree.bindings();
         let is_meant = |b: &&Binding| self.names.text(b.name.symbol) == name;
         let symbol = bindings.iter().find(is_meant)?.name.symbol;
         Some(self.position(Self::find(&bindings, symbol, at.span)?.name.span))
@@ -519,7 +380,7 @@ impl<'a> Program<'a> {
     /// Where some code that turned out to be null got that from, if there is only
     /// one place it could have been.
     fn origin(&self, code: Code, fault: &Fault) -> Option<Origin> {
-        let bindings = self.bindings();
+        let bindings = self.tree.bindings();
         let written = code.span.of(self.text);
         let name = bindings.iter().find(|b| self.names.text(b.name.symbol) == written)?;
         let name = name.name.symbol;
@@ -529,7 +390,7 @@ impl<'a> Program<'a> {
                 && Self::find(&bindings, name, changed.span)
                     .is_some_and(|found| found.name.span == binding.name.span)
         };
-        if self.changed().into_iter().any(is_changed) {
+        if self.tree.changed().into_iter().any(is_changed) {
             return None;
         }
         let name = self.names.text(name).to_string();
@@ -553,8 +414,11 @@ impl<'a> Program<'a> {
             }
             From::Parameter(function, index) if function.parameters[index].default.is_none() => {
                 // The call has to be the one that is still going on.
-                let inside =
-                    self.functions().into_iter().filter(|(_, scope)| contains(*scope, code.span));
+                let inside = self
+                    .tree
+                    .functions()
+                    .into_iter()
+                    .filter(|(_, scope)| contains(*scope, code.span));
                 let nearest = inside.min_by_key(|(_, scope)| scope.end - scope.start)?;
                 if !std::ptr::eq(nearest.0, function) {
                     return None;
@@ -587,31 +451,6 @@ impl<'a> Program<'a> {
         Some(Label { position, what: self.why_null(given), value: String::new() })
     }
 
-    /// The names that something after their declaration changes.
-    fn changed(&self) -> Vec<Name> {
-        let mut changed = Vec::new();
-        for statement in self.statements() {
-            match statement {
-                Stmt::Compound { target: Place::Name(name), .. } => changed.push(*name),
-                Stmt::Assign { target, .. } => changed.extend(target.names()),
-                _ => {}
-            }
-        }
-        for expression in &self.tree.expressions {
-            if let ExprKind::Step { target: Place::Name(name), .. } = expression.kind {
-                changed.push(name);
-            }
-        }
-        // Text that is run can change whatever it likes.
-        if self.tree.expressions.iter().any(|expression| {
-            matches!(expression.kind, ExprKind::Method { name, .. } | ExprKind::Property { name, .. }
-                if self.names.text(name.symbol) == "execute")
-        }) {
-            changed.extend(self.bindings().iter().map(|binding| binding.name));
-        }
-        changed
-    }
-
     /// What makes some code null, as far as it is known.
     fn why_null(&self, id: ExprId) -> String {
         match self.tree[id].kind {
@@ -626,15 +465,11 @@ impl<'a> Program<'a> {
                 let is_own = |(function, _): &(&Function, Span)| {
                     function.name.is_some_and(|own| self.names.text(own.symbol) == name)
                 };
-                let is_own = self.functions().iter().any(is_own);
+                let is_own = self.tree.functions().iter().any(is_own);
                 if is_own { "null".into() } else { reason.into() }
             }
             ExprKind::Index { .. } => "null when there is nothing there".into(),
             _ => "null".into(),
         }
     }
-}
-
-fn contains(outer: Span, inner: Span) -> bool {
-    outer.start <= inner.start && inner.end <= outer.end
 }

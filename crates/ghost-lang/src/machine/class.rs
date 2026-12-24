@@ -310,15 +310,7 @@ impl Machine {
                 self.check_makeable(&class)?;
                 class
             }
-            other => {
-                let message = format!(
-                    "can't make an instance of {}, which is not a class",
-                    other.described()
-                );
-                let help = "`new` needs a class, as in `new Point(1, 2)`";
-                let fault = Fault::new(Kind::Type, message).with_help(help);
-                return Err(Box::new(fault.about(Part::Callee, other)));
-            }
+            other => return Err(not_a_class(other)),
         };
         let instance = Value::Instance(self.heap.add(Instance::new(class)));
         self.set(to, instance);
@@ -383,7 +375,7 @@ impl Machine {
 
     // Who may do what
 
-    fn check_makeable(&self, class: &Class) -> Outcome<()> {
+    pub(super) fn check_makeable(&self, class: &Class) -> Outcome<()> {
         let name = &class.body.name;
         if class.body.sort == Sort::Abstract {
             let message = format!("can't make an instance of `{name}`, which is abstract");
@@ -419,8 +411,9 @@ impl Machine {
 
     /// Whether the code that is running is written in a class or trait.
     fn is_inside(&self, body: &Body) -> bool {
-        let outside = &self.frames[self.frames.len() - 1].function.chunk.outside;
-        let mut places = self.position().into_iter().chain(outside.iter().copied());
+        let outside = self.frames.last().map(|frame| &frame.function.chunk.outside);
+        let outside = outside.into_iter().flat_map(|outside| outside.iter().copied());
+        let mut places = self.position().into_iter().chain(outside);
         body.at.is_some_and(|owner| {
             places.any(|at| {
                 at.source == owner.source
@@ -482,22 +475,13 @@ impl Machine {
             }
             _ => unreachable!("nothing else has members"),
         };
+        self.check_read(class, object, found, site.name, false)?;
         let value = match found {
-            None => return Err(self.no_member(&class, object, site.name, Wish::Read)),
-            Some(Member::Accessor { get, set }) => {
-                let Some((getter, by)) = get else {
-                    return Err(self.no_getter(site.name, set.expect("it has one of them").1));
-                };
-                if !self.may_use(by) {
-                    return Err(self.private(site.name, by));
-                }
+            Some(Member::Accessor { get: Some((getter, _)), .. }) => {
                 if let Value::Instance(_) = object {
                     site.found_accessor(class, getter);
                 }
                 return self.enter_accessor(getter, object, None);
-            }
-            Some(member) if !self.may_use(member.by()) => {
-                return Err(self.private(site.name, member.by()));
             }
             Some(Member::Field { place, .. }) => {
                 let Value::Instance(instance) = object else {
@@ -511,6 +495,7 @@ impl Machine {
                 cell.get()
             }
             Some(Member::Method { function, .. }) => self.bind(function, object),
+            _ => unreachable!("nothing else can be read"),
         };
         self.set(to, value);
         Ok(false)
@@ -541,55 +526,13 @@ impl Machine {
             }
             _ => unreachable!("nothing else has members"),
         };
+        self.check_assigned(class, object, found, site.name, is_first)?;
         match found {
-            None => return Err(self.no_member(&class, object, site.name, Wish::Assign)),
-            Some(Member::Accessor { get, set }) => {
-                let Some((setter, by)) = set else {
-                    let by = get.expect("it has one of them").1;
-                    let text = self.names.text(site.name);
-                    let message = format!("`{text}` has a getter and no setter");
-                    let mut fault = Fault::new(Kind::Property, message);
-                    // Nobody can add one to a class of Ghost's own.
-                    fault.help = Some(match by.body.at {
-                        Some(_) => format!("add one to assign to it: `set {text}(value) {{…}}`"),
-                        None => format!("only `{}` itself decides what it is", by.body.name),
-                    });
-                    return Err(self.about_member(fault, by, site.name));
-                };
-                if !self.may_use(by) {
-                    return Err(self.private(site.name, by));
-                }
+            Some(Member::Accessor { set: Some((setter, _)), .. }) => {
                 if let Value::Instance(_) = object {
                     site.found_accessor(class, setter);
                 }
                 return self.enter_accessor(setter, object, Some(value));
-            }
-            Some(member) if !self.may_use(member.by()) => {
-                return Err(self.private(site.name, member.by()));
-            }
-            Some(Member::Method { by, .. }) => {
-                let text = self.names.text(site.name);
-                let message = format!("`{text}` is a method, so it can't be assigned to");
-                let help = "a function that can change belongs in a field";
-                let fault = Fault::new(Kind::Property, message).with_help(help);
-                return Err(self.about_member(fault, by, site.name));
-            }
-            Some(
-                Member::Field { readonly: true, by, .. }
-                | Member::Static { readonly: true, by, .. },
-            ) if !is_first || !self.is_inside(&by.body) => {
-                let text = self.names.text(site.name);
-                let message = format!("`{text}` is readonly, so it can't be assigned to again");
-                let fault = Fault::new(Kind::Property, message);
-                let owner = &by.body.name;
-                let fault = fault.with_help(if class.is_enum() {
-                    "an enum and its cases never change".into()
-                } else if let Value::Class(_) = object {
-                    "it keeps the value it was declared with".into()
-                } else {
-                    format!("only the constructor of `{owner}` can set it, as `this.{text} = …`")
-                });
-                return Err(self.about_member(fault, by, site.name));
             }
             Some(Member::Field { place, .. }) => {
                 let Value::Instance(instance) = object else {
@@ -602,8 +545,86 @@ impl Machine {
                 site.found_on_class(class, Static::Field(cell));
                 self.heap.assign(&cell, value);
             }
+            _ => unreachable!("nothing else can be assigned to"),
         }
         Ok(false)
+    }
+
+    /// Checks that the code here can assign to a member that was `found`.
+    pub(super) fn check_assigned(
+        &self,
+        class: Gc<Class>,
+        object: Value,
+        found: Option<Member>,
+        name: Symbol,
+        is_first: bool,
+    ) -> Outcome<()> {
+        let text = self.names.text(name);
+        match found {
+            None => Err(self.no_member(&class, object, name, Wish::Assign)),
+            Some(Member::Accessor { get, set: None }) => {
+                let by = get.expect("it has one of them").1;
+                let message = format!("`{text}` has a getter and no setter");
+                let mut fault = Fault::new(Kind::Property, message);
+                // Nobody can add one to a class of Ghost's own.
+                fault.help = Some(match by.body.at {
+                    Some(_) => format!("add one to assign to it: `set {text}(value) {{…}}`"),
+                    None => format!("only `{}` itself decides what it is", by.body.name),
+                });
+                Err(self.about_member(fault, by, name))
+            }
+            Some(Member::Accessor { set: Some((_, by)), .. }) => {
+                if self.may_use(by) {
+                    Ok(())
+                } else {
+                    Err(self.private(name, by))
+                }
+            }
+            Some(member) if !self.may_use(member.by()) => Err(self.private(name, member.by())),
+            Some(Member::Method { by, .. }) => {
+                let message = format!("`{text}` is a method, so it can't be assigned to");
+                let help = "a function that can change belongs in a field";
+                let fault = Fault::new(Kind::Property, message).with_help(help);
+                Err(self.about_member(fault, by, name))
+            }
+            Some(
+                Member::Field { readonly: true, by, .. }
+                | Member::Static { readonly: true, by, .. },
+            ) if !is_first || !self.is_inside(&by.body) => {
+                let message = format!("`{text}` is readonly, so it can't be assigned to again");
+                let fault = Fault::new(Kind::Property, message);
+                let owner = &by.body.name;
+                let fault = fault.with_help(if class.is_enum() {
+                    "an enum and its cases never change".into()
+                } else if let Value::Class(_) = object {
+                    "it keeps the value it was declared with".into()
+                } else {
+                    format!("only the constructor of `{owner}` can set it, as `this.{text} = …`")
+                });
+                Err(self.about_member(fault, by, name))
+            }
+            Some(_) => Ok(()),
+        }
+    }
+
+    /// Checks that the code here can read a member that was `found`, or call it.
+    pub(super) fn check_read(
+        &self,
+        class: Gc<Class>,
+        object: Value,
+        found: Option<Member>,
+        name: Symbol,
+        is_called: bool,
+    ) -> Outcome<()> {
+        match found {
+            None if is_called => Err(self.no_member(&class, object, name, Wish::Call)),
+            None => Err(self.no_member(&class, object, name, Wish::Read)),
+            Some(Member::Accessor { get: None, set }) => {
+                Err(self.no_getter(name, set.expect("it has one of them").1))
+            }
+            Some(member) if !self.may_use(member.by()) => Err(self.private(name, member.by())),
+            Some(_) => Ok(()),
+        }
     }
 
     /// Makes a method into a function that keeps hold of what it was read from.
@@ -1157,6 +1178,14 @@ impl Making {
         let fault = Fault::new(Kind::Type, message).with_help(help);
         Err(placed(fault, self.source, self.name.span))
     }
+}
+
+/// For `new` with something that is not a class.
+pub(super) fn not_a_class(value: Value) -> Box<Fault> {
+    let message = format!("can't make an instance of {}, which is not a class", value.described());
+    let help = "`new` needs a class, as in `new Point(1, 2)`";
+    let fault = Fault::new(Kind::Type, message).with_help(help);
+    Box::new(fault.about(Part::Callee, value))
 }
 
 /// `a, b and c`

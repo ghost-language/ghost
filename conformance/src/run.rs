@@ -17,10 +17,10 @@ pub struct Outcome {
 }
 
 /// A directory that goes away with the case that used it.
-struct Scratch(PathBuf);
+pub struct Scratch(pub PathBuf);
 
 impl Scratch {
-    fn new() -> io::Result<Self> {
+    pub fn new() -> io::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let name = format!(
             "ghost-conformance-{}-{}",
@@ -40,6 +40,24 @@ impl Drop for Scratch {
     }
 }
 
+/// Writes the files of a case into a folder.
+pub fn lay_out(root: &Path, case: &Case, directory: &Path, ports: [&str; 2]) -> io::Result<()> {
+    if let Some(source) = &case.copy {
+        copy(&root.join(source), directory)?;
+    }
+    if !case.program.is_empty() {
+        let program = expand(&case.program);
+        let program = program.replace("{{port}}", ports[0]).replace("{{busy-port}}", ports[1]);
+        fs::write(directory.join("main.gs"), program)?;
+    }
+    for (path, content) in &case.files {
+        let path = directory.join(path);
+        fs::create_dir_all(path.parent().unwrap_or(directory))?;
+        fs::write(path, content)?;
+    }
+    Ok(())
+}
+
 pub fn run(binary: &Path, root: &Path, case: &Case) -> io::Result<Outcome> {
     let scratch = Scratch::new()?;
     // Listening on a port and letting go of it is how to find a free one. The
@@ -49,20 +67,7 @@ pub fn run(binary: &Path, root: &Path, case: &Case) -> io::Result<Outcome> {
     let busy_port = busy.local_addr()?.port().to_string();
     let directory = &scratch.0;
 
-    if let Some(source) = &case.copy {
-        copy(&root.join(source), directory)?;
-    }
-    if !case.program.is_empty() {
-        fs::write(
-            directory.join("main.gs"),
-            expand(&case.program).replace("{{port}}", &port).replace("{{busy-port}}", &busy_port),
-        )?;
-    }
-    for (path, content) in &case.files {
-        let path = directory.join(path);
-        fs::create_dir_all(path.parent().unwrap_or(directory))?;
-        fs::write(path, content)?;
-    }
+    lay_out(root, case, directory, [&port, &busy_port])?;
 
     let mut command = limited(binary, case.heavy);
     match &case.args {
