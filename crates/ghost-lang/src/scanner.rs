@@ -240,6 +240,13 @@ impl<'a> Scanner<'a> {
     }
 
     fn number(&mut self) -> Token {
+        if let [b'0', b'x' | b'X' | b'b' | b'B', ..] = self.text.as_bytes()[self.start..] {
+            // Letters that do not belong in it are read too, so that the whole is reported.
+            let rest = &self.text.as_bytes()[self.at..];
+            let is_part = |byte: &&u8| byte.is_ascii_alphanumeric() || **byte == b'_';
+            self.at += rest.iter().take_while(is_part).count();
+            return self.finish(TokenKind::Number);
+        }
         self.digits();
         if let [b'.', b'0'..=b'9', ..] = self.text.as_bytes()[self.at..] {
             self.at += 1;
@@ -256,7 +263,7 @@ impl<'a> Scanner<'a> {
 
     fn digits(&mut self) {
         let rest = &self.text.as_bytes()[self.at..];
-        self.at += rest.iter().take_while(|b| b.is_ascii_digit()).count();
+        self.at += rest.iter().take_while(|b| b.is_ascii_digit() || **b == b'_').count();
     }
 
     fn name(&mut self) -> Token {

@@ -193,6 +193,16 @@ for (let { name, score } in players) {
 // Bo 12
 ```
 
+## Numbers that are easier to read
+
+A `_` between digits is there for the eye alone. `0x` begins a number in hexadecimal and `0b` one
+in binary:
+
+```ghost
+console.log(1_000_000);    // 1000000
+console.log(0xff, 0b1101); // 255 13
+```
+
 ## Counting without the end
 
 `0..3` counts from 0 up to and including 3. `0..<3` stops before it, which is what the

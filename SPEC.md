@@ -359,8 +359,9 @@ the version's release notes.
   character, or `. , ' " ; :`.
 - **Numbers:** integer and floating-point literals, with an optional
   fractional part and an optional scientific-notation suffix (`1e10`,
-  `1.5e-3`). No hex, octal, binary, or underscore-grouped literals (`0x1F`,
-  `1_000_000` are not supported).
+  `1.5e-3`). Whole numbers can also be written in binary, `0b1101`, and in hexadecimal,
+  `0xff`, and a `_` can stand between any two digits, `1_000_000` (only in Rust; issue
+  #106). There is no octal, and `toNumber()` reads none of these.
 - **Strings:** single- or double-quoted, with backslash escapes for `\n \t \r
   \\ \" \'`; any other escaped character is passed through literally
   (backslash included). Strings may span multiple lines literally.

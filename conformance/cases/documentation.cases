@@ -2432,6 +2432,13 @@ Ada 40
 Bo 12
 
 === short-forms-page-17
+console.log(1_000_000);    // 1000000
+console.log(0xff, 0b1101); // 255 13
+--- out
+1000000
+255 13
+
+=== short-forms-page-18
 let names = ["Ada", "Bo"];
 
 for (let i in 0..<names.length()) {

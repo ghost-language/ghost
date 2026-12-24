@@ -570,3 +570,130 @@ name error: there is no variable called `kin`
   |
 1 | console.log({ [kin]: 1 });
   |                ^^^
+
+=== numbers-that-are-easier-to-read
+console.log(1_000_000, 1_0.2_5, 1_0e1_0, 0xff, 0XfF, 0xdead_beef, 0b1101, 0B1, 0b1111_0000, 0x0);
+console.log(0x7fffffffffffffff, -0x10, -9_223_372_036_854_775_808, 0xe1, 0xfe+1, 0x10..0x12, 0xff.isOdd());
+console.log(type(0xff), 0xff == 255, [10, 20][0b1], { [0x10]: 1 });
+--- out
+1000000 10.25 100000000000 255 255 3735928559 13 1 240 0
+9223372036854775807 -16 -9223372036854775808 225 255 [16, 17, 18] true
+number true 20 {16: 1}
+
+=== a-line-that-is-not-between-digits
+let a = 1_;
+let b = 1__0;
+let c = 1_.5;
+let d = 1._5;
+let e = 1e_5;
+let f = 0x_1;
+let g = 0b1_;
+--- err
+syntax error: `1_` is not a valid number
+ --> main.gs:1:9
+  |
+1 | let a = 1_;
+  |         ^^
+  |
+  = help: a `_` can only stand between two digits, as in `1_000`
+syntax error: `1__0` is not a valid number
+ --> main.gs:2:9
+  |
+2 | let b = 1__0;
+  |         ^^^^
+  |
+  = help: a `_` can only stand between two digits, as in `1_000`
+syntax error: `1_.5` is not a valid number
+ --> main.gs:3:9
+  |
+3 | let c = 1_.5;
+  |         ^^^^
+  |
+  = help: a `_` can only stand between two digits, as in `1_000`
+syntax error: `1e_5` is not a valid number
+ --> main.gs:5:9
+  |
+5 | let e = 1e_5;
+  |         ^^^^
+  |
+  = help: a `_` can only stand between two digits, as in `1_000`
+syntax error: `0x_1` is not a valid number
+ --> main.gs:6:9
+  |
+6 | let f = 0x_1;
+  |         ^^^^
+  |
+  = help: a `_` can only stand between two digits, as in `1_000`
+syntax error: `0b1_` is not a valid number
+ --> main.gs:7:9
+  |
+7 | let g = 0b1_;
+  |         ^^^^
+  |
+  = help: a `_` can only stand between two digits, as in `1_000`
+
+=== a-digit-of-another-base
+let a = 0b102;
+let b = 0xfg;
+let c = 0x;
+let d = 0b;
+let e = 0o17;
+let f = 0x1.5;
+--- err
+syntax error: `0b102` is not a valid number
+ --> main.gs:1:9
+  |
+1 | let a = 0b102;
+  |         ^^^^^
+  |
+  = help: after `0b` come the digits 0 and 1, as in `0b1101`
+syntax error: `0xfg` is not a valid number
+ --> main.gs:2:9
+  |
+2 | let b = 0xfg;
+  |         ^^^^
+  |
+  = help: after `0x` come the digits 0 to 9 and a to f, as in `0xff`
+syntax error: `0x` is not a valid number
+ --> main.gs:3:9
+  |
+3 | let c = 0x;
+  |         ^^
+  |
+  = help: after `0x` come the digits 0 to 9 and a to f, as in `0xff`
+syntax error: `0b` is not a valid number
+ --> main.gs:4:9
+  |
+4 | let d = 0b;
+  |         ^^
+  |
+  = help: after `0b` come the digits 0 and 1, as in `0b1101`
+syntax error: this statement has to end with `;`
+ --> main.gs:5:10
+  |
+5 | let e = 0o17;
+  |          ^
+syntax error: a property has to be named
+ --> main.gs:6:12
+  |
+6 | let f = 0x1.5;
+  |            ^
+
+=== numbers-of-another-base-that-are-too-big
+let a = 0xffff_ffff_ffff_ffff;
+let b = 0b1111111111111111111111111111111111111111111111111111111111111111;
+--- err
+syntax error: `0xffff_ffff_ffff_ffff` is not a valid number
+ --> main.gs:1:9
+  |
+1 | let a = 0xffff_ffff_ffff_ffff;
+  |         ^^^^^^^^^^^^^^^^^^^^^
+  |
+  = help: this is outside the range Ghost can hold; the largest whole number is 9223372036854775807
+syntax error: `0b1111111111111111111111111111111111111111111111111111111111111111` is not a valid number
+ --> main.gs:2:9
+  |
+2 | let b = 0b1111111111111111111111111111111111111111111111111111111111111111;
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = help: this is outside the range Ghost can hold; the largest whole number is 9223372036854775807

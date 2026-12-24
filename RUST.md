@@ -61,7 +61,7 @@ and §6 are chosen for frame time over simplicity.
 | **D6** | **What replaces `ghost.extend()`?** It loads Go plugins, which Rust cannot. It also fails in any binary built with the release configuration (T1). | Drop it from 1.0. Native extension happens through the embedding API. Revisit with WebAssembly modules, which are portable and sandboxed; a Rust dynamic-library version would inherit the same toolchain-matching problem. |
 | **D7** | **Module exports and resolution** (SPEC §13.16, §13.19, open decision 10). | Look next to the importing file first, and then where the path leads from the program's own folder, which is how larger programs write their imports. Nothing else is searched. Only what a file marks with `export` can be imported, as in TypeScript. `export { a } from "path"` and `export * from "path"` pass on what another file offers. There is no `export default`: a thing has one name, and the file says what it is. |
 | **D8** | **How is memory reclaimed?** Go's collector handles cycles; plain `Rc` leaks them, and every named function forms one with its scope. | **An incremental tracing collector.** With 100,000 live objects its worst pause was 0.4 ms, against 2 to 13 ms for reference counting with a cycle collector, and it ran the benchmarks up to 1.5 times as fast. It uses more memory: up to 38 MB where counting used 20. |
-| **D9** | **Can a string hold bytes that are not UTF-8?** Go's can: `file.read` on a binary file and writing it back is lossless today. Rust's `String` cannot. | No. `file.read` raises a `System` error naming the offset. Binary data gets its own type later (issue #106 asks for binary support). This is a real, small loss of function. |
+| **D9** | **Can a string hold bytes that are not UTF-8?** Go's can: `file.read` on a binary file and writing it back is lossless today. Rust's `String` cannot. | No. `file.read` raises a `System` error naming the offset. Binary data gets its own type later. This is a real, small loss of function. |
 | **D10** | **Which platforms ship?** Go builds nine, including 32-bit x86 and ARM Linux. | Keep all nine as a target, but make only 64-bit Linux, macOS and Windows block a release. |
 | **D11** | **Tree-walking or bytecode?** Go walks the syntax tree. | Compile to bytecode and run it on a virtual machine, from the first version. Then add machine code for the functions that are worth it, as an optional part, before Lumen is ported. See *Compiler and machine* and *Machine code* in §6. |
 | **D12** | **What about names only known at run time?** A compiler places variables ahead of time. Two features add names later: `ghost.execute` can declare a variable in the function that called it, and `import *` works inside a function. | `ghost.execute` still reads and changes the variables its caller can use, but names it creates last only for that call, except at the top level of a file or the REPL. `import *` moves to the top level only. No bundled Ghost or Lumen example is affected. |
@@ -418,6 +418,7 @@ the cause and removed it (see *Performance*).
 | `{...map, key: value}` *(done)* | Spreads a map in a map |
 | `{ [kind]: value }` *(done)* | The value of `kind` is the key, where `kind` alone is the word |
 | `0..<n` *(done)* | A range that stops before its end |
+| `1_000`, `0xff`, `0b1101` *(done)* | Numbers that are easier to read (issue #106) |
 | `function f({ a, b = 1 })` *(done)* | Takes a map or an instance apart in the parameters |
 | `enum State { Idle, Running }` *(done)* | A few named values. A misspelled one is a fault. |
 | `case is Type` *(done)* | Chooses a `switch` case by type |
@@ -596,7 +597,7 @@ What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`
 
 | Step | Module | What for |
 |---|---|---|
-| **1. Foundations** | `bytes`, a type | Files, networks and pictures are not text (D9, issue #106) |
+| **1. Foundations** | `bytes`, a type | Files, networks and pictures are not text (D9) |
 | | `pattern` | Regular expressions kept as values, with what each group matched |
 | | `Set`, and `sortBy`, `groupBy`, `sum` and others on lists | What every program ends up writing |
 | | `encoding` | Base64, hex, addresses, CSV and TOML, beside `json` |

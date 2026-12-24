@@ -16,6 +16,7 @@ for (let key, value in player) {
 ```
 
 A key that isn't there answers `null`. Entries stay in the order they were added in.
+A key in brackets is worked out: `{ [kind]: 1 }` has the value of `kind` as its key.
 
 ## Reading
 

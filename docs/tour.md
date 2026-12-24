@@ -37,7 +37,7 @@ block that it is made in, between `{` and `}`, and in all blocks inside of that.
 
 | | |
 | --- | --- |
-| `12`, `0.5`, `1_000_000` | numbers |
+| `12`, `0.5`, `1_000_000`, `0xff`, `0b1101` | numbers |
 | `"text"`, `'text'` | strings |
 | `` `with ${values}` `` | a string with values in it |
 | `true`, `false` | booleans |
