@@ -370,7 +370,7 @@ pub enum ExprKind {
 pub enum MapKey {
     /// A bare name, which stands for the string it spells.
     Name(Name),
-    /// Anything else.
+    /// Anything else, and what is in brackets, as in `{ [kind]: 1 }`.
     Value(ExprId),
     /// There is none: `...map` puts in all that the map has.
     Spread,

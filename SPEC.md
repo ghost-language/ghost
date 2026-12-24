@@ -604,6 +604,7 @@ function sum(...numbers) { // rest parameter
 sum(...[1, 2, 3]);          // spread at a call site
 [0, ...[1, 2], 3];          // spread in a list literal
 { ...defaults, volume: 3 }; // spread in a map literal
+{ [kind]: 3 };              // the value of `kind` is the key
 
 let double = n => n * 2; // a short function
 let area = (w, h = w) => w * h;
@@ -636,7 +637,8 @@ button.onClick = () => this.open = true;
   inside a list literal (`[...a, ...b, 1]`). `expr` has to evaluate to a
   list; spreading anything else is a type error. In a map literal,
   `{ ...a, b: 1 }`, it has to be a map, and of two entries with one key the later
-  counts (only in Rust). Written anywhere else (`x = ...list`), `...` is a syntax
+  counts (only in Rust). A key in brackets, `{ [kind]: 1 }`, is worked out: `kind` alone is
+  the word (only in Rust). A pattern has no such keys. Written anywhere else (`x = ...list`), `...` is a syntax
   error rather than a value.
 - **Types** (only in Rust) stand after a `:`, after a parameter, after the brackets for
   what the function gives back, and after a field (§8.8). Each is optional, and what has

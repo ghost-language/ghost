@@ -416,6 +416,7 @@ the cause and removed it (see *Performance*).
 | `a?.b`, `a?.b()`, `a?.[b]`, `a?.()` *(done)* | `null` if `a` is `null` |
 | `a ?? b` *(done)* | `b` if `a` is `null` |
 | `{...map, key: value}` *(done)* | Spreads a map in a map |
+| `{ [kind]: value }` *(done)* | The value of `kind` is the key, where `kind` alone is the word |
 | `0..<n` *(done)* | A range that stops before its end |
 | `function f({ a, b = 1 })` *(done)* | Takes a map or an instance apart in the parameters |
 | `enum State { Idle, Running }` *(done)* | A few named values. A misspelled one is a fault. |

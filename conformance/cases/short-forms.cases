@@ -500,3 +500,73 @@ value error: both ends of a range have to be whole numbers
   |
 1 | for (let i in 0 ..< 1.5) { }
   |                 ^^^
+
+=== keys-that-are-worked-out
+const kind = "wolf";
+const count = 3;
+const places = { a: 1 };
+console.log({ [kind]: 1, kind: 2, [kind + "s"]: 3, [count]: 4, [places.a]: 5, [`${kind}-${count}`]: 6, [true]: 7 });
+console.log({ [kind]: 1, wolf: 2, [["bear"][0]]: 3 });
+function spell(word) { console.log(word); return word; }
+console.log({ [spell("first")]: spell("second"), [if (count > 2) { "many"; } else { "few"; }]: count });
+console.log([1, 2].map(n => ({ [n]: n * n })));
+--- out
+{wolf: 1, kind: 2, wolfs: 3, 3: 4, 1: 5, "wolf-3": 6, true: 7}
+{wolf: 2, bear: 3}
+first
+second
+{first: "second", many: 3}
+[{1: 1}, {2: 4}]
+
+=== a-key-in-brackets-that-is-a-list
+const kinds = ["a", "b"];
+console.log({ [kinds]: 1 });
+--- err
+type error: a list can't be used as a map key
+ --> main.gs:2:13
+  |
+2 | console.log({ [kinds]: 1 });
+  |             ^
+  |
+  = help: a map key has to be a string, a number, a boolean, a date, a class or a case of an enum
+
+=== two-keys-in-brackets
+console.log({ ["a", "b"]: 1 });
+--- err
+type error: a list can't be used as a map key
+ --> main.gs:1:13
+  |
+1 | console.log({ ["a", "b"]: 1 });
+  |             ^
+  |
+  = help: a map key has to be a string, a number, a boolean, a date, a class or a case of an enum
+
+=== a-key-in-brackets-needs-a-value
+const kind = "a";
+console.log({ [kind] });
+--- err
+syntax error: expected `:`, found `}`
+ --> main.gs:2:22
+  |
+2 | console.log({ [kind] });
+  |                      ^
+
+=== a-pattern-without-worked-out-keys
+const kind = "a";
+let found;
+{ [kind]: found } = { a: 1 };
+--- err
+syntax error: a map pattern can only have plain names
+ --> main.gs:3:1
+  |
+3 | { [kind]: found } = { a: 1 };
+  | ^
+
+=== a-key-in-brackets-that-is-not-declared
+console.log({ [kin]: 1 });
+--- err
+name error: there is no variable called `kin`
+ --> main.gs:1:16
+  |
+1 | console.log({ [kin]: 1 });
+  |                ^^^

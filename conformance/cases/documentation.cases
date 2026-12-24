@@ -2373,6 +2373,20 @@ console.log({ ...defaults, ...chosen, name: "Ada" }); // {volume: 8, music: true
 {volume: 8, music: true, name: "Ada"}
 
 === short-forms-page-12
+let kills = { orc: 2 };
+
+function hit(kind) {
+    kills = { ...kills, [kind]: (kills.get(kind) ?? 0) + 1 };
+}
+
+hit("orc");
+hit("wolf");
+
+console.log(kills); // {orc: 3, wolf: 1}
+--- out
+{orc: 3, wolf: 1}
+
+=== short-forms-page-13
 let player = { name: "Ada", score: 40 };
 
 let { name, score } = player;
@@ -2382,7 +2396,7 @@ console.log(name, score, first, second); // Ada 40 3 5
 --- out
 Ada 40 3 5
 
-=== short-forms-page-13
+=== short-forms-page-14
 let settings = { volume: 8 };
 
 let { volume: loudness, theme = "dark" } = settings;
@@ -2391,7 +2405,7 @@ console.log(loudness, theme); // 8 dark
 --- out
 8 dark
 
-=== short-forms-page-14
+=== short-forms-page-15
 function button({ text, width = 80, color = "blue" }) {
     return `${text}: ${width} wide, ${color}`;
 }
@@ -2402,7 +2416,7 @@ console.log(button({ width: 120, text: "Quit" })); // Quit: 120 wide, blue
 Play: 80 wide, blue
 Quit: 120 wide, blue
 
-=== short-forms-page-15
+=== short-forms-page-16
 let players = [{ name: "Ada", score: 40 }, { name: "Bo", score: 12 }];
 
 console.log(players.map(({ name }) => name)); // ["Ada", "Bo"]
@@ -2417,7 +2431,7 @@ for (let { name, score } in players) {
 Ada 40
 Bo 12
 
-=== short-forms-page-16
+=== short-forms-page-17
 let names = ["Ada", "Bo"];
 
 for (let i in 0..<names.length()) {

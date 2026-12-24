@@ -697,10 +697,17 @@ impl Parser<'_> {
             return MapKey::Name(self.name());
         }
         let key = self.expression(Level::Lowest);
-        match *self.kind(key) {
+        match self.kind(key) {
             ExprKind::Name(symbol) => {
+                let symbol = *symbol;
                 MapKey::Name(Name { symbol, span: self.expressions[key.0 as usize].span })
             }
+            // `{ [kind]: 1 }` has the value of `kind` for a key. It reads like a list, which
+            // can't be one.
+            ExprKind::List(items) if let [item] = items[..] => match self.kind(item) {
+                ExprKind::Spread(_) => MapKey::Value(key),
+                _ => MapKey::Value(item),
+            },
             _ => MapKey::Value(key),
         }
     }

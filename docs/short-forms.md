@@ -128,6 +128,21 @@ let chosen = { volume: 8 };
 console.log({ ...defaults, ...chosen, name: "Ada" }); // {volume: 8, music: true, name: "Ada"}
 ```
 
+A key in `[ ]` is worked out. Without them it is the word itself:
+
+```ghost
+let kills = { orc: 2 };
+
+function hit(kind) {
+    kills = { ...kills, [kind]: (kills.get(kind) ?? 0) + 1 };
+}
+
+hit("orc");
+hit("wolf");
+
+console.log(kills); // {orc: 3, wolf: 1}
+```
+
 ## Taking values apart
 
 `{ }` on the left takes what it names out of a map or an instance, and `[ ]` the first
