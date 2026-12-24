@@ -443,12 +443,13 @@ impl Compiler<'_> {
             | ExprKind::While { .. }
             | ExprKind::For(_)
             | ExprKind::ForIn(_)
-            | ExprKind::Switch { .. } => {
+            | ExprKind::Switch { .. }
+            | ExprKind::Try(_) => {
                 let to = to_or_new(self);
                 self.control(id, Some(to));
                 to
             }
-            ExprKind::Break | ExprKind::Continue => {
+            ExprKind::Break | ExprKind::Continue | ExprKind::Throw(_) => {
                 self.control(id, None);
                 to_or_new(self)
             }
@@ -530,6 +531,8 @@ impl Compiler<'_> {
             | ExprKind::For(_)
             | ExprKind::ForIn(_)
             | ExprKind::Switch { .. }
+            | ExprKind::Try(_)
+            | ExprKind::Throw(_)
             | ExprKind::Break
             | ExprKind::Continue => self.control(id, None),
             // Nobody looks at the old value, so there is no need to keep it.

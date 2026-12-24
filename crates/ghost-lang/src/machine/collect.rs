@@ -62,6 +62,8 @@ impl Machine {
         unused.fill(Value::Unset);
         marker.mark_all(self.frames.iter().map(|frame| &frame.function));
         marker.values(&self.held);
+        marker.mark_all(&self.error);
+        marker.mark_all(&self.thrown);
         self.files.trace(marker);
         marker.mark_all(self.session.iter());
         #[cfg(feature = "http")]

@@ -57,7 +57,7 @@ struct Artist<'a> {
 
 pub fn report(fault: &Fault, sources: &Sources, look: Look) -> String {
     let mut artist = Artist::new(sources, look);
-    artist.heading(&fault.kind.to_string(), &sentence(&fault.message), Role::Strong);
+    artist.heading(&badge(fault), &sentence(&fault.message), Role::Strong);
 
     // Of calls that never end the list of them says it all.
     let is_endless = fault.trace.iter().any(|frame| frame.repeats.is_some());
@@ -84,13 +84,14 @@ pub fn report(fault: &Fault, sources: &Sources, look: Look) -> String {
     }
     artist.advice(fault);
     artist.calls(fault);
+    artist.causes(fault);
     artist.finish()
 }
 
 /// Every mistake in a program that has not run, on a row each.
 pub fn list(faults: &[Fault], sources: &Sources, look: Look) -> String {
     let mut artist = Artist::new(sources, look);
-    artist.heading(&format!("{} problems", faults.len()), "nothing has run yet", Role::Dim);
+    artist.heading(&format!("{} PROBLEMS", faults.len()), "nothing has run yet", Role::Dim);
     let place = |fault: &Fault| {
         let place = fault.position.and_then(|position| sources.locate(position));
         place.map_or((String::new(), String::new()), |place| {
@@ -123,7 +124,7 @@ pub fn list(faults: &[Fault], sources: &Sources, look: Look) -> String {
 pub fn quiet(fault: &Fault, sources: &Sources, look: Look) -> String {
     let look = Look { width: look.width.saturating_sub(2), ..look };
     let mut artist = Artist::new(sources, look);
-    let kind = artist.profile.paint(Role::Error, &fault.kind.to_string());
+    let kind = artist.profile.paint(Role::Error, &fault.label().to_string());
     // Nobody needs telling where the only line they typed is.
     let place = fault.position.filter(|at| sources.line_count(at.source) > 1);
     let place = place.and_then(|position| sources.describe(position)).unwrap_or_default();
@@ -152,6 +153,7 @@ pub fn quiet(fault: &Fault, sources: &Sources, look: Look) -> String {
         }
     }
     artist.calls(fault);
+    artist.causes(fault);
     let bar = artist.profile.paint(Role::Culprit, "▌");
     let rows = artist.rows.iter().map(|row| format!("{bar} {row}").trim_end().to_string());
     rows.collect::<Vec<_>>().join("\n")
@@ -165,6 +167,17 @@ fn sentence(message: &str) -> String {
         Some(first) => first.to_uppercase().chain(characters).collect(),
         None => String::new(),
     }
+}
+
+/// What the badge says. The name of a class stays as it is written.
+fn badge(fault: &Fault) -> String {
+    fault.class.clone().unwrap_or_else(|| fault.kind.to_string().to_uppercase())
+}
+
+/// `a` or `an`, for what an error is called.
+fn article(fault: &Fault) -> &'static str {
+    let label = fault.label().to_string();
+    if label.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']) { "an" } else { "a" }
 }
 
 /// How many columns a character takes up: two for most of what is written in
@@ -214,7 +227,7 @@ impl<'a> Artist<'a> {
 
     /// The badge, and what happened beside it.
     fn heading(&mut self, badge: &str, message: &str, role: Role) {
-        let badge = format!(" {} ", badge.to_uppercase());
+        let badge = format!(" {badge} ");
         let painted = self.profile.paint(Role::Badge, &badge);
         let start = badge.chars().count() + 2;
         // With no room beside the badge it goes below.
@@ -260,6 +273,24 @@ impl<'a> Artist<'a> {
             }
         }
         self.rows.push(row);
+    }
+
+    /// What led to it, each with the line it happened on.
+    fn causes(&mut self, fault: &Fault) {
+        let mut next = fault.cause.as_deref();
+        while let Some(cause) = next {
+            self.gap();
+            let what = format!("Caused by {} {}: {}", article(cause), cause.label(), cause.message);
+            self.text(INDENT, "", &what, Role::Second);
+            if let Some(position) = cause.position
+                && self.sources.locate(position).is_some()
+            {
+                self.location(position);
+                let mark = self.mark(position, Role::Second, None);
+                self.code(position.source, mark.as_slice(), false);
+            }
+            next = cause.cause.as_deref();
+        }
     }
 
     fn location(&mut self, position: Position) {
@@ -333,6 +364,8 @@ impl<'a> Artist<'a> {
         let blank = |cells: &Cells| cells.iter().take_while(|cell| cell.0 == ' ').count();
         let filled = texts.iter().filter(|(_, cells)| blank(cells) < cells.len());
         let margin = filled.map(|(_, cells)| blank(cells)).min().unwrap_or(0);
+        // A mark can be on the blanks themselves.
+        let margin = marks.iter().map(|mark| mark.from).min().unwrap_or(margin).min(margin);
 
         let digits = lines.last().map_or(1, |line| line.to_string().len());
         let room = self.width.saturating_sub(INDENT + digits + 5).max(NARROWEST / 2);
@@ -411,6 +444,7 @@ impl<'a> Artist<'a> {
         let cells = expanded(text, start, |at| highlight::role_at(&parts, at));
         let margin = cells.iter().take_while(|cell| cell.0 == ' ').count();
         let here: Vec<&Mark> = marks.iter().filter(|mark| mark.line == line).collect();
+        let margin = here.iter().map(|mark| mark.from).min().unwrap_or(margin).min(margin);
         let room = self.width.saturating_sub(INDENT).max(NARROWEST / 2);
         let (mut shown, here) = fitted(&cells[margin..], &here, margin, room);
 

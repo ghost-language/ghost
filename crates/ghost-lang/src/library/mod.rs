@@ -7,6 +7,7 @@
 pub(crate) mod arguments;
 mod console;
 mod date;
+pub(crate) mod error;
 mod file;
 mod ghost;
 #[cfg(feature = "http")]

@@ -76,6 +76,8 @@ pub(crate) enum Op {
     Undefined(Symbol),
     /// Faults with one of the chunk's own messages.
     Fail(u32),
+    /// Faults with an error of the program's own.
+    Throw(Reg),
 
     // Arithmetic. The forms ending in `K` take the right side from a constant.
     Add(Reg, Reg, Reg),
@@ -255,11 +257,25 @@ pub(crate) struct Chunk {
     pub shared: Vec<Shared>,
     /// Problems known when compiling that only matter if they are reached.
     pub failures: Vec<&'static str>,
+    /// What to do where something fails, the innermost first.
+    pub handlers: Vec<Handler>,
     pub scopes: Vec<Scope>,
     /// The scope in force from each instruction on.
     pub scope_starts: Vec<(u32, Option<u32>)>,
     /// The last round of collecting that got here.
     pub round: Cell<u32>,
+}
+
+/// What to do if something fails between two instructions.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Handler {
+    pub start: u32,
+    /// The first instruction it does not cover.
+    pub end: u32,
+    /// Where to go on.
+    pub target: u32,
+    /// Where to put the error.
+    pub error: Reg,
 }
 
 /// What a class, a trait or an interface declares. The functions are among those of
@@ -426,6 +442,21 @@ impl Chunk {
         }
         if self.code.is_empty() {
             return Err("there is no code".into());
+        }
+        for handler in &self.handlers {
+            let target = handler.target as usize;
+            let completes = target > 0
+                && self
+                    .code
+                    .get(target - 1)
+                    .is_some_and(|op| matches!(op.operands().next, Follow::Jump | Follow::Site));
+            if target >= self.code.len()
+                || completes
+                || handler.end as usize > self.code.len()
+                || handler.error as usize >= self.registers
+            {
+                return Err("a handler is not sound".into());
+            }
         }
         for function in &self.functions {
             for shared in &function.shared {
@@ -623,7 +654,7 @@ impl Op {
             Op::Class(a, _) | Op::Super(a) | Op::Import(a, _) | Op::Imported(a, _) => {
                 registers[0].0 = a
             }
-            Op::Return(a) | Op::Answer(a) => {
+            Op::Return(a) | Op::Answer(a) | Op::Throw(a) => {
                 registers[0].0 = a;
                 operands.next = Follow::Nothing;
             }
@@ -719,6 +750,19 @@ mod tests {
             Op::Jump(-7),
         ];
         assert_eq!(chunk(code).verify(0), Ok(()));
+    }
+
+    #[test]
+    fn unsound_handlers_are_refused() {
+        for (target, error, is_sound) in
+            [(1, 3, true), (3, 3, true), (4, 3, false), (1, 4, false), (2, 3, false)]
+        {
+            let site = Op::Site(0);
+            let code = vec![Op::Null(0), Op::GetProperty(0, 1), site, Op::ReturnNull];
+            let mut chunk = chunk(code);
+            chunk.handlers = vec![Handler { start: 0, end: 1, target, error }];
+            assert_eq!(chunk.verify(0).is_ok(), is_sound, "to {target} with {error}");
+        }
     }
 
     #[test]

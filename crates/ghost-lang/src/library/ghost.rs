@@ -23,11 +23,11 @@ pub(super) const PROPERTIES: super::Properties =
     &[("version", |machine| Ok(machine.heap.string(env!("CARGO_PKG_VERSION"))))];
 
 /// `ghost.abort(reason)`: ends the program with a fault of its own, unless the
-/// reason is null.
+/// reason is null. Nothing catches that.
 fn abort(machine: &mut Machine, args: Args) -> Outcome {
     match machine.argument(args, 0) {
         Value::Null => Ok(Value::Null),
-        reason @ Value::String(_) => Err(fault(Kind::Value, display::text(reason))),
+        reason @ Value::String(_) => Err(fault(Kind::Value, display::text(reason)).finally()),
         other => Err(args.refuse(0, "a string or null", other)),
     }
 }

@@ -37,6 +37,8 @@ pub enum Kind {
     System,
     /// Calls inside calls, more than there is room for.
     Overflow,
+    /// An error that the program threw itself.
+    Thrown,
     /// A bug in Ghost itself.
     Internal,
 }
@@ -54,6 +56,7 @@ impl fmt::Display for Kind {
             Kind::Import => "import error",
             Kind::System => "system error",
             Kind::Overflow => "stack overflow",
+            Kind::Thrown => "error",
             Kind::Internal => "internal error",
         })
     }
@@ -155,6 +158,8 @@ pub(crate) enum Clue {
 pub struct Fault {
     /// What sort of failure this is.
     pub kind: Kind,
+    /// The class of an error that the program threw, unless that is `Error` itself.
+    pub class: Option<String>,
     /// One sentence, lower case, without a full stop. It says what is wrong and
     /// never where, since the report shows that.
     pub message: String,
@@ -174,6 +179,12 @@ pub struct Fault {
     pub fix: Option<String>,
     /// Where the name that `help` suggests was declared.
     pub meant: Option<Position>,
+    /// What led to it, if the program said.
+    pub cause: Option<Box<Fault>>,
+    /// Whether it ends the program, so that nothing catches it.
+    pub(crate) is_final: bool,
+    /// Whether it stands for an error that the machine keeps for it.
+    pub(crate) is_thrown: bool,
     pub(crate) clues: Vec<Clue>,
     /// How far into its next turn a recursion being folded up is.
     turn: usize,
@@ -184,6 +195,7 @@ impl Fault {
     pub fn new(kind: Kind, message: impl Into<String>) -> Self {
         Fault {
             kind,
+            class: None,
             message: message.into(),
             help: None,
             position: None,
@@ -193,6 +205,9 @@ impl Fault {
             origin: None,
             fix: None,
             meant: None,
+            cause: None,
+            is_final: false,
+            is_thrown: false,
             clues: Vec::new(),
             turn: 0,
         }
@@ -201,6 +216,18 @@ impl Fault {
     /// A fault that points at a piece of source.
     pub fn at(kind: Kind, position: Position, message: impl Into<String>) -> Self {
         Fault { position: Some(position), ..Fault::new(kind, message) }
+    }
+
+    /// Makes it one that nothing catches.
+    pub(crate) fn finally(mut self: Box<Self>) -> Box<Self> {
+        self.is_final = true;
+        self
+    }
+
+    /// What reports begin with: the kind, or the class of an error of the program's
+    /// own.
+    pub fn label(&self) -> impl fmt::Display {
+        self.class.clone().unwrap_or_else(|| self.kind.to_string())
     }
 
     /// Attaches a suggested fix.
@@ -310,7 +337,7 @@ impl Fault {
 /// The kind and message, without the position.
 impl fmt::Display for Fault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {}", self.kind, self.message)
+        write!(f, "{}: {}", self.label(), self.message)
     }
 }
 

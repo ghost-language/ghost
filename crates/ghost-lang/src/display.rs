@@ -110,7 +110,9 @@ impl Writer<'_> {
     /// `"1"` and `1` can be told apart.
     fn nested(&mut self, value: Value) -> Outcome<()> {
         match value {
-            Value::Unset | Value::Null | Value::Cell(_) => self.out.push_str("null"),
+            Value::Unset | Value::Null | Value::Cell(_) | Value::Raised(_) => {
+                self.out.push_str("null");
+            }
             Value::Bool(value) => self.out.push_str(if value { "true" } else { "false" }),
             Value::Integer(value) => {
                 write!(self.out, "{value}").expect("writing to a string does not fail");

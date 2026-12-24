@@ -1,0 +1,581 @@
+=== catch-runs-when-something-fails
+let steps = [];
+try {
+	steps.push("before");
+	null + 1;
+	steps.push("after");
+} catch (error) {
+	steps.push([error.kind, error.message]);
+}
+console.log(steps);
+--- out
+["before", ["type error", "can't add null and a number"]]
+
+=== catch-is-skipped-when-nothing-fails
+try { console.log("fine"); } catch (error) { console.log("not this"); }
+console.log("on");
+--- out
+fine
+on
+
+=== catch-does-not-need-the-error
+try { missing(); } catch { console.log("caught"); }
+--- out
+caught
+
+=== try-has-a-value
+let read = function(text) { return try { 10 / text } catch (error) { error.kind }; };
+console.log(read(4), read("x"), try { 1; } catch { 2; });
+console.log(try { throw new Error("a") } catch (e) { try { throw new Error("b") } catch (f) { e.message + f.message } });
+--- out
+2.5 type error 1
+ab
+
+=== the-error-belongs-to-its-block
+try { missing(); } catch (problem) { console.log("caught"); }
+console.log(problem);
+--- out
+caught
+--- err
+name error: there is no variable called `problem`
+ --> main.gs:2:13
+  |
+2 | console.log(problem);
+  |             ^^^^^^^
+
+=== a-fault-after-a-try-is-not-caught
+try { console.log("fine"); } catch { console.log("not this"); }
+missing();
+--- out
+fine
+--- err
+name error: there is no variable called `missing`
+ --> main.gs:2:1
+  |
+2 | missing();
+  | ^^^^^^^
+
+=== a-fault-in-a-catch-is-not-caught-by-it
+try { missing(); } catch { lost(); }
+--- err
+name error: there is no variable called `lost`
+ --> main.gs:1:28
+  |
+1 | try { missing(); } catch { lost(); }
+  |                            ^^^^
+
+=== the-nearest-try-catches
+try {
+	try { throw new Error("inner"); } catch (error) { console.log(error.message); throw new Error("outer"); }
+} catch (error) { console.log(error.message); }
+--- out
+inner
+outer
+
+=== a-fault-several-calls-down-is-caught
+function one() { return two(); }
+function two() { return [1].map(function(n) { return n.nothing; }); }
+try { one(); } catch (error) { console.log(error.report()); }
+--- out
+property error: a number has no property `nothing`
+ --> main.gs:2:55
+  |
+2 | function two() { return [1].map(function(n) { return n.nothing; }); }
+  |                                                       ^
+  |
+  = `n` is the number 1
+  = in two(), called at main.gs:1:25
+  = in one(), called at main.gs:3:7
+
+=== variables-keep-what-they-had
+let list = 1;
+let sum = 1;
+let kept = 1;
+function fail() { throw new Error("no"); }
+try { list = [2, fail()]; } catch { }
+try { sum += fail(); } catch { }
+try { kept = 5; fail(); } catch { }
+kept = try { kept + 1; [kept, fail()] } catch { kept };
+console.log(list, sum, kept);
+--- out
+1 1 5
+
+=== variables-of-a-function-keep-what-they-had
+function fail() { throw new Error("no"); }
+class Point { constructor() { fail(); } }
+function run(given) {
+	let point = null;
+	let sum = 1;
+	try { point = new Point(); } catch { }
+	try { sum = sum + 1 + fail(); } catch { }
+	try { given = true ? [given, fail()] : 1; } catch { }
+	try { sum = { a: sum, b: fail() }; } catch { }
+	return [point, sum, given];
+}
+console.log(run("given"));
+--- out
+[null, 1, "given"]
+
+=== a-closure-keeps-what-a-try-declared
+function run(x) {
+	let get = null;
+	try {
+		let y = x;
+		get = function() { return y; };
+		throw new Error("no");
+	} catch (error) { return function() { return [get(), error.message]; }; }
+}
+console.log(run(4)());
+--- out
+[4, "no"]
+
+=== each-turn-of-a-loop-has-its-own-error
+let all = [];
+for (let i in 1 .. 3) {
+	try { throw new Error(`e${i}`); } catch (error) { all.push(function() { return error.message; }); }
+}
+console.log(all.map(function(get) { return get(); }));
+--- out
+["e1", "e2", "e3"]
+
+=== a-try-can-be-left-early
+function first() { try { return 1; } catch { return 2; } }
+function turns() {
+	let n = 0;
+	while (true) {
+		try {
+			n += 1;
+			if (n > 3) { break; }
+			throw new Error("again");
+		} catch { continue; }
+	}
+	return n;
+}
+console.log(first(), turns());
+--- out
+1 4
+
+=== getters-setters-and-text-can-fail
+class Gauge {
+	set level(n) { throw new Error("set"); }
+	get size() { throw new Error("get"); }
+	toString() { throw new Error("text"); }
+}
+let gauge = new Gauge();
+try { gauge.level = 1; } catch (error) { console.log(error.message); }
+try { gauge.size; } catch (error) { console.log(error.message); }
+try { console.log(`${gauge}`); } catch (error) { console.log(error.message); }
+--- out
+set
+get
+text
+
+=== making-an-instance-can-fail
+class Field { x = missing(); constructor() { console.log("not this"); } }
+let made = null;
+try { made = new Field(); } catch (error) { console.log(error.message); }
+try { class Static { static x = lost(); } } catch (error) { console.log(error.message); }
+console.log(made);
+--- out
+there is no variable called `missing`
+there is no variable called `lost`
+null
+
+=== a-list-method-stops-where-it-failed
+let list = [3, 2, 1];
+try {
+	list.sort(function(a, b) { throw new Error("no order"); });
+} catch (error) { console.log(error.message, list); }
+console.log(list.sort());
+--- out
+no order [3, 2, 1]
+[1, 2, 3]
+
+=== calls-that-never-end-are-caught
+function down() { return down(); }
+function depth(n) { try { return depth(n + 1); } catch { return n; } }
+function lists(n) { try { return [n].map(function(m) { return lists(m + 1); })[0]; } catch { return n; } }
+try { down(); } catch (error) { console.log(error.kind, error.message); }
+console.log(depth(0) > 1000, lists(0) > 100);
+--- out
+stack overflow `down()` never stops calling itself
+true true
+
+=== an-import-that-fails-is-caught
+for (let i in 1 .. 2) {
+	try { import "nowhere"; } catch (error) { console.log(error.kind, error.message); }
+}
+--- out
+import error no module found at `nowhere.gs`
+import error no module found at `nowhere.gs`
+
+=== a-module-that-fails-can-be-tried-again
+import { broken } from "state";
+for (let i in 1 .. 2) {
+	try { import { x } from "part"; console.log(x); } catch (error) { console.log(error.report()); broken[0] = false; }
+}
++++ state.gs
+export const broken = [true];
++++ part.gs
+import { broken } from "state";
+if (broken[0]) { throw new Error("not yet"); }
+export let x = 5;
+--- out
+error: not yet
+ --> part.gs:2:18
+  |
+2 | if (broken[0]) { throw new Error("not yet"); }
+  |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in import of `part`, called at main.gs:3:8
+5
+
+=== text-that-is-run-can-fail
+import "ghost:ghost";
+function run() {
+	let x = 1;
+	try { ghost.execute("x = 2; throw new Error(`in ${x}`);"); } catch (error) { console.log(error.report(), x); }
+}
+run();
+try { ghost.execute("let = "); } catch (error) { console.log(error.kind, error.message); }
+--- out
+error: in 2
+ --> ghost.execute:1:8
+  |
+1 | x = 2; throw new Error(`in ${x}`);
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^^^ 2
+syntax error expected a name, found `=`
+
+=== exit-is-not-caught
+import "ghost:os";
+try { os.exit(3, "bye"); } catch { console.log("not this"); }
+console.log("nor this");
+--- out
+bye
+--- exit 3
+
+=== abort-is-not-caught
+import "ghost:ghost";
+try { ghost.abort("over"); } catch { console.log("not this"); }
+--- err
+value error: over
+ --> main.gs:2:13
+  |
+2 | try { ghost.abort("over"); } catch { console.log("not this"); }
+  |             ^^^^^
+
+=== throw-ends-a-program
+function check(level) {
+	if (level > 10) { throw new Error(`level ${level} is too high`); }
+}
+check(11);
+--- err
+error: level 11 is too high
+ --> main.gs:2:20
+  |
+2 |     if (level > 10) { throw new Error(`level ${level} is too high`); }
+  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in check(), called at main.gs:4:1
+
+=== throw-is-an-expression
+function pick(x) { return x > 0 ? x : throw new Error("nothing to pick"); }
+console.log(pick(1));
+pick(0);
+--- out
+1
+--- err
+error: nothing to pick
+ --> main.gs:1:39
+  |
+1 | function pick(x) { return x > 0 ? x : throw new Error("nothing to pick"); }
+  |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in pick(), called at main.gs:3:1
+
+=== throw-wants-an-error
+throw "what went wrong";
+--- err
+type error: can't throw a string, only an error
+ --> main.gs:1:1
+  |
+1 | throw "what went wrong";
+  | ^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = help: write `throw new Error("what went wrong")`
+
+=== throw-wants-an-instance
+class Broken extends Error { }
+throw Broken;
+--- err
+type error: can't throw a class, only an error
+ --> main.gs:2:1
+  |
+2 | throw Broken;
+  | ^^^^^^^^^^^^
+  |
+  = help: write `throw new Broken(…)`
+
+=== throw-wants-an-instance-of-error
+class Broken { }
+throw new Broken();
+--- err
+type error: can't throw an instance of `Broken`, only an error
+ --> main.gs:2:1
+  |
+2 | throw new Broken();
+  | ^^^^^^^^^^^^^^^^^^
+  |
+  = help: write `class Broken extends Error`
+
+=== an-error-has-a-class-of-its-own
+class SaveError extends Error {
+	constructor(message, readonly slot) { super(message); }
+}
+class Damaged extends SaveError { }
+try { throw new Damaged("damaged", 3); } catch (error) {
+	console.log(error is Damaged, error is SaveError, error is Error, error.slot, error.kind);
+	throw error;
+}
+--- out
+true true true 3 Damaged
+--- err
+Damaged: damaged
+ --> main.gs:5:7
+  |
+5 | try { throw new Damaged("damaged", 3); } catch (error) {
+  |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+=== what-catches-an-error-gets-the-same-one
+let first = new Error("kept");
+try { throw first; } catch (error) { console.log(error == first); }
+--- out
+true
+
+=== an-error-thrown-again-says-where-it-was-first
+function read() { throw new Error("no such page"); }
+function show() { try { read(); } catch (error) { throw error; } }
+show();
+--- err
+error: no such page
+ --> main.gs:1:19
+  |
+1 | function read() { throw new Error("no such page"); }
+  |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in read(), called at main.gs:2:25
+  = in show(), called at main.gs:3:1
+
+=== a-fault-thrown-again-says-the-same
+let player = null;
+function name() { return player.name; }
+try { name(); } catch (error) { console.log(error.message); throw error; }
+--- out
+`player` is null, so it has no `name`
+--- err
+property error: `player` is null, so it has no `name`
+ --> main.gs:2:32
+  |
+2 | function name() { return player.name; }
+  |                                ^
+  |
+  = `player` was made null at main.gs:1:5
+  = in name(), called at main.gs:3:7
+  = help: check it first, as in `if (player != null) { … }`
+
+=== an-error-says-what-led-to-it
+function load() { try { missing(); } catch (error) { throw new Error("can't load", error); } }
+try { load(); } catch (error) {
+	console.log(error.cause.message, error.cause.cause);
+	throw new Error("can't start", error);
+}
+--- out
+there is no variable called `missing` null
+--- err
+error: can't start
+ --> main.gs:4:2
+  |
+4 |     throw new Error("can't start", error);
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = caused by main.gs:1:54: error: can't load
+  = caused by main.gs:1:25: name error: there is no variable called `missing`
+
+=== an-error-that-was-never-thrown
+let error = new Error("ready");
+console.log(error.message, error.kind, error.cause);
+console.log(error.report());
+console.log(type(error), type(Error), error, [error], `${error}`);
+--- out
+ready error null
+error: ready
+instance class error: ready [error: ready] error: ready
+
+=== an-error-without-super
+class Quiet extends Error { constructor() { } }
+let quiet = new Quiet();
+console.log(quiet.message, quiet.cause);
+throw quiet;
+--- out
+something went wrong null
+--- err
+Quiet: something went wrong
+ --> main.gs:4:1
+  |
+4 | throw quiet;
+  | ^^^^^^^^^^^
+  |
+  = help: write `super("what went wrong")` in the constructor of its class
+
+=== an-error-can-word-its-own-message
+class Missing extends Error {
+	constructor(name) { super(name); }
+	get message() { return `there is no ${super.message}`; }
+}
+console.log(new Missing("key").message);
+--- out
+there is no key
+
+=== an-error-needs-a-message
+new Error();
+--- err
+argument error: `Error()` expects at least 1 argument, got 0
+ --> main.gs:1:1
+  |
+1 | new Error();
+  | ^^^
+
+=== the-message-of-an-error-is-text
+class Code extends Error { constructor(code) { super(code); } }
+new Code(5);
+--- err
+argument error: `Error()` expects argument 1 to be a string, got a number
+ --> main.gs:1:48
+  |
+1 | class Code extends Error { constructor(code) { super(code); } }
+  |                                                ^^^^^
+  |
+  = `code` is the number 5
+  = in Code(), called at main.gs:2:1
+
+=== the-cause-of-an-error-is-an-error
+new Error("a", "b");
+--- err
+argument error: `Error()` expects argument 2 to be an error or null, got a string
+ --> main.gs:1:1
+  |
+1 | new Error("a", "b");
+  | ^^^
+
+=== the-message-of-an-error-stays
+let error = new Error("a");
+error.message = "b";
+--- err
+property error: `message` has a getter and no setter
+ --> main.gs:2:7
+  |
+2 | error.message = "b";
+  |       ^^^^^^^
+  |
+  = help: only `Error` itself decides what it is
+
+=== an-error-has-its-message-already
+class Named extends Error { message = "named"; }
+--- err
+type error: `message` is declared as a field here and as a getter on `Error`
+ --> main.gs:1:29
+  |
+1 | class Named extends Error { message = "named"; }
+  |                             ^^^^^^^
+  |
+  = help: give this one another name
+
+=== error-is-an-ordinary-name
+class Error { constructor() { this.code = 5; } }
+console.log(new Error().code);
+--- out
+5
+
+=== the-words-are-names-after-a-dot
+let map = { try: 1, catch: 2, throw: 3 };
+console.log(map.try + map.catch + map.throw);
+--- out
+6
+
+=== try-needs-a-catch
+try { let x = 1; }
+let y = 2;
+--- err
+syntax error: a `try` needs a `catch`
+ --> main.gs:1:1
+  |
+1 | try { let x = 1; }
+  | ^^^
+  |
+  = help: write `catch (error) { … }` after its block
+
+=== there-is-no-finally
+try { let x = 1; } finally { let y = 2; }
+--- err
+syntax error: there is no `finally`
+ --> main.gs:1:20
+  |
+1 | try { let x = 1; } finally { let y = 2; }
+  |                    ^^^^^^^
+  |
+  = help: write what always has to happen after the `catch` block
+
+=== there-is-no-finally-after-catch
+try { let x = 1; } catch { } finally { let y = 2; }
+--- err
+syntax error: there is no `finally`
+ --> main.gs:1:30
+  |
+1 | try { let x = 1; } catch { } finally { let y = 2; }
+  |                              ^^^^^^^
+  |
+  = help: write what always has to happen after the `catch` block
+
+=== catch-does-not-choose
+try { let x = 1; } catch (Error error) { }
+--- err
+syntax error: a `catch` can't choose which errors it gets
+ --> main.gs:1:33
+  |
+1 | try { let x = 1; } catch (Error error) { }
+  |                                 ^^^^^
+  |
+  = help: write `catch (error)`, and in the block `if (error is SomeError) { … }`
+
+=== catch-does-not-choose-by-type
+try { let x = 1; } catch (error: Error) { }
+--- err
+syntax error: a `catch` can't choose which errors it gets
+ --> main.gs:1:32
+  |
+1 | try { let x = 1; } catch (error: Error) { }
+  |                                ^
+  |
+  = help: write `catch (error)`, and in the block `if (error is SomeError) { … }`
+
+=== catch-wants-parentheses
+try { let x = 1; } catch error { }
+--- err
+syntax error: what a `catch` gets has to be in parentheses
+ --> main.gs:1:26
+  |
+1 | try { let x = 1; } catch error { }
+  |                          ^^^^^
+  |
+  = help: write `catch (error) { … }`
+
+=== throw-needs-something
+throw;
+--- err
+syntax error: `throw` needs an error
+ --> main.gs:1:1
+  |
+1 | throw;
+  | ^^^^^
+  |
+  = help: write `throw new Error("what went wrong")`, or `throw error` to pass one on

@@ -16,9 +16,9 @@ go test -v ./evaluator/...  # Run tests for a specific package
 Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
 what Go gets wrong. `crates/ghost-lang` is the Rust implementation: so far the
 scanner, parser, compiler, bytecode machine, error reports, colour, classes,
-imports, the methods of values, every module, and a collector. `let`, `const`,
-`;`, `export` and most of what classes can do are only in Rust: Go stays as it was, and the two no longer read
-the same programs.
+imports, the methods of values, every module, `try` and `catch`, and a collector.
+`let`, `const`, `;`, `export`, `try` and most of what classes can do are only in Rust:
+Go stays as it was, and the two no longer read the same programs.
 `crates/ghost-cli` is the `ghost` command, its prompt and line editor.
 `conformance/` holds the programs it is checked against, `benchmarks/` the ones it
 is timed with. All of them, `examples/` and the documents are written for the Rust
@@ -55,6 +55,13 @@ In a class, `private`, `static`, `readonly`, `get`, `set`, `abstract`, `interfac
 be one (`Symbol::PRIVATE` and so on in `names.rs`). An instance has the fields its
 class declares and no others. SPEC §8.8 has every rule, `conformance/cases/class-rules.cases`
 a case for each, and `docs/classes.md` is the page for the documentation site.
+
+`Error` is a class written in Ghost (`library/error.gs`), and what its instances know is
+in `library/error.rs`. A `try` is a `Handler` in the chunk, which `Machine::unwind` looks
+for once something has failed. Code in Rust that calls back into the program has to
+leave everything right when that call fails, because the program may go on. A fault
+that nothing may catch is made with `finally()`. SPEC §8.11 has the rules, and
+`conformance/cases/catching.cases` and `docs/errors.md` go with it.
 
 A statement ends with `;`, `let` and `const` make variables, and `=` only changes
 one that exists. New reports go through `Fault`, one for each mistake.

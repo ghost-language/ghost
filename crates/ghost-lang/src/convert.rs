@@ -286,6 +286,11 @@ impl Walk<'_> {
                     self.scope(false, &[], &case.body);
                 }
             }
+            ExprKind::Throw(error) => self.expression(*error),
+            ExprKind::Try(parts) => {
+                self.scope(false, &[], &parts.body);
+                self.scope(false, parts.error.as_slice(), &parts.handler);
+            }
             ExprKind::Function(function) => {
                 function.name.iter().for_each(|name| self.declare(name.symbol));
                 self.function(function);

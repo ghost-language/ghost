@@ -489,6 +489,17 @@ impl Surveyor<'_> {
                 }
                 true
             }
+            ExprKind::Throw(error) => self.expression(*error),
+            ExprKind::Try(parts) => {
+                self.scoped_block(&parts.body);
+                let before = self.open(false);
+                if let Some(name) = parts.error {
+                    self.declare(name.symbol, Given::Always);
+                }
+                self.block(&parts.handler);
+                self.close(before);
+                true
+            }
             ExprKind::Function(function) => {
                 if let Some(name) = function.name {
                     self.define(name.symbol, name.span);

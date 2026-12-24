@@ -417,3 +417,37 @@ fn plain_reports_say_the_values_in_words() {
     let report = failing("let a; a.b;", Profile::Plain.into());
     assert!(report.contains("\n  = `a` was made at main.gs:1:5, without a value\n"), "{report}");
 }
+
+#[test]
+fn what_caused_an_error_is_drawn_after_it() {
+    let program = "class SaveError extends Error { }
+function load() {
+    try { missing(); } catch (error) { throw new SaveError(\"can't load\", error); }
+}
+load();";
+    let expected = "\
+\x20SaveError   Can't load
+
+  main.gs:3
+  2 │   function load() {
+  3 │   …missing(); } catch (error) { throw new SaveError(\"can't load\", error);…
+    │                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  4 │   }
+
+  called from  load()  main.gs:5
+
+  Caused by a name error: there is no variable called `missing`
+  main.gs:3
+  3 │   try { missing(); } catch (error) { throw new SaveError(\"can't load\", er…
+    │         ~~~~~~~";
+    assert_eq!(drawn(80, program), expected);
+}
+
+#[test]
+fn a_mark_can_be_on_a_blank_line() {
+    let (sources, fault) = fault_at("    let x\n \n    y", " \n    y");
+    for layout in [Layout::Drawn, Layout::Quiet] {
+        let report = fault.render(&sources, Look { layout, profile: Profile::Plain, width: 80 });
+        assert!(report.contains("Cannot do that"), "{report}");
+    }
+}

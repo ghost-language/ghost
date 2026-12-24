@@ -2145,3 +2145,116 @@ function load() {
 function resize(width, height) {
   game.layout = buildLayout(width, height);
 }
+
+=== errors-page-1
+import "ghost:json";
+
+function readSettings(text) {
+    try {
+        return json.decode(text);
+    } catch (error) {
+        console.log(error.message);
+        return { volume: 5 };
+    }
+}
+
+console.log(readSettings("{\"volume\": 8}")); // {volume: 8}
+console.log(readSettings("not JSON").volume); // 5
+--- out
+{volume: 8}
+`json.decode()` can't read this as JSON: expected a value, got `n`, at line 1, column 1
+5
+
+=== errors-page-2
+let score = null;
+
+try {
+    score.points += 10;
+} catch (error) {
+    console.log(error.kind);    // property error
+    console.log(error.message); // `score` is null, so it has no `points`
+}
+--- out
+property error
+`score` is null, so it has no `points`
+
+=== errors-page-3
+import "ghost:json";
+
+let save = try { json.decode("oops") } catch { null };
+
+console.log(save); // null
+--- out
+null
+
+=== errors-page-4
+function take(items, count) {
+    if (count > items.length()) {
+        throw new Error(`there are only ${items.length()} left`);
+    }
+    return items.slice(0, count);
+}
+
+take(["torch"], 3); // error: there are only 1 left
+--- err
+error: there are only 1 left
+ --> main.gs:3:9
+  |
+3 |         throw new Error(`there are only ${items.length()} left`);
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in take(), called at main.gs:8:1
+
+=== errors-page-5
+let volume = 11;
+let level = volume <= 10 ? volume : throw new Error("that is too loud");
+--- err
+error: that is too loud
+ --> main.gs:2:37
+  |
+2 | let level = volume <= 10 ? volume : throw new Error("that is too loud");
+  |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+=== errors-page-6
+class OutOfStock extends Error {
+    constructor(readonly item, readonly left) {
+        super(`there are only ${left} of ${item}`);
+    }
+}
+
+function buy(item, count) {
+    throw new OutOfStock(item, 2);
+}
+
+try {
+    buy("rope", 5);
+} catch (error) {
+    if (error is OutOfStock) {
+        console.log("Buying", error.left, "instead"); // Buying 2 instead
+    } else {
+        throw error;
+    }
+}
+--- out
+Buying 2 instead
+
+=== errors-page-7
+import "ghost:json";
+
+function load(slot, text) {
+    try {
+        return json.decode(text);
+    } catch (error) {
+        throw new Error(`save ${slot} is damaged`, error);
+    }
+}
+
+try {
+    load(3, "?");
+} catch (error) {
+    console.log(error.message);    // save 3 is damaged
+    console.log(error.cause.kind); // value error
+}
+--- out
+save 3 is damaged
+value error

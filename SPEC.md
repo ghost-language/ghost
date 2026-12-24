@@ -143,9 +143,6 @@ the version's release notes"). Concretely, 1.0 means:
 
 Explicitly out of scope, so they are not mistaken for gaps:
 
-- **Exceptions, `try`/`catch`, or `throw`.** Ghost's error model is values, not
-  control flow (§8.11). This is a deliberate, load-bearing design decision
-  documented at length in `CLAUDE.md`, not an oversight.
 - **Static typing or type annotations.** Ghost is dynamically typed throughout.
 - **A package manager or module registry, for 1.0.** `import` resolves either
   a `.gs` file on disk next to the importing file, or a standard library
@@ -160,7 +157,9 @@ Explicitly out of scope, so they are not mistaken for gaps:
   the Go host calling into Ghost from multiple goroutines (`http.handle` is
   the one built-in example) — Ghost code itself is single-threaded per call.
 
-The first and the last are already reversed (`RUST.md` D18 and D19).
+`try`, `catch` and `throw` used to be first on this list and are in the language now
+(§8.11). Types and concurrency are reversed too and still to be built (`RUST.md` D24
+and D19).
 These are choices, not promises. Until `1.0.0` any of them can be reopened, here
 or in §14, however firmly it is worded (`RUST.md` D14).
 
@@ -371,13 +370,13 @@ the version's release notes.
   interpolation (see §8.10). Interpolations nest (`` `${ `${x}` }` ``); the
   scanner tracks brace depth per open interpolation so a `}` belonging to a
   nested map literal or block does not close the interpolation early.
-- **Keywords** (30, case-sensitive, all lowercase): `and as break case class
+- **Keywords** (33, case-sensitive, all lowercase): `and as break case catch class
   const continue default else export extends false for from function if import in
-  let new null or return super switch this trait true use while`. Each is an
+  let new null or return super switch this throw trait true try use while`. Each is an
   ordinary name after a `.` and as the key of a map.
   `print` is **not** a keyword — see §13.9.
 - **Statement separation:** a statement ends with `;` (`RUST.md` D17). One that
-  ends with its own block needs none: `if`, `while`, `for`, `switch`, and a
+  ends with its own block needs none: `if`, `while`, `for`, `switch`, `try`, and a
   function, class, trait or interface that is declared rather than assigned. The last
   statement before a `}` or the end of the text may leave it out. A `(` or `[`
   that starts a line never continues the line before; other operators and `.` do,
@@ -403,7 +402,7 @@ the version's release notes.
 | `interface` | only in Rust | `interface Name {...}` |
 | `date` | `object.Date` | only ever produced by the `date` module |
 | `duration` | `object.Duration` | only ever produced by `date.duration()`/`date.durationBetween()` |
-| `error` | `object.Error` | any failed operation; also the value a Ghost script cannot construct directly (see §9.12) |
+| `error` | `object.Error` | only in Go: any failed operation. In Rust what a program catches is an `instance` of `Error` (§8.11) |
 | `super` | `object.Super` | the value of a bare `super` expression |
 | `scope` | `object.Scope` | not user-constructible; exists as a `Type()` for internal completeness |
 | `library_function`, `library_module`, `library_property` | wrapper types | the value of a bare reference to a module or global function, e.g. `x = math` |
@@ -571,6 +570,7 @@ asked, including a `map`'s values and a `list` nested inside either.
 - **`break`** and **`continue`** — valid inside `while`, `for`, and
   `for ... in`; propagate through nested blocks via the same
   error/return/break/continue "terminator" mechanism used for early return.
+- **`try { } catch (error) { }`** and **`throw error`** — see §8.11.
 - **`return [expr]`** — valid inside a function or method body; an empty
   `return` yields `null`.
 
@@ -899,19 +899,39 @@ not a loosening of what `+` means.
 
 ### 8.11 Error Model
 
-Ghost has **no exceptions**. Every failure — a syntax error, a type
-mismatch, a bad argument, a missing file — is a `*fault.Fault` wrapped as an
-`object.Error` and returned as an ordinary value; every caller up the chain
-(the evaluator, library methods, class methods) checks for one and returns
-it unchanged until it reaches the top. There is no `try`/`catch`/`throw` in
-the language and no way for a script to swallow an error partway through —
-by design (`CLAUDE.md`): "nothing builds an error message by hand," and
-"only the top prints."
+A failure ends the program with a report, unless the program catches it
+(`RUST.md` D18; only in Rust). `docs/errors.md` is the page for the documentation
+site, and `conformance/cases/catching.cases` has a case for each rule here.
+
+- **`try { … } catch (error) { … }`**: if anything in the first block fails, the rest
+  of it is skipped and the second runs, however many calls down the failure was.
+  `(error)` may be left out. The value is that of the last statement of the block that
+  ran to its end. A `try` costs next to nothing until something fails.
+- **Variables keep what they had.** An assignment whose value could not be worked out
+  changes nothing.
+- **`throw error`** fails with an instance of `Error` or of a class that extends it, and
+  with nothing else. It is an expression that never gives a value, so it can stand in
+  one side of `? :`.
+- **`Error`** is a class that needs no import. `new Error(message, cause = null)` wants
+  a string, and an error or `null`. It has `message`, `cause`, `kind`, which is what the
+  report begins with (`"type error"`; for the program's own errors the name of the
+  class, or `"error"`), and `report()`, the whole report as text. None of them can be
+  assigned to. As text an error is its kind and message.
+- **What fails in Ghost itself is caught as an `Error`** whose `kind` tells which sort it
+  is. That includes `stack overflow`, a module that could not be imported, and syntax
+  errors in what `ghost.execute()` is given.
+- **A place and a call trace** are noted where an error is first thrown. Thrown again it
+  keeps them, and the calls it then passes through are added. The report of an error
+  with a cause ends with what caused it.
+- **Not caught:** `os.exit()`, `ghost.abort()`, the host stopping the program, and bugs
+  in Ghost.
+- **There is no `finally`**, and `catch` gets every error: `if (error is SaveError)`
+  chooses, and `throw error` passes on the rest.
 
 Every fault carries:
 
 - a **`Kind`** — one of `Syntax, Name, Type, Argument, Index, Value,
-  Property, Import, System, Internal` — chosen to say what *sort* of mistake
+  Property, Import, System, Internal`, and in Rust `Overflow` and `Thrown` — chosen to say what *sort* of mistake
   it is, never a generic "runtime error";
 - a **position** (file, line, column, width) so a report can underline the
   exact offending text;
@@ -976,7 +996,7 @@ can use without one.
 
 ### 9.1 What's Global
 
-Two names are reachable with no `import` at all — everything else in the
+Two names, and `Error` (§8.11) in Rust, are reachable with no `import` at all — everything else in the
 standard library is import-only (§8.9), a deliberate change from earlier
 0.x releases where the whole standard library sat in global scope. `console`
 and `type` stay global because they are used constantly enough, and small
@@ -1517,7 +1537,7 @@ Reflective/meta operations over the running Ghost instance itself.
 
 | Method/Property | Arity | Behavior |
 |---|---|---|
-| `abort(reason)` | 1 | `reason` a `string` raises it as a `Value` error (the one place a *script* raises an error deliberately, rather than an operation failing on its own); `reason` `null` is a silent no-op; anything else is an `Argument` error. |
+| `abort(reason)` | 1 | `reason` a `string` ends the program with a `Value` error, which nothing catches (§8.11). For an error that can be caught there is `throw`; `reason` `null` is a silent no-op; anything else is an `Argument` error. |
 | `execute(code)` | 1 | Parses and evaluates `code` as a fresh Ghost program in the *current* scope — dynamic `eval`, in effect. Its own syntax errors are reported as this call's failure. |
 | `extend(pluginPath)` | 1 | Loads a Go plugin (`.so`) via Go's `plugin` package and calls its exported `Register()` function, which is expected to call back into `library.RegisterFunction`/`RegisterModule`. **Linux/macOS only — the Go `plugin` package has no Windows support**, a real portability gap given Ghost ships Windows binaries (§13.8). |
 | `identifiers()` | 0 | Every name currently bound in scope, as a `list` of strings (introspection/debugging aid). |

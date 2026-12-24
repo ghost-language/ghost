@@ -33,7 +33,7 @@ fn exit(machine: &mut Machine, args: Args) -> Outcome {
         machine.print(&format!("{}\n", &**message))?;
     }
     machine.exit = Some(status as i32);
-    Err(fault(Kind::System, "the program ended itself"))
+    Err(fault(Kind::System, "the program ended itself").finally())
 }
 
 /// How long a sleeping program may take to notice that it has been stopped.
