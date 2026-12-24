@@ -39,6 +39,7 @@ pub mod parser;
 pub mod render;
 pub mod scanner;
 pub mod source;
+mod styled;
 mod suggest;
 pub mod token;
 pub mod tree;

@@ -1,0 +1,619 @@
+=== styles-are-only-for-terminals
+import { gradient, style } from "ghost:terminal";
+const loud = style({ color: "red", background: "#fff", bold: true, dim: false, italic: true });
+console.log(loud("a"), loud(1.5), loud([1]), loud(null), gradient("abc", ["red", "#00f"]), type(loud));
+--- out
+a 1.5 [1] null abc function
+
+=== a-value-draws-as-it-is-shown
+import { box, style } from "ghost:terminal";
+class Name { toString() { return "two\nlines"; } }
+console.log(box(new Name()));
+console.log(box([1, "a"]), style({})(new Name()));
+--- out
+╭───────╮
+│ two   │
+│ lines │
+╰───────╯
+╭──────────╮
+│ [1, "a"] │
+╰──────────╯ two
+lines
+
+=== boxes
+import { box } from "ghost:terminal";
+console.log(box("one\ntwo", { title: "Title", padding: 0 }));
+for (let border in ["rounded", "square", "thick", "double", "ascii", "none"]) { console.log(box(border, { border })); }
+console.log(box("a", { padding: 1 }));
+console.log(box("a", { padding: [1, 4] }));
+console.log(box(box("in"), { border: "thick" }));
+--- out
+╭─ Title ─╮
+│one      │
+│two      │
+╰─────────╯
+╭─────────╮
+│ rounded │
+╰─────────╯
+┌────────┐
+│ square │
+└────────┘
+┏━━━━━━━┓
+┃ thick ┃
+┗━━━━━━━┛
+╔════════╗
+║ double ║
+╚════════╝
++-------+
+| ascii |
++-------+
+ none 
+╭─────╮
+│     │
+│  a  │
+│     │
+╰─────╯
+╭─────────╮
+│         │
+│    a    │
+│         │
+╰─────────╯
+┏━━━━━━━━┓
+┃ ╭────╮ ┃
+┃ │ in │ ┃
+┃ ╰────╯ ┃
+┗━━━━━━━━┛
+
+=== the-size-of-a-box
+import { box } from "ghost:terminal";
+console.log(box("one two three", { width: 9 }));
+for (let align in ["left", "center", "right"]) { console.log(box("a\nbcd", { width: 12, height: 5, align })); }
+console.log(box("", { title: "a long title" }), box("abc", { title: "a long title", width: 11 }), box("abc", { width: 1 }));
+console.log(box("a\nb\nc", { height: 2 }));
+--- out
+╭───────╮
+│ one   │
+│ two   │
+│ three │
+╰───────╯
+╭──────────╮
+│ a        │
+│ bcd      │
+│          │
+╰──────────╯
+╭──────────╮
+│    a     │
+│   bcd    │
+│          │
+╰──────────╯
+╭──────────╮
+│        a │
+│      bcd │
+│          │
+╰──────────╯
+╭─ a long title ─╮
+│                │
+╰────────────────╯ ╭─ a lo… ─╮
+│ abc     │
+╰─────────╯ ╭───╮
+│ a │
+│ b │
+│ c │
+╰───╯
+╭───╮
+│ a │
+│ b │
+│ c │
+╰───╯
+
+=== rows
+import { box, row } from "ghost:terminal";
+const tall = box("1\n2\n3");
+for (let align in ["top", "center", "bottom"]) { console.log(row([tall, box("x"), "y"], { gap: 2, align })); }
+console.log(row(["a", null, "b", 3]), row([]) == "", row(["a\n\nb", "c\nd"]));
+--- out
+╭───╮  ╭───╮  y
+│ 1 │  │ x │
+│ 2 │  ╰───╯
+│ 3 │
+╰───╯
+╭───╮
+│ 1 │  ╭───╮
+│ 2 │  │ x │  y
+│ 3 │  ╰───╯
+╰───╯
+╭───╮
+│ 1 │
+│ 2 │  ╭───╮
+│ 3 │  │ x │
+╰───╯  ╰───╯  y
+ab3 true ac
+ d
+b
+
+=== columns
+import { column } from "ghost:terminal";
+for (let align in ["left", "center", "right"]) { console.log(column(["a\nbcd", null, "wide enough", 3], { align })); }
+console.log(column(["a", "b"], { gap: 2 }), column([null]) == "");
+--- out
+a
+bcd
+wide enough
+3
+    a
+    bcd
+wide enough
+     3
+        a
+        bcd
+wide enough
+          3
+a
+
+
+b true
+
+=== tables-of-maps
+import { table } from "ghost:terminal";
+console.log(table([{ name: "Ada", born: 1815 }, { born: 1906, name: "Grace", field: "compilers" }, {}]));
+console.log(table([{ a: 1, b: 2, c: 3 }], { columns: ["c", "a", "d"] }));
+console.log(table([{ a: 1, b: null }], { columns: { b: "Bee", a: "Ay" } }));
+--- out
+╭───────┬──────┬───────────╮
+│ name  │ born │ field     │
+├───────┼──────┼───────────┤
+│ Ada   │ 1815 │           │
+│ Grace │ 1906 │ compilers │
+│       │      │           │
+╰───────┴──────┴───────────╯
+╭───┬───┬───╮
+│ c │ a │ d │
+├───┼───┼───┤
+│ 3 │ 1 │   │
+╰───┴───┴───╯
+╭─────┬────╮
+│ Bee │ Ay │
+├─────┼────┤
+│     │  1 │
+╰─────┴────╯
+
+=== tables-of-lists
+import { table } from "ghost:terminal";
+console.log(table([["a", 1], ["b"]]));
+console.log(table([["a", "$1,200.50"], ["b", "-3%"], ["c", ""]], { columns: ["what", "how much", "more"], lines: true }));
+console.log(table([[1, "x"]], { border: "none" }), table([]) == "", table([], { columns: ["a", "b"], border: "ascii" }));
+console.log(table([["one\ntwo", 1]], { border: "square" }));
+--- out
+╭───┬───╮
+│ a │ 1 │
+│ b │   │
+╰───┴───╯
+╭──────┬───────────┬──────╮
+│ what │  how much │ more │
+├──────┼───────────┼──────┤
+│ a    │ $1,200.50 │      │
+├──────┼───────────┼──────┤
+│ b    │       -3% │      │
+├──────┼───────────┼──────┤
+│ c    │           │      │
+╰──────┴───────────┴──────╯
+1  x true +---+---+
+| a | b |
++---+---+
++---+---+
+┌─────┬───┐
+│ one │ 1 │
+│ two │   │
+└─────┴───┘
+
+=== a-table-fits
+import { table } from "ghost:terminal";
+const rows = [["a long cell with many words", "another long cell", 1]];
+for (let width in [60, 40, 24, 5]) { console.log(table(rows, { width })); }
+console.log(table(rows, { width: 30, border: "none" }));
+--- out
+╭─────────────────────────────┬───────────────────┬───╮
+│ a long cell with many words │ another long cell │ 1 │
+╰─────────────────────────────┴───────────────────┴───╯
+╭─────────────────┬────────────────┬───╮
+│ a long cell     │ another long   │ 1 │
+│ with many words │ cell           │   │
+╰─────────────────┴────────────────┴───╯
+╭─────────┬────────┬───╮
+│ a long  │ anothe │ 1 │
+│ cell    │ r long │   │
+│ with    │ cell   │   │
+│ many    │        │   │
+│ words   │        │   │
+╰─────────┴────────┴───╯
+╭───┬───┬───╮
+│ a │ a │ 1 │
+│ l │ n │   │
+│ o │ o │   │
+│ n │ t │   │
+│ g │ h │   │
+│ c │ e │   │
+│ e │ r │   │
+│ l │ l │   │
+│ l │ o │   │
+│ w │ n │   │
+│ i │ g │   │
+│ t │ c │   │
+│ h │ e │   │
+│ m │ l │   │
+│ a │ l │   │
+│ n │   │   │
+│ y │   │   │
+│ w │   │   │
+│ o │   │   │
+│ r │   │   │
+│ d │   │   │
+│ s │   │   │
+╰───┴───┴───╯
+a long cell    another long  1
+with many      cell
+words
+
+=== bullets
+import { bullets } from "ghost:terminal";
+console.log(bullets(["one\nmore", "two", ["in", ["deeper"]], [], 3]));
+console.log(bullets(["a", "b", "c", "d", "e", "f", "g", "h", "i", ["x", "y"], "j"], { numbered: true }));
+console.log(bullets(["a"], { marker: "->" }), bullets([]) == "");
+--- out
+• one
+  more
+• two
+  • in
+    • deeper
+• 3
+ 1. a
+ 2. b
+ 3. c
+ 4. d
+ 5. e
+ 6. f
+ 7. g
+ 8. h
+ 9. i
+    1. x
+    2. y
+10. j
+-> a true
+
+=== trees
+import { tree } from "ghost:terminal";
+class Two { toString() { return "two\nlines"; } }
+console.log(tree({ a: { b: [1, 2, { c: null, d: {} }], e: "f" }, g: true }));
+console.log(tree(["a", { b: ["c", new Two(), "d"] }, new Two()]), tree({}) == "");
+const twice = { x: 1 };
+console.log(tree({ a: twice, b: twice }));
+--- out
+a
+├ b
+│ ├ 1
+│ ├ 2
+│ ├ c
+│ ╰ d
+╰ e: f
+g: true
+a
+b
+├ c
+├ two
+│ lines
+╰ d
+two
+lines true
+a
+╰ x: 1
+b
+╰ x: 1
+
+=== charts
+import { bars, sparkline } from "ghost:terminal";
+console.log(bars({ a: 1, bb: 2.5, c: 0, d: 0.001 }, { width: 20 }));
+console.log(bars({ "a very long name": 1 }, { width: 10 }), bars({}) == "", bars({ a: 0 }));
+console.log(sparkline([1, 2, 3, null, 3, 2.5, 1]), sparkline([5, 5]), sparkline([]) == "", sparkline([-1.7e308, 0, 1.7e308]));
+--- out
+a  ████▍ 1
+bb ███████████ 2.5
+c  0
+d  ▏ 0.001
+a ve… ██ 1 true a 0
+▁▅█ █▆▁ ▁▁ true ▁▅█
+
+=== wide-and-narrow-letters
+import { box, measure, truncate, wrap } from "ghost:terminal";
+console.log(box("東京\nab"), measure("東京"), measure("❤️"), measure("é"), measure("a\nlonger"), measure(""));
+console.log(truncate("東京の天気", 6), truncate("abc", 3), truncate("abc\nabcd", 3));
+console.log(wrap("the quick   brown extraordinary fox", 9));
+console.log(wrap("東京の天気は晴れ", 7), wrap("", 3) == "");
+--- out
+╭──────╮
+│ 東京 │
+│ ab   │
+╰──────╯ 4 2 1 6 0
+東京… abc abc
+ab…
+the quick
+brown
+extraordi
+nary fox
+東京の
+天気は
+晴れ true
+
+=== what-a-terminal-would-obey-is-left-out
+import { box, strip } from "ghost:terminal";
+import "ghost:json";
+const text = json.decode("[\"a\\u001b[2Jb\\u001b[31mc\\u0007\\r\\u001b]0;title\\u0007d\\te\"]")[0];
+console.log(strip(text), box(text));
+--- out
+abcd    e ╭───────────╮
+│ abcd    e │
+╰───────────╯
+
+=== markdown
+import { markdown } from "ghost:terminal";
+console.log(markdown(`# One #
+## Two
+Some *text* that
+goes **on __and__ on**, with \`a * b\` and ~~this~~.  
+A new line, and max_size_of 2 * 3 * 4 \\*here\\*.
+***
+[Ghost](https://ghostlang.org) [a](a) ![picture](x.png) <https://a.b> [not a link] a < b
+
+    > quoted
+    > - and
+    >   more
+    last`));
+--- out
+One
+
+Two
+
+Some text that goes on and on, with a * b and this.
+A new line, and max_size_of 2 * 3 * 4 *here*.
+
+────────────────────────────────────────────────────────────────────────────────
+
+Ghost (https://ghostlang.org) a picture https://a.b [not a link] a < b
+
+│ quoted
+│
+│ • and more
+
+last
+
+=== lists-in-markdown
+import { markdown } from "ghost:terminal";
+console.log(markdown(`Before:
+- one
+goes on
+- two
+  - [ ] in
+  - [x] and
+
+    a paragraph
+- three
+
+9. nine
+10. ten
+
+* a
+
+* b
+`, { width: 30 }));
+--- out
+Before:
+
+• one goes on
+• two
+  ☐ in
+  ☑ and
+
+    a paragraph
+• three
+
+ 9. nine
+10. ten
+
+• a
+
+• b
+
+=== code-and-tables-in-markdown
+import { markdown } from "ghost:terminal";
+console.log(markdown(`\`\`\`gs
+let a = 1; // one
+
+  a += 1;
+\`\`\`
+~~~
+<b>  plain
+~~~
+
+| a | b | c |
+|---|:-:|--:|
+| one | *two* | 3 |
+| \`x\` | y |
+no | table
+
+| not | one |
+\`\`\`
+never ended`));
+--- out
+  let a = 1; // one
+
+    a += 1;
+
+  <b>  plain
+
+╭─────┬───────┬───╮
+│ a   │   b   │ c │
+├─────┼───────┼───┤
+│ one │  two  │ 3 │
+│ x   │   y   │   │
+│ no  │ table │   │
+╰─────┴───────┴───╯
+
+| not | one |
+
+  never ended
+
+=== code
+import { code } from "ghost:terminal";
+console.log(code("let x = `a ${1 + 2}`; /* why\nnot */\n\treturn"));
+console.log(code("\"never ended"));
+--- out
+let x = `a ${1 + 2}`; /* why
+not */
+    return
+"never ended
+
+=== options-that-are-wrong
+import { bars, box, bullets, column, row, style, table, truncate, wrap } from "ghost:terminal";
+function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
+t(() => box("x", { colour: "red" }));
+t(() => box("x", { size: 1 }));
+t(() => box("x", { [1]: 1 }));
+t(() => box("x", { padding: -1 }));
+t(() => box("x", { padding: [1] }));
+t(() => box("x", { padding: "a" }));
+t(() => box("x", { border: "round" }));
+t(() => box("x", { border: 1 }));
+t(() => box("x", { width: 0 }));
+t(() => box("x", { width: 1.5 }));
+t(() => box("x", { width: "wide" }));
+t(() => box("x", 5));
+t(() => box("x", { width: null, title: null }));
+t(() => style({ color: "pnik" }));
+t(() => style({ color: 3 }));
+t(() => style({ bold: 1 }));
+t(() => style({})());
+t(() => column([], { gap: 10001 }));
+t(() => row([], { align: "left" }));
+t(() => table([], { columns: 5 }));
+t(() => bullets([], { numbered: "yes" }));
+t(() => bars({}, { max: 1 }));
+t(() => wrap("x", 0));
+t(() => truncate("x", "y"));
+--- out
+argument error: `box()` has no option `colour`
+argument error: `box()` has no option `size`
+type error: a list can't be used as a map key
+value error: `box()` expects `padding` to be a whole number or a list of two, as in `[1, 2]`, got -1
+value error: `box()` expects `padding` to be a whole number or a list of two, as in `[1, 2]`, got a list
+argument error: `box()` expects `padding` to be a whole number or a list of two, as in `[1, 2]`, got "a"
+value error: `box()` expects `border` to be "ascii", "double", "none", "rounded", "square" or "thick", got "round"
+argument error: `box()` expects `border` to be "ascii", "double", "none", "rounded", "square" or "thick", got 1
+value error: `box()` expects `width` to be a whole number from 1 to 10000, got 0
+value error: `box()` expects `width` to be a whole number from 1 to 10000, got 1.5
+argument error: `box()` expects `width` to be a whole number from 1 to 10000, got "wide"
+argument error: `box()` expects argument 2 to be a map, got a number
+╭───╮
+│ x │
+╰───╯
+value error: there is no color "pnik"
+argument error: `style()` expects a color to be a string, got a number
+argument error: `style()` expects `bold` to be a boolean, got 1
+argument error: `style(…)()` expects 1 argument, got 0
+value error: `column()` expects `gap` to be a whole number from 0 to 10000, got 10001
+value error: `row()` expects `align` to be "top", "center" or "bottom", got "left"
+argument error: `table()` expects `columns` to be a list of names, or a map with a name for each key, got a number
+argument error: `bullets()` expects `numbered` to be a boolean, got "yes"
+argument error: `bars()` has no option `max`
+value error: `wrap()` expects argument 2 to be between 1 and 10000, got 0
+argument error: `truncate()` expects argument 2 to be a number, got a string
+
+=== things-that-can-t-be-drawn
+import { bars, box, bullets, gradient, row, sparkline, table, tree } from "ghost:terminal";
+function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
+t(() => gradient("x", ["red"]));
+t(() => gradient("x", ["red", "zz"]));
+t(() => row("x"));
+t(() => table([1]));
+t(() => tree("x"));
+t(() => bars({ a: -1 }));
+t(() => bars({ a: "x" }));
+t(() => bars({ a: 0 / 0 }));
+t(() => sparkline([1, "a"]));
+t(() => { const a = {}; a.a = [a]; return tree(a); });
+t(() => { const a = [1]; a.push([a]); return bullets(a); });
+t(() => { const a = [1]; a.push(a); return box(a); });
+t(() => box("a\n".repeat(100000), { width: 10000 }));
+t(() => { let a = []; for (let i in 0..<200) { a = { a }; } return tree(a); });
+--- out
+value error: `gradient()` needs at least 2 colors, got 1
+value error: there is no color "zz"
+argument error: `row()` expects argument 1 to be a list, got a string
+argument error: `table()` expects argument 1 to be a list whose rows are lists or maps, got one with a number in it
+argument error: `tree()` expects argument 1 to be a map or a list, got a string
+value error: `bars()` can't draw a number below zero, got -1
+argument error: `bars()` can only draw numbers, got a string
+value error: can't divide by zero
+argument error: `sparkline()` can only draw numbers, got a string
+value error: a tree can't have itself as a branch
+value error: a list that contains itself can't be drawn
+╭────────────╮
+│ [1, [...]] │
+╰────────────╯
+value error: `box()` can't draw 100001 lines that are 9998 wide
+value error: a tree can't be more than 100 levels deep
+
+=== a-misspelled-option
+import { box } from "ghost:terminal";
+box("x", { colour: "red" });
+--- err
+argument error: `box()` has no option `colour`
+ --> main.gs:2:1
+  |
+2 | box("x", { colour: "red" });
+  | ^^^
+  |
+  = help: did you mean `color`?
+
+=== a-colour-that-there-is-not
+import { style } from "ghost:terminal";
+const loud = style({ color: "purpel" });
+--- err
+value error: there is no color "purpel"
+ --> main.gs:2:14
+  |
+2 | const loud = style({ color: "purpel" });
+  |              ^^^^^
+  |
+  = help: did you mean "purple"?
+
+=== a-list-that-changes-while-it-is-drawn
+import { bullets, column, table, tree } from "ghost:terminal";
+const list = [];
+class Eats { toString() { while (list.length() > 0) { list.pop(); } return "eaten" + "!".repeat(3); } }
+function fill() { list.push(new Eats()); list.push("b" + "c"); list.push(["d" + "e"]); return list; }
+console.log(column(fill()));
+console.log(bullets(fill()));
+console.log(tree(fill()));
+console.log(table([fill(), ["x"]]));
+--- out
+eaten!!!
+bc
+["de"]
+• eaten!!!
+eaten!!!
+bc
+["de"]
+╭──────────┬────┬────────╮
+│ eaten!!! │ bc │ ["de"] │
+│ x        │    │        │
+╰──────────┴────┴────────╯
+
+=== nothing-is-drawn-in-colour-in-a-test
+import { test } from "ghost:test";
+import { style } from "ghost:terminal";
+test("plain", () => { assert style({ bold: true })("x") == "x"; });
+--- args test main.gs
+--- out
+main.gs
+  ✓ plain
+
+1 passed

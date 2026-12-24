@@ -12,6 +12,7 @@
 
 use crate::bytecode::Chunk;
 use crate::class::{Body, CASE_NAME, Class};
+use crate::color::Style;
 use crate::date::{Date, Duration};
 use crate::fault::Fault;
 pub(crate) use crate::heap::{Gc, Heap};
@@ -658,6 +659,8 @@ pub(crate) enum Run {
     Own(fn(&mut Machine, Args) -> Outcome),
     /// Something of the host's.
     Host(Box<dyn Fn(&mut Call) -> Answer>),
+    /// Gives a text a look, as `style()` of `ghost:terminal` says.
+    Style(Style),
 }
 
 impl Trace for Native {

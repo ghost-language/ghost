@@ -150,7 +150,7 @@ const BESIDE: char = '\0';
 
 /// How many columns a character takes up: two for most of what is written in
 /// Chinese, Japanese and Korean, and for pictures.
-fn columns(character: char) -> usize {
+pub(crate) fn columns(character: char) -> usize {
     match character as u32 {
         0x1100..=0x115f
         | 0x2e80..=0x303e

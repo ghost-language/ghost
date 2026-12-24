@@ -2919,6 +2919,221 @@ closed opening
 open null
 true
 
+=== terminal-page-1
+import { box, column, style } from "ghost:terminal";
+
+const title = style({ color: "pink", bold: true });
+
+console.log(box(column([title("Saved"), "3 files, 12 kB"])));
+// ╭────────────────╮
+// │ Saved          │
+// │ 3 files, 12 kB │
+// ╰────────────────╯
+--- out
+╭────────────────╮
+│ Saved          │
+│ 3 files, 12 kB │
+╰────────────────╯
+
+=== terminal-page-2
+import { style } from "ghost:terminal";
+
+const good = style({ color: "green" });
+const bad = style({ color: "brightWhite", background: "red", bold: true });
+
+console.log(good("12 passed"), bad(" 1 failed "));
+// 12 passed  1 failed
+--- out
+12 passed  1 failed 
+
+=== terminal-page-3
+import { gradient } from "ghost:terminal";
+
+console.log(gradient("G H O S T", ["pink", "purple", "teal"]));
+// G H O S T
+--- out
+G H O S T
+
+=== terminal-page-4
+import { box } from "ghost:terminal";
+
+console.log(box("Ghost 1.0 is out!", { title: "News", padding: 1, border: "double" }));
+// ╔═ News ══════════════╗
+// ║                     ║
+// ║  Ghost 1.0 is out!  ║
+// ║                     ║
+// ╚═════════════════════╝
+--- out
+╔═ News ══════════════╗
+║                     ║
+║  Ghost 1.0 is out!  ║
+║                     ║
+╚═════════════════════╝
+
+=== terminal-page-5
+import { box, column, row } from "ghost:terminal";
+
+const isLate = false;
+
+const stats = row([box("12\nhits"), box("3\nmisses"), box("80%\naccuracy")], { gap: 1 });
+console.log(column([
+    "Your game",
+    stats,
+    isLate ? "Time for bed." : null,
+], { align: "center" }));
+//            Your game
+// ╭──────╮ ╭────────╮ ╭──────────╮
+// │ 12   │ │ 3      │ │ 80%      │
+// │ hits │ │ misses │ │ accuracy │
+// ╰──────╯ ╰────────╯ ╰──────────╯
+--- out
+           Your game
+╭──────╮ ╭────────╮ ╭──────────╮
+│ 12   │ │ 3      │ │ 80%      │
+│ hits │ │ misses │ │ accuracy │
+╰──────╯ ╰────────╯ ╰──────────╯
+
+=== terminal-page-6
+import { table } from "ghost:terminal";
+
+const towers = [
+    { name: "Arrow", cost: 100, range: 3 },
+    { name: "Frost", cost: 250, range: 2.5 },
+    { name: "Bank", cost: 400 },
+];
+
+console.log(table(towers));
+// ╭───────┬──────┬───────╮
+// │ name  │ cost │ range │
+// ├───────┼──────┼───────┤
+// │ Arrow │  100 │     3 │
+// │ Frost │  250 │   2.5 │
+// │ Bank  │  400 │       │
+// ╰───────┴──────┴───────╯
+
+console.log(table(towers, { columns: { name: "Tower", cost: "Price" }, border: "none" }));
+// Tower  Price
+// Arrow    100
+// Frost    250
+// Bank     400
+--- out
+╭───────┬──────┬───────╮
+│ name  │ cost │ range │
+├───────┼──────┼───────┤
+│ Arrow │  100 │     3 │
+│ Frost │  250 │   2.5 │
+│ Bank  │  400 │       │
+╰───────┴──────┴───────╯
+Tower  Price
+Arrow    100
+Frost    250
+Bank     400
+
+=== terminal-page-7
+import { bullets, tree } from "ghost:terminal";
+
+console.log(bullets(["flour", "eggs", ["two large ones", "or three small ones"], "milk"]));
+// • flour
+// • eggs
+//   • two large ones
+//   • or three small ones
+// • milk
+
+console.log(bullets(["Mix it", "Bake it"], { numbered: true }));
+// 1. Mix it
+// 2. Bake it
+
+console.log(tree({ "my-game": { src: ["main.gs", { towers: ["arrow.gs", "frost.gs"] }], size: "2 MB" } }));
+// my-game
+// ├ src
+// │ ├ main.gs
+// │ ╰ towers
+// │   ├ arrow.gs
+// │   ╰ frost.gs
+// ╰ size: 2 MB
+--- out
+• flour
+• eggs
+  • two large ones
+  • or three small ones
+• milk
+1. Mix it
+2. Bake it
+my-game
+├ src
+│ ├ main.gs
+│ ╰ towers
+│   ├ arrow.gs
+│   ╰ frost.gs
+╰ size: 2 MB
+
+=== terminal-page-8
+import { bars, sparkline } from "ghost:terminal";
+
+console.log(bars({ tea: 12, coffee: 30, water: 7.5 }, { width: 30, color: "teal" }));
+// tea    ███████▋ 12
+// coffee ███████████████████ 30
+// water  ████▊ 7.5
+
+console.log("This week:", sparkline([3, 5, 4, 8, 12, 9, 2]));
+// This week: ▂▃▂▅█▆▁
+--- out
+tea    ███████▋ 12
+coffee ███████████████████ 30
+water  ████▊ 7.5
+This week: ▂▃▂▅█▆▁
+
+=== terminal-page-9
+import { code, markdown } from "ghost:terminal";
+
+console.log(markdown("# Help\n\nType a **command**:\n\n- `run` starts it\n- `quit` ends it"));
+// Help
+//
+// Type a command:
+//
+// • run starts it
+// • quit ends it
+
+console.log(code("let answer = 42;"));
+// let answer = 42;
+--- out
+Help
+
+Type a command:
+
+• run starts it
+• quit ends it
+let answer = 42;
+
+=== terminal-page-10
+import { measure, strip, style, truncate, wrap } from "ghost:terminal";
+
+const bold = style({ bold: true });
+
+console.log(measure("東京"), measure(bold("Tokyo")));
+// 4 5
+console.log(truncate("The quick brown fox", 10));
+// The quick…
+console.log(wrap("The quick brown fox", 10));
+// The quick
+// brown fox
+console.log(strip(bold("bold")) == "bold");
+// true
+--- out
+4 5
+The quick…
+The quick
+brown fox
+true
+
+=== terminal-page-11
+import "ghost:terminal";
+
+console.log("=".repeat(terminal.width / 2));
+// ========================================
+--- out
+========================================
+
 === formatting-page-1
 let total = 0;
 for (let i = 0; i < 3; i++) { total += i; }
