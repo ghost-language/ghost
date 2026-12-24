@@ -154,5 +154,6 @@ fn a_value_that_is_kept_in_the_code_is_what_instances_have() {
     text.replace_range(found.range, "8");
     ghost.reload("main.gs", &text).unwrap();
     assert_eq!(ghost.variables("main.gs", &["player"])[2].text, "8");
-    assert_eq!(ghost.written("main.gs", &path).unwrap().text, "8");
+    let found = ghost.written("main.gs", &path).unwrap();
+    assert_eq!((&*found.text, found.value), ("8", 8.into()));
 }

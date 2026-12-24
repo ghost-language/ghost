@@ -379,7 +379,7 @@ pub struct Variable {
 }
 
 /// A value that is written out in a program.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Written {
     /// The file it is in, as reports call it.
     pub file: String,
@@ -387,6 +387,8 @@ pub struct Written {
     pub range: std::ops::Range<usize>,
     /// How it is written.
     pub text: String,
+    /// What it is.
+    pub value: host::Value,
 }
 
 /// What came of a program with tests.

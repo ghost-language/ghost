@@ -227,15 +227,22 @@ impl Machine {
     /// Where the first value of something is written out, if it is.
     pub fn written(&mut self, file: &str, path: &[&str]) -> Option<Written> {
         let (tree, id) = self.expression(file, path)?;
-        let is_number =
-            |id: ExprId| matches!(tree[id].kind, ExprKind::Integer(_) | ExprKind::Decimal(_));
-        let is_plain = match &tree[id].kind {
-            ExprKind::Null | ExprKind::Bool(_) | ExprKind::String(_) => true,
-            ExprKind::Unary(UnaryOp::Negate, of) => is_number(*of),
-            _ => is_number(id),
+        let value = match &tree[id].kind {
+            ExprKind::Null => host::Value::Null,
+            ExprKind::Bool(value) => (*value).into(),
+            ExprKind::String(text) => self.names.text(*text).into(),
+            ExprKind::Integer(value) => (*value).into(),
+            ExprKind::Decimal(value) => (*value).into(),
+            ExprKind::Unary(UnaryOp::Negate, of) => match tree[*of].kind {
+                ExprKind::Integer(value) => value.wrapping_neg().into(),
+                ExprKind::Decimal(value) => (-value).into(),
+                _ => return None,
+            },
+            _ => return None,
         };
         let span = tree[id].whole;
-        is_plain.then(|| Written {
+        Some(Written {
+            value,
             file: self.sources.name(tree.source).replace('\\', "/"),
             range: span.start as usize..span.end as usize,
             text: span.of(self.sources.text(tree.source)).to_owned(),
