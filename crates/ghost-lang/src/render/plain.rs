@@ -14,7 +14,9 @@ pub fn report(fault: &Fault, sources: &Sources) -> String {
     let mut out = fault.to_string();
 
     let Some(place) = fault.position.and_then(|position| sources.locate(position)) else {
-        notes(&mut out, fault, sources, 1, false);
+        for note in notes(fault, sources) {
+            out += &format!("\n  = {note}");
+        }
         return out;
     };
 
@@ -25,13 +27,18 @@ pub fn report(fault: &Fault, sources: &Sources) -> String {
         let (indent, carets) = (" ".repeat(indent), "^".repeat(width));
         out += &format!("\n{margin} |\n{number} | {text}\n{margin} | {indent}{carets}");
     }
-    notes(&mut out, fault, sources, number.len(), true);
+    let notes = notes(fault, sources);
+    if !notes.is_empty() {
+        out += &format!("\n{margin} |");
+    }
+    for note in notes {
+        out += &format!("\n{margin} = {note}");
+    }
     out
 }
 
 /// What else there is to know, each on a row of its own under the snippet.
-fn notes(out: &mut String, fault: &Fault, sources: &Sources, width: usize, located: bool) {
-    let margin = " ".repeat(width);
+pub fn notes(fault: &Fault, sources: &Sources) -> Vec<String> {
     let mut rows = Vec::new();
     rows.extend(fault.labels.iter().filter_map(|label| held(label, sources)));
     // One variable can be on both sides.
@@ -64,13 +71,7 @@ fn notes(out: &mut String, fault: &Fault, sources: &Sources, width: usize, locat
     rows.extend(causes.map(|cause| format!("caused by {}", cause.summary(sources))));
     rows.extend(fault.help.as_ref().map(|help| format!("help: {help}")));
     rows.extend(fault.fix.as_ref().map(|fix| format!("write: {}", cleaned(fix))));
-
-    if located && !rows.is_empty() {
-        *out += &format!("\n{margin} |");
-    }
-    for row in rows {
-        *out += &format!("\n{margin} = {row}");
-    }
+    rows
 }
 
 /// What a piece of code held, unless the message or the code says it.

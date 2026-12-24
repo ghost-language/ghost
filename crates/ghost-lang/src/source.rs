@@ -52,9 +52,13 @@ struct Source {
 }
 
 /// A position as a reader counts it: lines and characters, both from one.
-pub(crate) struct Place<'a> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place<'a> {
+    /// The name of the source.
     pub name: &'a str,
+    /// Which line it is on.
     pub line: usize,
+    /// Which character of the line it begins at.
     pub column: usize,
     /// How many characters the span covers, at least one.
     pub length: usize,
@@ -113,7 +117,8 @@ impl Sources {
         Some((start, line.strip_suffix('\r').unwrap_or(line)))
     }
 
-    pub(crate) fn locate(&self, position: Position) -> Option<Place<'_>> {
+    /// Where a position is, unless its source has no name.
+    pub fn locate(&self, position: Position) -> Option<Place<'_>> {
         let source = &self.all[position.source.0 as usize];
         if source.name.is_empty() {
             return None;

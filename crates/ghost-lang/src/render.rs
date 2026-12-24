@@ -97,6 +97,11 @@ pub(crate) fn report(fault: &Fault, sources: &Sources, look: Look) -> String {
     }
 }
 
+/// What a report says under the code.
+pub(crate) fn notes(fault: &Fault, sources: &Sources) -> Vec<String> {
+    plain::notes(fault, sources)
+}
+
 /// Everything wrong with a program.
 pub(crate) fn reports(faults: &[Fault], sources: &Sources, look: Look) -> String {
     if look.layout == Layout::Drawn && faults.len() > 1 {
