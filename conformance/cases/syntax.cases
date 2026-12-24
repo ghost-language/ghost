@@ -574,13 +574,13 @@ import error: no module found at `math.gs`
 === import-statements-3
 import pi, e from "math";
 --- err
-import error: no module found at `math.gs`
- --> main.gs:1:1
+syntax error: the names an import takes have to be in braces
+ --> main.gs:1:8
   |
 1 | import pi, e from "math";
-  | ^^^^^^
+  |        ^^^^^
   |
-  = help: modules are looked for next to the file importing them
+  = help: write `import { pi, e } from "math"`
 
 === import-statements-4
 import { pi, e } from "math";
@@ -654,22 +654,24 @@ import error: no scheme named `lumen:` is registered
 === import-statements-11
 import image, Spritesheet from "lumen:image";
 --- err
-import error: no scheme named `lumen:` is registered
- --> main.gs:1:1
+syntax error: the names an import takes have to be in braces
+ --> main.gs:1:8
   |
 1 | import image, Spritesheet from "lumen:image";
-  | ^^^^^^
+  |        ^^^^^^^^^^^^^^^^^^
+  |
+  = help: write `import { image, Spritesheet } from "lumen:image"`
 
 === import-statements-12
 import pi, e, tau from "math";
 --- err
-import error: no module found at `math.gs`
- --> main.gs:1:1
+syntax error: the names an import takes have to be in braces
+ --> main.gs:1:8
   |
 1 | import pi, e, tau from "math";
-  | ^^^^^^
+  |        ^^^^^^^^^^
   |
-  = help: modules are looked for next to the file importing them
+  = help: write `import { pi, e, tau } from "math"`
 
 === parser-suggests-a-missing-opener
 let x = );

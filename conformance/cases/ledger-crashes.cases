@@ -93,7 +93,8 @@ console.log([1, 2].chunk(9223372036854775807));
 
 === a-random-integer-over-the-full-range [C7]
 import "ghost:math";
-console.log(type(math.randomInt(math.smallestInteger, math.largestInteger)));
+import "ghost:random";
+console.log(type(random.integer(math.smallestInteger, math.largestInteger)));
 --- out
 number
 

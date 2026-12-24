@@ -16,7 +16,7 @@ mod execute;
 pub(crate) mod import;
 
 use crate::broadcast::broadcast;
-use crate::bytecode::{Chunk, Handler, Location, NO_REGISTER, Op, Reg, Shared, Side};
+use crate::bytecode::{Chunk, Handler, Location, NO_REGISTER, Op, Reg, Shared};
 use crate::class::{Class, Site};
 use crate::color::Profile;
 use crate::compiler::Strings;
@@ -32,7 +32,7 @@ use crate::ops::{self, fault};
 use crate::render::Look;
 use crate::source::{Position, Sources, Span};
 use crate::suggest::nearest;
-use crate::tree::{BinaryOp, LogicalOp};
+use crate::tree::BinaryOp;
 use crate::value::{
     Function, Gc, Globals, Heap, Instance, Key, List, Map, Member, Module, Native, Outcome, Str,
     Value, whole,
@@ -643,11 +643,6 @@ impl Machine {
                         _ => attempt!(self.step(register, increase)),
                     }
                 }
-                Op::Logical(operand, operator, side) => {
-                    if !matches!(get!(operand), Value::Bool(_)) {
-                        break not_a_boolean(get!(operand), operator, side);
-                    }
-                }
 
                 Op::Jump(distance) => jump!(distance),
                 Op::JumpTrue(register, distance) => {
@@ -1173,7 +1168,9 @@ impl Machine {
                 let message = format!("module `{}` has no property `{name}`", module.name);
                 let mut fault = Fault::new(Kind::Property, message);
                 let known = module.members.iter().map(|member| self.names.text(member.0));
-                if let Some(meant) = nearest(name, known) {
+                if let Some(help) = library::moved(module.name, name) {
+                    fault = fault.with_help(help);
+                } else if let Some(meant) = nearest(name, known) {
                     fault = fault.meaning(&format!("{}.{meant}", module.name));
                 }
                 // This one is about the name, which the machine has just read, and
@@ -1443,6 +1440,9 @@ impl Machine {
         if let Value::Module(module) = object {
             let message = format!("module `{}` has no method `{name}`", module.name);
             let fault = Fault::new(Kind::Property, message);
+            if let Some(help) = library::moved(module.name, name) {
+                return Box::new(fault.with_help(help));
+            }
             let known = module.methods.keys().map(|name| self.names.text(*name));
             return Box::new(match nearest(name, known) {
                 Some(meant) => fault.meaning(&format!("{}.{meant}()", module.name)),
@@ -1849,19 +1849,6 @@ fn not_callable(value: Value) -> Box<Fault> {
 #[cold]
 pub(crate) fn stopped() -> Box<Fault> {
     fault(Kind::System, "the program was stopped").finally()
-}
-
-#[cold]
-fn not_a_boolean(value: Value, operator: LogicalOp, side: Side) -> Box<Fault> {
-    let operator = if operator == LogicalOp::And { "and" } else { "or" };
-    let (part, side) =
-        if side == Side::Left { (Part::Left, "left") } else { (Part::Right, "right") };
-    let message = format!("can't use `{operator}` with {} on the {side}", value.described());
-    let mut fault = Fault::new(Kind::Type, message).about(part, value);
-    if matches!(value, Value::Null) {
-        fault = fault.with_help("compare it first, as in `x != null`");
-    }
-    Box::new(fault)
 }
 
 #[cold]

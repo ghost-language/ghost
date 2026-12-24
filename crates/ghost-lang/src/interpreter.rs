@@ -51,7 +51,7 @@ impl Interpreter {
         self.machine.arguments = arguments.into_iter().map(Into::into).collect();
     }
 
-    /// Starts the random numbers of `ghost:random` and `ghost:math` from a seed,
+    /// Starts the random numbers of `ghost:random` from a seed,
     /// so that a program gets the same ones every time.
     pub fn seed_random(&mut self, seed: i64) {
         self.machine.random = Random::new(seed);

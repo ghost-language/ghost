@@ -10,7 +10,6 @@ mod statistics;
 mod whole;
 
 use super::number::{against_nought, is_even, is_finite, is_infinite, is_nan, is_whole};
-use super::random::Random;
 use super::{Args, Functions, Properties, too_long};
 use crate::broadcast::{MAX_RANK, broadcast};
 use crate::fault::{Fault, Kind, Part};
@@ -196,20 +195,6 @@ const METHODS: Functions = &[
         let x = decimal(machine.number(args, 0)?);
         let y = if args.count == 2 { decimal(machine.number(args, 1)?) } else { 0.0 };
         Ok(Value::Decimal(noise(x, y)))
-    }),
-    ("randomInt", "math.randomInt()", Arity(1, 2), |machine, args| {
-        let first = machine.integer(args, 0)?;
-        let (low, high) =
-            if args.count == 2 { (first, machine.integer(args, 1)?) } else { (1, first) };
-        if low > high {
-            let expected = "expects the upper bound to be at least the lower bound";
-            return Err(fault(Kind::Value, format!("`{}` {expected}", args.name)));
-        }
-        Ok(Value::Integer(machine.random.whole(low, high)))
-    }),
-    ("randomSeed", "math.randomSeed()", ONE, |machine, args| {
-        machine.random = Random::new(machine.integer(args, 0)?);
-        Ok(Value::Null)
     }),
 ];
 

@@ -73,9 +73,5 @@ console.log(math.factorial(10));
 console.log(math.isPrime(97));
 console.log(math.combinations(52, 5));
 
-// Random numbers share a seed with the random module, so a seeded run replays
-// exactly. Noise drifts where random numbers jitter.
-math.randomSeed(42);
-
-console.log(math.randomInt(1, 6));
+// Noise drifts where random numbers jitter.
 console.log(math.noise(0.5, 1.5));

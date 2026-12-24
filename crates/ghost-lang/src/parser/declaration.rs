@@ -539,9 +539,16 @@ impl Parser<'_> {
         const MEMBER: &str = "a field, a method or `use`";
         let words = self.modifiers();
         self.check_words_before(sort, &words);
-        // The older spelling, `function name() {…}`, still works.
         if self.at(Function) && (self.next_is(TokenKind::Name) || self.next.kind.is_keyword()) {
+            let word = self.current.span;
             self.advance();
+            if self.older {
+                self.unsaid.functions.push(word);
+            } else {
+                let name = self.current.span.of(self.scanner.text());
+                let help = format!("leave it out: `{name}(…) {{…}}`");
+                self.report(word, "a method has no `function` in front of it").help = Some(help);
+            }
         }
         let token = self.current;
         let reserved = token.kind.is_keyword();

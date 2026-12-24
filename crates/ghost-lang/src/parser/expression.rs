@@ -259,13 +259,68 @@ impl Parser<'_> {
                 let right = self.expression(level);
                 let expression = match binary_operator(kind) {
                     Some(operator) => ExprKind::Binary(operator, left, right),
-                    None if kind == TokenKind::And => {
-                        ExprKind::Logical(LogicalOp::And, left, right)
+                    None => {
+                        self.check_sides(kind, left, right);
+                        let is_and = kind == TokenKind::And;
+                        let operator = if is_and { LogicalOp::And } else { LogicalOp::Or };
+                        ExprKind::Logical(operator, left, right)
                     }
-                    None => ExprKind::Logical(LogicalOp::Or, left, right),
                 };
                 self.add(expression, token.span)
             }
+        }
+    }
+
+    /// Reports a value written out beside `and` or `or`. It can only be there to be
+    /// the answer, as it would be in some languages, and here it never is.
+    #[inline(never)]
+    fn check_sides(&mut self, operator: TokenKind, left: ExprId, right: ExprId) {
+        if self.older {
+            return;
+        }
+        for (side, id) in [("left", left), ("right", right)] {
+            let what = match self.kind(id) {
+                ExprKind::String(_) | ExprKind::Template { .. } => "the string",
+                ExprKind::Integer(_) | ExprKind::Decimal(_) => "the number",
+                ExprKind::List(_) => "the list",
+                ExprKind::Map(_) => "the map",
+                ExprKind::Function(_) => "the function",
+                ExprKind::Null => "null",
+                _ => continue,
+            };
+            let help =
+                if side == "right" { self.meant_beside(operator, left, right) } else { None };
+            let message = format!(
+                "{} answers true or false, never {what} on the {side}",
+                operator.describe()
+            );
+            self.report(self.expressions[id.0 as usize].whole, message).help = help;
+            return;
+        }
+    }
+
+    /// What was probably meant by `left or right`, where the right side is a value.
+    fn meant_beside(&self, operator: TokenKind, left: ExprId, right: ExprId) -> Option<String> {
+        let written = |id: ExprId| {
+            let code = self.expressions[id.0 as usize].whole.of(self.scanner.text());
+            (code.chars().count() <= 30 && !code.contains('\n')).then_some(code)
+        };
+        let (value, is_null) = (written(right)?, matches!(self.kind(right), ExprKind::Null));
+        match self.kind(left) {
+            // `name == "a" or "b"`
+            ExprKind::Binary(same @ (BinaryOp::Equal | BinaryOp::NotEqual), compared, _) => {
+                let same = if *same == BinaryOp::Equal { "==" } else { "!=" };
+                Some(format!("compare it too: `{} {same} {value}`", written(*compared)?))
+            }
+            ExprKind::Bool(_)
+            | ExprKind::Binary(..)
+            | ExprKind::Unary(UnaryOp::Not, _)
+            | ExprKind::Logical(..) => None,
+            _ if is_null => None,
+            _ if operator == TokenKind::Or => {
+                Some(format!("to use it instead of null, write `{} ?? {value}`", written(left)?))
+            }
+            _ => Some(format!("to choose it, write `{} ? {value} : null`", written(left)?)),
         }
     }
 

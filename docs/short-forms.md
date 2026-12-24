@@ -92,6 +92,31 @@ console.log(settings.name ?? "Player one"); // Player one
 
 The two go well together: `player.weapon?.damage ?? 1`.
 
+## What counts as true
+
+Only `false` and `null` count as false. Everything else counts as true, `0`, `""` and
+`[]` as well, so a condition can ask whether something is there:
+
+```ghost
+let player = { name: "Ada", score: 0, weapon: null };
+
+if (player.score) { console.log("has a score"); }      // has a score
+if (!player.weapon) { console.log("has no weapon"); }  // has no weapon
+```
+
+`and` and `or` take any value and answer `true` or `false`. The right side is left alone
+if the left one settles it:
+
+```ghost
+let player = { name: "Ada", weapon: null };
+
+console.log(player.weapon and player.weapon.damage > 5); // false
+console.log(player.weapon or player.name);               // true
+```
+
+They never answer one of their sides. `player.name or "nobody"` is a mistake that Ghost
+reports, and `player.name ?? "nobody"` is what to write.
+
 ## Putting maps together
 
 `...` puts all that a map has into another. If both have a key, the later one counts.
