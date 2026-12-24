@@ -49,7 +49,7 @@ pub fn report(fault: &Fault, sources: &Sources, look: Look) -> String {
 /// Every mistake in a program that has not run, on a row each.
 pub fn list(faults: &[Fault], sources: &Sources, look: Look) -> String {
     let mut artist = Artist::new(sources, look);
-    artist.heading(&format!("{} PROBLEMS", faults.len()), "nothing has run yet", Role::Dim);
+    artist.heading(&format!("{} PROBLEMS", faults.len()), "none of this has run", Role::Dim);
     let place = |fault: &Fault| {
         let place = fault.position.and_then(|position| sources.locate(position));
         place.map_or((String::new(), String::new()), |place| {
