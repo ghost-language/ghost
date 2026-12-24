@@ -79,7 +79,7 @@ type error: a function can't be used as a map key
 1 | {"name": "Ghost"}[function() { 123 }];
   |                  ^
   |
-  = help: a map key has to be a string, a number, a boolean, a date or a case of an enum
+  = help: a map key has to be a string, a number, a boolean, a date, a class or a case of an enum
 
 === error-handling-10 [L37]
 function foo() { a } foo();
@@ -613,7 +613,7 @@ string Fido
 let result = (class Foo {});
 console.log(type(result), result);
 --- out
-class class
+class class Foo
 
 === class-statement-2
 let result = (class Foo {
@@ -623,7 +623,7 @@ let result = (class Foo {
 		});
 console.log(type(result), result);
 --- out
-class class
+class class Foo
 
 === for-expressions-1
 let x = 10; for (let x = y; x > 0; x = x - 1) { x }

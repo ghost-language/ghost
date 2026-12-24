@@ -9,11 +9,12 @@
 //! else, and that is what will let machine code be added under the interpreter
 //! without changing it.
 
+use crate::class::Class;
 use crate::class::Site;
 use crate::names::Symbol;
 use crate::source::{Position, SourceId, Span};
-use crate::tree::{BinaryOp, Name, Sort};
-use crate::value::Value;
+use crate::tree::{BinaryOp, Name, Sort, Type};
+use crate::value::{Gc, Kinds, Value};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -147,6 +148,17 @@ pub(crate) enum Op {
     Unpack(Reg, Reg, u16),
     /// Faults unless the value is a map, for a pattern that expects one.
     ExpectMap(Reg),
+    /// Faults unless the value is of one of these kinds. What for is in
+    /// [`Chunk::checks`].
+    Expect(Reg, Kinds),
+    /// The same for one of the chunk's types, which has names of classes in it.
+    ExpectType(Reg, u32),
+    /// The same for every item of a list.
+    ExpectAll(Reg, u32),
+    /// `Expect` and then `Return`.
+    ReturnKind(Reg, Kinds),
+    /// `ExpectType` and then `Return`.
+    ReturnType(Reg, u32),
 
     // Loops over items, which keep their place in three registers
     /// The first of the three, and what to walk.
@@ -245,6 +257,16 @@ pub(crate) struct Chunk {
     pub imports: Vec<ImportPlan>,
     /// The functions written inside this one.
     pub functions: Vec<Rc<Chunk>>,
+    /// What it is called, if it has a name.
+    pub name: Option<Symbol>,
+    /// The types it names, for its parameters and for what it gives back.
+    pub types: Vec<TypePlan>,
+    /// Its parameters, for programs that ask about them.
+    pub given: Vec<Given>,
+    /// Which of them is that of what it gives back.
+    pub gives: Option<u32>,
+    /// What each instruction that checks a type does that for, in order.
+    pub checks: Vec<(u32, Check)>,
     /// How many registers it uses, the function itself being in the first.
     pub registers: usize,
     /// How many parameters it has, not counting `...rest`.
@@ -297,6 +319,8 @@ pub(crate) struct ClassPlan {
     pub initializer: Option<u32>,
     /// The same for the static ones.
     pub statics: Option<u32>,
+    /// One that is never called, and has the types of the fields.
+    pub types: Option<u32>,
 }
 
 pub(crate) struct MemberPlan {
@@ -305,6 +329,8 @@ pub(crate) struct MemberPlan {
     pub private: bool,
     pub is_static: bool,
     pub readonly: bool,
+    /// Which of the types it is that the values of a field have to be of.
+    pub wanted: Option<u32>,
 }
 
 /// What a member is. Methods are numbers of functions.
@@ -319,17 +345,85 @@ pub(crate) enum Planned {
     Method(u32),
     Get(u32),
     Set(u32),
-    /// A method that has to be there, and how many arguments it is sure to get.
-    Required(usize),
+    /// A method that has to be there. The function only says how it is called.
+    Required(u32),
 }
 
 impl Planned {
     fn function(self) -> Option<u32> {
         match self {
-            Planned::Method(index) | Planned::Get(index) | Planned::Set(index) => Some(index),
+            Planned::Method(index)
+            | Planned::Get(index)
+            | Planned::Set(index)
+            | Planned::Required(index) => Some(index),
             _ => None,
         }
     }
+}
+
+/// A type, as a function or a class names it.
+pub(crate) struct TypePlan {
+    /// The kinds of value that fit, whatever else there is to know about them.
+    pub kinds: Kinds,
+    pub written: Type,
+    /// Those of the names that stand for classes and the like, and where that is found.
+    pub classes: Vec<(Symbol, Wanted)>,
+    pub met: Met,
+}
+
+/// What the last instance was that fitted a type.
+#[derive(Default)]
+pub(crate) struct Met {
+    pub class: Cell<Option<Gc<Class>>>,
+    /// What the name that it fitted stood for, and which place that is of a file.
+    pub known: Cell<Option<Gc<Class>>>,
+    pub place: Cell<u32>,
+}
+
+/// Where a function finds what a name in a type stands for.
+#[derive(Clone, Copy)]
+pub(crate) enum Wanted {
+    Global(u32),
+    /// Shared by a function around it.
+    Upvalue(u16),
+    /// Something that needs no import.
+    Known(Value),
+}
+
+/// What a type is about.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Subject {
+    /// An argument, by its number.
+    Argument(u16),
+    /// What a parameter is when no argument is given.
+    Default(u16),
+    /// Any of the arguments that `...rest` gathers.
+    Rest(u16),
+    /// What the function gives back.
+    Answer,
+    /// That it gives something back at all.
+    End,
+}
+
+/// A parameter, as a function declares it.
+pub(crate) struct Given {
+    pub name: Symbol,
+    /// Which of the chunk's types it has.
+    pub wanted: Option<u32>,
+    pub is_optional: bool,
+    /// What it is without an argument, unless that has to be worked out. No value
+    /// that is written out is ever freed.
+    pub default: Option<Value>,
+}
+
+/// A check of a type.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Check {
+    pub subject: Subject,
+    /// The name of a parameter.
+    pub name: Symbol,
+    /// Which of the chunk's types it is.
+    pub plan: u32,
 }
 
 /// What an import asks for.
@@ -351,6 +445,12 @@ pub(crate) enum Shared {
 }
 
 impl Chunk {
+    /// What the instruction at a place checks a type for.
+    pub fn check_at(&self, at: u32) -> Option<Check> {
+        let found = self.checks.binary_search_by_key(&at, |check| check.0).ok()?;
+        Some(self.checks[found].1)
+    }
+
     /// Checks everything the machine takes for granted: that every register,
     /// constant and name is there, that jumps land on instructions, and that
     /// the code cannot run off its end. `globals` is how many names the file has.
@@ -416,7 +516,8 @@ impl Chunk {
                         return wrong(at, "no such register");
                     }
                     let methods = plan.members.iter().filter_map(|member| member.what.function());
-                    let mut functions = methods.chain(plan.initializer).chain(plan.statics);
+                    let mut functions =
+                        methods.chain(plan.initializer).chain(plan.statics).chain(plan.types);
                     if functions.any(|index| index as usize >= self.functions.len()) {
                         return wrong(at, "no such function");
                     }
@@ -431,6 +532,20 @@ impl Chunk {
                 }
                 Op::Fail(index) if index as usize >= self.failures.len() => {
                     return wrong(at, "no such failure");
+                }
+                Op::ExpectType(_, index) | Op::ExpectAll(_, index) | Op::ReturnType(_, index)
+                    if index as usize >= self.types.len() =>
+                {
+                    return wrong(at, "no such type");
+                }
+                Op::Expect(..)
+                | Op::ExpectType(..)
+                | Op::ExpectAll(..)
+                | Op::ReturnKind(..)
+                | Op::ReturnType(..)
+                    if self.check_at(at as u32).is_none() =>
+                {
+                    return wrong(at, "nobody knows what it checks");
                 }
                 _ => {}
             }
@@ -522,6 +637,9 @@ impl Op {
             | Op::Step(a, _)
             | Op::Map(a)
             | Op::ExpectMap(a)
+            | Op::Expect(a, _)
+            | Op::ExpectType(a, _)
+            | Op::ExpectAll(a, _)
             | Op::Function(a, _) => registers[0].0 = a,
             Op::Constant(a, index) => {
                 registers[0].0 = a;
@@ -664,7 +782,11 @@ impl Op {
             Op::Class(a, _) | Op::Super(a) | Op::Import(a, _) | Op::Imported(a, _) => {
                 registers[0].0 = a
             }
-            Op::Return(a) | Op::Answer(a) | Op::Throw(a) => {
+            Op::Return(a)
+            | Op::ReturnKind(a, _)
+            | Op::ReturnType(a, _)
+            | Op::Answer(a)
+            | Op::Throw(a) => {
                 registers[0].0 = a;
                 operands.next = Follow::Nothing;
             }

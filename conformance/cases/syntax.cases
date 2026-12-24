@@ -361,7 +361,7 @@ let result = (trait Foo {
 	});
 console.log(type(result), result);
 --- out
-trait trait
+trait trait Foo
 
 === new-expression-1 [L37]
 new Person();
@@ -413,7 +413,7 @@ let result = (class Person {
 });
 console.log(type(result), result);
 --- out
-class class
+class class Person
 
 === super-expression
 super.greet();

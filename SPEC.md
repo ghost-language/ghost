@@ -143,7 +143,6 @@ the version's release notes"). Concretely, 1.0 means:
 
 Explicitly out of scope, so they are not mistaken for gaps:
 
-- **Static typing or type annotations.** Ghost is dynamically typed throughout.
 - **A package manager or module registry, for 1.0.** `import` resolves either
   a `.gs` file on disk next to the importing file, or a standard library
   name behind the `ghost:` scheme (§8.9); there is no remote fetch, no
@@ -157,9 +156,10 @@ Explicitly out of scope, so they are not mistaken for gaps:
   the Go host calling into Ghost from multiple goroutines (`http.handle` is
   the one built-in example) — Ghost code itself is single-threaded per call.
 
-`try`, `catch` and `throw` used to be first on this list and are in the language now
-(§8.11). Types and concurrency are reversed too and still to be built (`RUST.md` D24
-and D19).
+`try`, `catch` and `throw` used to be on this list and are in the language now (§8.11), and
+so are types (§8.7), which stay optional and hold while the program runs. Concurrency is
+reversed too and still to be built (`RUST.md` D19).
+
 These are choices, not promises. Until `1.0.0` any of them can be reopened, here
 or in §14, however firmly it is worded (`RUST.md` D14).
 
@@ -500,7 +500,7 @@ apart a value of another sort is a type error. There is no chained assignment
 | Assignment | `=` | Also declares. Valid targets: a bare identifier, an index expression (`list[0] =`, `map["k"] =`), or a property expression (`instance.field =`, `map.key =`). |
 | Compound assignment | `+= -= *= /=` | **No `%=`.** Desugars to `target = target OP value`. |
 | Increment/decrement | `++ --` | Postfix only (`x++`, not `++x`); operates on a variable, an index, or a property holding a number, mutating the target and evaluating to its value *before* the change — `list[i++]` reads index `i` and then advances it, `while (j++ < n)` tests the old `j`, matching C/JS postfix semantics. |
-| Indexing | `a[b]` | Lists (integer index), maps (a string, number, boolean, date or case of an enum), strings (integer index, returns a one-character string). Out-of-range list/string indices and missing map keys all answer `null` rather than erroring — contrast with `list.slice()`, which errors (see §13.6). |
+| Indexing | `a[b]` | Lists (integer index), maps (a string, number, boolean, date, class, trait, interface, enum or case of an enum), strings (integer index, returns a one-character string). Out-of-range list/string indices and missing map keys all answer `null` rather than erroring — contrast with `list.slice()`, which errors (see §13.6). |
 | Member access | `a.b`, `a.b()` | Property read/assignment vs. method call, disambiguated by whether `(` follows. |
 
 **List broadcasting** (`object.Broadcast`, `object/broadcast.go`) is the same
@@ -640,6 +640,33 @@ button.onClick = () => this.open = true;
   `{ ...a, b: 1 }`, it has to be a map, and of two entries with one key the later
   counts (only in Rust). Written anywhere else (`x = ...list`), `...` is a syntax
   error rather than a value.
+- **Types** (only in Rust) stand after a `:`, after a parameter, after the brackets for
+  what the function gives back, and after a field (§8.8). Each is optional, and what has
+  none takes any value.
+
+  ```ghost
+  function aim(at: Enemy, power: number = 1, ...tags: string): boolean { … }
+  let half = (n: number): number => n / 2;
+  ```
+
+  A type is one name or several with `|` between them, and a `?` after the last lets it be
+  `null` as well. The names are `null` (only alone), `boolean`, `number`, `string`, `list`,
+  `map`, `function`, `date` and `duration`, which always mean what `type()` calls that, and
+  otherwise classes, traits, interfaces and enums, which a value fits if `is` says so. Names
+  are looked up when the function is called, so a class may be declared further down. One
+  that nothing declares is a `Name` fault before the program runs. There are no types with
+  parts, such as a list of numbers, and none for `let` and `const`.
+  - An argument is checked when the function is called, defaults where they are worked
+    out, and each argument of a rest parameter by itself. The type of a pattern is that of
+    the whole argument. A `Type` fault points at the call.
+  - What is given back is checked by `return`. A function that gets to its end gives back
+    `null`, which its type has to allow. Constructors and setters have no type.
+  - Nothing is converted. A parameter with a `?` still has to be given, unless it has a
+    default.
+  - A default that can never fit is reported before the program runs, and so is a first
+    value of a field.
+
+  `docs/types.md` is the page for the documentation site.
 - User-defined functions and methods get the same **missing-argument
   checking** every library function already has (§14 decision 1, revised): a
   call that leaves a required parameter unbound is an `Argument` fault
@@ -726,6 +753,17 @@ new Dog("Rex") is Drawable; // true
 
 Reading or assigning any other name is a `Property` fault. For names that are only
 known at run time there are maps.
+
+**Types.** A field, a parameter and what a method gives back can have a type (§8.7).
+
+- `health: number = 100;` holds for every assignment, whoever makes it. Without a value,
+  one that cannot be `null` has to be assigned by the constructor whichever way that goes,
+  and it cannot be static or in a trait. A parameter that becomes a field gives it its type.
+- A method that takes the place of another, or does what an interface or an abstract class
+  asks, may take more than that and give back less, not the other way round. A field keeps
+  the type it has in a parent or trait, except that a `readonly` one may be narrower. What
+  has no type goes with everything. Anything else is a `Type` fault where the class is
+  declared.
 
 **Members.**
 
@@ -1610,6 +1648,21 @@ Import: `import { test, fails } from "ghost:test"` (§8.9). Only in Rust.
 |---|---|---|
 | `test(name, function)` | 2 | Calls the function there and then. Under `ghost test` (§10.1) a failure is noted and the program goes on; otherwise it fails as any call does. A test inside another is a `Value` error. |
 | `fails(function)` | 1 | Calls the function and answers the `Error` it failed with. An assertion error if it did not fail. |
+
+### 9.14 `reflect`
+
+Import: `import "ghost:reflect"` (§8.9). Only in Rust. What functions and classes declare.
+A type is told by two entries of a map: **`types`**, a list with a string for each kind of
+value (`"number"`) and the class, trait, interface or enum itself for each of those, empty if
+there is no type, and **`nullable`**, whether it takes `null`.
+
+| Method/Property | Arity | Behavior |
+|---|---|---|
+| `members(class)` | 1 | A list with a map for each member of a class, trait, interface or enum, and of everything a class is built on, first the oldest. Each has `name`, `kind` (`"field"`, `"method"`, `"getter"`, `"setter"` or `"case"`), `static`, `private`, `readonly`, `abstract`, and its type, which for a method is what it gives back. A method also has `parameters`. A getter and setter with one name are one getter. The constructor is not among them. |
+| `parameters(function)` | 1 | A list with a map for each parameter of a function, or of the constructor that `new` calls for a class: `name` (`null` for a pattern), its type, `optional`, `rest`, and `default` if that is written out. |
+| `result(function)` | 1 | The type of what a function gives back. |
+
+Functions that are part of Ghost say nothing about themselves: they are an `Argument` error.
 
 ---
 

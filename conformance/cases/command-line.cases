@@ -335,8 +335,8 @@ if (defined == 7) { "yes" }
 Ghost (<version>)
 Press Ctrl + C to exit
 
->> class
->> class
+>> class Animal
+>> class Dog
 >> >> ... woof
 >> function
 >> >> 7

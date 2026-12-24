@@ -6,7 +6,7 @@ use crate::source::Span;
 use crate::token::TokenKind;
 use crate::tree::{
     Block, Class, Enum, ExprId, ExprKind, Function, Interface, Member, MemberKind, Name, Parameter,
-    Sort, Stmt, Trait, UnaryOp,
+    Sort, Stmt, Trait, Type, UnaryOp,
 };
 
 /// What to do about two kinds of member with one name.
@@ -56,21 +56,28 @@ impl Parser<'_> {
             return None;
         }
         let (parameters, rest) = self.parameters(None)?;
+        let gives = self.result_type();
         if !self.expect(TokenKind::LeftBrace) {
             return None;
         }
-        Some(Function { name, parameters, rest, body: self.function_body() })
+        Some(Function { name, parameters, rest, gives, body: self.function_body() })
     }
 
     /// `x => …`, starting on the `x`.
     pub(super) fn arrow_of_one(&mut self) -> ExprId {
         let name = self.name();
-        self.arrow(name.span.start, vec![Parameter::plain(name)], false)
+        self.arrow(name.span.start, vec![Parameter::plain(name)], false, None)
     }
 
     /// Reads the rest of a short function, whose `=>` comes next. What follows is an
     /// expression to return, an assignment, or a block like that of any function.
-    pub(super) fn arrow(&mut self, start: u32, parameters: Vec<Parameter>, rest: bool) -> ExprId {
+    pub(super) fn arrow(
+        &mut self,
+        start: u32,
+        parameters: Vec<Parameter>,
+        rest: bool,
+        gives: Option<Type>,
+    ) -> ExprId {
         self.advance();
         let span = self.current.span;
         self.advance();
@@ -97,7 +104,7 @@ impl Parser<'_> {
             let span = Span { start, end: self.current.span.end };
             Block { statements: vec![statement], span }
         };
-        let function = Function { name: None, parameters, rest, body };
+        let function = Function { name: None, parameters, rest, gives, body };
         let arrow = self.add(ExprKind::Function(Box::new(function)), span);
         self.expressions[arrow.0 as usize].whole.start = start;
         self.after_arrow = Some(arrow);
@@ -184,6 +191,14 @@ impl Parser<'_> {
             }
             self.advance();
 
+            if self.at(TokenKind::Question) && self.next_is(TokenKind::Colon) {
+                self.question_before_type(name)?;
+            }
+            if self.at(TokenKind::Colon) && !self.older {
+                self.advance();
+                parameter.wanted = Some(self.type_here()?);
+                self.advance();
+            }
             if self.at(TokenKind::Equal) {
                 if rest {
                     self.report(self.current.span, "a rest parameter can't have a default value");
@@ -194,15 +209,20 @@ impl Parser<'_> {
                 self.advance();
             }
             parameter.is_field = words.is_any() && fields.is_some();
-            let is_field = parameter.is_field;
-            parameters.push(parameter);
-            if let Some(fields) = fields.as_mut().filter(|_| is_field) {
-                fields.push(words.member(MemberKind::Given(name)));
+            if let Some(fields) = fields.as_mut().filter(|_| parameter.is_field) {
+                let wanted = parameter.wanted.clone();
+                fields.push(Member { wanted, ..words.member(MemberKind::Given(name)) });
             }
+            parameters.push(parameter);
 
+            let is_type = !self.older && self.is_type_name(name);
             match self.current.kind {
                 TokenKind::Comma => self.advance(),
                 TokenKind::RightParen | TokenKind::EndOfFile => {}
+                TokenKind::Name if is_type => {
+                    self.type_before_name(name);
+                    return None;
+                }
                 _ => {
                     self.expected("`,` or `)` after a parameter", self.current);
                     // Only the comma was forgotten.
@@ -353,6 +373,7 @@ impl Parser<'_> {
             self.advance();
         }
         self.add_from_constructor(&mut members, given, assigned);
+        self.check_first_values(sort, &members);
         Some(members)
     }
 
@@ -432,7 +453,13 @@ impl Parser<'_> {
             }
             known.push((name.symbol, key, value.is_some()));
             let kind = MemberKind::Case { name, value };
-            members.push(Member { kind, private: false, is_static: true, readonly: true });
+            members.push(Member {
+                kind,
+                private: false,
+                is_static: true,
+                readonly: true,
+                wanted: None,
+            });
             self.advance();
             if self.at(Comma) {
                 starts_a_line = self.next_starts_a_line();
@@ -552,7 +579,7 @@ impl Parser<'_> {
         given: &mut Vec<Member>,
         assigned: &mut Vec<Name>,
     ) -> Option<Member> {
-        use TokenKind::{Equal, Function, LeftParen, RightBrace, Semicolon, Use};
+        use TokenKind::{Colon, Equal, Function, LeftParen, Question, RightBrace, Semicolon, Use};
         const MEMBER: &str = "a field, a method or `use`";
         let words = self.modifiers();
         self.check_words_before(sort, &words);
@@ -584,7 +611,9 @@ impl Parser<'_> {
                 let name = self.name();
                 self.method(sort, of, name, &words, given, assigned)
             }
-            _ if named && !self.older && ends || named && self.next_is(Equal) => {
+            _ if named && !self.older && (ends || matches!(self.next.kind, Colon | Question))
+                || named && self.next_is(Equal) =>
+            {
                 if reserved {
                     self.report_reserved(MEMBER);
                 }
@@ -653,8 +682,11 @@ impl Parser<'_> {
     ) -> Option<Member> {
         let is_constructor = name.symbol == Symbol::CONSTRUCTOR;
         let (parameters, rest) = self.method_heading(name, words, given)?;
+        let gives = self.method_result(is_constructor, words);
         if self.next_is(TokenKind::Semicolon) && !self.older {
-            return Some(self.method_without_body(sort, of, name, words, parameters, rest));
+            let body = Block::default();
+            let function = Function { name: Some(name), parameters, rest, gives, body };
+            return Some(self.method_without_body(sort, of, name, words, function));
         }
         if !self.expect(TokenKind::LeftBrace) {
             return None;
@@ -674,7 +706,7 @@ impl Parser<'_> {
             self.report(name.span, format!("an interface can't give `{text}` a body")).help =
                 Some("end it with `;`, or write a trait to share code".into());
         }
-        let function = Function { name: Some(name), parameters, rest, body };
+        let function = Function { name: Some(name), parameters, rest, gives, body };
         Some(words.member(match words.accessor {
             Some(Name { symbol: Symbol::GET, .. }) => MemberKind::Get(function),
             Some(_) => MemberKind::Set(function),
@@ -719,11 +751,10 @@ impl Parser<'_> {
         of: Name,
         name: Name,
         words: &Words,
-        parameters: Vec<Parameter>,
-        rest: bool,
+        mut function: Function,
     ) -> Member {
         let end = self.next.span.start as usize;
-        let body = Block { span: Span::new(end, end), ..Block::default() };
+        function.body.span = Span::new(end, end);
         self.advance();
         let (of, text) = (self.text(of.symbol), self.text(name.symbol));
         let (problem, help) = if name.symbol == Symbol::CONSTRUCTOR {
@@ -741,11 +772,10 @@ impl Parser<'_> {
             let help = format!("give it one, or write `abstract class {of}`");
             (format!("`{text}` has no body, and `{of}` is not abstract"), Some(help))
         } else {
-            let function = Function { name: Some(name), parameters, rest, body };
             return words.member(MemberKind::Required(function));
         };
         self.report(name.span, problem).help = help;
-        words.member(MemberKind::Required(Function { name: Some(name), parameters, rest, body }))
+        words.member(MemberKind::Required(function))
     }
 
     /// Reads the rest of a field, starting on its name.
@@ -755,6 +785,16 @@ impl Parser<'_> {
                 Some("a trait or an abstract class can have fields".into());
         }
         let mut value = None;
+        let mut wanted = None;
+        if self.next_is(TokenKind::Question) {
+            self.advance();
+            self.question_before_type(name)?;
+        }
+        if self.next_is(TokenKind::Colon) {
+            self.advance();
+            self.advance();
+            wanted = Some(self.type_here()?);
+        }
         let has_value = self.next_is(TokenKind::Equal);
         if has_value {
             self.advance();
@@ -771,7 +811,7 @@ impl Parser<'_> {
             value = Some(self.expression(Level::Lowest));
         }
         self.end_member();
-        Some(words.member(MemberKind::Field { name, value }))
+        Some(Member { wanted, ..words.member(MemberKind::Field { name, value }) })
     }
 
     /// Takes the `;` after a member that is not a method, or reports that there is
@@ -940,13 +980,13 @@ fn sort_of(kind: &MemberKind) -> &'static str {
 
 /// The words written before a member.
 #[derive(Default)]
-struct Words {
+pub(super) struct Words {
     public: Option<Name>,
     private: Option<Name>,
     is_static: Option<Name>,
     readonly: Option<Name>,
     /// `get` or `set`.
-    accessor: Option<Name>,
+    pub accessor: Option<Name>,
 }
 
 impl Words {
@@ -964,6 +1004,7 @@ impl Words {
             private: self.private.is_some(),
             is_static: self.is_static.is_some(),
             readonly: self.readonly.is_some(),
+            wanted: None,
         }
     }
 }

@@ -6,7 +6,7 @@
 use super::{Machine, not_callable};
 use crate::bytecode::{ClassPlan, Planned, Reg};
 use crate::class::{
-    Body, By, CASE_NAME, CASE_VALUE, Class, Declared, Member, Promise, Site, Static, What,
+    Body, By, CASE_NAME, CASE_VALUE, Class, Declared, Member, Promise, Site, Static, Typed, What,
 };
 use crate::display;
 use crate::fault::{Fault, Kind, Label, Origin, Part};
@@ -40,15 +40,15 @@ enum Wish {
 }
 
 /// A class being made.
-struct Making {
-    name: Name,
-    source: Option<SourceId>,
-    members: Symbols<Member>,
+pub(super) struct Making {
+    pub(super) name: Name,
+    pub(super) source: Option<SourceId>,
+    pub(super) members: Symbols<Member>,
     statics: Symbols<Member>,
     template: Vec<Value>,
     initializers: Vec<Gc<Function>>,
     promises: Vec<Promise>,
-    kinds: Vec<Gc<Body>>,
+    pub(super) kinds: Vec<Gc<Body>>,
 }
 
 impl Machine {
@@ -117,7 +117,8 @@ impl Machine {
         if plan.sort == Sort::Enum {
             for (name, place) in [(Symbol::NAME, CASE_NAME), (Symbol::VALUE, CASE_VALUE)] {
                 let by = By { body, private: false };
-                making.members.insert(name, Member::Field { place, readonly: true, by });
+                let field = Member::Field { place, readonly: true, by, wanted: None };
+                making.members.insert(name, field);
                 making.template.push(Value::Null);
             }
         }
@@ -271,11 +272,12 @@ impl Machine {
                 Planned::Method(index) => What::Method(make(index)),
                 Planned::Get(index) => What::Get(make(index)),
                 Planned::Set(index) => What::Set(make(index)),
-                Planned::Required(arguments) => What::Required(arguments),
+                Planned::Required(index) => What::Required(make(index)),
             },
             private: member.private,
             is_static: member.is_static,
             readonly: member.readonly,
+            wanted: member.wanted,
         });
         let members = members.collect();
         Body {
@@ -284,6 +286,7 @@ impl Machine {
             interfaces,
             initializer: plan.initializer.map(&mut make),
             statics: plan.statics.map(&mut make),
+            types: plan.types.map(&mut make),
             name: self.names.shared(plan.name.symbol),
             at: around.chunk.source.map(|source| Position { source, span: plan.whole }),
         }
@@ -528,6 +531,11 @@ impl Machine {
                 (class, class.statics.get(&site.name).copied())
             }
             Value::Instance(instance) => {
+                if let Some((place, wanted)) = site.typed(instance.class) {
+                    self.check_field(site.name, wanted, value)?;
+                    instance.set(&mut self.heap, place, value);
+                    return Ok(false);
+                }
                 if let Some(setter) = site.accessor(instance.class) {
                     return self.enter_accessor(setter, object, Some(value));
                 }
@@ -543,15 +551,24 @@ impl Machine {
                 }
                 return self.enter_accessor(setter, object, Some(value));
             }
-            Some(Member::Field { place, .. }) => {
+            Some(Member::Field { place, wanted, .. }) => {
                 let Value::Instance(instance) = object else {
                     unreachable!("a class only has static ones")
                 };
-                site.found_field(class, place);
+                if let Some(wanted) = wanted {
+                    self.check_field(site.name, wanted, value)?;
+                    site.found_typed(class, place, wanted);
+                } else {
+                    site.found_field(class, place);
+                }
                 instance.set(&mut self.heap, place, value);
             }
-            Some(Member::Static { cell, .. }) => {
-                site.found_on_class(class, Static::Field(cell));
+            Some(Member::Static { cell, wanted, .. }) => {
+                // One with a type is looked up every time.
+                match wanted {
+                    Some(wanted) => self.check_field(site.name, wanted, value)?,
+                    None => site.found_on_class(class, Static::Field(cell)),
+                }
                 self.heap.assign(&cell, value);
             }
             _ => unreachable!("nothing else can be assigned to"),
@@ -948,6 +965,9 @@ impl Making {
         for declared in &body.members {
             let What::Field(known) = declared.what else { continue };
             self.member(machine, declared, body, None, used_as)?;
+            if let (Some(known), None) = (known, declared.wanted) {
+                self.check_first(machine, declared, known, used_as)?;
+            }
             if let (Some(Member::Field { place, .. }), Some(known), true, false) =
                 (self.members.get(&declared.name), known, all_known, declared.is_static)
             {
@@ -979,10 +999,11 @@ impl Making {
             self.check_replaced(machine, declared, known, body, used_as)?;
         }
         let by = By { body, private };
+        let wanted = declared.wanted.zip(body.types).map(|(plan, types)| Typed { types, plan });
         let made = match (declared.what, function) {
             (What::Assigned, _) if known.is_some() => return Ok(()),
-            (What::Required(arguments), _) => {
-                self.promises.push(Promise { name, arguments, by: body });
+            (What::Required(function), _) => {
+                self.promises.push(Promise { name, function, by: body });
                 return Ok(());
             }
             (What::Field(_) | What::Case(_), _) if is_static => match known {
@@ -990,18 +1011,19 @@ impl Making {
                 Some(known @ Member::Static { .. }) if known.by().body == body => return Ok(()),
                 _ => {
                     let cell = machine.heap.add(Cell::new(Value::Null));
-                    Member::Static { cell, readonly, by }
+                    Member::Static { cell, readonly, by, wanted }
                 }
             },
             (What::Field(_) | What::Assigned, _) => {
-                let place = match known {
-                    Some(Member::Field { place, .. }) => place,
+                let (place, inherited) = match known {
+                    Some(Member::Field { place, wanted, .. }) => (place, wanted),
                     _ => {
                         self.template.push(Value::Null);
-                        self.template.len() as u32 - 1
+                        (self.template.len() as u32 - 1, None)
                     }
                 };
-                Member::Field { place, readonly, by }
+                // Code that knows the parent counts on its type.
+                Member::Field { place, readonly, by, wanted: wanted.or(inherited) }
             }
             (What::Method(_), Some(function)) => Member::Method { function, by },
             // The other half can come from somewhere else.
@@ -1077,6 +1099,11 @@ impl Making {
             };
             return report(message, help);
         }
+        if let Some((message, span)) = self.changed_type(machine, declared, known, body, by, text) {
+            let fault =
+                machine.with_declaration(Fault::new(Kind::Type, message), by, declared.name);
+            return Err(placed(fault, self.source, used_as.map_or(span, |name| name.span)));
+        }
         if declared.private {
             let place = if used_as.is_some() { format!("on `{this}`") } else { "here".into() };
             let message =
@@ -1097,8 +1124,8 @@ impl Making {
             waiting.extend(body.interfaces.iter().rev());
             if body.sort == Sort::Interface {
                 self.promises.extend(body.members.iter().filter_map(|member| {
-                    let What::Required(arguments) = member.what else { return None };
-                    Some(Promise { name: member.name, arguments, by: body })
+                    let What::Required(function) = member.what else { return None };
+                    Some(Promise { name: member.name, function, by: body })
                 }));
             }
         }
@@ -1138,8 +1165,8 @@ impl Making {
                         )));
                     }
                     let needed = function.chunk.required;
-                    if needed > promise.arguments {
-                        let given = promise.arguments;
+                    let given = promise.function.chunk.required;
+                    if needed > given {
                         let enough = match given {
                             0 => "it needs none".into(),
                             1 => "1 is enough".into(),
@@ -1153,6 +1180,12 @@ impl Making {
                         fault.help =
                             Some("give the rest a value to start with, as in `x = 0`".into());
                         return Err(fault);
+                    }
+                    let (own, promised) = (*function, promise.function);
+                    if let Some((message, _)) =
+                        self.changed_types(machine, own, promised, owner, &format!("{text}()"))
+                    {
+                        return Err(report(message));
                     }
                 }
                 Some(other) => {
@@ -1208,7 +1241,7 @@ fn listed(parts: &[String]) -> String {
     }
 }
 
-fn placed(mut fault: Fault, source: Option<SourceId>, span: Span) -> Box<Fault> {
+pub(super) fn placed(mut fault: Fault, source: Option<SourceId>, span: Span) -> Box<Fault> {
     fault.position = source.map(|source| Position { source, span });
     Box::new(fault)
 }

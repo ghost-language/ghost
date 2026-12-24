@@ -47,6 +47,16 @@ known! {
     FROM "from" 21
     // An argument that is taken apart. No program can have a name like it.
     ARGUMENT "(argument)" 22
+    // The types that are no classes.
+    NULL "null" 23
+    BOOLEAN "boolean" 24
+    NUMBER "number" 25
+    STRING "string" 26
+    LIST "list" 27
+    MAP "map" 28
+    FUNCTION "function" 29
+    DATE "date" 30
+    DURATION "duration" 31
 }
 
 impl Symbol {

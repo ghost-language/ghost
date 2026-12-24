@@ -75,6 +75,8 @@ fn explain_with<'a>(fault: &mut Fault, sources: &'a Sources, last: &mut Option<P
         values.retain(|held| !program.is_literal(held.code));
     }
     let is_asserted = clues.iter().any(|clue| matches!(clue, Clue::Asserted(_)));
+    // `new Enemy()` says well enough what it is.
+    values.retain(|held| !program.is_made(held.code));
     // Two values are only worth pointing out if the code does not say them itself.
     if !values.iter().all(|held| program.is_literal(held.code)) {
         fault.fix = fault.fix.take().or_else(|| program.template(position.span, &values));
@@ -92,7 +94,7 @@ fn explain_with<'a>(fault: &mut Fault, sources: &'a Sources, last: &mut Option<P
     else {
         return;
     };
-    fault.origin = program.origin(null.code, fault);
+    fault.origin = program.origin(null.code, fault).or(fault.origin.take());
     let written = null.code.span.of(program.text);
     if let (Some(consequence), true) = (so, is_path(written) && written != "null") {
         fault.message = format!("`{written}` is null, so {consequence}");
@@ -249,6 +251,11 @@ impl<'a> Program<'a> {
                     value,
                     ..
                 } if *span == at && part == Part::Operand => Some(whole(*value)),
+                Stmt::Assign { target: Target::Place(place), value, .. }
+                    if part == Part::Assigned =>
+                {
+                    self.part_of_place(place, at, Part::Object).map(|_| whole(*value))
+                }
                 Stmt::Assign { target: Target::Place(place), .. }
                 | Stmt::Compound { target: place, .. } => {
                     self.part_of_place(place, at, part).map(whole)
@@ -302,6 +309,7 @@ impl<'a> Program<'a> {
                 }
             }
             (ExprKind::New { class, .. }, Part::Callee) if here => Some(*class),
+            (ExprKind::New { arguments, .. }, Part::Argument(_)) if here => argument(arguments),
             (ExprKind::Step { target, .. }, _) => self.part_of_place(target, at, part),
             _ => None,
         }
@@ -336,6 +344,14 @@ impl<'a> Program<'a> {
                 | ExprKind::Map(_)
                 | ExprKind::Function(_)
         )
+    }
+
+    /// Whether some code makes an instance of a class with a name.
+    fn is_made(&self, code: Code) -> bool {
+        let Some(ExprKind::New { class, .. }) = code.id.map(|id| &self.tree[id].kind) else {
+            return false;
+        };
+        matches!(self.tree[*class].kind, ExprKind::Name(_))
     }
 
     // Assertions

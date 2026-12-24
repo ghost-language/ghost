@@ -8,8 +8,9 @@
 //! A `span` is what a report about the node underlines, which is not always the
 //! whole of it: for an operator it is the operator.
 
-use crate::names::Symbol;
+use crate::names::{Names, Symbol};
 use crate::source::{SourceId, Span};
+use crate::value::Kinds;
 use std::ops::Index;
 
 /// A program that was read without a fault.
@@ -485,6 +486,8 @@ pub struct Function {
     pub parameters: Vec<Parameter>,
     /// Whether the last parameter is `...rest`.
     pub rest: bool,
+    /// What it gives back, if that is written.
+    pub gives: Option<Type>,
     /// What it runs.
     pub body: Block,
 }
@@ -496,6 +499,9 @@ pub struct Parameter {
     pub name: Name,
     /// What it is taken apart into. Then `name` is not a name of the program.
     pub pattern: Option<Target>,
+    /// What an argument has to be, if that is written. For `...rest` it is about each
+    /// of them.
+    pub wanted: Option<Type>,
     /// What it is when no argument is given.
     pub default: Option<ExprId>,
     /// Whether it is also a field, as in `constructor(public x)`. The class has a
@@ -506,12 +512,78 @@ pub struct Parameter {
 impl Parameter {
     /// One that is only a name.
     pub(crate) fn plain(name: Name) -> Parameter {
-        Parameter { name, pattern: None, default: None, is_field: false }
+        Parameter { name, pattern: None, wanted: None, default: None, is_field: false }
     }
 
     /// The names it gives the function.
     pub fn names(&self) -> Vec<Name> {
         self.pattern.as_ref().map_or_else(|| vec![self.name], Target::names)
+    }
+}
+
+/// What a value has to be, as in `target: Enemy?` or `label: number | string`.
+#[derive(Clone, Debug)]
+pub struct Type {
+    /// Everything it can be. `null` is only there by itself.
+    pub names: Vec<Name>,
+    /// Whether it can be null as well, which is written with a `?`.
+    pub or_null: bool,
+    /// All of it.
+    pub span: Span,
+}
+
+impl Type {
+    /// Whether null is one of the things it can be.
+    pub(crate) fn takes_null(&self) -> bool {
+        self.or_null || self.names.iter().any(|name| name.symbol == Symbol::NULL)
+    }
+
+    /// What it is, as a sentence says it: `a number or a string`.
+    pub(crate) fn said(&self, names: &Names) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        for name in &self.names {
+            let text = names.text(name.symbol);
+            let article = if text.starts_with(['A', 'E', 'I', 'O', 'U']) { "an" } else { "a" };
+            parts.push(match Kinds::named(name.symbol) {
+                Some(Kinds::NULL) => text.into(),
+                Some(_) => format!("a {text}"),
+                None => format!("{article} `{text}`"),
+            });
+        }
+        if self.or_null {
+            parts.push("null".into());
+        }
+        let last = parts.pop().unwrap_or_default();
+        if parts.is_empty() { last } else { format!("{} or {last}", parts.join(", ")) }
+    }
+}
+
+impl Tree {
+    /// The names in all the types that a program names, as far as they are no kinds.
+    pub(crate) fn type_names(&self) -> Vec<Symbol> {
+        let mut types: Vec<&Type> = Vec::new();
+        for (function, _) in self.functions() {
+            types.extend(function.parameters.iter().filter_map(|given| given.wanted.as_ref()));
+            types.extend(&function.gives);
+        }
+        for expression in &self.expressions {
+            let members = match &expression.kind {
+                ExprKind::Class(class) => &class.members,
+                ExprKind::Trait(declared) => &declared.members,
+                ExprKind::Interface(declared) => &declared.members,
+                ExprKind::Enum(declared) => &declared.members,
+                _ => continue,
+            };
+            types.extend(members.iter().filter_map(|member| member.wanted.as_ref()));
+            for member in members {
+                if let MemberKind::Required(function) = &member.kind {
+                    types.extend(function.parameters.iter().filter_map(|p| p.wanted.as_ref()));
+                    types.extend(&function.gives);
+                }
+            }
+        }
+        let names = types.into_iter().flat_map(|wanted| &wanted.names).map(|name| name.symbol);
+        names.filter(|name| Kinds::named(*name).is_none()).collect()
     }
 }
 
@@ -584,6 +656,8 @@ pub struct Member {
     pub is_static: bool,
     /// Whether it is a field that keeps its first value.
     pub readonly: bool,
+    /// What the values of a field have to be, if that is written.
+    pub wanted: Option<Type>,
 }
 
 /// The kinds of member.

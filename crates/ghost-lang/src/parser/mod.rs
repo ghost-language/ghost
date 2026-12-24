@@ -9,6 +9,7 @@ mod control;
 mod declaration;
 mod expression;
 mod import;
+mod types;
 
 use crate::fault::{Fault, Kind};
 use crate::names::{Names, Symbol};
@@ -56,6 +57,8 @@ pub(crate) struct Notes {
     pub statements: Vec<u32>,
     /// Where each `{` is that such things stand in.
     pub blocks: Vec<u32>,
+    /// Where each `?` is that belongs to a type.
+    pub nullable: Vec<u32>,
 }
 
 /// Reads a source, and notes how it is written.
@@ -135,6 +138,8 @@ struct Parser<'a> {
     gives_value: bool,
     /// How many missing `;` were reported.
     unended_count: usize,
+    /// Whether a `:` has to come after the expression being read.
+    before_colon: bool,
 }
 
 /// How many missing `;` are reported. A program without any has one mistake, not
@@ -166,6 +171,7 @@ impl<'a> Parser<'a> {
             is_statement: false,
             gives_value: false,
             unended_count: 0,
+            before_colon: false,
         }
     }
 
@@ -400,6 +406,7 @@ impl<'a> Parser<'a> {
     fn block(&mut self) -> Block {
         let open = self.current.span;
         let mut block = Block { span: open, ..Block::default() };
+        let before_colon = std::mem::take(&mut self.before_colon);
         self.notes.blocks.push(open.start);
         self.blocks += 1;
         if self.enter() {
@@ -414,6 +421,7 @@ impl<'a> Parser<'a> {
         block.span.end = self.current.span.end;
         self.leave();
         self.blocks -= 1;
+        self.before_colon = before_colon;
         block
     }
 
@@ -541,6 +549,7 @@ impl<'a> Parser<'a> {
                 None => return nothing(self),
             }
         };
+        self.check_no_type();
         if self.next_is(TokenKind::Equal) {
             self.advance();
             self.advance();

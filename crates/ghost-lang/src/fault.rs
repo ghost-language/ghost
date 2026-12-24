@@ -193,6 +193,8 @@ pub(crate) enum Part {
     /// What was called.
     Callee,
     Argument(usize),
+    /// What was assigned.
+    Assigned,
 }
 
 /// What the machine knows when something fails and only a report needs.
@@ -327,6 +329,7 @@ impl Fault {
                 None => ("instance", instance.class.body.name.to_string()),
             },
             Value::Class(class) => (kind, class.body.name.to_string()),
+            Value::Trait(body) => (kind, body.name.to_string()),
             Value::Module(module) => ("module", module.name.to_string()),
             _ => (kind, display::brief(value)),
         };

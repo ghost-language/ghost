@@ -10,9 +10,10 @@ mod class;
 mod control;
 mod expression;
 mod survey;
+mod types;
 mod variables;
 
-use crate::bytecode::{Chunk, ImportPlan, MAX_REGISTERS, Op, Reg, Scope, Shared};
+use crate::bytecode::{Chunk, Given, ImportPlan, MAX_REGISTERS, Op, Reg, Scope, Shared};
 use crate::class::Site;
 use crate::fault::{Clue, Fault, Kind};
 use crate::names::{Names, Symbol, Symbols};
@@ -236,6 +237,8 @@ struct Building {
     skips: Vec<usize>,
     /// How many `try` blocks the code being compiled is in.
     attempts: usize,
+    /// Which of the chunk's types is that of what it gives back.
+    gives: Option<u32>,
 }
 
 /// The jumps out of a loop, waiting to learn where they go.
@@ -257,6 +260,7 @@ impl Building {
             loops: Vec::new(),
             skips: Vec::new(),
             attempts: 0,
+            gives: None,
         }
     }
 }
@@ -453,10 +457,13 @@ impl Compiler<'_> {
             }
             Stmt::Return { value, span } => match value {
                 Some(value) => {
-                    let value = self.value(*value, None);
+                    let answer = self.value(*value, None);
+                    let checked = self.expect_answer(answer, *value);
                     let is_accessor = self.building().job == Job::Accessor;
-                    let op = if is_accessor { Op::Answer(value) } else { Op::Return(value) };
-                    self.emit(op, *span);
+                    if is_accessor || !checked {
+                        let op = if is_accessor { Op::Answer(answer) } else { Op::Return(answer) };
+                        self.emit(op, *span);
+                    }
                 }
                 None => self.return_nothing(*span),
             },
@@ -466,6 +473,7 @@ impl Compiler<'_> {
     }
 
     fn return_nothing(&mut self, span: Span) {
+        self.expect_no_answer(span);
         if self.building().job == Job::Accessor {
             let null = self.temporary();
             self.emit(Op::Null(null), span);
@@ -601,15 +609,32 @@ impl Compiler<'_> {
         chunk.rest = function.rest;
         chunk.required = required(function);
 
+        self.building().chunk.name = function.name.map(|name| name.symbol);
+
         // Each default can use the parameters before it.
         for (index, parameter) in function.parameters.iter().enumerate() {
+            let wanted = parameter.wanted.as_ref().map(|wanted| self.type_plan(wanted));
+            let default = parameter.default.and_then(|value| self.known(value));
+            self.building().chunk.given.push(Given {
+                name: parameter.name.symbol,
+                wanted,
+                is_optional: parameter.default.is_some(),
+                default,
+            });
             if let Some(value) = parameter.default {
-                self.default_value(index, value);
+                self.default_value(index, value, wanted.map(|plan| (plan, parameter.name)));
+            }
+            if let Some(plan) = wanted {
+                let is_rest = function.rest && index == fixed;
+                self.expect_argument(index, plan, parameter.name, is_rest);
             }
             if let Some(pattern) = &parameter.pattern {
                 self.take_argument(index, pattern);
             }
         }
+        let gives = function.gives.as_ref().map(|gives| self.type_plan(gives));
+        self.building().gives = gives;
+        self.building().chunk.gives = gives;
         for parameter in function.parameters.iter().filter(|parameter| parameter.is_field) {
             let Name { symbol, span } = parameter.name;
             let mark = self.mark();
@@ -618,7 +643,11 @@ impl Compiler<'_> {
             self.release(mark);
         }
         self.statements(&function.body, None);
+        // Something that has to give a value back must not get to its end.
+        let end = function.body.span.end;
+        self.expect_no_answer(Span { start: end.saturating_sub(1), end });
         self.close_scope(1);
+        self.building().gives = None;
         self.finish_inner_function()
     }
 

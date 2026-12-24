@@ -6,11 +6,12 @@
 //! may use a member is settled when it is looked up, and depends only on where the
 //! code is, so what is remembered can be used without asking again.
 
+use crate::bytecode::TypePlan;
 use crate::heap::{Marker, Trace};
 use crate::names::{Symbol, Symbols};
 use crate::source::{Position, Span};
 use crate::tree::Sort;
-use crate::value::{Function, Gc, Module, Native, Str, Value};
+use crate::value::{Function, Gc, Kinds, Module, Native, Str, Value};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -27,6 +28,8 @@ pub(crate) struct Body {
     pub initializer: Option<Gc<Function>>,
     /// Sets the static fields.
     pub statics: Option<Gc<Function>>,
+    /// Has the types of the fields, and is never called.
+    pub types: Option<Gc<Function>>,
 }
 
 /// A member as a body declares it.
@@ -37,6 +40,8 @@ pub(crate) struct Declared {
     pub private: bool,
     pub is_static: bool,
     pub readonly: bool,
+    /// Which of the types it is that the values of a field have to be of.
+    pub wanted: Option<u32>,
 }
 
 #[derive(Clone, Copy)]
@@ -50,8 +55,8 @@ pub(crate) enum What {
     Method(Gc<Function>),
     Get(Gc<Function>),
     Set(Gc<Function>),
-    /// A method that has to be there, and how many arguments it is sure to get.
-    Required(usize),
+    /// A method that has to be there. The function only says how it is called.
+    Required(Gc<Function>),
 }
 
 impl What {
@@ -86,6 +91,9 @@ impl Trace for Body {
     fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
         for member in &self.members {
             marker.mark_all(&member.what.function());
+            if let What::Required(function) = member.what {
+                marker.mark(function);
+            }
             if let What::Field(Some(value)) | What::Case(value) = member.what {
                 marker.value(value);
             }
@@ -93,6 +101,7 @@ impl Trace for Body {
         marker.mark_all(&self.interfaces);
         marker.mark_all(&self.initializer);
         marker.mark_all(&self.statics);
+        marker.mark_all(&self.types);
         None
     }
 }
@@ -104,6 +113,19 @@ pub(crate) struct By {
     pub private: bool,
 }
 
+/// The type of a field, in the function that has the types of a class.
+#[derive(Clone, Copy)]
+pub(crate) struct Typed {
+    pub types: Gc<Function>,
+    pub plan: u32,
+}
+
+impl Typed {
+    pub fn plan(&self) -> &TypePlan {
+        &self.types.chunk.types[self.plan as usize]
+    }
+}
+
 /// A member as an instance has it, or a class if it is static.
 #[derive(Clone, Copy)]
 pub(crate) enum Member {
@@ -112,12 +134,14 @@ pub(crate) enum Member {
         place: u32,
         readonly: bool,
         by: By,
+        wanted: Option<Typed>,
     },
     /// A static field. A class that inherits it has the same one.
     Static {
         cell: Gc<Cell<Value>>,
         readonly: bool,
         by: By,
+        wanted: Option<Typed>,
     },
     Method {
         function: Gc<Function>,
@@ -149,9 +173,13 @@ impl Member {
 
     fn trace(&self, marker: &mut Marker) {
         match self {
-            Member::Field { by, .. } => marker.mark(by.body),
-            Member::Static { cell, by, .. } => {
+            Member::Field { by, wanted, .. } => {
+                marker.mark(by.body);
+                marker.mark_all(wanted.iter().map(|wanted| &wanted.types));
+            }
+            Member::Static { cell, by, wanted, .. } => {
                 marker.mark(*cell);
+                marker.mark_all(wanted.iter().map(|wanted| &wanted.types));
                 marker.mark(by.body);
             }
             Member::Method { function, by } => {
@@ -172,8 +200,8 @@ impl Member {
 #[derive(Clone, Copy)]
 pub(crate) struct Promise {
     pub name: Symbol,
-    /// How many arguments it is sure to get.
-    pub arguments: usize,
+    /// How it is called. This one is never run.
+    pub function: Gc<Function>,
     pub by: Gc<Body>,
 }
 
@@ -229,6 +257,7 @@ impl Trace for Class {
         marker.values(&self.template);
         marker.mark_all(&self.initializers);
         marker.mark_all(self.promises.iter().map(|promise| &promise.by));
+        marker.mark_all(self.promises.iter().map(|promise| &promise.function));
         marker.mark_all(&self.kinds);
         None
     }
@@ -258,6 +287,11 @@ pub(crate) struct Site {
     on_class: Cell<Option<(Gc<Class>, Static)>>,
     native: Cell<Option<(Gc<Module>, Gc<Native>)>>,
     entry: Cell<Option<(Gc<Str>, usize)>>,
+    /// Where a field is that has a type. Then `class` is not that of its instance.
+    typed: Cell<Option<Gc<Class>>>,
+    typed_place: Cell<u32>,
+    kinds: Cell<Kinds>,
+    wanted: Cell<Option<Typed>>,
 }
 
 impl Site {
@@ -271,6 +305,8 @@ impl Site {
     pub fn trace(&self, marker: &mut Marker) {
         marker.mark_all(&self.class.get());
         marker.mark_all(&self.method.get());
+        marker.mark_all(&self.typed.get());
+        marker.mark_all(self.wanted.get().iter().map(|wanted| &wanted.types));
         if let Some((class, function)) = self.accessor.get() {
             marker.mark(class);
             marker.mark(function);
@@ -288,6 +324,31 @@ impl Site {
     #[inline(always)]
     pub fn place(&self, class: Gc<Class>) -> Option<u32> {
         (self.class.get() == Some(class)).then(|| self.place.get())
+    }
+
+    /// Where a field with a type is, and which kinds of value are sure to fit.
+    #[inline(always)]
+    pub fn typed_place(&self, class: Gc<Class>) -> Option<(u32, Kinds)> {
+        (self.typed.get() == Some(class)).then(|| (self.typed_place.get(), self.kinds.get()))
+    }
+
+    #[inline(always)]
+    pub fn is_typed(&self, class: Gc<Class>) -> bool {
+        self.typed.get() == Some(class)
+    }
+
+    /// Where it is, with its type.
+    #[inline(always)]
+    pub fn typed(&self, class: Gc<Class>) -> Option<(u32, Typed)> {
+        let wanted = self.wanted.get().filter(|_| self.typed.get() == Some(class));
+        wanted.map(|wanted| (self.typed_place.get(), wanted))
+    }
+
+    pub fn found_typed(&self, class: Gc<Class>, place: u32, wanted: Typed) {
+        self.typed.set(Some(class));
+        self.typed_place.set(place);
+        self.kinds.set(wanted.plan().kinds);
+        self.wanted.set(Some(wanted));
     }
 
     /// The method that an instance of a class has, if that is known.

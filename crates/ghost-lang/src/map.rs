@@ -23,6 +23,7 @@ impl Key {
             },
             Value::Date(_) => Some(Key(value)),
             Value::Instance(instance) if instance.class.is_enum() => Some(Key(value)),
+            Value::Class(_) | Value::Trait(_) | Value::Maker(_) => Some(Key(value)),
             _ => None,
         }
     }
@@ -35,6 +36,9 @@ impl Key {
             (Value::Bool(a), Value::Bool(b)) => a == b,
             (Value::Date(a), Value::Date(b)) => *a == *b,
             (Value::Instance(a), Value::Instance(b)) => a == b,
+            (Value::Class(a), Value::Class(b)) => a == b,
+            (Value::Trait(a), Value::Trait(b)) => a == b,
+            (Value::Maker(a), Value::Maker(b)) => a == b,
             _ => false,
         }
     }
@@ -47,6 +51,9 @@ impl Key {
             Value::Bool(value) => value.into(),
             Value::Date(date) => date.nanoseconds() as u64,
             Value::Instance(case) => case.address() as u64,
+            Value::Class(class) => class.address() as u64,
+            Value::Trait(body) => body.address() as u64,
+            Value::Maker(class) => class.address() as u64,
             _ => unreachable!("`new` lets nothing else in"),
         };
         // Spreads numbers that are close together, and mixes in the high bits.

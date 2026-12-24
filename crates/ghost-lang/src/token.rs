@@ -54,6 +54,7 @@ tokens! {
     Star "*"
     Percent "%"
     Bang "!"
+    Bar "|"
     BangEqual "!="
     Dot "."
     DotDot ".."

@@ -396,7 +396,6 @@ assertion error: `first` and `new Ball()` are not the same one
   |              ^^
   |
   = `first` is an instance of `Ball`
-  = `new Ball()` is an instance of `Ball`
 
 === instances-in-a-list
 class Ball {}

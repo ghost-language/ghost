@@ -10,7 +10,10 @@ use super::Stars;
 use super::class::Declaration;
 use crate::names::Symbol;
 use crate::source::Span;
-use crate::tree::{Block, ExprId, ExprKind, Function, Member, Name, Place, Stmt, Target, Tree};
+use crate::tree::{
+    Block, ExprId, ExprKind, Function, Member, Name, Place, Stmt, Target, Tree, Type,
+};
+use crate::value::Kinds;
 use std::collections::HashMap;
 
 /// Whether a variable has a value when its block begins.
@@ -77,6 +80,7 @@ impl Survey {
             looks_around: Vec::new(),
             declared: HashMap::new(),
             uses: Vec::new(),
+            types: Vec::new(),
             scope: 0,
             uncertain: false,
         };
@@ -108,6 +112,8 @@ struct Surveyor<'a> {
     looks_around: Vec<Symbol>,
     /// The names that functions use, and the scopes they use them in.
     uses: Vec<(Symbol, usize)>,
+    /// The same for the types that functions name, with the scopes around those.
+    types: Vec<(Symbol, usize)>,
     scope: usize,
     /// Whether what is being read may be passed over within its block.
     uncertain: bool,
@@ -187,9 +193,11 @@ impl Surveyor<'_> {
 
     /// Works out which variables are shared, now that every declaration is known.
     fn finish(mut self) -> Survey {
-        for (name, scope) in std::mem::take(&mut self.uses) {
+        let uses = std::mem::take(&mut self.uses).into_iter().map(|used| (used, false));
+        let types = std::mem::take(&mut self.types).into_iter().map(|used| (used, true));
+        for ((name, scope), is_type) in uses.chain(types) {
             let mut inside = Some(scope);
-            let mut crossed = false;
+            let mut crossed = is_type;
             while let Some(scope) = inside {
                 let is_function = self.survey.scopes[scope].is_function;
                 if let Some(&index) = self.declared.get(&(scope, name)) {
@@ -333,7 +341,19 @@ impl Surveyor<'_> {
         assigns
     }
 
+    /// Notes that a function which begins here names a type. That is about what is around
+    /// the function, whatever it declares itself.
+    fn refer_type(&mut self, wanted: Option<&Type>) {
+        for name in wanted.iter().flat_map(|wanted| &wanted.names) {
+            if Kinds::named(name.symbol).is_none() {
+                self.types.push((name.symbol, self.scope));
+            }
+        }
+    }
+
     fn function(&mut self, function: &Function, is_method: bool) {
+        let types = function.parameters.iter().map(|parameter| parameter.wanted.as_ref());
+        types.chain([function.gives.as_ref()]).for_each(|wanted| self.refer_type(wanted));
         let before = self.open(true);
         for parameter in &function.parameters {
             let given = match parameter.default {
@@ -366,6 +386,7 @@ impl Surveyor<'_> {
         for function in super::class::functions(members) {
             self.function(function, true);
         }
+        members.iter().for_each(|member| self.refer_type(member.wanted.as_ref()));
         for is_static in [false, true] {
             let fields = super::class::fields(members, is_static);
             if !fields.is_empty() {

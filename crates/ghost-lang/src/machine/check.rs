@@ -9,6 +9,9 @@
 //! A value is only known if its name can't stand for anything else: it is declared once,
 //! and nothing assigns to it. Of everything else nothing is said.
 
+mod types;
+
+use self::types::Given;
 use super::class::not_a_class;
 use super::import::{kept_private, not_found, nothing_to_take, place, reason};
 use super::{Machine, not_callable};
@@ -464,6 +467,10 @@ impl Checker {
                 chosen.push(*id);
             }
             let outline = outline(tree, &chosen);
+            // Whether there are such types is for the compiler to say, which has them all.
+            for name in outline.type_names() {
+                globals.place(name);
+            }
             let outcome = self
                 .machine
                 .compile(&outline, Whole::File, globals, Rc::default())
@@ -549,8 +556,11 @@ fn outline(tree: &Tree, ids: &[ExprId]) -> Tree {
             _ => unreachable!("only these are asked for"),
         };
         for member in members {
+            let is_typed = member.is_static && member.wanted.is_some();
             match &mut member.kind {
-                MemberKind::Field { value, .. } => *value = value.map(|_| NOTHING),
+                MemberKind::Field { value, .. } => {
+                    *value = value.filter(|_| !is_typed).map(|_| NOTHING);
+                }
                 MemberKind::Case { value, .. } => {
                     *value = value.map(|value| copy(tree, value, &mut expressions));
                 }
@@ -595,11 +605,14 @@ enum Known<'a> {
     Class(Gc<Class>),
     /// An instance of exactly this class.
     Instance(Gc<Class>),
-    /// `this`, which can be an instance of a class that extends it.
+    /// An instance of it or of a class that extends it.
+    Kind(Gc<Class>),
+    /// `this`, which is one, too.
     This(Inside),
     Module(Gc<Module>),
     Native(Gc<Native>),
-    Function(&'a Function),
+    /// A function and the file it is in.
+    Function(&'a Function, SourceId),
     File(usize),
     /// A value of this type, but not this one.
     Like(Value),
@@ -616,12 +629,13 @@ struct Inside {
 }
 
 /// What a use of a member is.
-#[derive(Clone, Copy, PartialEq)]
-enum Use {
+#[derive(Clone, Copy)]
+enum Use<'t> {
     Read,
-    Assign,
-    /// With so many arguments, if that is known.
-    Call(Option<usize>),
+    /// Of a value, if that is not worked out from what it was.
+    Assign(Option<ExprId>),
+    /// With these arguments, if none of them stands for several.
+    Call(Option<&'t [ExprId]>),
 }
 
 /// What all the files declare.
@@ -801,7 +815,7 @@ impl<'a> Declared<'a> {
         match &expression.kind {
             ExprKind::Name(name) => self.named(code, machine, *name, expression.span, steps - 1),
             ExprKind::This => self.inside(expression.span).map(Known::This),
-            ExprKind::Function(function) => Some(Known::Function(function)),
+            ExprKind::Function(function) => Some(Known::Function(function, self.source)),
             ExprKind::Integer(value) => Some(Known::Like(Value::Integer(*value))),
             ExprKind::Decimal(value) => Some(Known::Like(Value::Decimal(*value))),
             ExprKind::String(_) | ExprKind::Template { .. } => Some(Known::Like(code.string)),
@@ -826,6 +840,17 @@ impl<'a> Declared<'a> {
                     ModuleMember::Method(native) => Some(Known::Native(native)),
                     _ => None,
                 },
+                object => self.of_member(code, machine, object, name.symbol, false, steps - 1),
+            },
+            ExprKind::Method { object, name, .. } => {
+                let object = next(*object)?;
+                self.of_member(code, machine, object, name.symbol, true, steps - 1)
+            }
+            ExprKind::Call { callee, .. } => match next(*callee)? {
+                Known::Function(function, source) => {
+                    let file = code.files.iter().find(|file| file.source == source)?;
+                    file.of_type(code, machine, function.gives.as_ref()?, steps - 1)
+                }
                 _ => None,
             },
             _ => None,
@@ -859,8 +884,14 @@ impl<'a> Declared<'a> {
                 if let From::Value(value) = binding.from {
                     return self.resolve(code, machine, value?, steps);
                 }
+                if let From::Parameter(function, index) = binding.from {
+                    let wanted = function.parameters[index].wanted.as_ref()?;
+                    let is_rest = function.rest && index + 1 == function.parameters.len();
+                    let steps = steps.checked_sub(1).filter(|_| !is_rest)?;
+                    return self.of_type(code, machine, wanted, steps);
+                }
                 if let Some(function) = self.functions.get(&binding.name.span.start) {
-                    return Some(Known::Function(function));
+                    return Some(Known::Function(function, self.source));
                 }
                 binding.scope
             }
@@ -896,10 +927,11 @@ impl<'a> Declared<'a> {
         });
         let places: HashSet<u32> = places.collect();
         for expression in &self.tree.expressions {
-            let count = |arguments: &[ExprId]| {
-                let is_spread = |id: &ExprId| matches!(self.tree[*id].kind, ExprKind::Spread(_));
-                (!arguments.iter().any(is_spread)).then_some(arguments.len())
-            };
+            fn known<'t>(tree: &Tree, arguments: &'t [ExprId]) -> Option<&'t [ExprId]> {
+                let is_spread = |id: &ExprId| matches!(tree[*id].kind, ExprKind::Spread(_));
+                (!arguments.iter().any(is_spread)).then_some(arguments)
+            }
+            let count = |arguments| known(self.tree, arguments);
             let (object, name, how) = match &expression.kind {
                 ExprKind::Property { name, .. } if places.contains(&name.span.start) => continue,
                 ExprKind::Property { object, name } => (*object, *name, Use::Read),
@@ -908,7 +940,7 @@ impl<'a> Declared<'a> {
                 }
                 ExprKind::Step { target: Place::Property { object, name, .. }, .. } => {
                     self.look_at_member(checker, code, *object, *name, Use::Read);
-                    (*object, *name, Use::Assign)
+                    (*object, *name, Use::Assign(None))
                 }
                 ExprKind::Call { callee, arguments } => {
                     let span = self.tree[*callee].span;
@@ -927,17 +959,19 @@ impl<'a> Declared<'a> {
             match statement {
                 Stmt::Assign {
                     target: Target::Place(Place::Property { object, name, .. }),
+                    value,
                     ..
                 } => {
-                    self.look_at_member(checker, code, *object, *name, Use::Assign);
+                    self.look_at_member(checker, code, *object, *name, Use::Assign(Some(*value)));
                 }
                 Stmt::Compound { target: Place::Property { object, name, .. }, .. } => {
                     self.look_at_member(checker, code, *object, *name, Use::Read);
-                    self.look_at_member(checker, code, *object, *name, Use::Assign);
+                    self.look_at_member(checker, code, *object, *name, Use::Assign(None));
                 }
                 _ => {}
             }
         }
+        self.look_at_types(checker, code);
         debug_assert_eq!(checker.files[index].source, self.source);
     }
 
@@ -948,19 +982,27 @@ impl<'a> Declared<'a> {
         code: &Code<'a>,
         callee: ExprId,
         span: Span,
-        count: Option<usize>,
+        given: Option<&[ExprId]>,
     ) {
         let machine = &checker.machine;
         let Some(known) = self.resolve(code, machine, callee, MAX_STEPS) else { return };
         let is_name = matches!(self.tree[callee].kind, ExprKind::Name(_));
-        let outcome = match (known, count) {
+        let outcome = match (known, given) {
             (Known::File(file), _) => Err(not_callable(code.maps[file])),
-            (Known::Function(function), Some(count)) => {
+            (Known::Function(function, source), Some(arguments)) => {
                 let written =
                     if is_name { span.of(machine.sources.text(self.source)) } else { "function" };
-                enough(&format!("{written}()"), count, compiler::required(function))
+                let given = Given { called: format!("{written}()"), arguments };
+                let of = code.files.iter().find(|file| file.source == source);
+                enough(&given.called, arguments.len(), compiler::required(function)).and_then(
+                    |()| {
+                        self.check_given(code, machine, function, of.expect("it is in one"), &given)
+                    },
+                )
             }
-            (Known::Native(native), Some(count)) => check_count(native.name, native.arity, count),
+            (Known::Native(native), Some(arguments)) => {
+                check_count(native.name, native.arity, arguments.len())
+            }
             (Known::Class(class), _) => Err(not_callable(Value::Class(class))),
             (Known::Module(module), _) => Err(not_callable(Value::Module(module))),
             (Known::Like(value), _) => Err(not_callable(value)),
@@ -978,7 +1020,7 @@ impl<'a> Declared<'a> {
         code: &Code<'a>,
         class: ExprId,
         span: Span,
-        count: Option<usize>,
+        given: Option<&[ExprId]>,
     ) {
         checker.machine.checking = Some(Position { source: self.source, span });
         let machine = &checker.machine;
@@ -986,10 +1028,11 @@ impl<'a> Declared<'a> {
             Some(Known::Class(class)) => {
                 let makeable =
                     if class.is_guarded { machine.check_makeable(&class) } else { Ok(()) };
-                makeable.and_then(|()| match (class.constructor, count) {
-                    (Some(constructor), Some(count)) => {
-                        let name = format!("{}()", class.body.name);
-                        enough(&name, count, constructor.chunk.required)
+                makeable.and_then(|()| match (class.constructor, given) {
+                    (Some(constructor), Some(arguments)) => {
+                        let given = Given { called: format!("{}()", class.body.name), arguments };
+                        enough(&given.called, arguments.len(), constructor.chunk.required)?;
+                        self.check_given_to_method(code, machine, &constructor, &given)
                     }
                     _ => Ok(()),
                 })
@@ -1011,7 +1054,7 @@ impl<'a> Declared<'a> {
         code: &Code<'a>,
         object: ExprId,
         name: Name,
-        how: Use,
+        how: Use<'_>,
     ) {
         checker.machine.checking = Some(Position { source: self.source, span: name.span });
         let machine = &checker.machine;
@@ -1030,6 +1073,10 @@ impl<'a> Declared<'a> {
             (Known::Instance(class), _) => {
                 self.look_at_class(code, machine, class, None, None, symbol, how)
             }
+            (Known::Kind(class), _) => {
+                let inside = Inside { class, is_static: false, is_first: false };
+                self.look_at_class(code, machine, class, None, Some(inside), symbol, how)
+            }
             (Known::This(inside), _) => {
                 let class = inside.class;
                 let object = inside.is_static.then_some(Value::Class(class));
@@ -1038,13 +1085,12 @@ impl<'a> Declared<'a> {
             (Known::Module(module), Use::Read) if module.member(symbol).is_none() => {
                 Err(machine.no_property(Value::Module(module), symbol))
             }
-            (Known::Module(module), Use::Call(count)) => match module.methods.get(&symbol) {
+            (Known::Module(module), Use::Call(given)) => match module.methods.get(&symbol) {
                 None => Err(machine.no_method(Value::Module(module), symbol)),
-                Some(native) => {
-                    count.map_or(Ok(()), |count| check_count(native.name, native.arity, count))
-                }
+                Some(native) => given
+                    .map_or(Ok(()), |given| check_count(native.name, native.arity, given.len())),
             },
-            (Known::File(file), Use::Call(count)) if machine.methods.map.get(symbol).is_none() => {
+            (Known::File(file), Use::Call(given)) if machine.methods.map.get(symbol).is_none() => {
                 let other = &code.files[file];
                 let mut exports = other.tree.exports.iter();
                 match exports.find(|export| export.0.symbol == symbol) {
@@ -1052,10 +1098,10 @@ impl<'a> Declared<'a> {
                     None => Err(machine.no_method(code.maps[file], symbol)),
                     Some((_, inside)) => {
                         let top = Span::default();
-                        match (other.named(code, machine, inside.symbol, top, MAX_STEPS), count) {
-                            (Some(Known::Function(function)), Some(count)) => {
-                                let name = format!("{}()", machine.names.text(symbol));
-                                enough(&name, count, compiler::required(function))
+                        match (other.named(code, machine, inside.symbol, top, MAX_STEPS), given) {
+                            (Some(Known::Function(function, _)), Some(arguments)) => {
+                                let called = format!("{}()", machine.names.text(symbol));
+                                enough(&called, arguments.len(), compiler::required(function))
                             }
                             _ => Ok(()),
                         }
@@ -1063,9 +1109,9 @@ impl<'a> Declared<'a> {
                 }
             }
             (Known::Like(value), Use::Read) => Err(machine.no_property(value, symbol)),
-            (Known::Like(value), Use::Call(count)) => match machine.methods.arity(value, symbol) {
+            (Known::Like(value), Use::Call(given)) => match machine.methods.arity(value, symbol) {
                 Some((name, arity)) => {
-                    count.map_or(Ok(()), |count| check_count(name, arity, count))
+                    given.map_or(Ok(()), |given| check_count(name, arity, given.len()))
                 }
                 None if symbol == Symbol::TO_STRING => Ok(()),
                 None => Err(machine.no_method(value, symbol)),
@@ -1088,7 +1134,7 @@ impl<'a> Declared<'a> {
         object: Option<Value>,
         this: Option<Inside>,
         name: Symbol,
-        how: Use,
+        how: Use<'_>,
     ) -> Outcome<()> {
         let table = class.table(object.is_some());
         let found = table.get(&name).copied();
@@ -1110,18 +1156,24 @@ impl<'a> Declared<'a> {
         }
         let object = object.unwrap_or(Value::Null);
         match how {
-            Use::Assign => {
+            Use::Assign(value) => {
                 let is_first = this.is_some_and(|this| this.is_first);
-                machine.check_assigned(class, object, found, name, is_first)
+                machine.check_assigned(class, object, found, name, is_first)?;
+                match value {
+                    Some(value) => self.check_put(code, machine, found, name, value),
+                    None => Ok(()),
+                }
             }
             Use::Read => machine.check_read(class, object, found, name, false),
-            Use::Call(count) => {
+            Use::Call(given) => {
                 machine.check_read(class, object, found, name, true)?;
-                match (found, count) {
-                    (Some(ClassMember::Method { function, .. }), Some(count)) => {
+                match (found, given) {
+                    (Some(ClassMember::Method { function, .. }), Some(arguments)) => {
                         let text = machine.names.text(name);
-                        let name = format!("{}.{text}()", class.body.name);
-                        enough(&name, count, function.chunk.required)
+                        let called = format!("{}.{text}()", class.body.name);
+                        enough(&called, arguments.len(), function.chunk.required)?;
+                        let given = Given { called, arguments };
+                        self.check_given_to_method(code, machine, &function, &given)
                     }
                     _ => Ok(()),
                 }

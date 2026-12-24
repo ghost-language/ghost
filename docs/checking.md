@@ -58,6 +58,7 @@ property error: class `Player` has no property `scroe`
 - Classes that leave something out that they promised, or can't be made with `new`.
 - Members that a class, an enum or a module does not have, that are private, or that can
   only be read.
+- Values that don't fit a [type](types.md), and what a type says a value can't do.
 
 ## What it does not find
 
@@ -65,7 +66,7 @@ It only reports what is certain to fail if the program gets there. It knows a va
 there is one thing the name can stand for: a function, a class, an import, or a variable
 that holds an instance or something written out and is never assigned to again. What comes
 in as an argument could be anything, so `player.scroe` in `report` above would go by
-without a word.
+without a word. With a type it would not: write `report(player: Player)`.
 
 ## Editors, agents and build servers
 

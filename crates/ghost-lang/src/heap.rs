@@ -251,6 +251,10 @@ impl Marker {
         self.done += STEP_COST;
         chunk.sites.iter().for_each(|site| site.trace(self));
         chunk.functions.iter().for_each(|inner| self.chunk(inner));
+        for plan in &chunk.types {
+            self.mark_all(&plan.met.class.get());
+            self.mark_all(&plan.met.known.get());
+        }
         true
     }
 }

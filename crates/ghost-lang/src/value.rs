@@ -149,6 +149,72 @@ impl Value {
     }
 }
 
+/// Some of the kinds of value there are, each of which is a bit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Kinds(u32);
+
+impl Kinds {
+    pub const NONE: Kinds = Kinds(0);
+    pub const NULL: Kinds = Kinds(1 << 1);
+    pub const ALL: Kinds = Kinds(u32::MAX);
+
+    /// The one of a value.
+    #[inline(always)]
+    pub fn of(value: &Value) -> Kinds {
+        // Counting them as the type itself does lets the compiler leave this out.
+        Kinds(
+            1 << match value {
+                Value::Unset => 0,
+                Value::Null => 1,
+                Value::Bool(_) => 2,
+                Value::Integer(_) => 3,
+                Value::Decimal(_) => 4,
+                Value::String(_) => 5,
+                Value::List(_) => 6,
+                Value::Map(_) => 7,
+                Value::Function(_) => 8,
+                Value::Native(_) => 9,
+                Value::Module(_) => 10,
+                Value::Class(_) => 11,
+                Value::Trait(_) => 12,
+                Value::Instance(_) => 13,
+                Value::Date(_) => 14,
+                Value::Duration(_) => 15,
+                Value::Maker(_) => 16,
+                Value::Object(_) => 17,
+                Value::Cell(_) => 18,
+                Value::Raised(_) => 19,
+            },
+        )
+    }
+
+    /// Those that a type in a program means by a name, unless that is one of a class.
+    pub fn named(name: Symbol) -> Option<Kinds> {
+        Some(Kinds(match name {
+            Symbol::NULL => 1 << 1,
+            Symbol::BOOLEAN => 1 << 2,
+            Symbol::NUMBER => 1 << 3 | 1 << 4,
+            Symbol::STRING => 1 << 5,
+            Symbol::LIST => 1 << 6,
+            Symbol::MAP => 1 << 7,
+            Symbol::FUNCTION => 1 << 8 | 1 << 9,
+            Symbol::DATE => 1 << 14,
+            Symbol::DURATION => 1 << 15,
+            _ => return None,
+        }))
+    }
+
+    pub fn and(self, other: Kinds) -> Kinds {
+        Kinds(self.0 | other.0)
+    }
+
+    /// Whether all of the others are among them.
+    #[inline(always)]
+    pub fn has(self, other: Kinds) -> bool {
+        self.0 & other.0 == other.0
+    }
+}
+
 impl Heap {
     pub fn string(&mut self, text: impl Into<Box<str>>) -> Value {
         Value::String(self.add(Str::new(text)))

@@ -409,3 +409,27 @@ fn programs_that_use_a_host_are_checked_without_calling_it() {
         ]
     );
 }
+
+#[test]
+fn classes_of_a_host_are_types() {
+    let text = "let f = (ball: Ball): Wall? => ball.size > 1 ? ball : null;";
+    let world = World::default();
+    let mut ghost = world.interpreter();
+    ghost.run("f.gs", &format!("{IMPORTS}{text}")).unwrap();
+    let mut said = |call: &str| match ghost.evaluate("main.gs", call) {
+        Ok(answer) => answer.unwrap_or("null".into()),
+        Err(faults) => faults[0].to_string(),
+    };
+    assert_eq!(said("f(new Ball(1));"), "null");
+    assert_eq!(
+        said("f(world.wall());"),
+        "type error: `f()` expects `ball` to be a `Ball`, got a wall"
+    );
+    assert_eq!(said("f(Ball);"), "type error: `f()` expects `ball` to be a `Ball`, got a class");
+    assert_eq!(
+        said("f(new Ball(2));"),
+        "type error: this function has to give back a `Wall` or null, got a ball"
+    );
+    assert_eq!(said("let made = {}; made[Ball] = 3; made[Ball];"), "3");
+    assert_eq!(said("import \"ghost:reflect\"; reflect.parameters(f)[0].types;"), "[class Ball]");
+}

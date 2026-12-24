@@ -307,6 +307,7 @@ struct Printer<'a> {
     blocks: HashSet<u32>,
     answers: HashSet<u32>,
     cases: HashSet<u32>,
+    nullable: HashSet<u32>,
     lines: Vec<Line<'a>>,
     frames: Vec<Frame>,
     last: Option<Last>,
@@ -324,6 +325,7 @@ impl<'a> Printer<'a> {
             blocks: set(&notes.blocks),
             answers: set(&notes.answers),
             cases: set(&notes.cases),
+            nullable: set(&notes.nullable),
             lines: Vec::new(),
             frames: vec![file],
             last: None,
@@ -453,6 +455,9 @@ impl<'a> Printer<'a> {
         let is_unary = kind == Bang
             || kind == Minus && !last.is_some_and(|last| last.ends_value && !is_statement);
         let is_choice = kind == Colon && self.frame().questions > 0;
+        // The `?` of a type stands right after it.
+        let is_nullable =
+            kind == Question && piece.start.is_some_and(|at| self.nullable.contains(&at));
         if breaks || self.lines.is_empty() {
             let is_apart = gap.lines > 1 && !ends_frame && (commented || begins && !after_opening);
             let is_apart = is_apart && !self.lines.is_empty();
@@ -461,7 +466,9 @@ impl<'a> Printer<'a> {
             if !matches!(kind, Comma | Semicolon | RightParen | RightBracket) && !is_template {
                 self.push(" ");
             }
-        } else if last.is_some_and(|last| needs_space(last, kind, ends_frame, is_choice)) {
+        } else if !is_nullable
+            && last.is_some_and(|last| needs_space(last, kind, ends_frame, is_choice))
+        {
             self.push(" ");
         }
         self.push(&piece.text);
@@ -470,7 +477,9 @@ impl<'a> Printer<'a> {
             self.closed = frame.outside;
         }
         match kind {
-            Question => self.frames.last_mut().expect("the file is open").questions += 1,
+            Question if !is_nullable => {
+                self.frames.last_mut().expect("the file is open").questions += 1
+            }
             _ if is_choice => self.frames.last_mut().expect("the file is open").questions -= 1,
             _ => {}
         }
