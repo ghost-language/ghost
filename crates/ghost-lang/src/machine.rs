@@ -15,6 +15,8 @@ mod class;
 mod collect;
 mod execute;
 pub(crate) mod import;
+mod inspect;
+pub(crate) mod reload;
 mod types;
 pub(crate) mod wait;
 
@@ -35,9 +37,9 @@ use crate::names::{Names, Symbol};
 use crate::ops::{self, fault};
 #[cfg(feature = "http")]
 use crate::render::Look;
-use crate::source::{Position, Sources, Span};
+use crate::source::{Position, SourceId, Sources, Span};
 use crate::suggest::nearest;
-use crate::tree::BinaryOp;
+use crate::tree::{BinaryOp, Tree};
 use crate::value::{
     Function, Gc, Globals, Heap, Instance, Key, Kinds, List, Map, Member, Module, Native, Outcome,
     Run, Str, Value, whole,
@@ -128,6 +130,14 @@ pub(crate) struct Machine {
     stack_start: usize,
     /// What those are still using.
     pub held: Vec<Value>,
+    /// What is known about a change to the program that is being made while it runs.
+    pub renewal: Option<Box<reload::Renewal>>,
+    /// The functions of the host that may be called again when a program is changed.
+    pub repeated: Vec<Gc<Native>>,
+    /// The trees of files that a tool has looked at.
+    pub looked_at: Vec<Rc<Tree>>,
+    /// The file that the last program was, or what has become of it since.
+    pub program: Option<SourceId>,
     /// The code that `ghost check` is looking at, which is not being run.
     pub checking: Option<Position>,
     /// The class of errors.
@@ -177,6 +187,10 @@ impl Machine {
             callbacks: 0,
             stack_start: 0,
             held: Vec::new(),
+            renewal: None,
+            repeated: Vec::new(),
+            looked_at: Vec::new(),
+            program: None,
             checking: None,
             error: None,
             thrown: None,

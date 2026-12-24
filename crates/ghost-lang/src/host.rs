@@ -328,12 +328,14 @@ pub struct Module {
     functions: Vec<(&'static str, Takes, Function)>,
     properties: Vec<(&'static str, Function)>,
     classes: Vec<Parts>,
+    repeated: Vec<&'static str>,
 }
 
 impl Module {
     /// A module with nothing in it.
     pub fn new(name: &'static str) -> Module {
-        Module { name, functions: Vec::new(), properties: Vec::new(), classes: Vec::new() }
+        let (functions, properties) = (Vec::new(), Vec::new());
+        Module { name, functions, properties, classes: Vec::new(), repeated: Vec::new() }
     }
 
     /// Adds a function.
@@ -355,6 +357,14 @@ impl Module {
         read: impl Fn(&mut Call) -> Answer + 'static,
     ) -> Module {
         self.properties.push((name, Box::new(read)));
+        self
+    }
+
+    /// Says that a function only sets something up, so that nothing is wrong with calling it
+    /// again. When a program is changed with [`Interpreter::reload`](crate::Interpreter::reload),
+    /// the calls of it that are outside of any function are made again.
+    pub fn repeated(mut self, function: &'static str) -> Module {
+        self.repeated.push(function);
         self
     }
 
@@ -688,11 +698,12 @@ impl Machine {
     /// Makes a module of the host's something that can be imported.
     pub fn add_module(&mut self, scheme: &'static str, module: Module) {
         assert!(scheme != library::SCHEME, "`{scheme}:` is for Ghost's own modules");
-        let Module { name, functions, properties, classes } = module;
+        let Module { name, functions, properties, classes, repeated } = module;
         let mut members = Vec::new();
         for (short, takes, run) in functions {
             let native = self.host_native(permanent(format!("{name}.{short}()")), takes, run);
             members.push((self.names.intern(short), Member::Method(native)));
+            self.repeated.extend(repeated.contains(&short).then_some(native));
         }
         for (short, read) in properties {
             let native = self.host_native(permanent(format!("{name}.{short}")), 0.into(), read);

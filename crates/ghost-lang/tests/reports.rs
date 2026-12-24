@@ -294,7 +294,7 @@ fn a_typo_says_what_was_meant_and_where_it_is() {
 
 #[test]
 fn several_mistakes_are_one_list() {
-    let expected = "\u{20}3 PROBLEMS   nothing has run yet
+    let expected = "\u{20}3 PROBLEMS   none of this has run
 
   main.gs
    ● 1:10  This statement has to end with `;`

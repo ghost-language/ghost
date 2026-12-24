@@ -19,6 +19,7 @@ use crate::fault::{Fault, Frame as TraceFrame, Kind};
 use crate::heap::{Heap, Marker, Trace};
 use crate::library::Args;
 use crate::library::promise::PLACE;
+use crate::machine::reload::Renewal;
 use crate::names::Symbol;
 use crate::ops::fault;
 use crate::source::{Position, Span};
@@ -74,6 +75,9 @@ impl Trace for Promise {
 /// A call that is set aside.
 struct Call {
     function: Gc<Function>,
+    /// What it did when the call began, and does until it ends. The function can have been
+    /// changed since then.
+    chunk: Rc<Chunk>,
     /// The instruction to carry on with.
     next: usize,
     /// Where its registers begin, counted from those of the first.
@@ -100,7 +104,15 @@ impl Trace for Paused {
 
     fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
         marker.values(&self.registers);
-        marker.mark_all(self.calls.iter().map(|call| &call.function));
+        for call in &self.calls {
+            marker.mark(call.function);
+            marker.chunk(&call.chunk);
+        }
+        None
+    }
+
+    fn renewed(&self, _: Gc<Paused>, renewal: &mut Renewal) -> Option<Paused> {
+        self.calls.iter().for_each(|call| renewal.forget(&call.chunk));
         None
     }
 }
@@ -108,6 +120,8 @@ impl Trace for Paused {
 /// What a function with a `yield` has got to.
 pub(crate) struct Generator {
     function: Gc<Function>,
+    /// As for a [`Call`].
+    chunk: Rc<Chunk>,
     pub progress: Cell<Progress>,
     next: Cell<usize>,
     registers: Box<[Cell<Value>]>,
@@ -127,7 +141,13 @@ impl Trace for Generator {
 
     fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
         marker.mark(self.function);
+        marker.chunk(&self.chunk);
         self.registers.iter().for_each(|register| marker.value(register.get()));
+        None
+    }
+
+    fn renewed(&self, _: Gc<Generator>, renewal: &mut Renewal) -> Option<Generator> {
+        renewal.forget(&self.chunk);
         None
     }
 }
@@ -450,6 +470,7 @@ impl Machine {
         let start = self.frames[first].base;
         let calls = self.frames[first..].iter().map(|frame| Call {
             function: frame.function,
+            chunk: frame.function.chunk.clone(),
             next: frame.next(),
             base: frame.base - start,
         });
@@ -528,6 +549,15 @@ impl Machine {
         Ok(())
     }
 
+    /// The function of a call that goes on, which does what it did when the call began.
+    fn as_begun(&mut self, function: Gc<Function>, chunk: &Rc<Chunk>) -> Gc<Function> {
+        if Rc::ptr_eq(&function.chunk, chunk) {
+            return function;
+        }
+        let before = Function { chunk: chunk.clone(), ..(*function).clone() };
+        self.heap.add(before)
+    }
+
     /// Goes on with what was set aside, now that its promise is settled. `above` is the
     /// first place on the stack that nothing in progress uses.
     fn resume(&mut self, paused: Gc<Paused>, promise: Gc<Promise>, above: usize) -> Outcome<()> {
@@ -539,8 +569,9 @@ impl Machine {
         }
         self.stack[start..end].copy_from_slice(&paused.registers);
         for call in &paused.calls {
-            let pc = place_in(call.function, call.next);
-            self.frames.push(Frame { function: call.function, pc, base: start + call.base });
+            let function = self.as_begun(call.function, &call.chunk);
+            let pc = place_in(function, call.next);
+            self.frames.push(Frame { function, pc, base: start + call.base });
         }
         let page = std::mem::replace(&mut self.page, paused.page.clone());
         let outer = self.waits.floor;
@@ -593,6 +624,7 @@ impl Machine {
         let registers = &self.stack[frame.base..frame.base + frame.function.chunk.registers];
         let generator = Generator {
             function: frame.function,
+            chunk: frame.function.chunk.clone(),
             progress: Cell::new(Progress::Paused),
             next: Cell::new(frame.next()),
             registers: registers.iter().map(|value| Cell::new(*value)).collect(),
@@ -635,7 +667,7 @@ impl Machine {
         for (place, register) in self.stack[start..end].iter_mut().zip(&generator.registers) {
             *place = register.get();
         }
-        let function = generator.function;
+        let function = self.as_begun(generator.function, &generator.chunk);
         let pc = place_in(function, generator.next.get());
         self.frames.push(Frame { function, pc, base: start });
         Ok(true)
@@ -908,6 +940,17 @@ impl Machine {
         }
     }
 
+    /// Waits for what a statement waits for that was run while the program is being changed.
+    /// If that fails, nobody asks for it again.
+    pub(super) fn finish_statement(&mut self) -> Outcome<()> {
+        if !self.program_waits() {
+            return Ok(());
+        }
+        let outcome = self.finish_program();
+        self.waits.program = None;
+        outcome.map(drop)
+    }
+
     /// Lets some time pass, and goes on with whatever that is the time for. It answers
     /// whether anything else is going to happen by itself.
     pub fn turn(&mut self, time: Duration) -> Outcome<bool> {
@@ -952,6 +995,11 @@ impl Machine {
         self.waits.clock = Clock::Told(self.waits.clock.now());
     }
 
+    /// Whether the program itself waits, outside of any function.
+    pub fn program_waits(&self) -> bool {
+        self.waits.program.is_some()
+    }
+
     /// Notes what the program answered, if it has got to its end.
     pub(super) fn note_answer(&mut self, answer: Value) {
         self.waits.answer = (!answer.is_unset()).then_some(answer);
@@ -964,7 +1012,7 @@ impl Machine {
         if let State::Waiting(waiting) = &*promise.state.borrow() {
             let program = waiting.iter().find(|paused| paused.is_program);
             let call = program.and_then(|program| program.calls.last());
-            fault.position = call.and_then(|call| place(&call.function.chunk, call.next));
+            fault.position = call.and_then(|call| place(&call.chunk, call.next));
         }
         Some(fault)
     }

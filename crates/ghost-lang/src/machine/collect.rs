@@ -70,6 +70,7 @@ impl Machine {
         self.files.trace(marker);
         self.host.trace(marker);
         marker.mark_all(self.session.iter());
+        self.renewal.iter().for_each(|renewal| renewal.trace(marker));
         #[cfg(feature = "http")]
         self.serving.trace(marker);
     }

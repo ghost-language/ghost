@@ -34,10 +34,10 @@ impl Machine {
     /// Runs a program until it ends or waits. What the program fails with is in the answer.
     fn begin_program(&mut self, name: &str, text: &str) -> Result<Outcome<()>, Vec<Fault>> {
         self.exit = None;
-        self.session = None;
+        (self.session, self.program) = (None, None);
         self.forget_waits();
         let (chunk, globals) = self.compile_program(name, text)?;
-        self.session = Some(globals);
+        (self.session, self.program) = (Some(globals), chunk.source);
         Ok(self.execute(chunk, globals))
     }
 
@@ -242,6 +242,81 @@ impl Interpreter {
         outcome
     }
 
+    /// Changes the program while it runs: `name` is one of its files, as reports call it,
+    /// and `text` is what it says now.
+    ///
+    /// What was changed is run again, and everything else keeps what it has. Functions and
+    /// classes do what the new ones say, wherever they are used, and an instance that is
+    /// there already gets the fields that are new. A variable begins again if what it was
+    /// given is written differently now. The files that import this one are given what it
+    /// offers now.
+    ///
+    /// It answers `None` if the program doesn't use that file. If the file can't be read,
+    /// the faults say why and nothing has changed, which is also so while the program still
+    /// waits for something outside of its functions. A fault of running it stops only the
+    /// statement that it is in.
+    ///
+    /// A call that waits ends as it began, with the code it had.
+    ///
+    /// ```
+    /// use ghost_lang::{Interpreter, host::Value};
+    ///
+    /// let mut ghost = Interpreter::new(std::io::stdout());
+    /// ghost.run("main.gs", "let x = 0; function move() { x += 1; return x; }").unwrap();
+    /// ghost.call("move", &[]).unwrap();
+    /// ghost.reload("main.gs", "let x = 0; function move() { x += 10; return x; }").unwrap();
+    /// assert_eq!(ghost.call("move", &[]).unwrap(), Value::Integer(11));
+    /// ```
+    pub fn reload(&mut self, name: &str, text: &str) -> Result<Option<Reloaded>, Vec<Fault>> {
+        let outcome = self.guarded(|machine| {
+            machine.exit = None;
+            machine.reload(name, text)
+        });
+        // It is still there if something panicked.
+        self.machine.renewal = None;
+        self.machine.flush();
+        outcome
+    }
+
+    /// The names of the files of the program that have run, its own first.
+    pub fn files(&self) -> Vec<String> {
+        self.machine.file_names()
+    }
+
+    /// The variables that a file declares outside of any function, as they are now. With a
+    /// path, the parts of one of them: the fields of an instance or a class, private ones
+    /// too, the items of a list, or what a map has. There are none if it leads nowhere.
+    ///
+    /// ```
+    /// let mut ghost = ghost_lang::Interpreter::new(std::io::stdout());
+    /// ghost.run("main.gs", "let player = {name: \"Fido\", at: [1, 2]};").unwrap();
+    /// let parts = ghost.variables("main.gs", &["player"]);
+    /// assert_eq!((&*parts[1].name, &*parts[1].text), ("at", "[1, 2]"));
+    /// ghost.set_variable("main.gs", &["player", "at", "0"], 5.into()).unwrap();
+    /// assert_eq!(ghost.variables("main.gs", &["player"])[1].text, "[5, 2]");
+    /// ```
+    pub fn variables(&mut self, file: &str, path: &[&str]) -> Vec<Variable> {
+        self.machine.variables(file, path)
+    }
+
+    /// Changes what a path leads to, as for [`Interpreter::variables`], and answers whether
+    /// it leads anywhere. A constant can't be changed, and a field with a type takes only
+    /// values of that.
+    pub fn set_variable(
+        &mut self,
+        file: &str,
+        path: &[&str],
+        value: host::Value,
+    ) -> host::Answer<bool> {
+        self.machine.change(file, path, value)
+    }
+
+    /// Where a program says what something is at first, if it is a value that is written
+    /// out: that of a variable, of a field in its class, or a part of a list or a map.
+    pub fn written(&mut self, file: &str, path: &[&str]) -> Option<Written> {
+        self.machine.written(file, path)
+    }
+
     /// The status that the last program run gave to `os.exit()`, if it did. What
     /// that means for the process is for the host to decide.
     pub fn exit_status(&self) -> Option<i32> {
@@ -362,6 +437,44 @@ impl Interpreter {
     pub fn stopper(&self) -> Stopper {
         Stopper(self.machine.heap.signal.clone())
     }
+}
+
+/// What came of changing a program while it runs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reloaded {
+    /// The lines of statements that are new or were changed and have not been run, because
+    /// they do something only when the program begins, such as calling a function.
+    pub later: Vec<usize>,
+}
+
+/// A variable of a program, or a part of one, for a tool that shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Variable {
+    /// What it is called: the name of a variable or a field, the key in a map, or the place
+    /// in a list.
+    pub name: String,
+    /// What it is now, if that is a number, a string, a boolean or null.
+    pub value: Option<host::Value>,
+    /// The same as it could be written in a program, cut short if it is long. For an instance
+    /// it is the name of its class.
+    pub text: String,
+    /// Whether [`Interpreter::variables`] finds more in there.
+    pub has_parts: bool,
+    /// Whether it can be changed.
+    pub can_change: bool,
+}
+
+/// A value that is written out in a program.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Written {
+    /// The file it is in, as reports call it.
+    pub file: String,
+    /// Where it is there, in bytes.
+    pub range: std::ops::Range<usize>,
+    /// How it is written.
+    pub text: String,
+    /// What it is.
+    pub value: host::Value,
 }
 
 /// What came of a program with tests.
