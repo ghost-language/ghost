@@ -1,0 +1,543 @@
+=== an-app-in-a-test
+import { App, box, simulate } from "ghost:terminal";
+class Counter extends App {
+    count = 0;
+    words = "";
+    key(key) {
+        switch (key) {
+            case "up" { this.count += 1; }
+            case "ctrl+q" { this.quit(this.count); }
+            default { this.words += `<${key}>`; }
+        }
+    }
+    paste(text) { this.words += text; }
+    mouse(event) { if (event.action == "press") { this.words += `${event.column},${event.row}`; } }
+    view() { return box(`${this.count} ${this.words}`); }
+}
+const screen = simulate(new Counter());
+console.log(screen.text);
+await screen.press("up", "up", "enter");
+await screen.type("a B\n");
+await screen.paste("cd");
+await screen.click(3, 4);
+console.log(screen, screen.isRunning, screen.answer);
+await screen.press("ctrl+q");
+console.log(screen, screen.isRunning, screen.answer);
+await screen.press("up");
+console.log(screen.answer, screen.width, screen.height);
+--- out
+╭────╮
+│ 0  │
+╰────╯
+╭────────────────────────────────╮
+│ 2 <enter><a>< ><B><enter>cd3,4 │
+╰────────────────────────────────╯ true null
+╭────────────────────────────────╮
+│ 2 <enter><a>< ><B><enter>cd3,4 │
+╰────────────────────────────────╯ false 2
+2 80 24
+
+=== an-app-waits-for-its-start-and-its-keys
+import { App, simulate } from "ghost:terminal";
+import { wait } from "ghost:os";
+class Loader extends App {
+    state = "loading";
+    async start() { await wait(5); this.state = "ready"; }
+    async key(key) { this.state = "saving"; await wait(5); this.state = `saved ${key}`; }
+    view() { return this.state; }
+}
+const screen = simulate(new Loader());
+console.log(screen);
+await wait(20);
+console.log(screen);
+await screen.press("s");
+console.log(screen);
+await wait(20);
+console.log(screen);
+--- out
+loading
+ready
+saving
+saved s
+
+=== an-app-does-something-every-so-often
+import { App, simulate } from "ghost:terminal";
+import { wait } from "ghost:os";
+class Clock extends App {
+    ticks = 0;
+    start() { this.every(2, () => { this.ticks += 1; if (this.ticks == 3) { this.quit("done"); } }); }
+    view() { return `${this.ticks}`; }
+}
+const clock = new Clock();
+const screen = simulate(clock);
+console.log(clock.isRunning);
+while (screen.isRunning) { await wait(1); }
+await wait(10);
+console.log(screen, screen.answer, clock.isRunning);
+--- out
+true
+3 done false
+
+=== an-app-inside-another
+import { App, run, simulate } from "ghost:terminal";
+class Sure extends App {
+    key(key) { this.quit(key == "y"); }
+    view() { return "sure?"; }
+}
+class Editor extends App {
+    async key(key) { if (key == "q" and await run(new Sure())) { this.quit("saved"); } }
+    view() { return "text"; }
+}
+const screen = simulate(new Editor());
+await screen.press("q");
+console.log(screen);
+await screen.press("n");
+console.log(screen, screen.isRunning);
+await screen.press("q", "y");
+console.log(screen.isRunning, screen.answer);
+--- out
+sure?
+text true
+false saved
+
+=== the-size-of-a-screen-in-a-test
+import { App, box, simulate } from "ghost:terminal";
+import "ghost:terminal";
+class Wide extends App {
+    size = null;
+    resize(width, height) { this.size = [width, height]; }
+    view() { return `${"=".repeat(terminal.width)}\n${this.size}\nthree\nfour`; }
+}
+const screen = simulate(new Wide(), { width: 6, height: 3 });
+console.log(screen);
+await screen.resize(12, 4);
+console.log(screen, screen.width, screen.height);
+await screen.press("ctrl+c");
+console.log(screen.isRunning, screen.answer, terminal.width);
+--- out
+======
+null
+three
+============
+[12, 4]
+three
+four 12 4
+false null 80
+
+=== ctrl-c-can-mean-something-else
+import { App, simulate } from "ghost:terminal";
+class Careful extends App {
+    asked = 0;
+    interrupt() { this.asked += 1; if (this.asked == 2) { this.quit("twice"); } }
+    view() { return `asked ${this.asked}`; }
+}
+const screen = simulate(new Careful());
+await screen.press("ctrl+c");
+console.log(screen);
+await screen.press("ctrl+c");
+console.log(screen.answer);
+--- out
+asked 1
+twice
+
+=== an-app-that-fails-in-a-test
+import { App, simulate } from "ghost:terminal";
+class Broken extends App {
+    key(key) { throw new Error(`no ${key}`); }
+    view() { return "fine"; }
+}
+const screen = simulate(new Broken());
+try { await screen.press("a"); } catch (error) { console.log(error.message, screen.isRunning); }
+await simulate(new Broken()).press("b");
+--- out
+no a false
+--- err
+error: no b
+ --> main.gs:3:16
+  |
+3 |     key(key) { throw new Error(`no ${key}`); }
+  |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in Broken.key()
+  = in run()
+  = in Simulation.send()
+  = in Simulation.press(), awaited at main.gs:8:1
+
+=== an-app-without-a-terminal
+import { App, run } from "ghost:terminal";
+class Hello extends App { view() { return "hello"; } }
+await run(new Hello());
+--- err
+system error: an app can't run without a terminal
+ --> main.gs:3:1
+  |
+3 | await run(new Hello());
+  | ^^^^^
+  |
+  = in run(), awaited at main.gs:3:1
+  = help: run the program in a terminal, without sending its input or output elsewhere; a test can use `simulate()`
+
+=== an-app-has-to-say-what-it-looks-like
+import { App } from "ghost:terminal";
+class Hello extends App { }
+new Hello();
+--- err
+type error: class `Hello` leaves out `view()` from `App`
+ --> main.gs:2:7
+  |
+2 | class Hello extends App { }
+  |       ^^^^^
+  |
+  = help: write it, or make this an `abstract class`
+
+=== a-view-that-answers-nothing
+import { App, simulate } from "ghost:terminal";
+class Hello extends App { view() { "hello"; } }
+console.log(simulate(new Hello()).text);
+--- err
+type error: the `view()` of an app has answered null
+ --> main.gs:3:35
+  |
+3 | console.log(simulate(new Hello()).text);
+  |                                   ^^^^
+  |
+  = help: end it with `return` and what is to be seen
+
+=== only-an-app-can-run
+import { App, run, simulate } from "ghost:terminal";
+class Hello extends App { view() { return "hello"; } }
+for (let what in [Hello, "hello", null]) {
+    try { await run(what); } catch (error) { console.log(error.message); }
+    try { simulate(what); } catch (error) { console.log(error.message); }
+}
+simulate(Hello);
+--- out
+`run()` expects an app, got a class
+`simulate()` expects an app, got a class
+`run()` expects an app, got a string
+`simulate()` expects an app, got a string
+`run()` expects an app, got null
+`simulate()` expects an app, got null
+--- err
+argument error: `simulate()` expects an app, got a class
+ --> main.gs:7:1
+  |
+7 | simulate(Hello);
+  | ^^^^^^^^
+  |
+  = help: make one of it with `new`
+
+=== an-app-runs-once-at-a-time
+import { App, run, simulate } from "ghost:terminal";
+class Hello extends App {
+    async key(key) { await run(this); }
+    view() { return "hello"; }
+}
+await simulate(new Hello()).press("a");
+--- err
+value error: this app is running already
+ --> main.gs:3:22
+  |
+3 |     async key(key) { await run(this); }
+  |                      ^^^^^
+  |
+  = in run(), awaited at main.gs:3:22
+  = in Hello.key()
+  = in run()
+  = in Simulation.send()
+  = in Simulation.press(), awaited at main.gs:6:1
+  = help: make another with `new`, or wait until this one has ended
+
+=== a-key-that-there-is-not
+import { App, simulate } from "ghost:terminal";
+class Hello extends App { view() { return "hello"; } }
+const screen = simulate(new Hello());
+for (let key in ["Up", "space", "hello world", "ctrl+", ""]) {
+    try { await screen.press(key); } catch (error) { console.log(error.message); }
+}
+await screen.press("entr");
+--- out
+there is no key called "Up"
+there is no key called "space"
+there is no key called "hello world"
+there is no key called "ctrl+"
+there is no key called ""
+--- err
+value error: there is no key called "entr"
+ --> main.gs:7:1
+  |
+7 | await screen.press("entr");
+  | ^^^^^
+  |
+  = in Simulation.press(), awaited at main.gs:7:1
+  = help: did you mean "enter"?
+
+=== options-of-apps-that-are-wrong
+import { App, simulate, TextField, ask, choose, confirm } from "ghost:terminal";
+class Hello extends App { view() { return "hello"; } }
+const tries = [
+    () => simulate(new Hello(), { wide: 3 }),
+    () => simulate(new Hello(), { width: "3" }),
+    () => simulate(new Hello(), 3),
+    () => ask(3),
+    () => ask("Name?", { defalt: "a" }),
+    () => ask("Name?", { check: "a" }),
+    () => ask("Name?", "Bo"),
+    () => confirm("Sure?", { default: "yes" }),
+    () => choose("Which?", []),
+    () => choose("Which?", "abc"),
+    () => choose("Which?", ["a"], { many: 1 }),
+    () => new TextField({ colour: "red" }),
+];
+for (let work in tries) {
+    try { await work(); } catch (error) { console.log(error.kind, "-", error.message); }
+}
+--- out
+argument error - `simulate()` has no option `wide`
+argument error - `simulate()` expects `width` to be a whole number from 1 to 10000, got "3"
+argument error - `simulate()` expects argument 2 to be a map, got a number
+argument error - `ask()` expects a string, got a number
+argument error - `ask()` has no option `defalt`
+argument error - `ask()` expects `check` to be a function, got a string
+argument error - `ask()` expects its options as a map, got a string
+argument error - `confirm()` expects `default` to be a boolean, got a string
+value error - `choose()` has nothing to choose from
+argument error - `choose()` expects a list or a map, got a string
+argument error - `choose()` expects `many` to be a boolean, got a number
+argument error - `new TextField()` has no option `colour`
+
+=== a-misspelled-option-of-a-question
+import { ask } from "ghost:terminal";
+await ask("Name?", { placeholdr: "Bo" });
+--- err
+argument error: `ask()` has no option `placeholdr`
+ --> main.gs:2:1
+  |
+2 | await ask("Name?", { placeholdr: "Bo" });
+  | ^^^^^
+  |
+  = in ask(), awaited at main.gs:2:1
+  = help: did you mean `placeholder`?
+
+=== questions-without-a-terminal
+import { ask, choose, confirm } from "ghost:terminal";
+const name = await ask("Name?", { check: (text) => if (text == "") { "write something"; } else { null; } });
+const place = await ask("Where?", { default: "here" });
+const level = await choose("How hard?", ["Easy", "Hard"]);
+const towers = await choose("Which?", { a: "Arrow", f: "Frost" }, { many: true });
+const none = await choose("Which?", ["a"], { many: true });
+console.log([name, place, level, towers, none, await confirm("Sure?"), await confirm("Sure?", { default: false })]);
+console.log(await ask("More?"), await ask("More?", { default: "no" }), await choose("More?", [1]), await confirm("More?"));
+--- stdin
+
+Bo
+
+3
+x
+2
+2, 1
+
+perhaps
+Yes
+
+--- out
+Name? write something
+Name? Where? How hard?
+  1. Easy
+  2. Hard
+Number: write a number from 1 to 2
+Number: write a number from 1 to 2
+Number: Which?
+  1. Arrow
+  2. Frost
+Numbers: Which?
+  1. a
+Numbers: Sure? (Y/n) write yes or no
+Sure? (Y/n) Sure? (y/N) ["Bo", "here", "Hard", ["a", "f"], [], true, false]
+More? More? More?
+  1. 1
+Number: More? (Y/n) null no null false
+
+=== asking-for-a-text
+import { ask, simulate } from "ghost:terminal";
+const screen = simulate(async () => {
+    const name = await ask("Name?", { placeholder: "Bo", check: (text) => if (text == "") { "write something"; } else { null; } });
+    const word = await ask("Password?", { secret: true });
+    return [name, word, await ask("Where?", { default: "here" }), await ask("What?", { text: "tea" })];
+});
+console.log(screen);
+await screen.press("enter");
+console.log(screen);
+await screen.type("Bob");
+await screen.press("backspace", "left", "left", "delete");
+await screen.type("J");
+console.log(screen);
+await screen.press("enter");
+await screen.type("abc");
+console.log(screen);
+await screen.press("enter", "enter");
+await screen.press("home", "right", "ctrl+k", "end");
+await screen.type("wo three");
+await screen.press("ctrl+w", "alt+b", "ctrl+k");
+await screen.type("one");
+console.log(screen);
+await screen.press("enter");
+console.log(screen, screen.answer);
+--- out
+? Name?
+› Bo
+? Name?
+› Bo
+  write something
+? Name?
+› Jo
+? Password?
+› •••
+? What?
+› one
+✓ What? one ["Jo", "abc", "here", "one"]
+
+=== asking-yes-or-no
+import { confirm, simulate } from "ghost:terminal";
+const screen = simulate(async () => {
+    return [await confirm("One?"), await confirm("Two?", { default: false }), await confirm("Three?"), await confirm("Four?"), await confirm("Five?")];
+});
+console.log(screen);
+await screen.press("enter", "enter", "tab", "enter", "y", "escape");
+console.log(screen.answer);
+--- out
+? One?
+   Yes   No
+[true, false, false, true, false]
+
+=== choosing
+import { choose, simulate } from "ghost:terminal";
+const places = ["Oslo", "Osaka", "Lima", "Paris", "Rome"];
+const screen = simulate(() => choose("Where?", places, { height: 3 }));
+console.log(screen);
+await screen.press("down", "down", "down");
+console.log(screen);
+await screen.press("home", "up");
+console.log(screen);
+await screen.type("os");
+console.log(screen);
+await screen.type("x");
+console.log(screen);
+await screen.press("enter", "backspace", "down", "enter");
+console.log(screen, screen.answer);
+const left = simulate(() => choose("Where?", places));
+await left.type("a");
+await left.press("escape", "escape");
+console.log(left.isRunning, left.answer);
+--- out
+? Where?
+› Oslo
+  Osaka
+  Lima
+  2 more
+? Where?
+  Osaka
+  Lima
+› Paris
+  2 more
+? Where?
+  Lima
+  Paris
+› Rome
+  2 more
+? Where?
+/ os
+› Oslo
+  Osaka
+? Where?
+/ osx
+  nothing like that
+✓ Where? Osaka Osaka
+false null
+
+=== choosing-many
+import { choose, simulate } from "ghost:terminal";
+const screen = simulate(() => choose("Which?", { a: "Arrow", f: "Frost", c: "Cannon" }, { many: true }));
+await screen.press("down", " ", "down", "tab");
+console.log(screen);
+await screen.press("up", " ");
+await screen.press("home", " ");
+console.log(screen);
+await screen.press("enter");
+console.log(screen, screen.answer);
+const none = simulate(() => choose("Which?", ["a", "b"], { many: true }));
+await none.press("enter");
+console.log(none, none.answer);
+--- out
+? Which?
+  ◯ Arrow
+  ◉ Frost
+› ◉ Cannon
+? Which?
+› ◉ Arrow
+  ◯ Frost
+  ◉ Cannon
+✓ Which? Arrow, Cannon ["a", "c"]
+✓ Which? none []
+
+=== a-spinner-while-something-goes-on
+import { simulate, spin } from "ghost:terminal";
+import { wait } from "ghost:os";
+async function save() { await wait(5); return "saved"; }
+console.log(await spin("Saving", save), await spin("Saving", save()), await spin("Nothing", 3));
+try { await spin("Failing", async () => { await wait(1); throw new Error("no room"); }); } catch (error) { console.log(error.message); }
+const screen = simulate(() => spin("Saving", save));
+console.log(screen);
+await wait(20);
+console.log(screen, screen.answer);
+--- out
+Saving
+Saving
+Nothing
+saved saved 3
+Failing
+no room
+⠋ Saving
+✓ Saving saved
+
+=== how-far-a-loop-has-got-is-only-for-terminals
+import { progress } from "ghost:terminal";
+function count() { yield 1; yield 2; }
+let sum = 0;
+for (let number in progress([1, 2, 3], "Adding")) { sum += number; }
+for (let number in progress(count())) { sum += number; }
+console.log(sum, [...progress([])]);
+for (let number in progress(3)) { }
+--- out
+9 []
+--- err
+argument error: `progress()` expects a list or a generator, got a number
+ --> main.gs:7:20
+  |
+7 | for (let number in progress(3)) { }
+  |                    ^^^^^^^^
+
+=== a-text-field-in-an-app
+import { App, simulate, TextField, column } from "ghost:terminal";
+class Notes extends App {
+    field = new TextField({ placeholder: "a note" });
+    notes = [];
+    key(key) {
+        if (key == "enter") {
+            this.notes.push(this.field.text);
+            this.field.change("");
+        } else {
+            this.field.key(key);
+        }
+    }
+    paste(text) { this.field.paste(text); }
+    view() { return column([this.notes.join(", "), this.field.view()]); }
+}
+const screen = simulate(new Notes());
+await screen.type("one\n");
+await screen.paste("two\nthree");
+await screen.press("enter");
+console.log(screen);
+--- out
+one, two three
+a note

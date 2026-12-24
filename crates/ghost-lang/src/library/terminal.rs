@@ -4,22 +4,26 @@
 //! box can be printed, written to a file, or put inside a table.
 
 mod chart;
+pub(crate) mod live;
 mod markdown;
 mod options;
 mod table;
 
 use super::{Args, Functions, Properties};
+use crate::class::Class;
 use crate::color::{self, COLORS, Color, Palette, Profile, Style};
 use crate::fault::{Fault, Kind, Part};
+use crate::heap::Marker;
 use crate::highlight;
 use crate::machine::Machine;
 use crate::ops::{MAX_TEXT, fault};
 use crate::source::Sources;
 use crate::styled::{self, Glyph, Line, Side};
 use crate::suggest::nearest;
-use crate::value::{Arity, Native, Outcome, Run, Value};
+use crate::value::{Arity, Gc, List, Native, Outcome, Run, Value};
 use options::{LARGEST, Options};
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
+use std::time::Instant;
 
 pub(super) const METHODS: Functions = &[
     ("bars", "bars()", Arity(1, 2), chart::bars),
@@ -62,6 +66,15 @@ pub(super) const METHODS: Functions = &[
 ];
 
 pub(super) const PROPERTIES: Properties = &[
+    ("App", |machine| machine.terminal_part(0)),
+    ("run", |machine| machine.terminal_part(1)),
+    ("simulate", |machine| machine.terminal_part(2)),
+    ("TextField", |machine| machine.terminal_part(3)),
+    ("ask", |machine| machine.terminal_part(4)),
+    ("confirm", |machine| machine.terminal_part(5)),
+    ("choose", |machine| machine.terminal_part(6)),
+    ("spin", |machine| machine.terminal_part(7)),
+    ("progress", |machine| machine.terminal_part(8)),
     ("height", |machine| Ok(Value::Integer(machine.screen().1 as i64))),
     ("width", |machine| Ok(Value::Integer(machine.screen().0 as i64))),
 ];
@@ -77,22 +90,73 @@ const LINES: Style = Style::marked(Style::DIM);
 pub(crate) struct Terminal {
     /// How many colours there are, once anybody has wanted to know.
     palette: Option<Palette>,
+    /// What is written in Ghost, once a program has asked for any of it.
+    parts: Option<Gc<List>>,
+    /// While an app runs.
+    live: Option<live::Live>,
+    /// What was typed between two apps.
+    early: VecDeque<live::Event>,
+    /// How large the terminal is that a test plays.
+    played: Option<(usize, usize)>,
+    /// When a program first wanted to know how long something takes.
+    start: Option<Instant>,
+}
+
+/// What is written in Ghost.
+const APP: &str =
+    concat!(include_str!("terminal/app.gs"), "\n", include_str!("terminal/questions.gs"));
+
+impl Terminal {
+    pub fn trace(&self, marker: &mut Marker) {
+        marker.mark_all(&self.parts);
+        marker.mark_all(self.live.as_ref().and_then(|live| live.waiting.as_ref()));
+    }
+
+    /// The class `App`, if anything has asked for it.
+    fn app(&self) -> Option<Gc<Class>> {
+        match self.parts?.get(0) {
+            Some(Value::Class(app)) => Some(app),
+            _ => None,
+        }
+    }
 }
 
 impl Machine {
+    /// One of the parts that are written in Ghost, by its place in the list there.
+    fn terminal_part(&mut self, index: usize) -> Outcome {
+        if self.terminal.parts.is_none() {
+            let mut helpers = self.builtins.clone();
+            for &(name, full, arity, run) in METHODS.iter().chain(live::FUNCTIONS) {
+                let native = Native { name: full, arity, run: Run::Own(run) };
+                let native = Value::Native(self.heap.add_permanent(native));
+                helpers.insert(self.names.intern(name), native);
+            }
+            let math = self.schemes[0].entries.iter().find(|entry| entry.0 == "math");
+            helpers.insert(self.names.intern("math"), math.expect("it is there").1);
+            let Value::List(parts) = self.run_hidden_inside("parts", APP, &helpers)? else {
+                unreachable!("it is a list")
+            };
+            self.terminal.parts = Some(parts);
+        }
+        Ok(self.terminal.parts.and_then(|parts| parts.get(index)).expect("it is there"))
+    }
+
     /// Whether what is printed now goes to a terminal.
     fn is_shown(&self) -> bool {
         self.on_terminal && self.page.is_none()
     }
 
     fn screen(&self) -> (usize, usize) {
+        if let Some(size) = self.terminal.played {
+            return size;
+        }
         let size = if self.is_shown() { color::size(&std::io::stdout()) } else { None };
         size.unwrap_or(SCREEN)
     }
 
     /// How wide something can be before it no longer fits where it is printed.
     fn limit(&self) -> usize {
-        if self.is_shown() { self.screen().0 } else { usize::MAX }
+        if self.is_shown() || self.terminal.played.is_some() { self.screen().0 } else { usize::MAX }
     }
 
     fn palette(&mut self) -> Palette {

@@ -669,7 +669,7 @@ const count = await run(new Counter());
 | Part | What is in it | Charm's own |
 |---|---|---|
 | **Drawing** | Styles, borders, padding, `row`, `column`, `box`, tables, lists, trees, Markdown, coloured code, small charts | Lip Gloss, Glamour, ntcharts |
-| **Questions** | `ask`, `confirm`, `choose`, `search`, a form of several, `progress` and a spinner around work | Huh, Gum |
+| **Questions** | `ask`, `confirm`, `choose`, `progress` and a spinner around work | Huh, Gum |
 | **Programs** | `App`, keys, mouse, pasting, size changes, timers, the whole screen or a few lines of it | Bubble Tea |
 | **Ready-made parts** | Text field and area, list with search, table, scrolling, tabs, file picker, key help | Bubbles |
 | **Motion** | Values that ease or spring to where they are going | Harmonica |
@@ -687,7 +687,18 @@ const count = await run(new Counter());
 - **`bullets` and not `list`,** because a program has variables with that name.
 - **Lines are dim** unless they are given a colour, so what they are around stands out.
 
-The rest is as planned:
+**Questions and programs are built** too: `docs/apps.md` is the page. What was decided:
+
+- **Programs came before questions,** because a question is an `App`, written in Ghost
+  (`questions.gs`), and so is the line that is edited in it.
+- **No `search`:** `choose` leaves what fits what is written, however long the list is.
+- **No form:** questions one after the other are one, and `if` decides which are asked.
+- **`progress` is a generator,** so it goes around what a loop goes through. A loop that is left
+  with `break` can't tell it, and its bar stays until the program ends.
+- **`simulate` takes a function too,** so what asks questions can be tested like an app.
+- **One listener thread** reads the keys, and only while an app runs.
+
+How apps work:
 
 - **An `App` keeps what it knows in its fields and says how that looks in
   `view()`.** Nothing else draws. The screen is compared with the last one and only
@@ -698,7 +709,8 @@ The rest is as planned:
   line. Colours are lowered to what the terminal can show, and `NO_COLOR` holds.
 - **A test can press keys and read the screen** without a terminal.
 - **A crash gives the terminal back first,** then prints its report.
-- **Our own code,** on what `ghost-cli` already does to edit a line.
+- **Our own code.** `keyboard.rs` reads keys, `screen.rs` writes what changed and `tty.rs` asks
+  the system. The prompt of `ghost-cli` still has its own, and should move onto these.
 
 It needs classes and `await`, so it is the first module after them.
 
@@ -1314,7 +1326,7 @@ Each phase ends on a check that either passes or does not.
 | **4d. The rest of the language** *(done)* | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` *(done)* and `test` *(done)*. | The same. |
 | **4d½. Types** *(done)* | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** *(done)* | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
-| **4f. The library** *(begun: the drawing part of `ghost:terminal`)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
+| **4f. The library** *(begun: `ghost:terminal` but for its ready-made parts and motion)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
 | **5. Embedding** *(done, but for trying a sound card and a gamepad)* | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
 | **7. Lumen** *(everything that the Go build has; not tilemaps, particles and collision, which are new)* | The rest of the engine, in its own repository: audio, fonts, tilemaps, particles, collision, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |

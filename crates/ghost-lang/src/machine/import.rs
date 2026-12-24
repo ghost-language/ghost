@@ -10,7 +10,7 @@ use crate::bytecode::{Chunk, ImportPlan, Op, Reg};
 use crate::compiler::{self, Stars, Surroundings, Whole};
 use crate::fault::{Fault, Frame, Kind};
 use crate::heap::Marker;
-use crate::library::{self, SCHEME};
+use crate::library::{self, Args, SCHEME};
 use crate::names::{Names, Symbol};
 use crate::ops::fault;
 use crate::parser::{self, scheme};
@@ -248,6 +248,37 @@ impl Machine {
         text: &str,
         builtins: &HashMap<Symbol, Value>,
     ) -> Value {
+        let (chunk, globals) = self.compile_hidden(name, text, builtins);
+        self.execute(chunk, globals).expect("nothing in it fails, or waits");
+        self.hidden(name, globals)
+    }
+
+    /// The same while a program is running, which only its being stopped can prevent.
+    pub fn run_hidden_inside(
+        &mut self,
+        name: &str,
+        text: &str,
+        builtins: &HashMap<Symbol, Value>,
+    ) -> Outcome {
+        let (chunk, globals) = self.compile_hidden(name, text, builtins);
+        let file = self.file(chunk, globals);
+        let nothing = Args { name: "import", start: self.above(), count: 0 };
+        self.call(nothing, Value::Function(file), &[])?;
+        Ok(self.hidden(name, globals))
+    }
+
+    fn hidden(&self, name: &str, globals: Gc<Globals>) -> Value {
+        let place = self.names.find(name).and_then(|name| globals.find(name));
+        // SAFETY: that is one of its places.
+        unsafe { *globals.at(place.expect("it is declared")) }
+    }
+
+    fn compile_hidden(
+        &mut self,
+        name: &str,
+        text: &str,
+        builtins: &HashMap<Symbol, Value>,
+    ) -> (Rc<Chunk>, Gc<Globals>) {
         let source = self.sources.add(name, text);
         let tree = parser::parse(&self.sources, source, &mut self.names);
         let globals = self.heap.add(Globals::default());
@@ -262,11 +293,7 @@ impl Machine {
             findings: None,
         };
         let chunk = compiler::compile(&tree.expect("it is right"), Whole::File, &globals, around);
-        let outcome = self.execute(chunk.expect("it is right"), globals);
-        outcome.expect("nothing in it fails, or waits");
-        let place = globals.find(self.names.intern(name)).expect("it is declared");
-        // SAFETY: that is one of its places.
-        unsafe { *globals.at(place) }
+        (chunk.expect("it is right"), globals)
     }
 
     pub(super) fn compile_file(&mut self, tree: &Tree, globals: Gc<Globals>) -> Outcome<Rc<Chunk>> {

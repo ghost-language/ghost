@@ -435,6 +435,10 @@ impl Machine {
         let outside = self.frames.last().map(|frame| &frame.function.chunk.outside);
         let outside = outside.into_iter().flat_map(|outside| outside.iter().copied());
         let mut places = self.position().into_iter().chain(outside);
+        if body.at.is_none() {
+            // Classes of Ghost's own are nowhere, and all code that is nowhere is theirs.
+            return self.frames.last().is_some_and(|frame| frame.function.chunk.source.is_none());
+        }
         places.any(|at| {
             body.at.iter().chain(&body.was).any(|owner| {
                 at.source == owner.source
