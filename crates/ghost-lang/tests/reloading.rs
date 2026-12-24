@@ -4,6 +4,7 @@ use ghost_lang::Interpreter;
 use ghost_lang::host::Value;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 /// A program that runs, and the folder its files are in.
 struct Program {
@@ -32,6 +33,17 @@ impl Program {
         ghost.set_directory(&folder);
         ghost.run(files[0].0, files[0].1).unwrap();
         Program { ghost, folder }
+    }
+
+    /// Begins a program whose time only passes in `turn`.
+    fn begin(text: &str) -> Program {
+        let mut program = main_file("");
+        program.ghost.begin("main.gs", text).unwrap();
+        program
+    }
+
+    fn turn(&mut self, milliseconds: u64) {
+        self.ghost.turn(Duration::from_millis(milliseconds)).unwrap();
     }
 
     /// Changes a file, and answers the lines that wait for the next start.
@@ -391,4 +403,104 @@ fn a_call_that_only_sets_something_up_is_made_again() {
     ghost.reload("main.gs", &text("let y = 1;")).unwrap();
     let last = shown.borrow().last().unwrap().clone();
     assert_eq!((shown.borrow().len(), ghost.call_kept(&last, &[]).unwrap()), (4, 6.into()));
+}
+
+#[test]
+fn a_call_that_waits_ends_as_it_began() {
+    // `evaluate` lets real time pass, which must not be enough.
+    const LONG: u64 = 1_000_000;
+    let text = |add: &str, field: &str| {
+        format!(
+            "import {{ wait }} from \"ghost:os\";
+             class Player {{ {field} points = 1; worth() {{ return this.points * {add}; }} }}
+             const player = new Player();
+             let log = [];
+             async function play(name) {{
+                 for (let i in 1..3) {{
+                     log.push(`${{name}} ${{i}} ${{player.points}} ${{player.worth()}} {add}`);
+                     await wait({LONG});
+                 }}
+                 log.push(`${{name}} over {add}`);
+             }}
+             async function first() {{ await play(\"a\"); return {add}; }}
+             let answer = null;"
+        )
+    };
+    let mut program = Program::begin(&text("1", ""));
+    program.ghost.evaluate("prompt", "first().toString(); null").unwrap();
+    program.turn(0);
+    program.is("log", "[\"a 1 1 1 1\"]");
+    // The code is longer now, and the fields of the instance are somewhere else.
+    let longer = text("10", "name = \"Fido\"; age = 3;")
+        .replace("for (let i in", "const [p, q] = [name, name]; log.push(p + q); for (let i in");
+    program.change("main.gs", &longer);
+    program.ghost.evaluate("prompt", "log = []; play(\"b\");").unwrap();
+    program.turn(LONG);
+    program.is("log", "[\"bb\", \"b 1 1 10 10\", \"a 2 1 10 1\", \"b 2 1 10 10\"]");
+    // It can be changed again while both of them wait.
+    program.change("main.gs", &text("5", ""));
+    program.ghost.evaluate("prompt", "log = [];").unwrap();
+    program.turn(LONG);
+    program.turn(LONG);
+    let ends = "[\"a 3 1 5 1\", \"b 3 1 5 10\", \"a over 1\", \"b over 10\"]";
+    program.is("log", ends);
+}
+
+#[test]
+fn a_generator_ends_as_it_began() {
+    let mut program = main_file(
+        "function count() { yield 1; yield 2; yield 3; }
+         let numbers = count();",
+    );
+    program.is("numbers.next()", "1");
+    program.change("main.gs", "function count() { yield 10; }\nlet numbers = count();");
+    program.is("numbers.next()", "2");
+    program.is("[...count()]", "[10]");
+    program.is("numbers.next()", "3");
+}
+
+#[test]
+fn a_function_can_begin_to_wait_and_a_variable_waits_for_what_it_is_given() {
+    let mut program = main_file(
+        "import { wait } from \"ghost:os\";
+         function load() { return 1; }
+         let level = load();
+         const twice = [level, level];",
+    );
+    program.change(
+        "main.gs",
+        "import { wait } from \"ghost:os\";
+         async function load() { await wait(5); return 2; }
+         let level = await load();
+         const twice = [level, level];",
+    );
+    program.is("level", "2");
+    program.is("twice", "[2, 2]");
+    let failed = program.fail(
+        "main.gs",
+        "import { wait } from \"ghost:os\";
+         async function load() { await wait(5); return 2; }
+         let level = await new Promise();
+         const twice = [level, level];",
+    );
+    assert_eq!(failed, ["this promise is never going to be settled"]);
+    program.is("level", "2");
+    program.change("main.gs", "let level = 3;\nconst twice = [level, level];");
+    program.is("twice", "[3, 3]");
+}
+
+#[test]
+fn a_program_that_waits_outside_of_its_functions_is_left_alone() {
+    let text = "import { wait } from \"ghost:os\";
+         let x = 1;
+         await wait(10);
+         let y = x;";
+    let mut program = Program::begin(text);
+    let changed = text.replace("x = 1", "x = 2");
+    let failed = program.fail("main.gs", &changed);
+    assert_eq!(failed, ["a program can't be changed while it waits outside of its functions"]);
+    program.turn(10);
+    program.is("[x, y]", "[1, 1]");
+    program.change("main.gs", &changed);
+    program.is("[x, y]", "[2, 1]");
 }

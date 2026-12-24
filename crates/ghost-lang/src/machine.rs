@@ -18,6 +18,7 @@ pub(crate) mod import;
 mod inspect;
 pub(crate) mod reload;
 mod types;
+pub(crate) mod wait;
 
 use crate::broadcast::broadcast;
 use crate::bytecode::{Chunk, Handler, Location, NO_REGISTER, Op, Reg, Shared};
@@ -52,6 +53,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{self, AtomicU8};
 use types::fits;
+use wait::{Page, Waited, Waits};
 
 /// Finds the first number of a range and how many there are.
 type Counted = fn(Value, Value) -> Outcome<(i64, i64)>;
@@ -142,6 +144,13 @@ pub(crate) struct Machine {
     pub error: Option<Gc<Class>>,
     /// The error that is on its way to whatever catches it.
     pub thrown: Option<Gc<Instance>>,
+    /// The classes of what `async` functions and generators answer.
+    pub promise: Option<Gc<Class>>,
+    pub generator: Option<Gc<Class>>,
+    /// Everything that the program waits for.
+    pub waits: Waits,
+    /// Where what is printed is kept, if it is not written to `out`.
+    pub page: Option<Page>,
 }
 
 impl Machine {
@@ -185,16 +194,25 @@ impl Machine {
             checking: None,
             error: None,
             thrown: None,
+            promise: None,
+            generator: None,
+            waits: Waits::default(),
+            page: None,
         };
         machine.make_error_class();
+        machine.make_waiting_classes();
         machine
     }
 
     /// Runs a file from its first statement to its last, or some text, which has
-    /// an answer.
-    pub fn execute(&mut self, chunk: Rc<Chunk>, globals: Gc<Globals>) -> Outcome {
+    /// an answer. If it waits before that, what is noted in `waits` goes on with it.
+    pub fn execute(&mut self, chunk: Rc<Chunk>, globals: Gc<Globals>) -> Outcome<()> {
         let file = self.file(chunk, globals);
-        self.start(Value::Function(file), "the program", &[])
+        self.waits.floor = Some((0, 0));
+        let outcome = self.start(Value::Function(file), "the program", &[]);
+        self.waits.floor = None;
+        self.note_answer(outcome?);
+        Ok(())
     }
 
     /// Calls something with nothing else in progress. `name` is what messages call
@@ -205,6 +223,7 @@ impl Machine {
         self.files.forget_unfinished();
         self.held.clear();
         self.thrown = None;
+        self.page = None;
         self.callbacks = 0;
         self.stack_start = stack_address();
         if given.len() >= self.stack.len() {
@@ -353,10 +372,22 @@ impl Machine {
 
     /// Runs until the call that is now on top has returned, and answers its value.
     fn run(&mut self, floor: usize) -> Outcome {
+        self.run_from(floor, None)
+    }
+
+    /// The same, for a call in which something has failed already, if that is so. The answer
+    /// is `Unset` if it is the program and it waits.
+    fn run_from(&mut self, floor: usize, mut failed: Option<Box<Fault>>) -> Outcome {
         loop {
-            match self.go_on(floor) {
-                Ok(answer) => return Ok(answer),
-                Err(fault) => self.unwind(fault, floor)?,
+            let fault = match failed.take() {
+                Some(fault) => fault,
+                None => match self.go_on(floor) {
+                    Ok(answer) => return Ok(answer),
+                    Err(fault) => fault,
+                },
+            };
+            if let Some(answer) = self.unwind(fault, floor)? {
+                return Ok(answer);
             }
         }
     }
@@ -766,7 +797,12 @@ impl Machine {
 
                 Op::List(to, first, count) => self.make_list(to, first, count),
                 Op::Append(to, first, count) => self.append(to, first, count),
-                Op::Spread(to, from) => attempt!(self.spread(to, from)),
+                Op::Spread(to, from) => {
+                    frame!().pc = pc;
+                    attempt!(self.spread(to, from));
+                    // It may have gone on with a generator.
+                    rebase!();
+                }
                 Op::Map(to) => self.make_map(to),
                 Op::SetEntry(to, key, value) => attempt!(self.set_entry(to, key, value)),
                 Op::GetIndex(to, object, index) => match (get!(object), get!(index)) {
@@ -861,7 +897,20 @@ impl Machine {
                 Op::WalkRangeBelow(place, first, last) => {
                     attempt!(self.walk_range(place, first, last, ops::range_below));
                 }
-                Op::Next(place, value, key) => jump_when!(self.next(place, value, key)),
+                Op::Next(place, value, key) => {
+                    if self.next(place, value, key) {
+                        jump_when!(true);
+                    } else if matches!(get!(place), Value::Instance(_)) {
+                        frame!().pc = pc;
+                        if attempt!(self.next_generated(place)) {
+                            load!();
+                        } else {
+                            jump_when!(false);
+                        }
+                    } else {
+                        jump_when!(false);
+                    }
+                }
 
                 Op::Call(first, count) => call!(first, count),
                 Op::CallSpread(first) => {
@@ -949,6 +998,60 @@ impl Machine {
                     if let Op::GetProperty(to, _) | Op::GetSuper(to, _) = unsafe { *pc.sub(2) } {
                         set!(to, answer);
                     }
+                }
+
+                Op::Begin(own) => self.begin_waiting(own),
+                Op::Await(to, from) => {
+                    let value = get!(from);
+                    if let Value::Instance(_) = value {
+                        frame!().pc = pc;
+                        match attempt!(self.wait(to, value, floor)) {
+                            Waited::No => {}
+                            Waited::Function => finish!(),
+                            Waited::Program => return Ok(Value::Unset),
+                        }
+                    } else {
+                        set!(to, value);
+                    }
+                }
+                Op::Settle(from) => {
+                    self.settle_own(get!(from));
+                    finish!();
+                }
+                Op::Generate(own) => {
+                    frame!().pc = pc;
+                    self.begin_generator(own);
+                    finish!();
+                }
+                Op::Yield(_) | Op::Over => {
+                    let given = match unsafe { *at } {
+                        Op::Yield(from) => Some(get!(from)),
+                        _ => None,
+                    };
+                    frame!().pc = pc;
+                    if given.is_some() {
+                        self.pause_generator();
+                    } else {
+                        self.end_generator();
+                        self.frames.pop();
+                    }
+                    if self.frames.len() == floor {
+                        return Ok(given.unwrap_or(Value::Null));
+                    }
+                    load!();
+                    // Only a loop goes on with a generator where it is.
+                    if let Some(given) = given
+                        && let Op::Next(place, value, key) = unsafe { *pc.sub(1) }
+                    {
+                        if let Value::Integer(index) = get!(place + 1) {
+                            set!(place + 1, Value::Integer(index + 1));
+                            if key != NO_REGISTER {
+                                set!(key, Value::Integer(index));
+                            }
+                        }
+                        set!(value, given);
+                    }
+                    jump_when!(given.is_some());
                 }
 
                 Op::Class(first, index) => attempt!(self.make_class(first, index)),
@@ -1157,6 +1260,18 @@ impl Machine {
             };
             for (key, value) in more.snapshot() {
                 to.set(&mut self.heap, map_key(key)?, value);
+            }
+            return Ok(());
+        }
+        if let Some(generator) = self.generator_in(value) {
+            let args = Args { name: "...", start: self.above(), count: 0 };
+            while let Some(item) = self.next_of(args, generator)? {
+                let to = list(self.get(to));
+                if to.len() >= ops::MAX_ITEMS {
+                    return Err(library::too_long());
+                }
+                self.heap.count(size_of::<Value>());
+                to.push(item);
             }
             return Ok(());
         }
@@ -1380,6 +1495,13 @@ impl Machine {
             Value::Map(map) => {
                 (map.snapshot().into_iter().flat_map(|(key, value)| [key, value]).collect(), 2)
             }
+            // Its values come from `next_generated`, and only their number is counted.
+            generator if self.generator_in(generator).is_some() => {
+                self.set(place, generator);
+                self.set(place + 1, Value::Integer(0));
+                self.set(place + 2, Value::Integer(0));
+                return Ok(());
+            }
             other => {
                 let message = format!("can't loop over {}", other.described());
                 let help = "`for ... in` walks a list or a map";
@@ -1437,6 +1559,13 @@ impl Machine {
         }
         self.set(value, found.1);
         true
+    }
+
+    /// Goes on with the generator that a loop is over, answering false when it has ended.
+    #[inline(never)]
+    fn next_generated(&mut self, place: Reg) -> Outcome<bool> {
+        let generator = self.generator_in(self.get(place));
+        self.resume_generator(generator.expect("`Walk` put it there"), 0)
     }
 
     /// Calls something that is not a Ghost function, leaving its answer where
@@ -1636,10 +1765,11 @@ impl Machine {
 
     /// Goes back to the nearest call that has something to do about a fault, and
     /// makes it go on from there. Otherwise gives up every call down to a number of
-    /// them. The fault notes each that is given up.
+    /// them. The fault notes each that is given up. An `async` function hands it to its
+    /// promise, which is the answer if nothing is left to go on with.
     #[cold]
     #[inline(never)]
-    fn unwind(&mut self, mut fault: Box<Fault>, floor: usize) -> Outcome<()> {
+    fn unwind(&mut self, mut fault: Box<Fault>, floor: usize) -> Outcome<Option<Value>> {
         if fault.position.is_none() {
             fault.position = self.position();
         }
@@ -1653,8 +1783,15 @@ impl Machine {
                 // From the start of the code, because it goes on from there to any
                 // other part of it.
                 frame.pc = frame.function.chunk.code.as_ptr().wrapping_add(handler.target as usize);
-                return Ok(());
+                return Ok(None);
             }
+            let base = self.base();
+            fault = match self.fail_own(fault, floor) {
+                Ok(()) => return Ok((self.frames.len() == floor).then_some(self.stack[base])),
+                Err(fault) => fault,
+            };
+            let generator = self.frames.last().map(|frame| frame.function);
+            let generator = generator.filter(|_| self.end_generator());
             let is_hidden = self.frames.last().is_some_and(|f| f.function.chunk.source.is_none());
             // What sets fields is not a call the program wrote, and neither is a
             // constructor that was still waiting for it.
@@ -1669,8 +1806,11 @@ impl Machine {
                 self.files.give_up();
             }
             if is_call && self.frames.len() > floor {
-                let frame = TraceFrame::new(Some(self.call_name()), self.position());
-                *fault = fault.with_frame(frame);
+                let name = match generator {
+                    Some(function) => self.called(function),
+                    None => Some(self.call_name()),
+                };
+                *fault = fault.with_frame(TraceFrame::new(name, self.position()));
             }
         }
         Err(fault)

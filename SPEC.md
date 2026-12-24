@@ -151,14 +151,12 @@ Explicitly out of scope, so they are not mistaken for gaps:
   namespace precisely so a future package host can claim its own scheme
   (`pkg:name`, or similar) later without colliding with it or requiring
   `import` itself to change shape.
-- **Concurrency primitives in the language itself** (no `async`/`await`, no
-  goroutine-equivalent, no channels). Concurrency, where it exists, comes from
-  the Go host calling into Ghost from multiple goroutines (`http.handle` is
-  the one built-in example) — Ghost code itself is single-threaded per call.
+- **Threads in the language itself.** Everything of a program runs on one thread, and other
+  code only gets its turn at an `await` (§8.12), so nothing needs a lock.
 
 `try`, `catch` and `throw` used to be on this list and are in the language now (§8.11), and
-so are types (§8.7), which stay optional and hold while the program runs. Concurrency is
-reversed too and still to be built (`RUST.md` D19).
+so are types (§8.7), which stay optional and hold while the program runs. So was waiting
+without threads, which is `async` and `await` (§8.12).
 
 These are choices, not promises. Until `1.0.0` any of them can be reopened, here
 or in §14, however firmly it is worded (`RUST.md` D14).
@@ -1080,6 +1078,58 @@ attached only when `GHOST_DEBUG` is set in the environment. The RNG data
 race that used to be the one exception to "nothing crashes the host" under
 concurrent use is closed (§13.1 — done).
 
+### 8.12 Waiting
+
+Only in Rust. `docs/waiting.md` and `docs/generators.md` are the pages,
+`conformance/cases/waiting.cases` and `yielding.cases` have the cases.
+
+```ghost
+import { wait } from "ghost:os";
+
+async function cook(dish) {
+    await wait(20);
+    return `hot ${dish}`;
+}
+
+const [soup, tea] = await Promise.all([cook("soup"), cook("tea")]);
+```
+
+- **`async`** stands before `function`, before a short function, and before a method, after
+  `static` if it is that. Constructors, getters and setters can't be `async`. A call checks its
+  arguments, runs until the function has to wait, and answers a **promise**.
+- **`await value`** gives what a promise comes to, and any other value as it is. It binds like
+  `-` before a value: `await a.b() + 1` is `(await a.b()) + 1`. It can be used in an `async`
+  function and at the top of a file, and not in defaults or the first values of fields. A
+  promise that is settled is not waited for: the function goes on at once.
+- **`return`** in an `async` function waits for a promise it is given, so a promise never comes
+  to another promise.
+- **One thing runs at a time.** Others go on only at an `await`, in the order in which what
+  they waited for was settled.
+- **A promise** is an instance of `Promise`. `new Promise()` makes one for the program to
+  settle, once, with `resolve(value = null)` or `reject(error)`, which answer whether it was
+  this call that settled it. Those of `async` functions can't be settled this way.
+  `Promise.all(promises)` answers a list, or a map with the same keys, once all are done, and
+  fails with the first that fails. `Promise.race(promises)` comes to whatever the first one
+  does. Both take values that are no promises. There is no `then`.
+- **Failing.** What an `async` function fails with is raised at each `await` of its promise.
+  The trace has the calls that waited, as "awaited at". If nobody has waited for it, the failure
+  is reported and ends the program: at once if the answer of the call was thrown away, and
+  otherwise when nothing in the program can reach the promise any more, at the latest when the
+  program is over. A server reports it and goes on.
+- **The end of a program** is when nothing runs, no time is waited for and no work is being
+  done. If the program itself still waits then, that is a `Value` error at its `await`.
+- **Imports.** An `await` at the top of an imported file makes the importing file wait as well.
+  In a file that is imported inside a function, and in the text of `ghost.execute()`, it is a
+  `Value` error.
+- **Types.** The type after the parameters is that of what `await` gives.
+
+**`yield value;`** makes the function it is in a **generator**: a call answers an instance of
+`Generator` and runs nothing yet. `for … in` and `...` take its values, and so does `next()`,
+which answers `null` after the last one. `isDone` is whether there was a last one. The function
+runs up to each `yield` and stays there until it is asked again. `yield;` gives `null`. It is a
+statement, `return` can have no value in such a function, and an `async` function can't
+`yield`. The type after the parameters is that of each value.
+
 ---
 
 ## 9. Standard Library Reference
@@ -1537,7 +1587,8 @@ Import: `import "ghost:os"` or `import { sleep, exit } from "ghost:os"`
 |---|---|---|
 | `args()` | 0 | The process's own command-line arguments (excluding the binary name). |
 | `exit(code[, message])` | 1–2 | Prints `message` if given, then terminates the process immediately (`os.Exit` — no deferred cleanup runs). Arguments are validated *before* anything is printed, so a miscall does not partially execute. |
-| `sleep(milliseconds)` | 1 | Blocks the calling goroutine; negative durations are a `Value` error. |
+| `sleep(milliseconds)` | 1 | Stops the whole program, and everything that waits; negative durations are a `Value` error. |
+| `wait(milliseconds)` | 1 | Answers a promise that is settled after that time, while everything else goes on (§8.12). Only in Rust. |
 | `name` *(property)* | — | The OS name (`runtime.GOOS`: `"linux"`, `"darwin"`, `"windows"`, ...). |
 
 `args()` and `name` correctly follow the property-vs-method rule in §7: one
@@ -1614,7 +1665,7 @@ Import: `import "ghost:http"` (§8.9).
 
 | Method | Arity | Behavior |
 |---|---|---|
-| `handle(path, callback)` | 2 | Registers `callback(request)` for `path` via Go's `net/http.HandleFunc`. `request` is a `map` with `method`, `host`, `contentLength`, `protocol`, `protocolMajor`, `protocolMinor`, `body` (the raw request body as a string). **The callback's own output writer is redirected to the HTTP response** — so a handler produces its response body by calling `console.log`/etc. *inside* the callback, not by returning a value or calling a dedicated "respond" function. A panic inside a handler goroutine is recovered locally and answered with a 500, rather than taking the whole server down. |
+| `handle(path, callback)` | 2 | Registers `callback(request)` for `path` via Go's `net/http.HandleFunc`. `request` is a `map` with `method`, `host`, `contentLength`, `protocol`, `protocolMajor`, `protocolMinor`, `body` (the raw request body as a string). **The callback's own output writer is redirected to the HTTP response** — so a handler produces its response body by calling `console.log`/etc. *inside* the callback, not by returning a value or calling a dedicated "respond" function. A handler that fails is reported and answered with a 500, rather than taking the whole server down. It can be `async`: others are answered while it waits, and its own answer is sent once it is done (§8.12). |
 | `listen(port[, ready])` | 1–2 | Starts the server (blocking) on `port` (1–65535); `ready`, if given, is called once binding is confirmed set up (before the blocking call, in practice — see note below). Handles `SIGINT` for graceful shutdown (30s timeout). A port that cannot be bound is a `System` error, not a silent hang. |
 
 This module is, and stays, intentionally minimal for 1.0 (§14): a script
@@ -1646,8 +1697,8 @@ Import: `import { test, fails } from "ghost:test"` (§8.9). Only in Rust.
 
 | Method/Property | Arity | Behavior |
 |---|---|---|
-| `test(name, function)` | 2 | Calls the function there and then. Under `ghost test` (§10.1) a failure is noted and the program goes on; otherwise it fails as any call does. A test inside another is a `Value` error. |
-| `fails(function)` | 1 | Calls the function and answers the `Error` it failed with. An assertion error if it did not fail. |
+| `test(name, function)` | 2 | Calls the function there and then. Under `ghost test` (§10.1) a failure is noted and the program goes on; otherwise it fails as any call does. If the function is `async`, the test waits for it. A test inside another is a `Value` error. |
+| `fails(function)` | 1 | Calls the function and answers the `Error` it failed with. An assertion error if it did not fail. It waits for one that is `async`. |
 
 ### 9.14 `reflect`
 
@@ -1658,7 +1709,7 @@ there is no type, and **`nullable`**, whether it takes `null`.
 
 | Method/Property | Arity | Behavior |
 |---|---|---|
-| `members(class)` | 1 | A list with a map for each member of a class, trait, interface or enum, and of everything a class is built on, first the oldest. Each has `name`, `kind` (`"field"`, `"method"`, `"getter"`, `"setter"` or `"case"`), `static`, `private`, `readonly`, `abstract`, and its type, which for a method is what it gives back. A method also has `parameters`. A getter and setter with one name are one getter. The constructor is not among them. |
+| `members(class)` | 1 | A list with a map for each member of a class, trait, interface or enum, and of everything a class is built on, first the oldest. Each has `name`, `kind` (`"field"`, `"method"`, `"getter"`, `"setter"` or `"case"`), `static`, `private`, `readonly`, `abstract`, and its type, which for a method is what it gives back. A method also has `parameters`, and `async`. A getter and setter with one name are one getter. The constructor is not among them. |
 | `parameters(function)` | 1 | A list with a map for each parameter of a function, or of the constructor that `new` calls for a class: `name` (`null` for a pattern), its type, `optional`, `rest`, and `default` if that is written out. |
 | `result(function)` | 1 | The type of what a function gives back. |
 

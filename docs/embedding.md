@@ -163,6 +163,98 @@ A panic in a function of the host becomes a report of an internal error, and the
 be used again. `ghost.stopper()` answers something that another thread can stop a program with,
 such as one that never ends. If a program calls `os.exit()`, `exit_status()` has the number.
 
+## Waiting
+
+`run` goes on until nothing of the program [waits](waiting.md) any more. A game can't wait
+for that, because it has to draw. `begin` runs a program up to where it has to wait, and
+`turn` tells it how much time has passed and lets it go on. Time stands still in between, so
+a game that is paused pauses its program.
+
+```rust
+use ghost_lang::Interpreter;
+use std::time::Duration;
+
+let mut ghost = Interpreter::new(std::io::stdout());
+let program = r#"
+    import { wait } from "ghost:os";
+    let line = "";
+    async function scene() {
+        line = "Who is there?";
+        await wait(1000);
+        line = "Nobody.";
+    }
+    scene();
+"#;
+ghost.begin("scene.gs", program)?;
+let frame = Duration::from_millis(16);
+let mut frames = 1;
+while ghost.turn(frame)? { frames += 1; }
+assert_eq!(frames, 63);
+assert_eq!(ghost.evaluate("scene.gs", "line")?.as_deref(), Some("Nobody."));
+# Ok::<(), Vec<ghost_lang::fault::Fault>>(())
+```
+
+`turn` answers whether something will go on by itself. The functions of the program can be
+called between turns as before.
+
+A function of a module can answer a promise. For something that happens at some time, it
+makes one with `call.promise()` and keeps it, and the host settles it later:
+
+```rust
+use ghost_lang::Interpreter;
+use ghost_lang::host::{Kept, Module};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+let asked: Rc<RefCell<Vec<Kept>>> = Rc::default();
+let waiting = asked.clone();
+let keys = Module::new("keys").function("next", 0, move |call| {
+    let promise = call.promise();
+    waiting.borrow_mut().push(promise.clone());
+    Ok(promise.into())
+});
+
+let mut ghost = Interpreter::new(std::io::stdout());
+ghost.add_module("lumen", keys);
+ghost.begin("main.gs", r#"
+    import "lumen:keys";
+    let pressed = null;
+    pressed = await keys.next();
+"#)?;
+
+// Later, when a key is pressed.
+for promise in asked.borrow_mut().drain(..) {
+    ghost.settle(&promise, Ok("space".into())).unwrap();
+}
+ghost.turn(Duration::ZERO)?;
+assert_eq!(ghost.evaluate("main.gs", "pressed")?.as_deref(), Some("space"));
+# Ok::<(), Vec<ghost_lang::fault::Fault>>(())
+```
+
+Work that takes long goes to a thread with `call.work(job, finish)`. `job` runs there and can
+use nothing of the program. `finish` makes a value of what it found out:
+
+```rust
+use ghost_lang::Interpreter;
+use ghost_lang::host::Module;
+
+let world = Module::new("world").function("load", 1, |call| {
+    let size = call.integer(0)?;
+    Ok(call.work(move || (0..size).sum::<i64>(), |sum| Ok(sum.into())))
+});
+
+let mut ghost = Interpreter::new(std::io::stdout());
+ghost.add_module("lumen", world);
+ghost.run("main.gs", "import \"lumen:world\";\nassert await world.load(10) == 45;")?;
+# Ok::<(), Vec<ghost_lang::fault::Fault>>(())
+```
+
+When the program calls an `async` function for the host, as `call` does, the answer is a
+`Kept` with a promise. `outcome` says what came of it, or `None` while that is not known. A host
+that has no use for it drops it, and `turn` then answers what the function has failed with, if it
+does.
+
 ## Checking programs
 
 `Checker` is what `ghost check` uses. Given the host's modules it knows about those too, and
@@ -248,7 +340,13 @@ What was changed is run again, and everything else keeps what it has:
   `.repeated("name")`, and then such calls are made anew.
 
 A function that was made inside another one, and is kept somewhere, still does what it did until
-it is made again.
+it is made again. So does a call that waits for a promise, and a generator that has begun: they
+end with the code they began with, and the next call has the new one.
+
+A variable that is given what an `await` answers is waited for, and `reload` returns after that.
+While the program itself still waits outside of its functions, it can't be changed: `reload`
+then answers a fault that says so, and the host can try again once the program has got to its
+end.
 
 `reload` answers `None` if the program doesn't use that file. If the file has a mistake in it,
 the answer has the faults and nothing has changed. A fault while something runs again stops

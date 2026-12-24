@@ -706,3 +706,98 @@ fn a_server_stops_with_its_program() {
     let fault = Some("there is no variable called `missing`".to_owned());
     assert_eq!(serve("", "missing();"), (fault, None, None));
 }
+
+#[test]
+#[cfg_attr(miri, ignore = "there is no network")]
+fn a_server_goes_on_while_a_request_waits() {
+    let port = free_port();
+    let done = Arc::new(AtomicBool::new(false));
+    let is_over = done.clone();
+    let get = move |path: &str| {
+        let answer = ask(port, &format!("GET /{path} HTTP/1.0\r\nHost: x\r\n\r\n"));
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        (head.contains("200 OK"), body.to_owned())
+    };
+    // Neither can answer without the other, whichever is first.
+    let client = thread::spawn(move || {
+        let first = thread::spawn(move || get("first"));
+        let second = get("second");
+        let answers = [first.join().unwrap(), second, get("fails"), get("third")];
+        done.store(true, Ordering::Relaxed);
+        answers
+    });
+
+    let (output, reports) = (Output::default(), Output::default());
+    let mut ghost = Interpreter::new(output.clone());
+    ghost.set_reports(reports.clone(), Profile::Plain);
+    ghost.stop_serving_when(move || is_over.load(Ordering::Relaxed));
+    let program = format!(
+        "import \"ghost:http\";
+        import {{ wait }} from \"ghost:os\";
+        const [asked, answer] = [new Promise(), new Promise()];
+        http.handle(\"/first\", async (request) => {{
+            console.log(\"one\");
+            asked.resolve();
+            console.log(await answer);
+        }});
+        http.handle(\"/second\", async (request) => {{
+            console.log(\"two\");
+            await asked;
+            answer.resolve(\"from two\");
+            await wait(1);
+            console.log(\"three\");
+        }});
+        async function save() {{ await wait(1); null.size; }}
+        http.handle(\"/fails\", async (request) => {{ await wait(1); missing(); }});
+        http.handle(\"/third\", async (request) => {{
+            save();
+            await wait(20);
+            console.log(\"saved\");
+        }});
+        http.listen({port}, () => {{ console.log(\"ready\"); }});
+        console.log(\"after\");"
+    );
+    ghost.run("main.gs", &program).unwrap();
+    let answers = client.join().unwrap();
+    let want = [(true, "one\nfrom two\n"), (true, "two\nthree\n"), (false, ""), (true, "saved\n")];
+    assert_eq!(answers, want.map(|(is_fine, body)| (is_fine, body.to_owned())));
+    assert_eq!(output.0.take(), b"ready\nafter\n");
+    let reports = String::from_utf8(reports.0.take()).unwrap();
+    for message in ["there is no variable called `missing`", "null has no property `size`"] {
+        assert!(reports.contains(message), "{reports}");
+    }
+}
+
+#[test]
+fn functions_pause_and_go_on() {
+    let output = Output::default();
+    let mut ghost = Interpreter::new(output.clone());
+    let program = "import { wait } from \"ghost:os\";
+        function each(items) { for (let item in items) { yield [item]; } }
+        function pairs(items) { for (let [item] in each(items)) { yield item; yield item * 2; } }
+        async function add(n) {
+            let sum = 0;
+            const more = () => { sum += n; return sum; };
+            for (let i in pairs([1, 2])) { await wait(0); more(); sum += i; }
+            if (n > 2) { throw new Error(`${n} is too many`); }
+            return [sum, ...pairs([n])];
+        }
+        async function deep(n) { return n == 0 ? await add(1) : await deep(n - 1); }
+        console.log(await Promise.all([add(1), deep(9), add(2)]));
+        try { await Promise.all([add(1), add(3)]); } catch (error) { console.log(error.message); }
+        const steps = pairs([5]);
+        console.log(steps.next(), await steps.next(), steps.next());
+        console.log([3, 4].map(n => [...pairs([n])]));";
+    ghost.run("main.gs", program).unwrap();
+    let want = "[[13, 1, 2], [13, 1, 2], [17, 2, 4]]\n3 is too many\n5 10 null\n[[3, 6], [4, 8]]\n";
+    assert_eq!(String::from_utf8(output.0.take()).unwrap(), want);
+
+    // The same with a host that gives it its turns, and one that goes away in the middle.
+    ghost.begin("main.gs", program).unwrap();
+    for _ in 0..3 {
+        assert!(ghost.turn(Duration::from_millis(1)).unwrap());
+    }
+    ghost.begin("main.gs", program).unwrap();
+    while ghost.turn(Duration::from_millis(1)).unwrap() {}
+    assert_eq!(String::from_utf8(output.0.take()).unwrap(), want);
+}

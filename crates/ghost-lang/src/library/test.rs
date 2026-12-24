@@ -70,7 +70,10 @@ fn test(machine: &mut Machine, args: Args) -> Outcome {
         (std::mem::replace(&mut machine.out, Box::new(printed.clone())), printed)
     });
     machine.tests.current = Some(Current { name, started: Instant::now(), printed });
-    match machine.call(args, body, &[]) {
+    let answer = machine.call(args, body, &[]);
+    let answer = answer.and_then(|answer| machine.wait_here(args, answer));
+    // What fails in something that it began and did not wait for is its fault as well.
+    match answer.and_then(|_| machine.go_on_with_rest(args)) {
         // What ends the program ends this test as well, once it has got to the end.
         Err(fault) if fault.is_final => return Err(fault),
         Err(fault) if machine.tests.found.is_none() => {
@@ -90,7 +93,8 @@ fn test(machine: &mut Machine, args: Args) -> Outcome {
 /// `fails(() => { … })` answers the error that a function fails with.
 fn fails(machine: &mut Machine, args: Args) -> Outcome {
     let body = machine.function(args, 0)?;
-    match machine.call(args, body, &[]) {
+    let answer = machine.call(args, body, &[]);
+    match answer.and_then(|answer| machine.wait_here(args, answer)) {
         Err(fault) if fault.is_final => Err(fault),
         Err(mut fault) => {
             fault.position = fault.position.or_else(|| machine.position());

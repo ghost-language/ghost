@@ -106,6 +106,7 @@ fn held(label: &Label, sources: &Sources) -> Option<String> {
 fn called(frame: &Frame, sources: &Sources) -> String {
     let name = frame.name.as_deref().unwrap_or("an anonymous function");
     match frame.position.and_then(|position| sources.describe(position)) {
+        Some(place) if frame.awaited => format!("in {name}, awaited at {place}"),
         Some(place) => format!("in {name}, called at {place}"),
         None => format!("in {name}"),
     }

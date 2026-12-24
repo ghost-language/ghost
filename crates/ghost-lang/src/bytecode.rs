@@ -188,6 +188,23 @@ pub(crate) enum Op {
     NewSpread(Reg, Reg),
     Return(Reg),
     ReturnNull,
+
+    // Waiting. See `machine/wait.rs`.
+    /// Begins an `async` function by making its promise.
+    Begin(Reg),
+    /// Begins a function with a `yield`: makes its generator and answers that. The
+    /// function goes on from here once somebody wants a value.
+    Generate(Reg),
+    /// Where the value of a promise goes, and the promise. Anything else is a value
+    /// already.
+    Await(Reg, Reg),
+    /// Ends an `async` function, whose promise gets the value.
+    Settle(Reg),
+    /// Hands a value to whoever wants the next one.
+    Yield(Reg),
+    /// Ends a function with a `yield`.
+    Over,
+
     /// Ends a getter or a setter. It was called by an instruction that uses a
     /// property, and that says where the answer goes.
     Answer(Reg),
@@ -278,6 +295,13 @@ pub(crate) struct Chunk {
     pub is_method: bool,
     /// Whether it is what sets the fields of an instance, which nobody calls.
     pub is_initializer: bool,
+    /// Whether it is a file, or some text, and not a function.
+    pub is_file: bool,
+    pub nature: Nature,
+    /// Where the promise or the generator of a call is.
+    pub own: Reg,
+    /// The calls whose answer nobody looks at, by where they end, in order.
+    pub dropped: Vec<u32>,
     /// Where each shared variable comes from when the function is made: a
     /// register of the function around it, or one of that function's own.
     pub shared: Vec<Shared>,
@@ -290,6 +314,18 @@ pub(crate) struct Chunk {
     pub scope_starts: Vec<(u32, Option<u32>)>,
     /// The last round of collecting that got here.
     pub round: Cell<u32>,
+}
+
+/// What a call of a function answers.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Nature {
+    /// What the function gives back.
+    #[default]
+    Plain,
+    /// A promise of it.
+    Async,
+    /// A generator, for a function with a `yield`.
+    Generator,
 }
 
 /// What to do if something fails between two instructions.
@@ -471,6 +507,17 @@ impl Chunk {
             if matches!(op, Op::Site(_)) && !completed {
                 return wrong(at, "a site completes nothing");
             }
+            let needs = match op {
+                Op::Begin(own) if *own == self.own => Nature::Async,
+                Op::Settle(_) => Nature::Async,
+                Op::Generate(own) if *own == self.own => Nature::Generator,
+                Op::Yield(_) | Op::Over => Nature::Generator,
+                Op::Begin(_) | Op::Generate(_) => return wrong(at, "it is made somewhere else"),
+                _ => self.nature,
+            };
+            if needs != self.nature || self.own as usize >= self.registers {
+                return wrong(at, "this is another kind of function");
+            }
             let operands = op.operands();
             for (first, count) in operands.registers {
                 if first as usize + count as usize > self.registers {
@@ -640,6 +687,9 @@ impl Op {
             | Op::Expect(a, _)
             | Op::ExpectType(a, _)
             | Op::ExpectAll(a, _)
+            | Op::Begin(a)
+            | Op::Generate(a)
+            | Op::Yield(a)
             | Op::Function(a, _) => registers[0].0 = a,
             Op::Constant(a, index) => {
                 registers[0].0 = a;
@@ -659,6 +709,7 @@ impl Op {
                 operands.upvalue = Some(index);
             }
             Op::Move(a, b)
+            | Op::Await(a, b)
             | Op::GetCell(a, b)
             | Op::SetCell(a, b)
             | Op::Negate(a, b)
@@ -786,6 +837,7 @@ impl Op {
             | Op::ReturnKind(a, _)
             | Op::ReturnType(a, _)
             | Op::Answer(a)
+            | Op::Settle(a)
             | Op::Throw(a) => {
                 registers[0].0 = a;
                 operands.next = Follow::Nothing;
@@ -802,7 +854,9 @@ impl Op {
                 }
                 operands.next = Follow::Nothing;
             }
-            Op::ReturnNull | Op::Undefined(_) | Op::Fail(_) => operands.next = Follow::Nothing,
+            Op::ReturnNull | Op::Over | Op::Undefined(_) | Op::Fail(_) => {
+                operands.next = Follow::Nothing;
+            }
             Op::Site(_) => {}
         }
         operands

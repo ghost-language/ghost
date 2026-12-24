@@ -2,23 +2,23 @@
 //!
 //! Each connection has a thread that only reads requests and writes answers. The
 //! program runs on the thread that called `http.listen()` and on no other, one
-//! handler after another, so what it shares between handlers needs no care.
+//! handler after another. While one waits for a promise the others go on.
 
 use super::Args;
 use crate::date::{Civil, Date};
 use crate::fault::{Fault, Kind};
 use crate::heap::Marker;
 use crate::machine::import::reason;
+use crate::machine::wait::{Arrival, Page, Promise};
 use crate::machine::{Machine, stopped};
 use crate::ops::{MAX_TEXT, fault};
-use crate::value::{Arity, Key, Map, Outcome, Value};
-use std::cell::RefCell;
+use crate::value::{Arity, Gc, Key, Map, Outcome, Value};
+use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, TcpListener, TcpStream};
-use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::mpsc::{Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -60,6 +60,10 @@ pub(crate) struct Serving {
     /// The paths that have a function. One that ends in `/` stands for all that
     /// begin with it, and one that begins with a host is only for that one.
     routes: Vec<(String, Value)>,
+    /// The requests that no handler has seen yet.
+    pub waiting: VecDeque<Job>,
+    /// Those whose handler is waiting for something.
+    open: Vec<Open>,
     /// Asked whether to stop.
     pub stop: Option<Box<dyn FnMut() -> bool>>,
 }
@@ -68,7 +72,15 @@ impl Serving {
     /// Marks what a request can still reach.
     pub fn trace(&self, marker: &mut Marker) {
         self.routes.iter().for_each(|(_, handler)| marker.value(*handler));
+        marker.mark_all(self.open.iter().map(|open| &open.promise));
     }
+}
+
+/// A request that is still being answered.
+struct Open {
+    promise: Gc<Promise>,
+    page: Page,
+    reply: Sender<Answer>,
 }
 
 /// What is to be done with a request.
@@ -154,9 +166,10 @@ fn listen(machine: &mut Machine, args: Args) -> Outcome {
         fault(Kind::System, format!("`{name}` could not listen on port {port}: {why}"))
     })?;
     if let Some(ready) = ready {
-        machine.call(args, ready, &[])?;
+        let answer = machine.call(args, ready, &[])?;
+        machine.drop_answer(answer);
     }
-    let (jobs, waiting) = channel();
+    let jobs = machine.waits.sender();
     let server = Server { closing: Arc::default(), busy: Arc::default(), jobs };
     let mut threads = Vec::new();
     for listener in listeners {
@@ -166,15 +179,13 @@ fn listen(machine: &mut Machine, args: Args) -> Outcome {
     let (closing, busy) = (server.closing.clone(), server.busy.clone());
     drop(server);
 
-    let outcome = serve(machine, args, &waiting);
+    let mut outcome = serve(machine, args, &closing);
     closing.store(true, Ordering::Relaxed);
     if outcome.is_ok() {
         // What has been asked is still answered.
         let start = Instant::now();
-        while busy.load(Ordering::Relaxed) > 0 && start.elapsed() < PATIENCE {
-            if let Ok(job) = waiting.recv_timeout(NAP) {
-                answer(machine, args, job)?;
-            }
+        while busy.load(Ordering::Relaxed) > 0 && start.elapsed() < PATIENCE && outcome.is_ok() {
+            outcome = answer_all(machine, args);
         }
     }
     // Each is waiting for one more connection. After this the port is free.
@@ -184,7 +195,11 @@ fn listen(machine: &mut Machine, args: Args) -> Outcome {
     for thread in threads {
         let _ = thread.join();
     }
-    outcome
+    // Whoever still waits for an answer gets none.
+    machine.take_in_all();
+    machine.serving.waiting.clear();
+    machine.serving.open.clear();
+    outcome.map(|()| Value::Null)
 }
 
 /// Listens on every address of this machine.
@@ -202,29 +217,47 @@ fn bind(port: u16) -> io::Result<Vec<TcpListener>> {
 }
 
 /// Answers requests until the program is stopped or stops itself.
-fn serve(machine: &mut Machine, args: Args, waiting: &Receiver<Job>) -> Outcome {
+fn serve(machine: &mut Machine, args: Args, threads: &Arc<AtomicBool>) -> Outcome<()> {
     loop {
-        machine.flush();
-        match waiting.recv_timeout(NAP) {
-            Ok(job) => answer(machine, args, job)?,
-            Err(RecvTimeoutError::Timeout) => {}
-            // Every thread has ended, so nobody will ask again.
-            Err(RecvTimeoutError::Disconnected) => return Ok(Value::Null),
-        }
-        if machine.is_stopped() {
-            return Err(stopped());
-        }
-        if machine.serving.stop.as_mut().is_some_and(|stop| stop()) {
-            return Ok(Value::Null);
+        answer_all(machine, args)?;
+        // Once every thread has ended nobody will ask again.
+        let is_over = Arc::strong_count(threads) == 1;
+        if is_over || machine.serving.stop.as_mut().is_some_and(|stop| stop()) {
+            return Ok(());
         }
     }
+}
+
+/// Answers what has been asked, goes on with whatever else can, and hands back the pages
+/// that are finished by then. If there is nothing to do it waits for a moment.
+fn answer_all(machine: &mut Machine, args: Args) -> Outcome<()> {
+    while let Some(job) = machine.serving.waiting.pop_front() {
+        answer(machine, args, job)?;
+    }
+    match machine.idle(args) {
+        // Nobody has waited for this one, and it does not end the server.
+        Err(fault) if !machine.is_over(&fault) => machine.report(*fault),
+        outcome => outcome?,
+    }
+    let mut index = 0;
+    while let Some(open) = machine.serving.open.get(index) {
+        match machine.come_to(open.promise) {
+            Some(outcome) => {
+                let Open { page, reply, .. } = machine.serving.open.remove(index);
+                // The client may have left.
+                let _ = reply.send(finished(machine, outcome, &page)?);
+            }
+            None => index += 1,
+        }
+    }
+    if machine.is_stopped() { Err(stopped()) } else { Ok(()) }
 }
 
 /// Works out the answer to one request and hands it back. A fault here is one
 /// that ends the program.
 fn answer(machine: &mut Machine, args: Args, (request, reply): Job) -> Outcome<()> {
     let answer = match machine.serving.find(&request.host, &request.path) {
-        Route::Handler(handler) => handled(machine, args, handler, &request)?,
+        Route::Handler(handler) => return handled(machine, args, handler, &request, reply),
         Route::Moved(path) => moved(&request, &path),
         Route::Nothing => Answer { is_plain: true, ..Answer::new(404, "404 page not found\n") },
     };
@@ -233,13 +266,14 @@ fn answer(machine: &mut Machine, args: Args, (request, reply): Job) -> Outcome<(
     Ok(())
 }
 
-/// Runs a handler. What it prints is the answer.
+/// Runs a handler. What it prints is the answer, once it has finished.
 fn handled(
     machine: &mut Machine,
     args: Args,
     handler: Value,
     request: &Request,
-) -> Outcome<Answer> {
+    reply: Sender<Answer>,
+) -> Outcome<()> {
     let body = machine.text(String::from_utf8_lossy(&request.body).into_owned())?;
     let fields = [
         ("method", machine.heap.string(request.method.as_str())),
@@ -258,18 +292,30 @@ fn handled(
     let given = Value::Map(given);
 
     let page = Page::default();
-    let out = std::mem::replace(&mut machine.out, Box::new(page.clone()));
-    let styled = (machine.profile, machine.on_terminal);
-    machine.profile = crate::color::Profile::Plain;
-    machine.on_terminal = false;
-    let outcome = machine.call(args, handler, &[given]);
-    machine.out = out;
-    (machine.profile, machine.on_terminal) = styled;
+    let outer = machine.page.replace(page.clone());
+    let mut outcome = machine.call(args, handler, &[given]);
+    machine.page = outer;
+    if let Ok(value) = outcome
+        && let Some(promise) = machine.promise_in(value)
+    {
+        promise.is_heard.set(true);
+        outcome = match machine.come_to(promise) {
+            Some(outcome) => outcome,
+            None => {
+                machine.serving.open.push(Open { promise, page, reply });
+                return Ok(());
+            }
+        };
+    }
+    let _ = reply.send(finished(machine, outcome, &page)?);
+    Ok(())
+}
 
+/// The answer that a handler has come to. A fault is one that ends the program.
+fn finished(machine: &mut Machine, outcome: Outcome, page: &Page) -> Outcome<Answer> {
     match outcome {
-        Ok(_) => Ok(Answer::new(200, page.0.take())),
-        // It is the whole program that has ended.
-        Err(fault) if machine.exit.is_some() || machine.is_stopped() => Err(fault),
+        Ok(_) => Ok(Answer::new(200, page.take())),
+        Err(fault) if machine.is_over(&fault) => Err(fault),
         Err(fault) => {
             machine.report(*fault);
             Ok(Answer::new(500, ""))
@@ -277,40 +323,29 @@ fn handled(
     }
 }
 
-/// What a handler prints, until it has finished.
-#[derive(Clone, Default)]
-struct Page(Rc<RefCell<Vec<u8>>>);
-
-impl Write for Page {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let mut page = self.0.borrow_mut();
-        if page.len() + bytes.len() > MAX_TEXT {
-            return Err(io::Error::other("the page is too long"));
-        }
-        page.write(bytes)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
 impl Machine {
     /// Tells whoever runs the program of a fault that does not stop it.
     fn report(&mut self, mut fault: Fault) {
+        fault.is_thrown = false;
+        self.thrown = None;
         crate::explain::explain(&mut fault, &self.sources);
         let (out, look) = &mut self.reports;
         let (text, room) = (fault.render(&self.sources, *look), look.room());
         // There is nobody left to tell if this fails.
         let _ = writeln!(out, "{room}{text}{room}").and_then(|()| out.flush());
     }
+
+    /// Whether a fault is one that ends the whole program.
+    fn is_over(&self, fault: &Fault) -> bool {
+        fault.is_final || self.exit.is_some() || self.is_stopped()
+    }
 }
 
 /// A request, and where its answer goes.
-type Job = (Request, Sender<Answer>);
+pub(crate) type Job = (Request, Sender<Answer>);
 
 #[derive(Debug, Default, PartialEq)]
-struct Request {
+pub(crate) struct Request {
     method: String,
     /// Without what is after a `?`, and with every `%20` made a space.
     path: String,
@@ -325,7 +360,7 @@ struct Request {
     stays: bool,
 }
 
-struct Answer {
+pub(crate) struct Answer {
     status: u16,
     /// Where to go instead.
     location: Option<String>,
@@ -475,7 +510,7 @@ struct Server {
     closing: Arc<AtomicBool>,
     /// How many requests have been begun and not yet answered.
     busy: Arc<AtomicUsize>,
-    jobs: Sender<Job>,
+    jobs: Sender<Arrival>,
 }
 
 /// Gives every connection a thread, until the server closes.
@@ -569,7 +604,7 @@ fn exchange(
         if request.method == "OPTIONS" { Answer::new(200, "") } else { Answer::refusal(400) }
     } else {
         let (reply, answer) = channel();
-        let _ = server.jobs.send((request, reply));
+        let _ = server.jobs.send(Arrival::Request((request, reply)));
         // There is none if the program has ended.
         let Ok(answer) = answer.recv() else { return Ok(false) };
         answer

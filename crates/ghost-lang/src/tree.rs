@@ -119,6 +119,13 @@ pub enum Stmt {
         /// The word `return`.
         span: Span,
     },
+    /// `yield value`
+    Yield {
+        /// The value, if one was given.
+        value: Option<ExprId>,
+        /// The word `yield`.
+        span: Span,
+    },
     /// `assert condition`
     Assert(ExprId),
 }
@@ -337,6 +344,8 @@ pub enum ExprKind {
     Try(Box<Try>),
     /// `throw error`
     Throw(ExprId),
+    /// `await promise`
+    Await(ExprId),
     /// `break`
     Break,
     /// `continue`
@@ -486,7 +495,12 @@ pub struct Function {
     pub parameters: Vec<Parameter>,
     /// Whether the last parameter is `...rest`.
     pub rest: bool,
-    /// What it gives back, if that is written.
+    /// Whether it is `async`, so that a call answers a promise.
+    pub is_async: bool,
+    /// Whether there is a `yield` in it, so that a call answers a generator.
+    pub yields: bool,
+    /// What it gives back, if that is written. For one that is `async` this is what its
+    /// promise comes to, and for one with a `yield` each of the values it gives.
     pub gives: Option<Type>,
     /// What it runs.
     pub body: Block,

@@ -15,7 +15,7 @@ use super::Machine;
 use crate::bytecode::Chunk;
 use crate::class::{Body, Class, Declared, Member, What};
 use crate::compiler::{self, Declaration, Whole};
-use crate::fault::Fault;
+use crate::fault::{Fault, Kind};
 use crate::heap::Marker;
 use crate::interpreter::Reloaded;
 use crate::names::Symbol;
@@ -277,7 +277,7 @@ impl Machine {
     }
 
     /// The same, and works out the new fields of the instances that there are.
-    fn settle(&mut self) -> Outcome<()> {
+    fn settle_all(&mut self) -> Outcome<()> {
         self.renew_all();
         loop {
             let renewal = self.renewal.as_mut().expect("something is being changed");
@@ -440,6 +440,8 @@ fn other(tree: &Tree, statement: &Stmt) -> Option<Span> {
         Stmt::Compound { target, value, .. } => to(place_begin(tree, target), *value),
         Stmt::Return { value, span } => value.map_or(*span, |value| to(span.start, value)),
         Stmt::Assert(id) => tree[*id].whole,
+        // The parser refuses it outside of a function.
+        Stmt::Yield { .. } => return None,
     })
 }
 
@@ -487,6 +489,12 @@ impl Machine {
     /// Changes one of the files of the program that runs. See
     /// [`Interpreter::reload`](crate::Interpreter::reload).
     pub fn reload(&mut self, name: &str, text: &str) -> Result<Option<Reloaded>, Vec<Fault>> {
+        if self.program_waits() {
+            let message = "a program can't be changed while it waits outside of its functions";
+            let fault = Fault::new(Kind::Value, message)
+                .with_help("change it again once it has got to its end");
+            return Err(vec![fault]);
+        }
         self.frames.clear();
         self.files.forget_unfinished();
         self.renewal = None;
@@ -515,12 +523,12 @@ impl Machine {
         let trees = self.trees(&parts)?;
         let imports = self.imports(&parts, &trees);
         for part in in_order(changed, &imports) {
-            let is_over = self.go_through(&parts[part], &trees[part], &mut reloaded, &mut faults);
+            let is_over = self.change_file(&parts[part], &trees[part], &mut reloaded, &mut faults);
             if is_over {
                 break;
             }
         }
-        if let Err(fault) = self.settle() {
+        if let Err(fault) = self.settle_all() {
             faults.push(*fault);
         }
         self.renewal = None;
@@ -573,7 +581,7 @@ impl Machine {
 
     /// Runs what has changed in a file, and makes the rest go over to what it imports now.
     /// It answers whether the program has ended itself.
-    fn go_through(
+    fn change_file(
         &mut self,
         part: &Part,
         tree: &Tree,
@@ -630,10 +638,13 @@ impl Machine {
             let is_code = self.expect(tree, statement, globals, [old, &new], &changed);
             single.body.statements = vec![statement.clone()];
             // Making a function or a class runs nothing of the program.
-            let settled = if is_code { Ok(()) } else { self.settle() };
+            let settled = if is_code { Ok(()) } else { self.settle_all() };
             let outcome = settled.and_then(|()| {
                 let chunk = self.compile(&single, Whole::Text, globals, Rc::default())?;
-                self.execute(chunk, globals)
+                self.execute(chunk, globals)?;
+                // What comes next may need what this waits for. The rest of the program goes
+                // on meanwhile, which it may, since all is right again by now.
+                self.finish_statement()
             });
             if self.exit.is_some() {
                 return true;

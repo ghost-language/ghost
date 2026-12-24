@@ -26,6 +26,7 @@ let [a, b] = [1, 2];
 let nothing = null;
 let step = () => 1;
 let text = "one\ntwo";
+let door = new Promise();
 let itself = []; itself.push(itself);
 function get() { return [SIZE, player.move(), map, a, Player.made]; }
 "#;
@@ -64,6 +65,7 @@ fn everything_that_a_program_keeps_can_be_seen() {
             "b 2",
             "nothing null",
             "text \"one\\ntwo\"",
+            "door Promise",
             "itself+ [[...]]",
         ]
     );

@@ -74,7 +74,7 @@ use crate::ops::MAX_ITEMS;
 use crate::suggest;
 use crate::value::{self, Arity, Key, Map, Member, Native, Outcome, Run};
 use std::any::{Any, TypeId};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::ops::{RangeFrom, RangeInclusive};
@@ -216,12 +216,17 @@ impl PartialEq for Kept {
 struct Place {
     shelf: Rc<RefCell<Shelf>>,
     index: usize,
+    /// Whether it is what a call answered, so that nobody else has to know of it.
+    is_answer: Cell<bool>,
 }
 
 impl Drop for Place {
     fn drop(&mut self) {
         let mut shelf = self.shelf.borrow_mut();
-        shelf.values[self.index] = value::Value::Unset;
+        let value = std::mem::replace(&mut shelf.values[self.index], value::Value::Unset);
+        if self.is_answer.get() {
+            shelf.dropped.push(value);
+        }
         shelf.free.push(self.index);
     }
 }
@@ -230,6 +235,8 @@ impl Drop for Place {
 struct Shelf {
     values: Vec<value::Value>,
     free: Vec<usize>,
+    /// Promises of calls whose answer the host has thrown away.
+    dropped: Vec<value::Value>,
 }
 
 /// What a machine knows about its host.
@@ -242,7 +249,14 @@ pub(crate) struct Host {
 
 impl Host {
     pub fn trace(&self, marker: &mut Marker) {
-        marker.values(&self.shelf.borrow().values);
+        let shelf = self.shelf.borrow();
+        marker.values(&shelf.values);
+        marker.values(&shelf.dropped);
+    }
+
+    /// Takes the promises that the host has got as an answer and thrown away.
+    pub fn take_dropped(&self) -> Vec<value::Value> {
+        std::mem::take(&mut self.shelf.borrow_mut().dropped)
     }
 
     fn keep(&self, value: value::Value) -> Kept {
@@ -258,7 +272,8 @@ impl Host {
             }
         };
         let is_function = matches!(value, value::Value::Function(_) | value::Value::Native(_));
-        Kept { place: Rc::new(Place { shelf: self.shelf.clone(), index }), is_function }
+        let place = Place { shelf: self.shelf.clone(), index, is_answer: Cell::default() };
+        Kept { place: Rc::new(place), is_function }
     }
 
     fn kept(&self, kept: &Kept) -> Outcome {
@@ -755,7 +770,42 @@ impl Machine {
         let given = given.iter().map(|value| self.take_in(value.clone(), 0));
         let given: Vec<_> = given.collect::<Outcome<_>>()?;
         let answer = self.start(function, name, &given)?;
-        self.hand_over(answer, 0)
+        let handed = self.hand_over(answer, 0)?;
+        if let Value::Kept(kept) = &handed
+            && self.promise_in(answer).is_some()
+        {
+            kept.place.is_answer.set(true);
+        }
+        Ok(handed)
+    }
+
+    /// Settles a promise that the host keeps.
+    pub fn settle_kept(&mut self, kept: &Kept, outcome: Answer) -> Outcome<bool> {
+        let value = self.host.kept(kept)?;
+        let Some(promise) = self.promise_in(value) else {
+            let message =
+                format!("{} was to be settled, and only a promise can be", value.described());
+            return Err(Box::new(Fault::new(Kind::Internal, message)));
+        };
+        let outcome = outcome.and_then(|value| self.take_in(value, 0));
+        Ok(self.settle_with(promise, outcome))
+    }
+
+    /// What a promise that the host keeps has come to, if it is settled.
+    pub fn outcome_of(&mut self, kept: &Kept) -> Option<Answer> {
+        let value = match self.host.kept(kept) {
+            Ok(value) => value,
+            Err(fault) => return Some(Err(fault)),
+        };
+        let outcome = match self.promise_in(value) {
+            Some(promise) => self.come_to(promise)?,
+            None => Ok(value),
+        };
+        self.thrown = None;
+        Some(outcome.and_then(|value| self.hand_over(value, 0)).map_err(|mut fault| {
+            fault.is_thrown = false;
+            fault
+        }))
     }
 
     pub fn keep_declared(&self, name: &str) -> Option<Kept> {
@@ -946,6 +996,38 @@ impl Call<'_> {
         let given: Vec<_> = given.collect::<Outcome<_>>()?;
         let answer = self.machine.call(self.args, function, &given)?;
         self.machine.hand_over(answer, 0)
+    }
+
+    /// A promise for the program to wait for, which the host settles later with
+    /// [`Interpreter::settle`](crate::Interpreter::settle) or [`Call::settle`].
+    pub fn promise(&mut self) -> Kept {
+        let (promise, _) = self.machine.new_promise(false);
+        self.machine.held.push(promise);
+        self.machine.host.keep(promise)
+    }
+
+    /// Settles one, and answers false if that was done already.
+    pub fn settle(&mut self, promise: &Kept, outcome: Answer) -> Answer<bool> {
+        self.machine.settle_kept(promise, outcome)
+    }
+
+    /// Does work that takes long on a thread of its own, and answers a promise of what comes
+    /// of it. The program goes on meanwhile. `finish` makes a value of what `job` has found
+    /// out, once the program waits.
+    pub fn work<T: Any + Send>(
+        &mut self,
+        job: impl FnOnce() -> T + Send + 'static,
+        finish: impl FnOnce(T) -> Answer + 'static,
+    ) -> Value {
+        let promise = self.machine.work(
+            move || Box::new(job()),
+            move |machine, found| {
+                let found = found.downcast().expect("it is what the job made");
+                finish(*found).and_then(|value| machine.take_in(value, 0))
+            },
+        );
+        self.machine.held.push(promise);
+        Value::Kept(self.machine.host.keep(promise))
     }
 
     /// The folder of the program.

@@ -183,7 +183,9 @@ impl Walk<'_> {
                 self.place(target);
                 self.expression(*value);
             }
-            Stmt::Return { value, .. } => value.iter().for_each(|value| self.expression(*value)),
+            Stmt::Return { value, .. } | Stmt::Yield { value, .. } => {
+                value.iter().for_each(|value| self.expression(*value));
+            }
             Stmt::Assert(condition) => self.expression(*condition),
         }
     }
@@ -300,7 +302,7 @@ impl Walk<'_> {
                     self.scope(false, &[], &case.body);
                 }
             }
-            ExprKind::Throw(error) => self.expression(*error),
+            ExprKind::Throw(value) | ExprKind::Await(value) => self.expression(*value),
             ExprKind::Try(parts) => {
                 self.scope(false, &[], &parts.body);
                 self.scope(false, parts.error.as_slice(), &parts.handler);

@@ -1,10 +1,10 @@
 //! `console`: what a program prints and reads.
 
 use super::arguments::Args;
-use crate::color::Role;
+use crate::color::{Profile, Role};
 use crate::fault::Kind;
 use crate::machine::Machine;
-use crate::ops::fault;
+use crate::ops::{MAX_TEXT, fault};
 use crate::value::{Arity, Outcome, Value};
 use std::io::{BufRead, Write};
 
@@ -25,7 +25,8 @@ pub(super) const METHODS: super::Functions = &[
     ("read", "console.read()", Arity(0, 1), read),
     ("clear", "console.clear()", Arity::ANY, |machine, _| {
         // Anywhere but on a terminal there is nothing to clear.
-        machine.print(if machine.on_terminal { "\x1b[H\x1b[2J\x1b[3J" } else { "" })
+        let is_shown = machine.on_terminal && machine.page.is_none();
+        machine.print(if is_shown { "\x1b[H\x1b[2J\x1b[3J" } else { "" })
     }),
 ];
 
@@ -45,7 +46,7 @@ fn print_line(machine: &mut Machine, args: Args, label: Option<&str>) -> Outcome
     if let Some(label) = label
         && args.count > 0
     {
-        let profile = machine.profile;
+        let profile = if machine.page.is_some() { Profile::Plain } else { machine.profile };
         let label = match label {
             "error" => profile.paint(Role::Error, label),
             "warning" => profile.paint(Role::Warning, label),
@@ -79,6 +80,14 @@ fn read(machine: &mut Machine, args: Args) -> Outcome {
 impl Machine {
     /// Writes to wherever the program's output goes.
     pub fn print(&mut self, text: &str) -> Outcome {
+        if let Some(page) = &self.page {
+            let mut page = page.borrow_mut();
+            if page.len() + text.len() > MAX_TEXT {
+                return Err(fault(Kind::System, "can't write the output: the page is too long"));
+            }
+            page.extend_from_slice(text.as_bytes());
+            return Ok(Value::Null);
+        }
         match self.out.write_all(text.as_bytes()) {
             Ok(()) => Ok(Value::Null),
             Err(why) => Err(fault(Kind::System, format!("can't write the output: {why}"))),

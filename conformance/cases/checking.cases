@@ -1108,3 +1108,102 @@ property error: class `Player` has no property `scroe`
    |     ^^^^^
    |
    = help: did you mean `score`?
+
+=== what-async-functions-and-generators-give
+class Shop {
+    async price(item: string): number { return 3; }
+    items() { yield "tea"; }
+    static async open(): Shop { return new Shop(); }
+}
+async function count(): number { return "three"; }
+function show(n: number) { return n; }
+function names(): string { yield 1; }
+async function go() {
+    const shop = await Shop.open();
+    show(shop.price("tea"));
+    show(await shop.price("tea"));
+    show(await shop.name());
+    shop.price("tea").length();
+    (await shop.price("tea")).foo();
+    shop.items().length();
+    Shop.open().price("tea");
+    show(count());
+    show(await count());
+    show(names());
+}
+--- args check main.gs
+--- out
+9 problems in 1 file, 10 places in all
+--- err
+type error: `count()` has to give back a number, got a string
+ --> main.gs:6:41
+  |
+6 | async function count(): number { return "three"; }
+  |                                         ^^^^^^^
+type error: `names()` has to yield a string, got a number
+ --> main.gs:8:34
+  |
+8 | function names(): string { yield 1; }
+  |                                  ^
+type error: `show()` expects `n` to be a number, got a promise
+  --> main.gs:11:5
+   |
+11 |     show(shop.price("tea"));
+   |     ^^^^
+   |
+   = `n` is declared at main.gs:7:18
+property error: class `Shop` has no method `name`
+  --> main.gs:13:21
+   |
+13 |     show(await shop.name());
+   |                     ^^^^
+property error: a promise has no method `length`
+  --> main.gs:14:23
+   |
+14 |     shop.price("tea").length();
+   |                       ^^^^^^
+   |
+   = help: write `await` before it to get what it comes to
+property error: a number has no method `foo`
+  --> main.gs:15:31
+   |
+15 |     (await shop.price("tea")).foo();
+   |                               ^^^
+property error: a generator has no method `length`
+  --> main.gs:16:18
+   |
+16 |     shop.items().length();
+   |                  ^^^^^^
+   |
+   = help: `[...it]` makes a list of all its values
+property error: a promise has no method `price`
+  --> main.gs:17:17
+   |
+17 |     Shop.open().price("tea");
+   |                 ^^^^^
+   |
+   = help: write `await` before it to get what it comes to
+type error: `show()` expects `n` to be a number, got a generator
+  --> main.gs:20:5
+   |
+20 |     show(names());
+   |     ^^^^
+   |
+   = `n` is declared at main.gs:7:18
+
+=== async-code-that-is-fine
+interface Store { load(name); }
+class Disk implements Store {
+    async load(name: string): string { return this.read(name); }
+    private async read(name): string { return `disk ${name}`; }
+    all(): string { yield "a"; for (let x in this.all()) { yield x; } }
+}
+async function f(store: Store): number? { return (await store.load("a")).length(); }
+async function g(): number { return h(); }
+async function h(): number { return 1; }
+function maybe(): Promise? { return g(); }
+const p = g();
+console.log(await p, await maybe(), await f(new Disk()), [...new Disk().all()].length());
+--- args check main.gs
+--- out
+no problems in 1 file

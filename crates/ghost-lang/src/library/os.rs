@@ -17,6 +17,10 @@ pub(super) const METHODS: super::Functions = &[
     }),
     ("exit", "os.exit()", Arity(1, 2), exit),
     ("sleep", "os.sleep()", Arity(1, 1), sleep),
+    ("wait", "os.wait()", Arity(1, 1), |machine, args| {
+        let time = milliseconds(machine, args)?;
+        Ok(machine.timer(time))
+    }),
 ];
 
 pub(super) const PROPERTIES: super::Properties = &[("name", |machine| {
@@ -39,16 +43,21 @@ fn exit(machine: &mut Machine, args: Args) -> Outcome {
 /// How long a sleeping program may take to notice that it has been stopped.
 const NAP: Duration = Duration::from_millis(20);
 
-/// `os.sleep(milliseconds)`.
-fn sleep(machine: &mut Machine, args: Args) -> Outcome {
+/// How long `os.sleep()` and `os.wait()` are to take.
+fn milliseconds(machine: &Machine, args: Args) -> Outcome<Duration> {
     let time = machine.integer(args, 0)?;
-    let Ok(time) = u64::try_from(time) else {
+    u64::try_from(time).map(Duration::from_millis).map_err(|_| {
         let message = format!("`{}` expects a duration of zero or greater, got {time}", args.name);
-        return Err(fault(Kind::Value, message));
-    };
+        fault(Kind::Value, message)
+    })
+}
+
+/// `os.sleep(milliseconds)`, during which nothing else runs.
+fn sleep(machine: &mut Machine, args: Args) -> Outcome {
+    let time = milliseconds(machine, args)?;
     // What has been printed should be seen by now.
     machine.flush();
-    let (start, time) = (Instant::now(), Duration::from_millis(time));
+    let start = Instant::now();
     while let Some(left) = time.checked_sub(start.elapsed()).filter(|left| !left.is_zero()) {
         if machine.is_stopped() {
             return Err(stopped());

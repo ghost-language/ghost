@@ -1,12 +1,13 @@
 //! What a program written in Rust can add to Ghost, and how the two call each other.
 
 use ghost_lang::color::Profile;
-use ghost_lang::fault::Kind;
+use ghost_lang::fault::{Fault, Kind};
 use ghost_lang::host::{Class, Kept, Module, Value};
 use ghost_lang::render::Call;
 use ghost_lang::{Checker, Interpreter};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
 
 /// Counts how many there are.
 struct Ball {
@@ -432,4 +433,112 @@ fn classes_of_a_host_are_types() {
     );
     assert_eq!(said("let made = {}; made[Ball] = 3; made[Ball];"), "3");
     assert_eq!(said("import \"ghost:reflect\"; reflect.parameters(f)[0].types;"), "[class Ball]");
+}
+
+#[test]
+fn a_host_gives_a_program_its_turns() {
+    const FRAME: Duration = Duration::from_millis(10);
+    let mut ghost = Interpreter::new(std::io::sink());
+    let program = "import { wait } from \"ghost:os\";
+        const seen = [];
+        function look() { return seen.toString(); }
+        async function every(name, time) { while (true) { await wait(time); seen.push(name); } }
+        async function once(name) { await wait(25); seen.push(name); return name; }
+        async function fails() { await wait(5); null.size; }
+        every(\"a\", 10);
+        once(\"b\");";
+    ghost.begin("main.gs", program).unwrap();
+    let look = |ghost: &mut Interpreter| match ghost.call("look", &[]).unwrap() {
+        Value::String(text) => text.replace("\"", ""),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(look(&mut ghost), "[]");
+    // However long the host takes, only the time it tells of counts.
+    std::thread::sleep(Duration::from_millis(30));
+    assert!(ghost.turn(Duration::ZERO).unwrap());
+    assert_eq!(look(&mut ghost), "[]");
+    assert!(ghost.turn(FRAME).unwrap());
+    assert_eq!(look(&mut ghost), "[a]");
+    // What happens in one long turn happens at its own time.
+    assert!(ghost.turn(FRAME * 3).unwrap());
+    assert_eq!(look(&mut ghost), "[a, a, b, a, a]");
+
+    // A failure that nobody waits for is told once, and the rest goes on.
+    ghost.call("fails", &[]).map(drop).unwrap();
+    let faults = ghost.turn(FRAME).unwrap_err();
+    assert_eq!(faults[0].message, "null has no property `size`");
+    assert!(ghost.turn(FRAME).unwrap());
+
+    // What a function will answer can be asked for later.
+    let Value::Kept(promise) = ghost.call("once", &["c".into()]).unwrap() else { panic!() };
+    assert_eq!(ghost.outcome(&promise), None);
+    ghost.turn(FRAME * 3).unwrap();
+    assert_eq!(ghost.outcome(&promise), Some(Ok("c".into())));
+    let Value::Kept(promise) = ghost.call("fails", &[]).unwrap() else { panic!() };
+    ghost.outcome(&promise);
+    ghost.turn(FRAME).unwrap();
+    let fault = ghost.outcome(&promise).unwrap().unwrap_err();
+    assert_eq!(fault.message, "null has no property `size`");
+
+    // Another program begins without what the last one waited for.
+    ghost.begin("main.gs", "let x = 1;").unwrap();
+    assert!(!ghost.turn(FRAME).unwrap());
+}
+
+#[test]
+fn promises_of_a_host() {
+    let asked: Rc<RefCell<Vec<Kept>>> = Rc::default();
+    let (doors, again) = (asked.clone(), asked.clone());
+    let doors = Module::new("doors")
+        .function("open", 0, move |call| {
+            let promise = call.promise();
+            doors.borrow_mut().push(promise.clone());
+            Ok(promise.into())
+        })
+        .function("push", 1, move |call| {
+            let outcome = call.value(0)?;
+            let promise = again.borrow_mut().remove(0);
+            Ok(call.settle(&promise, Ok(outcome))?.into())
+        })
+        .function("count", 1, |call| {
+            let last = call.integer(0)?;
+            Ok(call.work(
+                move || (0..last).sum::<i64>(),
+                |sum| match sum {
+                    0 => Err(Fault::new(Kind::Value, "there is nothing to count").into()),
+                    sum => Ok(sum.into()),
+                },
+            ))
+        })
+        .function("lost", 0, |call| Ok(call.work(|| panic!("on purpose"), |()| Ok(Value::Null))));
+    let mut ghost = Interpreter::new(std::io::sink());
+    ghost.add_module("game", doors);
+    let program = "import \"game:doors\";
+        let seen = null;
+        async function enter() {
+            try { seen = await doors.open(); } catch (error) { seen = error.message; }
+        }
+        enter();
+        assert doors.push(\"creak\");
+        assert await doors.count(5) == 10;
+        const all = Promise.all([doors.count(3), doors.count(4)]);
+        assert await all == [3, 6];
+        try { await doors.count(0); } catch (error) { assert error.message == \"there is nothing to count\"; }
+        assert seen == \"creak\";";
+    ghost.run("main.gs", program).unwrap();
+    let faults = ghost.run("main.gs", "import \"game:doors\"; await doors.lost();").unwrap_err();
+    assert_eq!(faults[0].kind, Kind::Internal);
+
+    // The host itself settles one, and does it once.
+    ghost.begin("main.gs", program.split("assert").next().unwrap()).unwrap();
+    let door = asked.borrow_mut().pop().unwrap();
+    let locked = Fault::new(Kind::Value, "the door is locked");
+    assert_eq!(ghost.settle(&door, Err(locked.into())), Ok(true));
+    assert_eq!(ghost.settle(&door, Ok(1.into())), Ok(false));
+    assert!(!ghost.turn(Duration::ZERO).unwrap());
+    let seen = ghost.evaluate("prompt", "seen").unwrap();
+    assert_eq!(seen.as_deref(), Some("the door is locked"));
+    // Only a promise can be settled.
+    let enter = ghost.function("enter").unwrap();
+    assert!(ghost.settle(&enter, Ok(Value::Null)).is_err());
 }

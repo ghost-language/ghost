@@ -13,7 +13,7 @@ mod survey;
 mod types;
 mod variables;
 
-use crate::bytecode::{Chunk, Given, ImportPlan, MAX_REGISTERS, Op, Reg, Scope, Shared};
+use crate::bytecode::{Chunk, Given, ImportPlan, MAX_REGISTERS, Nature, Op, Reg, Scope, Shared};
 use crate::class::Site;
 use crate::fault::{Clue, Fault, Kind};
 use crate::names::{Names, Symbol, Symbols};
@@ -170,6 +170,7 @@ pub(crate) fn compile(
         compiler.emit(Op::Return(answer), Span::default());
     }
     compiler.close_scope(1);
+    compiler.building().chunk.is_file = true;
     let chunk = compiler.finish_function();
     let problems = compiler.problems;
     let first = problems.first().cloned();
@@ -457,24 +458,62 @@ impl Compiler<'_> {
             }
             Stmt::Return { value, span } => match value {
                 Some(value) => {
-                    let answer = self.value(*value, None);
+                    let mut answer = self.value(*value, None);
+                    let is_async = self.building().chunk.nature == Nature::Async;
+                    if is_async && self.known_kind(*value).is_none() {
+                        // Whoever waits for this waits for what a promise comes to.
+                        let promise = answer;
+                        answer = self.temporary();
+                        self.emit(Op::Await(answer, promise), *span);
+                    }
                     let checked = self.expect_answer(answer, *value);
-                    let is_accessor = self.building().job == Job::Accessor;
-                    if is_accessor || !checked {
-                        let op = if is_accessor { Op::Answer(answer) } else { Op::Return(answer) };
-                        self.emit(op, *span);
+                    if is_async {
+                        self.emit(Op::Settle(answer), *span);
+                    } else if self.building().job == Job::Accessor {
+                        self.emit(Op::Answer(answer), *span);
+                    } else if !checked {
+                        self.emit(Op::Return(answer), *span);
                     }
                 }
                 None => self.return_nothing(*span),
             },
+            Stmt::Yield { value, span } => {
+                let given = match value {
+                    Some(value) => self.value(*value, None),
+                    None => {
+                        let null = self.temporary();
+                        self.emit(Op::Null(null), *span);
+                        null
+                    }
+                };
+                if let Some(value) = value {
+                    self.expect_answer(given, *value);
+                } else {
+                    self.expect_no_answer(*span);
+                }
+                self.emit(Op::Yield(given), *span);
+            }
             Stmt::Assert(condition) => self.assertion(*condition, true),
         }
         self.release(mark);
     }
 
     fn return_nothing(&mut self, span: Span) {
+        let nature = self.building().chunk.nature;
+        if nature == Nature::Generator {
+            self.emit(Op::Over, span);
+            return;
+        }
         self.expect_no_answer(span);
-        if self.building().job == Job::Accessor {
+        if nature == Nature::Async {
+            // The end of the function comes after everything in it has let go of its
+            // registers, and the promise is still needed.
+            let building = self.building();
+            building.next = building.next.max(building.chunk.own as usize + 1);
+            let null = self.temporary();
+            self.emit(Op::Null(null), span);
+            self.emit(Op::Settle(null), span);
+        } else if self.building().job == Job::Accessor {
             let null = self.temporary();
             self.emit(Op::Null(null), span);
             self.emit(Op::Answer(null), span);
@@ -642,13 +681,33 @@ impl Compiler<'_> {
             self.emit_named(Op::InitProperty(0, value), span, symbol, span);
             self.release(mark);
         }
+        self.begin(function);
         self.statements(&function.body, None);
         // Something that has to give a value back must not get to its end.
         let end = function.body.span.end;
-        self.expect_no_answer(Span { start: end.saturating_sub(1), end });
+        if !function.yields {
+            self.expect_no_answer(Span { start: end.saturating_sub(1), end });
+        }
         self.close_scope(1);
         self.building().gives = None;
         self.finish_inner_function()
+    }
+
+    /// Makes the promise or the generator that a call answers. The arguments have been
+    /// checked by then, so that a wrong one is reported where the call is.
+    fn begin(&mut self, function: &Function) {
+        if !(function.is_async || function.yields) {
+            return;
+        }
+        let own = self.temporary();
+        let chunk = &mut self.building().chunk;
+        chunk.own = own;
+        let (nature, op) = match function.is_async {
+            true => (Nature::Async, Op::Begin(own)),
+            false => (Nature::Generator, Op::Generate(own)),
+        };
+        chunk.nature = nature;
+        self.emit(op, Span::default());
     }
 
     fn finish_inner_function(&mut self) -> u32 {

@@ -47,6 +47,8 @@ impl Printer<'_> {
                 Some(value) => format!("return {}", self.expression(*value)),
                 None => "return".to_string(),
             },
+            Stmt::Yield { value: Some(value), .. } => format!("yield {}", self.expression(*value)),
+            Stmt::Yield { .. } => "yield".to_string(),
             Stmt::Assert(condition) => format!("assert {}", self.expression(*condition)),
         }
     }
@@ -152,7 +154,8 @@ impl Printer<'_> {
                 let gives = function.gives.as_ref().map(|gives| self.wanted(gives));
                 let gives = gives.map_or(String::new(), |gives| format!(": {gives}"));
                 let parameters = parameters.join(", ");
-                format!("({parameters}{gives} => {{{}}})", self.block(&function.body))
+                let word = if function.is_async { "async " } else { "" };
+                format!("({word}{parameters}{gives} => {{{}}})", self.block(&function.body))
             }
             ExprKind::Ternary { condition, then, otherwise } => {
                 let [condition, then, otherwise] =
@@ -231,6 +234,7 @@ impl Printer<'_> {
                 let members: Vec<_> = declared.members.iter().map(member).collect();
                 format!("enum {} {{{}}}", self.text(declared.name.symbol), members.join(", "))
             }
+            ExprKind::Await(value) => format!("(await {})", self.expression(*value)),
             other => panic!("the printer cannot show {other:?}"),
         }
     }
@@ -335,6 +339,41 @@ fn values_are_taken_apart_where_they_arrive() {
         ("for (let { a } in b) { }", "for {a: a} in b {}"),
         ("for (let i, [a, b = 2] in c) { a; }", "for i, [a, b = 2] in c {a}"),
     ]);
+}
+
+#[test]
+fn waiting_and_the_words_around_it() {
+    check(&[
+        ("await a.b(c) + 1", "((await a.b(c)) + 1)"),
+        ("-await a[0]", "(-(await a[0]))"),
+        ("await -a", "(await (-a))"),
+        ("await await a", "(await (await a))"),
+        ("(await a).b", "(await a).b"),
+        ("x = await a ? b : c", "x := ((await a) ? b : c)"),
+        ("async function() { await a; }", "(async  => {(await a)})"),
+        ("async (a, b = 1) => a", "(async a, b = 1 => {return a})"),
+        ("async a => await a", "(async a => {return (await a)})"),
+        (
+            "async () => { return () => { yield a + b; yield } }",
+            "(async  => {return ( => {yield (a + b); yield})})",
+        ),
+        ("a.async.await.yield", "a.async.await.yield"),
+        ("({async: 1, await: 2, yield: 3})", "{async: 1, await: 2, yield: 3}"),
+    ]);
+    for (text, problem) in [
+        ("function f() { await a; }", "only an `async` function can `await`"),
+        ("async () => { () => { await a; }; };", "only an `async` function can `await`"),
+        ("yield 1;", "`yield`"),
+        ("async () => { yield 1; };", "`yield`"),
+        ("() => { yield 1; return 2; };", "a function with `yield`"),
+        ("let x = yield 1;", "`yield`"),
+        ("let await = 1;", "expected a name, found `await`"),
+        ("async 5;", "`async`"),
+    ] {
+        let report = read(text).unwrap_err();
+        assert!(report.contains(problem), "{text}\n{report}");
+        assert_eq!(report.matches("syntax error").count(), 1, "{text}\n{report}");
+    }
 }
 
 #[test]

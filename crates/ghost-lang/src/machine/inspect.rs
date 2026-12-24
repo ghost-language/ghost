@@ -156,7 +156,7 @@ impl Machine {
         }
     }
 
-    fn called(&self, parts: Vec<Found>, name: &str) -> Option<Found> {
+    fn part_called(&self, parts: Vec<Found>, name: &str) -> Option<Found> {
         parts.into_iter().find(|part| self.part_name(&part.0) == name)
     }
 
@@ -164,9 +164,9 @@ impl Machine {
     fn lookup(&mut self, file: &str, path: &[&str]) -> Option<Value> {
         let (first, rest) = path.split_first()?;
         let outermost = self.outermost(file)?;
-        let mut value = self.called(outermost, first)?.1;
+        let mut value = self.part_called(outermost, first)?.1;
         for name in rest {
-            value = self.called(self.parts_of(value), name)?.1;
+            value = self.part_called(self.parts_of(value), name)?.1;
         }
         Some(value)
     }
@@ -181,7 +181,8 @@ impl Machine {
             None if before.is_empty() => self.outermost(file),
             None => None,
         };
-        let Some((name, _, can_change)) = parts.and_then(|parts| self.called(parts, last)) else {
+        let Some((name, _, can_change)) = parts.and_then(|parts| self.part_called(parts, last))
+        else {
             return Ok(false);
         };
         if !can_change {
@@ -328,6 +329,7 @@ fn is_shown(machine: &Machine, value: Value) -> bool {
     match value {
         Value::Function(_) | Value::Native(_) | Value::Module(_) | Value::Trait(_) => false,
         Value::Maker(_) | Value::Raised(_) | Value::Unset => false,
+        Value::Promise(_) | Value::Generator(_) => false,
         Value::Class(_) => has_parts(machine, value),
         _ => true,
     }

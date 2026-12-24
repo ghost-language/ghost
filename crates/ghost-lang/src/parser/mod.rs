@@ -140,6 +140,33 @@ struct Parser<'a> {
     unended_count: usize,
     /// Whether a `:` has to come after the expression being read.
     before_colon: bool,
+    /// The function being read, or whatever else can't wait.
+    around: Around,
+}
+
+/// What the code being read belongs to, which decides whether it can use `await` and
+/// `yield`.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Code {
+    #[default]
+    File,
+    Function,
+    Async,
+    Constructor,
+    /// A getter or a setter.
+    Accessor,
+    /// A value that is worked out when something is made or called.
+    Value(&'static str),
+}
+
+/// What is known so far about the function being read.
+#[derive(Clone, Copy, Default)]
+struct Around {
+    code: Code,
+    /// Whether it has a `yield`.
+    yields: bool,
+    /// The first `return` with a value in it.
+    returns: Option<Span>,
 }
 
 /// How many missing `;` are reported. A program without any has one mistake, not
@@ -172,7 +199,15 @@ impl<'a> Parser<'a> {
             gives_value: false,
             unended_count: 0,
             before_colon: false,
+            around: Around::default(),
         }
+    }
+
+    /// Reads something that is code of its own, and answers what was found in it.
+    fn code<T>(&mut self, code: Code, read: impl FnOnce(&mut Self) -> T) -> (T, Around) {
+        let outside = std::mem::replace(&mut self.around, Around { code, ..Around::default() });
+        let read = read(self);
+        (read, std::mem::replace(&mut self.around, outside))
     }
 
     // Moving through the tokens
@@ -378,6 +413,7 @@ impl<'a> Parser<'a> {
                     && matches!(
                         self.next.kind,
                         Assert
+                            | Async
                             | Class
                             | Const
                             | Export
@@ -393,6 +429,7 @@ impl<'a> Parser<'a> {
                             | Try
                             | Use
                             | While
+                            | Yield
                     );
             self.advance();
             if found {
@@ -439,6 +476,7 @@ impl<'a> Parser<'a> {
         self.check_misplaced_word();
         match self.current.kind {
             TokenKind::Return => self.return_statement(),
+            TokenKind::Yield => self.yield_statement(),
             TokenKind::Assert => self.assertion(),
             TokenKind::Let | TokenKind::Const => self.declaration(),
             TokenKind::Export => self.export(),
@@ -454,10 +492,11 @@ impl<'a> Parser<'a> {
     /// Whether a statement begins here that ends with its block, so that nothing
     /// after it can belong to it.
     fn at_block_statement(&self) -> bool {
-        use TokenKind::{For, Function, If, Name, Switch, Try, While};
+        use TokenKind::{Async, For, Function, If, Name, Switch, Try, While};
         match self.current.kind {
             If | While | For | Switch | Try => !self.older,
             Function => !self.older && self.next_is(Name),
+            Async => !self.older && self.next_is(Function),
             _ => !self.older && self.sort_here().is_some(),
         }
     }
@@ -479,7 +518,10 @@ impl<'a> Parser<'a> {
         if self.older || closes || self.next_is(TokenKind::EndOfFile) {
             // `{ x * 2 }` is as good without one.
             let is_answer = matches!(statement, Stmt::Expression(id) if self.gives_value
-                || !matches!(self.kind(*id), ExprKind::Call { .. } | ExprKind::Method { .. }));
+            || !matches!(
+                    self.kind(*id),
+                    ExprKind::Call { .. } | ExprKind::Method { .. } | ExprKind::Await(_)
+                ));
             let is_bare = is_answer && closes && !self.next_starts_a_line();
             let notes = &mut self.notes;
             let place = if is_bare { &mut notes.answers } else { &mut notes.semicolons };
@@ -649,10 +691,45 @@ impl<'a> Parser<'a> {
         let value = if matches!(self.next.kind, Semicolon | RightBrace | EndOfFile) {
             None
         } else {
+            self.around.returns = self.around.returns.or(Some(span));
             self.advance();
             Some(self.expression(Level::Lowest))
         };
         Stmt::Return { value, span }
+    }
+
+    fn yield_statement(&mut self) -> Stmt {
+        use TokenKind::{EndOfFile, RightBrace, Semicolon};
+        let span = self.current.span;
+        let problem = match self.around.code {
+            Code::Function => {
+                self.around.yields = true;
+                None
+            }
+            Code::File => Some(("only a function can `yield`", "a loop then takes its values")),
+            Code::Async => Some((
+                "an `async` function can't `yield`",
+                "give back a list, or call a function with each value",
+            )),
+            Code::Constructor => Some(("a constructor can't `yield`", "a method can")),
+            Code::Accessor => Some(("a getter or a setter can't `yield`", "a method can")),
+            // In a loop or an `if`, which can stand where a value does.
+            Code::Value(what) => {
+                let help = "call a function that does, which gives a generator";
+                self.report(span, format!("{what} can't `yield`")).help = Some(help.into());
+                None
+            }
+        };
+        if let Some((problem, help)) = problem {
+            self.report(span, problem).help = Some(help.into());
+        }
+        let value = if matches!(self.next.kind, Semicolon | RightBrace | EndOfFile) {
+            None
+        } else {
+            self.advance();
+            Some(self.expression(Level::Lowest))
+        };
+        Stmt::Yield { value, span }
     }
 
     fn assertion(&mut self) -> Stmt {
