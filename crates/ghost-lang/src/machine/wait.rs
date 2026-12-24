@@ -14,7 +14,7 @@
 //! see a value of the program's. What they have to tell comes in through a channel.
 
 use super::{Frame, Machine, stopped};
-use crate::bytecode::{Chunk, Nature, Reg};
+use crate::bytecode::{Chunk, Nature, Op, Reg};
 use crate::fault::{Fault, Frame as TraceFrame, Kind};
 use crate::heap::{Heap, Marker, Trace};
 use crate::library::Args;
@@ -539,8 +539,7 @@ impl Machine {
         }
         self.stack[start..end].copy_from_slice(&paused.registers);
         for call in &paused.calls {
-            let code = &call.function.chunk.code;
-            let pc = code[call.next..].as_ptr();
+            let pc = place_in(call.function, call.next);
             self.frames.push(Frame { function: call.function, pc, base: start + call.base });
         }
         let page = std::mem::replace(&mut self.page, paused.page.clone());
@@ -635,7 +634,7 @@ impl Machine {
             *place = register.get();
         }
         let function = generator.function;
-        let pc = function.chunk.code[generator.next.get()..].as_ptr();
+        let pc = place_in(function, generator.next.get());
         self.frames.push(Frame { function, pc, base: start });
         Ok(true)
     }
@@ -671,6 +670,14 @@ impl Machine {
         let value = outcome?;
         Ok((generator.progress.get() != Progress::Over).then_some(value))
     }
+}
+
+/// The instruction that far into a function. It comes from all of its code, because a loop
+/// goes back from there.
+fn place_in(function: Gc<Function>, next: usize) -> *const Op {
+    let code = &function.chunk.code;
+    debug_assert!(next < code.len());
+    code.as_ptr().wrapping_add(next)
 }
 
 impl Frame {
