@@ -106,7 +106,11 @@ impl Checker {
     /// assert_eq!(names, ["jump", "speed", "toString"]);
     /// ```
     pub fn for_editing() -> Checker {
-        Checker { is_asking: true, ..Checker::new() }
+        let mut checker = Checker { is_asking: true, ..Checker::new() };
+        for (path, text) in super::reference::PAGES {
+            checker.add_page(&super::reference::Page::read(path, text));
+        }
+        checker
     }
 
     /// What could be written at a byte of a file, whatever its first letters are: the text
@@ -120,6 +124,7 @@ impl Checker {
         let found = self.ask(name, &marked, [at, at + MARK.len()], |asked| asked.suggest());
         let mut found = found.unwrap_or_default();
         for meaning in &mut found {
+            self.said.explain(meaning, false);
             if let Some((file, range)) = &mut meaning.at
                 && file == name
             {
@@ -133,14 +138,18 @@ impl Checker {
     /// What the name at a byte of a file means.
     pub fn about(&mut self, name: &str, text: &str, at: usize) -> Option<Meaning> {
         let at = floor(text, at);
-        self.ask(name, text, [at, at], |asked| asked.about())?
+        let mut meaning = self.ask(name, text, [at, at], |asked| asked.about())??;
+        self.said.explain(&mut meaning, false);
+        Some(meaning)
     }
 
     /// The function that a call around a byte of a file is of, and which of its arguments
     /// is there, counted from zero.
     pub fn call_at(&mut self, name: &str, text: &str, at: usize) -> Option<(Meaning, usize)> {
         let at = floor(text, at);
-        self.ask(name, text, [at, at], |asked| asked.call(at))?
+        let (mut meaning, argument) = self.ask(name, text, [at, at], |asked| asked.call(at))??;
+        self.said.explain(&mut meaning, true);
+        Some((meaning, argument))
     }
 
     /// What a file declares, in the order it does.

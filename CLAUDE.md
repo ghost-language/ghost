@@ -81,6 +81,13 @@ with `ExprKind::Missing` in them, and `machine/check/guess.rs` goes on where `re
 sure. Nothing `ghost check` reports may ever rest on a guess, so all of that is behind
 `is_asking`. `tests/asking.rs` goes with it.
 
+`docs/reference` has a page for each module and each kind of value, and `docs/tour.md` the whole
+language on one. They are what an editor shows, and where it has from what a function in Rust is
+called with and does: `machine/check/reference.rs` reads them and says how they are written.
+`tests/reference.rs` fails when something in the library has no entry, when an entry is of
+something that isn't there, and when an example doesn't do what it says. So a new function needs
+its entry there, and a new page its line in `PAGES`.
+
 `assert` is a statement: `Compiler::assertion` takes the condition apart, and `Op::Unmet`
 and `Op::Untrue` make the fault when a part does not hold. `difference.rs` finds where two
 values differ, and `explain.rs` puts names to it. `ghost:test` is `library/test.rs`,

@@ -11,6 +11,7 @@
 
 pub(crate) mod asking;
 mod guess;
+pub(crate) mod reference;
 mod types;
 
 use self::asking::Source;
@@ -67,6 +68,8 @@ pub struct Checker {
     faults: Vec<Fault>,
     /// Whether it is there to answer questions, and not to find faults.
     is_asking: bool,
+    /// What the pages say about what comes with Ghost.
+    said: reference::Said,
 }
 
 /// A file that could be read.
@@ -109,6 +112,7 @@ impl Checker {
             by_path: HashMap::new(),
             faults: Vec::new(),
             is_asking: false,
+            said: reference::Said::default(),
         }
     }
 
