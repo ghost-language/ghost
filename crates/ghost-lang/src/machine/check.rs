@@ -152,7 +152,7 @@ impl Checker {
     /// checker.lend_text("main.gs", "import { Player } from \"player\";\nnew Player().jump();");
     /// checker.lend_text("player.gs", "export class Player { walk() {} }");
     /// checker.add_file("main.gs")?;
-    /// assert_eq!(checker.finish()[0].message, "a Player has no method `jump`");
+    /// assert_eq!(checker.finish()[0].message, "class `Player` has no method `jump`");
     /// # Ok::<(), std::io::Error>(())
     /// ```
     pub fn lend_text(&mut self, name: &str, text: &str) {
