@@ -75,7 +75,7 @@ class Tower {
 const tower = new Tower();
 tower.range = 4.5;
 tower.target = "dragon";
-tower.range = "far"; // type error: `range` has to be a number
+tower.range = "far"; // type error: `range` has to be a number, got a string
 ```
 
 One that can't be `null` needs a value to begin with. Give it one, or set it in the constructor:

@@ -224,6 +224,8 @@ fn a_name_says_what_it_is() {
     assert_eq!(about("P|layer;").about, "Who is played.");
     assert_eq!(about("ma|th.floor(1);").written, "ghost:math");
     assert_eq!(about("math.fl|oor(1);").of, "ghost:math");
+    // What comes with Ghost says what is on its page.
+    assert_eq!(about("math.fl|oor(1);").about, "The next whole number below.");
     assert_eq!(about("game.sco|re;").holds, "number");
     let file = about("import \"vill|age\" as other;");
     assert_eq!((file.sort, file.about.as_str()), (Sort::File, "Where everybody lives."));
@@ -246,7 +248,7 @@ fn a_call_says_what_it_takes() {
     assert_eq!(call("ada.walk(game.village, [1, 2], (3 + |"), Some((walk.clone(), 2)));
     assert_eq!(call("ada.walk(game.village, [1, 2], |);"), Some((walk.clone(), 2)));
     assert_eq!(call("ada.walk(math.floor(1), |);"), Some((walk, 1)));
-    assert_eq!(call("ada.walk(math.floor(|), 1);"), Some(("floor(…)".into(), 0)));
+    assert_eq!(call("ada.walk(math.floor(|), 1);"), Some(("floor(value)".into(), 0)));
     assert_eq!(call("new Player(|)"), Some(("Player(name)".into(), 0)));
     assert_eq!(call("load(|)"), Some(("function load()".into(), 0)));
     for written in
