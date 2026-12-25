@@ -9,8 +9,12 @@
 //! A value is only known if its name can't stand for anything else: it is declared once,
 //! and nothing assigns to it. Of everything else nothing is said.
 
+pub(crate) mod asking;
+mod guess;
 mod types;
 
+use self::asking::Source;
+use self::guess::{FUEL, Put};
 use self::types::Given;
 use super::class::not_a_class;
 use super::import::{kept_private, not_found, nothing_to_take, place, reason};
@@ -21,6 +25,7 @@ use crate::class::{Class, Member as ClassMember};
 use crate::compiler::{self, Declaration, Findings, Stars, Unknown, Whole};
 use crate::explain::explain_all;
 use crate::fault::{Clue, Fault, Kind};
+use crate::host::HostClass;
 use crate::interpreter::broken;
 use crate::library::arguments::{check_count, too_few};
 use crate::map::Key;
@@ -34,6 +39,7 @@ use crate::tree::{
     Tree,
 };
 use crate::value::{Gc, Globals, Map, Member as ModuleMember, Module, Native, Outcome, Value};
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Component, Path, PathBuf};
@@ -59,6 +65,8 @@ pub struct Checker {
     /// Which one each path is, or `None` if it could not be read as a program.
     by_path: HashMap<PathBuf, Option<usize>>,
     faults: Vec<Fault>,
+    /// Whether it is there to answer questions, and not to find faults.
+    is_asking: bool,
 }
 
 /// A file that could be read.
@@ -73,6 +81,8 @@ struct File {
     taken: HashMap<Symbol, (usize, Symbol)>,
     /// The names that stand for a whole file.
     whole: HashMap<Symbol, usize>,
+    /// What each import has found, by where its path is, if somebody asks.
+    found: Vec<(u32, Source)>,
 }
 
 /// What an import finds.
@@ -98,6 +108,7 @@ impl Checker {
             files: Vec::new(),
             by_path: HashMap::new(),
             faults: Vec::new(),
+            is_asking: false,
         }
     }
 
@@ -227,11 +238,16 @@ impl Checker {
     fn open(&mut self, path: PathBuf, name: &str, text: &str) -> Option<usize> {
         self.by_path.insert(path.clone(), None);
         let source = self.machine.sources.add(name, text);
-        let tree = match parser::parse(&self.machine.sources, source, &mut self.machine.names) {
-            Ok(tree) => Rc::new(tree),
-            Err(faults) => {
-                self.faults.extend(faults);
-                return None;
+        let (sources, names) = (&self.machine.sources, &mut self.machine.names);
+        let tree = if self.is_asking {
+            Rc::new(parser::parse_what_there_is(sources, source, names))
+        } else {
+            match parser::parse(sources, source, names) {
+                Ok(tree) => Rc::new(tree),
+                Err(faults) => {
+                    self.faults.extend(faults);
+                    return None;
+                }
             }
         };
         let globals = self.machine.heap.add(Globals::default());
@@ -245,6 +261,7 @@ impl Checker {
             unknown: Vec::new(),
             taken: HashMap::new(),
             whole: HashMap::new(),
+            found: Vec::new(),
         });
         self.by_path.insert(path, Some(index));
         Some(index)
@@ -270,6 +287,11 @@ impl Checker {
             }
         }
 
+        if self.is_asking {
+            // What is only half written can't be compiled, and nobody wants to know why.
+            self.make_classes(&tree, globals, None);
+            return;
+        }
         let findings = self.machine.look_through(&tree, &stars);
         self.faults.extend(findings.faults);
         if all_read {
@@ -298,6 +320,14 @@ impl Checker {
                 return None;
             }
         };
+        if self.is_asking {
+            let source = match &found {
+                Found::Module(module) => Source::Module(*module),
+                Found::Alone(value) => Source::Alone(*value),
+                Found::File(file) => Source::File(*file),
+            };
+            self.files[index].found.push((import.path_span.start, source));
+        }
         let globals = self.files[index].globals;
         let whole = import.module_name().filter(|_| at_top);
         let mut names = import.names.clone();
@@ -333,6 +363,9 @@ impl Checker {
                     match module.member(outside.symbol) {
                         Some(ModuleMember::Method(native)) if at_top => {
                             globals.fill(here.symbol, Value::Native(native));
+                        }
+                        Some(ModuleMember::Class(class)) if at_top && self.is_asking => {
+                            globals.fill(here.symbol, Value::Maker(class));
                         }
                         Some(_) => {}
                         None => {
@@ -536,8 +569,10 @@ fn outline(tree: &Tree, ids: &[ExprId]) -> Tree {
     /// Copies the value of a case, which is written out.
     fn copy(tree: &Tree, id: ExprId, to: &mut Vec<Expr>) -> ExprId {
         let mut copied = tree[id].clone();
-        if let ExprKind::Unary(_, inner) = &mut copied.kind {
-            *inner = copy(tree, *inner, to);
+        match &mut copied.kind {
+            ExprKind::Unary(_, inner) => *inner = copy(tree, *inner, to),
+            ExprKind::Missing => copied.kind = ExprKind::Null,
+            _ => {}
         }
         to.push(copied);
         ExprId(to.len() as u32 - 1)
@@ -617,6 +652,13 @@ enum Known<'a> {
     File(usize),
     /// A value of this type, but not this one.
     Like(Value),
+    // The rest is only known to somebody who asks.
+    /// A class of the host's.
+    Host(Gc<HostClass>),
+    /// An instance of one.
+    Object(Gc<HostClass>),
+    /// A map that is written out, and the file it is in.
+    Written(ExprId, usize),
 }
 
 impl Known<'_> {
@@ -671,6 +713,9 @@ struct Code<'a> {
     list: Value,
     /// What each file is to one that imports it whole, as far as that is known.
     maps: Vec<Value>,
+    /// Whether a guess will do, and how many more there may be.
+    is_asking: bool,
+    fuel: Cell<u32>,
 }
 
 /// What one file declares.
@@ -688,10 +733,17 @@ struct Declared<'a> {
     classes: Vec<Body<'a>>,
     taken: HashMap<Symbol, (usize, Symbol)>,
     whole: HashMap<Symbol, usize>,
+    /// What is put where, which answers there are, and where the names of constants are, if
+    /// guesses will do.
+    puts: Vec<Put>,
+    returns: Vec<(Span, ExprId)>,
+    constants: HashSet<u32>,
 }
 
 /// A class, trait, interface or enum.
 struct Body<'a> {
+    /// Its name.
+    at: Name,
     whole: Span,
     members: &'a [Member],
     /// The class it is, if that could be made.
@@ -702,7 +754,11 @@ impl<'a> Code<'a> {
     fn of(checker: &mut Checker, trees: &'a [Rc<Tree>]) -> Code<'a> {
         let mut files = Vec::new();
         for (file, tree) in checker.files.iter_mut().zip(trees) {
-            files.push(Declared::of(file, tree));
+            let mut declared = Declared::of(file, tree);
+            if checker.is_asking {
+                declared.note_values();
+            }
+            files.push(declared);
         }
         let all = || files.iter().flat_map(|file: &Declared| &file.classes);
         let made: Vec<_> = all().filter_map(|body| body.class).collect();
@@ -721,7 +777,8 @@ impl<'a> Code<'a> {
             maps.push(Value::Map(map));
         }
         let (string, list) = (heap.string(""), heap.list(Vec::new()));
-        Code { files, elsewhere, added: added(&made), string, list, maps }
+        let (added, is_asking) = (added(&made), checker.is_asking);
+        Code { files, elsewhere, added, string, list, maps, is_asking, fuel: Cell::new(FUEL) }
     }
 
     /// Whether a class that extends this one may have a member of its own.
@@ -780,7 +837,8 @@ impl<'a> Declared<'a> {
                 Some(Value::Class(class)) if class.body.at == Some(at) => Some(class),
                 _ => None,
             };
-            classes.push(Body { whole: expression.whole, members: declared.members, class });
+            let (at, whole) = (declared.name, expression.whole);
+            classes.push(Body { at, whole, members: declared.members, class });
         }
         Declared {
             tree,
@@ -793,6 +851,9 @@ impl<'a> Declared<'a> {
             classes,
             taken: mem::take(&mut file.taken),
             whole: mem::take(&mut file.whole),
+            puts: Vec::new(),
+            returns: Vec::new(),
+            constants: HashSet::new(),
         }
     }
 
@@ -820,8 +881,23 @@ impl<'a> Declared<'a> {
         Some(Inside { class, is_static: member.is_static, is_first: is_constructor })
     }
 
-    /// What an expression is, if there is only one thing it could be.
+    /// What an expression is, if there is only one thing it could be. For somebody who asks
+    /// it is what it probably is.
     fn resolve(
+        &self,
+        code: &Code<'a>,
+        machine: &Machine,
+        id: ExprId,
+        steps: usize,
+    ) -> Option<Known<'a>> {
+        let known = self.certain(code, machine, id, steps);
+        if known.is_some() || !code.is_asking {
+            return known;
+        }
+        self.guess(code, machine, id, steps)
+    }
+
+    fn certain(
         &self,
         code: &Code<'a>,
         machine: &Machine,
@@ -925,7 +1001,7 @@ impl<'a> Declared<'a> {
         at: Span,
         steps: usize,
     ) -> Option<Known<'a>> {
-        if self.changed.contains(&name) {
+        if self.changed.contains(&name) && !code.is_asking {
             return None;
         }
         let top = self.tree.body.span;
@@ -940,6 +1016,19 @@ impl<'a> Declared<'a> {
         let scope = match nearest[..] {
             [] => top,
             [binding] => {
+                let is_plain = matches!(binding.from, From::Value(_) | From::Parameter(..));
+                let is_import = binding.scope == top && !is_plain;
+                if code.is_asking
+                    && !is_import
+                    && !self.functions.contains_key(&binding.name.span.start)
+                {
+                    if let From::Parameter(function, index) = binding.from
+                        && let Some(wanted) = &function.parameters[index].wanted
+                    {
+                        return self.of_type(code, machine, wanted, steps.checked_sub(1)?);
+                    }
+                    return self.guess_binding(code, machine, binding, steps);
+                }
                 if let From::Value(value) = binding.from {
                     return self.resolve(code, machine, value?, steps);
                 }
@@ -971,6 +1060,7 @@ impl<'a> Declared<'a> {
             Value::Class(class) => Some(Known::Class(class)),
             Value::Module(module) => Some(Known::Module(module)),
             Value::Native(native) => Some(Known::Native(native)),
+            Value::Maker(class) if code.is_asking => Some(Known::Host(class)),
             _ => None,
         }
     }

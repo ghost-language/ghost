@@ -3,7 +3,8 @@
 //! The parser reports every mistake it finds rather than only the first. A
 //! function that could not read what it was asked for reports why and answers
 //! [`ExprKind::Missing`], and its caller carries on. A tree is only handed back
-//! when nothing was reported, so no `Missing` ever leaves this module.
+//! when nothing was reported, so no `Missing` ever leaves this module but by
+//! `parse_what_there_is`.
 
 mod control;
 mod declaration;
@@ -31,6 +32,15 @@ pub const MAX_NESTING: usize = 200;
 /// a reader would come across it.
 pub fn parse(sources: &Sources, source: SourceId, names: &mut Names) -> Result<Tree, Vec<Fault>> {
     read(Parser::new(Scanner::new(sources, source, names))).map(|read| read.0)
+}
+
+/// Reads as much of a source as makes sense. What does not is [`ExprKind::Missing`] or left
+/// out, and nobody hears of it.
+pub(crate) fn parse_what_there_is(sources: &Sources, source: SourceId, names: &mut Names) -> Tree {
+    let mut parser = Parser::new(Scanner::new(sources, source, names));
+    let body = parser.program();
+    let Parser { expressions, exports, stars, .. } = parser;
+    Tree { source, body, exports, stars, expressions }
 }
 
 /// How a program is written, where the tree does not say. The first of these are for

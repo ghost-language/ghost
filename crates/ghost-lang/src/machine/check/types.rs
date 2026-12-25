@@ -124,6 +124,7 @@ impl<'a> Declared<'a> {
             Known::Kind(class) => of_class(class, true),
             Known::This(inside) if inside.is_static => plain(Value::Class(inside.class)),
             Known::This(inside) => of_class(inside.class, true),
+            Known::Host(_) | Known::Object(_) | Known::Written(..) => return None,
         })
     }
 

@@ -75,6 +75,11 @@ those. `what_is_found_without_running_is_wrong` in `conformance/src/front_end.rs
 it to the suite: nothing may be reported in a program that runs. `bindings.rs` says what
 each name in a tree can stand for, for this and for `explain.rs`.
 `conformance/cases/checking.cases` and `docs/checking.md` go with it.
+`Checker::for_editing` answers an editor instead (`machine/check/asking.rs`): what could be
+written at a place, what a name means, what a call takes, what a file declares. It reads trees
+with `ExprKind::Missing` in them, and `machine/check/guess.rs` goes on where `resolve` is not
+sure. Nothing `ghost check` reports may ever rest on a guess, so all of that is behind
+`is_asking`. `tests/asking.rs` goes with it.
 
 `assert` is a statement: `Compiler::assertion` takes the condition apart, and `Op::Unmet`
 and `Op::Untrue` make the fault when a part does not hold. `difference.rs` finds where two

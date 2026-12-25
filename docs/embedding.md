@@ -274,6 +274,31 @@ assert_eq!(faults[0].message, "`window.resize()` expects 2 arguments, got 1");
 
 `add_file` reads a file and all that it imports, and `to_json` writes what `--json` answers.
 
+## Helping somebody write
+
+`Checker::for_editing` is for an editor. It reads programs that are only half written, and
+answers what could be written at a byte of a file, what a name there means, which function a
+call is of, and what a file declares:
+
+```rust
+use ghost_lang::Checker;
+
+let text = "/// Who is played.\nclass Player { jump(high) {} }\nlet ada = new Player();\nada.";
+let mut checker = Checker::for_editing();
+let members = checker.suggest("main.gs", text, text.len());
+assert_eq!(members[0].written, "jump(high)");
+
+let meaning = checker.about("main.gs", text, text.find("Player").unwrap()).unwrap();
+assert_eq!(meaning.about, "Who is played.");
+assert_eq!(meaning.at.unwrap().0, "main.gs");
+```
+
+Unlike `ghost check` it guesses. A variable is what it was first given, a field what the class
+puts in it, and a parameter what the first calls hand over. Where it knows nothing at all it
+suggests every member it has seen, with `is_guess`. What needs an import first has it in
+`import`. Add the host's modules and the files that are not saved before each question: an
+answer forgets them.
+
 ## Running tests
 
 `test` runs a program with [tests](testing.md) and answers what came of each. The host's
