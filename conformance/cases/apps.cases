@@ -541,3 +541,47 @@ console.log(screen);
 --- out
 one, two three
 a note
+
+=== functions-written-in-ghost-are-called-on-the-module
+import "ghost:terminal";
+const screen = terminal.simulate(() => terminal.confirm("Start?"));
+await screen.press("y");
+console.log(screen.answer);
+let sum = 0;
+for (let number in terminal.progress([1, 2, 3])) { sum += number; }
+console.log(sum);
+--- out
+true
+6
+
+=== the-first-one-is-called-with-spread-arguments
+import "ghost:terminal";
+let sum = 0;
+for (let number in terminal.progress(...[[1, 2, 3], "Adding"])) { sum += number; }
+console.log(sum);
+--- out
+6
+
+=== a-class-of-a-module-is-not-called
+import "ghost:terminal";
+const field = terminal.TextField({ text: "Ada" });
+--- err
+type error: can't call a class, which is not a function
+ --> main.gs:2:24
+  |
+2 | const field = terminal.TextField({ text: "Ada" });
+  |                        ^^^^^^^^^
+  |
+  = help: make an instance of it with `new TextField()`
+
+=== a-misspelled-function-written-in-ghost
+import "ghost:terminal";
+terminal.asc("Name?");
+--- err
+property error: module `terminal` has no method `asc`
+ --> main.gs:2:10
+  |
+2 | terminal.asc("Name?");
+  |          ^^^
+  |
+  = help: did you mean `terminal.ask()`?

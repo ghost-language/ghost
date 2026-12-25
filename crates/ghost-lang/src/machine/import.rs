@@ -512,7 +512,7 @@ impl Machine {
         for (index, name) in plan.names.iter().enumerate() {
             let value = match module.member(*name) {
                 Some(Member::Method(native)) => Value::Native(native),
-                Some(Member::Property(get)) => get(self)?,
+                Some(Member::Property(get) | Member::Part(get)) => get(self)?,
                 Some(Member::Host(get)) => self.read_from_host(get)?,
                 Some(Member::Class(class)) => Value::Maker(class),
                 None => {

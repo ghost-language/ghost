@@ -713,6 +713,8 @@ pub(crate) enum Member {
     Method(Gc<Native>),
     /// Worked out each time it is read.
     Property(fn(&mut Machine) -> Outcome),
+    /// A function or a class that is written in Ghost, which is loaded once it is asked for.
+    Part(fn(&mut Machine) -> Outcome),
     /// The same, by something of the host's.
     Host(Gc<Native>),
     /// A class of the host's.
@@ -723,7 +725,7 @@ impl Module {
     pub fn new(name: &'static str, members: Vec<(Symbol, Member)>) -> Module {
         let methods = members.iter().filter_map(|&(name, member)| match member {
             Member::Method(native) => Some((name, native)),
-            Member::Property(_) | Member::Host(_) | Member::Class(_) => None,
+            Member::Property(_) | Member::Part(_) | Member::Host(_) | Member::Class(_) => None,
         });
         Module { name, methods: methods.collect(), members }
     }

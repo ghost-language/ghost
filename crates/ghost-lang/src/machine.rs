@@ -1377,7 +1377,7 @@ impl Machine {
                 if let Some(member) = module.member(name) {
                     let value = match member {
                         Member::Method(native) => Value::Native(native),
-                        Member::Property(get) => get(self)?,
+                        Member::Property(get) | Member::Part(get) => get(self)?,
                         Member::Host(get) => self.read_from_host(get)?,
                         Member::Class(class) => Value::Maker(class),
                     };
@@ -1666,6 +1666,21 @@ impl Machine {
                 self.set(first, answer);
                 return Ok(Called::Done);
             }
+            Value::Module(module) if let Some(Member::Part(get)) = module.member(name) => {
+                // Loading it runs code, which could write over what is past the registers.
+                let held = self.held.len();
+                let given = self.stack[start..start + count].to_vec();
+                let given = self.hold(given);
+                let part = get(self);
+                self.stack[start..start + count].copy_from_slice(&given.snapshot());
+                self.held.truncate(held);
+                let part = part?;
+                if !matches!(part, Value::Function(_)) {
+                    return Err(not_callable(part));
+                }
+                self.set(first, part);
+                return Ok(Called::Function);
+            }
             Value::Object(host) => {
                 if let Some(answer) = self.host_method(host, name, start, count) {
                     self.set(first, answer?);
@@ -1713,7 +1728,9 @@ impl Machine {
             if let Some(help) = library::moved(module.name, name) {
                 return Box::new(fault.with_help(help));
             }
-            let known = module.methods.keys().map(|name| self.names.text(*name));
+            let is_called = |member| matches!(member, Member::Method(_) | Member::Part(_));
+            let known = module.members.iter().filter(|member| is_called(member.1));
+            let known = known.map(|member| self.names.text(member.0));
             return Box::new(match nearest(name, known) {
                 Some(meant) => fault.meaning(&format!("{}.{meant}()", module.name)),
                 None => fault,

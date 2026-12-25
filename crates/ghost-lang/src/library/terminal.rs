@@ -65,7 +65,8 @@ pub(super) const METHODS: Functions = &[
     }),
 ];
 
-pub(super) const PROPERTIES: Properties = &[
+/// What is written in Ghost.
+pub(super) const PARTS: Properties = &[
     ("App", |machine| machine.terminal_part(0)),
     ("run", |machine| machine.terminal_part(1)),
     ("simulate", |machine| machine.terminal_part(2)),
@@ -75,6 +76,9 @@ pub(super) const PROPERTIES: Properties = &[
     ("choose", |machine| machine.terminal_part(6)),
     ("spin", |machine| machine.terminal_part(7)),
     ("progress", |machine| machine.terminal_part(8)),
+];
+
+pub(super) const PROPERTIES: Properties = &[
     ("height", |machine| Ok(Value::Integer(machine.screen().1 as i64))),
     ("width", |machine| Ok(Value::Integer(machine.screen().0 as i64))),
 ];
