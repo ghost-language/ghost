@@ -38,6 +38,9 @@ macOS, which have to be asked for:
 curl -fsSL https://github.com/ghost-language/ghost/raw/HEAD/install.sh | GHOST_VERSION=1.0.0-beta.4 sh
 ```
 
+[A tour of Ghost](docs/tour.md) shows the whole language on one page, and
+[the reference](docs/reference) has every module and what each kind of value can do.
+
 `ghost fmt` writes programs in one style: see [Formatting](docs/formatting.md).
 `ghost check` finds mistakes without running them: see [Checking](docs/checking.md).
 `ghost test` runs tests: see [Testing](docs/testing.md).

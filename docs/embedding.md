@@ -274,6 +274,78 @@ assert_eq!(faults[0].message, "`window.resize()` expects 2 arguments, got 1");
 
 `add_file` reads a file and all that it imports, and `to_json` writes what `--json` answers.
 
+## Helping somebody write
+
+`Checker::for_editing` is for an editor. It reads programs that are only half written, and
+answers what could be written at a byte of a file, what a name there means, which function a
+call is of, and what a file declares:
+
+```rust
+use ghost_lang::Checker;
+
+let text = "/// Who is played.\nclass Player { jump(high) {} }\nlet ada = new Player();\nada.";
+let mut checker = Checker::for_editing();
+let members = checker.suggest("main.gs", text, text.len());
+assert_eq!(members[0].written, "jump(high)");
+
+let meaning = checker.about("main.gs", text, text.find("Player").unwrap()).unwrap();
+assert_eq!(meaning.about, "Who is played.");
+assert_eq!(meaning.at.unwrap().0, "main.gs");
+```
+
+Unlike `ghost check` it guesses. A variable is what it was first given, a field what the class
+puts in it, and a parameter what the first calls hand over. Where it knows nothing at all it
+suggests every member it has seen, with `is_guess`. What needs an import first has it in
+`import`. Add the host's modules and the files that are not saved before each question: an
+answer forgets them.
+
+## Writing pages about what a host adds
+
+A function in Rust can't say what its arguments are called or what it does. A page of Markdown
+can, and is there to be read as well. Its title is the module or the class, and what that has is
+under headings, written as it would be declared:
+
+```markdown
+# game:window
+
+The window that the game is in.
+
+### `resize(width: number, height: number)`
+
+Changes how large it is, in pixels.
+```
+
+```rust
+use ghost_lang::Checker;
+use ghost_lang::host::{Module, Value};
+use ghost_lang::reference::Page;
+
+let window = || Module::new("window").function("resize", 2, |_| Ok(Value::Null));
+let text = "# game:window\n\nThe window that the game is in.\n\n### `resize(width: number, \
+    height: number)`\n\nChanges how large it is, in pixels.\n";
+let page = Page::read("window.md", text);
+
+// An editor says what is on the page.
+let mut checker = Checker::for_editing();
+checker.add_page(&page);
+checker.add_module("game", window());
+let text = "import \"game:window\";\nwindow.resize(";
+let (called, argument) = checker.call_at("main.gs", text, text.len()).unwrap();
+assert_eq!(called.written, "resize(width: number, height: number)");
+assert_eq!(called.about, "Changes how large it is, in pixels.");
+assert_eq!(argument, 0);
+
+// A test keeps the page true: it answers what is missing, or isn't there any more.
+let mut checker = Checker::new();
+checker.add_module("game", window());
+assert_eq!(checker.untrue(&[page], "game"), Vec::<String>::new());
+```
+
+An argument that can be left out has its value there (`places: number = 0`) or a `?` after its
+name, `new Promise()` is how one is made, and `static all()` belongs to the class itself. The
+pages of Ghost are in `ghost_lang::reference::PAGES`, and `Page::examples` has the code on one, for
+a test that runs it.
+
 ## Running tests
 
 `test` runs a program with [tests](testing.md) and answers what came of each. The host's

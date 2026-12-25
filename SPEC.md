@@ -1819,8 +1819,14 @@ around that, up to the current one. The status is 1 if there is anything to repo
 `--json` answers `{"problems": […]}` on standard output: each has a `kind` and a
 `message`, and a `file`, `line`, `column` and `length` (from one, in characters), `help`
 and a `related` place where there is one. `-` alone stands for standard input. In Rust,
-`Checker` does the same for a host. `docs/checking.md` is the page for the documentation
-site.
+`Checker` does the same for a host, and `Checker::for_editing` answers an editor that asks
+what could be written at a place or what a name means. `docs/checking.md` is the page for the
+documentation site.
+
+What each module and each kind of value has is in `docs/reference`, one page for each, with the
+names and types of what a function takes. `docs/tour.md` is the language on one page. An editor
+shows both, and `crates/ghost-lang/tests/reference.rs` compares them with the library and runs their
+examples.
 
 `ghost fmt` writes programs in one style, in place: four spaces for a level, double
 quotes, a `;` after every statement, one space where one belongs. Where a line ends is

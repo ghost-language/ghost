@@ -511,6 +511,11 @@ struct HostMethod {
 }
 
 impl HostClass {
+    /// How many arguments `new` takes, if there can be one.
+    pub fn arity(&self) -> Option<Arity> {
+        self.make.map(|make| make.arity)
+    }
+
     /// What `type()` answers for an instance.
     pub fn type_name(&self) -> &'static str {
         self.article.split_once(' ').map_or(self.article, |parts| parts.1)
@@ -616,6 +621,11 @@ impl Machine {
             return Err(Box::new(Fault::new(Kind::Type, message)));
         };
         self.call_rust(&native, Args { name: native.name, start, count })
+    }
+
+    /// The methods of a class, and how many arguments each takes.
+    pub fn host_methods(&self, class: Gc<HostClass>) -> Vec<(&str, Arity)> {
+        class.methods.iter().map(|(name, method)| (self.names.text(*name), method.arity)).collect()
     }
 
     /// The members of an instance, for a report.

@@ -51,6 +51,13 @@ mod zone;
 
 pub use interpreter::{Interpreter, Reloaded, Stopper, Test, Tested, Variable, Written};
 pub use machine::check::Checker;
+pub use machine::check::asking::{Entry, Meaning, Sort};
+
+/// The pages about what comes with Ghost, for an editor that shows them. [`Checker::for_editing`]
+/// knows them, and [`Checker::add_page`] adds those about something else.
+pub mod reference {
+    pub use crate::machine::check::reference::{Example, PAGES, Page, Part};
+}
 
 /// Runs the examples in the page about embedding.
 #[cfg(doctest)]
