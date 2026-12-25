@@ -31,6 +31,7 @@ mod set;
 pub(crate) mod string;
 pub(crate) mod terminal;
 pub(crate) mod test;
+pub(crate) mod timer;
 mod toml;
 mod url;
 
@@ -49,9 +50,9 @@ use crate::value::{
 use std::collections::HashMap;
 
 /// The modules a program can import as `ghost:name`.
-pub(crate) const MODULES: [&str; 18] = [
+pub(crate) const MODULES: [&str; 19] = [
     "base64", "console", "csv", "date", "file", "ghost", "hex", "http", "json", "math", "os",
-    "path", "random", "reflect", "terminal", "test", "toml", "url",
+    "path", "random", "reflect", "terminal", "test", "timer", "toml", "url",
 ];
 
 /// What a method is called in Ghost that other languages have another name for.
@@ -95,6 +96,7 @@ pub(crate) fn moved(module: &str, name: &str) -> Option<&'static str> {
     match (module, name) {
         ("math", "randomInt") => Some("`ghost:random` has it: `random.integer(low, high)`"),
         ("math", "randomSeed") => Some("`ghost:random` has it: `random.seed(number)`"),
+        ("os", "wait") => Some("`ghost:timer` has it: `await timer.wait(milliseconds)`"),
         _ => None,
     }
 }
@@ -268,6 +270,7 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let reflect = module("reflect", &[reflect::METHODS], &[], heap, names);
     let terminal = module("terminal", &[terminal::METHODS], terminal::PROPERTIES, heap, names);
     let test = module("test", &[test::METHODS], &[], heap, names);
+    let timer = module("timer", &[timer::METHODS], &[], heap, names);
     let type_of = Value::Native(heap.add_permanent(type_of));
     let globals = [("console", console), ("type", type_of)];
     let mut class = |own: Own, make: Functions| {
@@ -297,6 +300,7 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
         ("reflect", reflect),
         ("terminal", terminal),
         ("test", test),
+        ("timer", timer),
         ("toml", toml),
         ("url", url),
     ];

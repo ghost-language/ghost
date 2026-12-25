@@ -1094,7 +1094,7 @@ Only in Rust. `docs/waiting.md` and `docs/generators.md` are the pages,
 `conformance/cases/waiting.cases` and `yielding.cases` have the cases.
 
 ```ghost
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function cook(dish) {
     await wait(20);
@@ -1121,6 +1121,14 @@ const [soup, tea] = await Promise.all([cook("soup"), cook("tea")]);
   `Promise.all(promises)` answers a list, or a map with the same keys, once all are done, and
   fails with the first that fails. `Promise.race(promises)` comes to whatever the first one
   does. Both take values that are no promises. There is no `then`.
+- **Stopping.** `promise.stop()` settles a promise with `null` and answers whether it was open.
+  The function it is of stays where it waits; one that is running ends at the next `await` of a
+  promise, and what it fails with before that is a fault of the program. What it waits for is
+  stopped in turn, unless something else waits for that as well, it is running, or the program
+  or a class of its own made it with `new Promise()`. `Promise.all()` and `Promise.race()` pass it
+  on to what they were given in the same way. A timer that is stopped no longer keeps the program
+  going, and what a thread is working on is not heard of any more. `isDone` is whether a promise is
+  settled.
 - **Failing.** What an `async` function fails with is raised at each `await` of its promise.
   The trace has the calls that waited, as "awaited at". If nobody has waited for it, the failure
   is reported and ends the program: at once if the answer of the call was thrown away, and
@@ -1648,12 +1656,25 @@ Import: `import "ghost:os"` or `import { sleep, exit } from "ghost:os"`
 |---|---|---|
 | `args()` | 0 | The process's own command-line arguments (excluding the binary name). |
 | `exit(code[, message])` | 1–2 | Prints `message` if given, then terminates the process immediately (`os.Exit` — no deferred cleanup runs). Arguments are validated *before* anything is printed, so a miscall does not partially execute. |
-| `sleep(milliseconds)` | 1 | Stops the whole program, and everything that waits; negative durations are a `Value` error. |
-| `wait(milliseconds)` | 1 | Answers a promise that is settled after that time, while everything else goes on (§8.12). Only in Rust. |
+| `sleep(milliseconds)` | 1 | Stops the whole program, and everything that waits; negative durations are a `Value` error. `ghost:timer` has what lets everything else go on. |
 | `name` *(property)* | — | The OS name (`runtime.GOOS`: `"linux"`, `"darwin"`, `"windows"`, ...). |
 
 `args()` and `name` correctly follow the property-vs-method rule in §7: one
 does real work (builds a list from argv), the other answers a stored value.
+
+#### `timer`, only in Rust
+
+All times are in milliseconds, with a fraction if need be. A negative one, `NaN` or one too large is a
+`Value` error. `conformance/cases/stopping.cases` has the cases.
+
+| Method | Arity | Behavior |
+|---|---|---|
+| `wait(milliseconds)` | 1 | A promise that is settled with `null` after that time (§8.12). |
+| `after(milliseconds, act)` | 2 | Calls `act` once, and comes to what that answers. A call that is a statement of its own is reported as soon as it fails, as one of an `async` function is. |
+| `every(milliseconds, act)` | 2 | Calls `act` after each such time, until it is stopped or `act` fails, which is reported at once if nothing waits for the promise by then. It waits for what `act` answers. A call that is late moves those after it only if the next is due already, and none is made up for. Zero is a `Value` error. |
+| `now()` | 0 | How long the program has been running, by a clock that never jumps, whatever a host says of the time. |
+
+`act` is given nothing, and one that needs an argument is an `Argument` error of the call.
 
 ### 9.8 `file`
 

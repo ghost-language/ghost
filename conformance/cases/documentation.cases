@@ -2703,7 +2703,7 @@ field secret [] true
 method hit [] false
 
 === waiting-page-1
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function cook(dish) {
     console.log(`cooking ${dish}`);
@@ -2719,7 +2719,7 @@ cooking soup
 hot soup
 
 === waiting-page-2
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function cook(dish) {
     await wait(20);
@@ -2735,7 +2735,7 @@ setting the table Promise (waiting)
 hot soup
 
 === waiting-page-3
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 class Shop {
     static async open() {
@@ -2768,7 +2768,7 @@ try {
 can't add a promise and a number
 
 === waiting-page-5
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function load(name, time) {
     await wait(time);
@@ -2786,7 +2786,7 @@ loaded map
 ["MAP", "MUSIC"]
 
 === waiting-page-6
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function answer() { await wait(5); return "yes"; }
 async function timeout() { await wait(500); return "too late"; }
@@ -2796,7 +2796,7 @@ console.log(await Promise.race([answer(), timeout()])); // yes
 yes
 
 === waiting-page-7
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function load(name) {
     await wait(5);
@@ -2812,7 +2812,7 @@ try {
 there is no map
 
 === waiting-page-8
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 const pressed = new Promise();
 
@@ -2841,10 +2841,10 @@ console.log(await price("tea")); // 3
 
 === waiting-page-10
 import "ghost:http";
-import "ghost:os";
+import "ghost:timer";
 
 http.handle("/slow", async (request) => {
-    await os.wait(1000);
+    await timer.wait(1000);
     console.log("That took a while.");
 });
 
@@ -3395,7 +3395,7 @@ console.log(sum);
 
 === apps-page-5
 import { spin } from "ghost:terminal";
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function save() {
     await wait(20);

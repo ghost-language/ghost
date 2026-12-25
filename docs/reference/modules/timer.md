@@ -1,48 +1,59 @@
-# Timer
+# ghost:timer
 
-Counts down. It comes from `ghost:terminal`.
+Waits, and does things later or again and again. Everything else goes on meanwhile.
 
 ```ghost
-import { Timer } from "ghost:terminal";
+import "ghost:timer";
 
-const timer = new Timer(3000);
-console.log(timer.left, timer.isOver); // 3000 false
+let left = 3;
+const counting = timer.every(10, () => {
+    console.log(left);
+    left -= 1;
+    if (left == 0) { counting.stop(); }
+});
+await counting;
+console.log("go");
+// 3
+// 2
+// 1
+// go
 ```
 
-It is an `App`, so it has everything that one has.
+All times are in milliseconds, and may have a fraction.
 
-### `new Timer(milliseconds: number)`
+### `wait(milliseconds: number): Promise`
 
-One that has this long.
+A promise that is settled after a time.
 
-### `left: number`
+```ghost
+import "ghost:timer";
 
-How many milliseconds are left.
+console.log("ready"); // ready
+await timer.wait(20);
+console.log("steady"); // steady
+```
 
-### `isOver: boolean`
+### `after(milliseconds: number, act: function): Promise`
 
-Whether nothing is left.
+Calls a function once after a time. The promise gives what the function answers, and `stop()` calls it off.
 
-### `isGoing: boolean`
+### `every(milliseconds: number, act: function): Promise`
 
-Whether it counts now.
+Calls a function again and again, until `stop()`. The first time is after one such time.
 
-### `start()`
+If the function is `async`, the next call waits for this one to end. Calls that were missed because something
+took too long are not made up for. When the function fails, so does the promise, and the calls end.
 
-Lets it go on.
+### `now(): number`
 
-### `stop()`
+How long the program has been running. It is what to measure with, because it never jumps as the time of
+day does.
 
-Stops it, and keeps the time.
+```ghost
+import "ghost:timer";
 
-### `key(key: string)`
-
-Gives it a key: space stops it and lets it go on.
-
-### `reset()`
-
-Goes back to where it began.
-
-### `view(): string`
-
-What is left as it is read.
+const start = timer.now();
+for (let i in 0..1000) { [i, i].sum(); }
+const took = timer.now() - start;
+console.log(took > 0); // true
+```

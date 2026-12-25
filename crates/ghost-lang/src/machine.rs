@@ -106,6 +106,7 @@ pub(crate) struct Machine {
     /// Whether that is a terminal, which can be cleared.
     pub on_terminal: bool,
     pub terminal: library::terminal::Terminal,
+    pub timing: library::timer::Timing,
     /// Where faults that do not stop the program are reported, and how styled.
     #[cfg(feature = "http")]
     pub reports: (Box<dyn Write>, Look),
@@ -178,6 +179,7 @@ impl Machine {
             profile: Profile::Plain,
             on_terminal: false,
             terminal: Default::default(),
+            timing: Default::default(),
             #[cfg(feature = "http")]
             reports: (Box::new(std::io::stderr()), Profile::Plain.into()),
             #[cfg(feature = "http")]
@@ -1872,7 +1874,8 @@ impl Machine {
             let is_hidden = self.frames.last().is_some_and(|f| f.function.chunk.source.is_none());
             // What sets fields is not a call the program wrote, and neither is a
             // constructor that was still waiting for it.
-            let is_call = self.frames.pop().is_some_and(|frame| {
+            let ended = self.frames.pop();
+            let is_call = ended.as_ref().is_some_and(|frame| {
                 let chunk = &frame.function.chunk;
                 !chunk.is_initializer && !is_hidden && frame.pc != chunk.code.as_ptr()
             });
@@ -1883,11 +1886,15 @@ impl Machine {
                 self.files.give_up();
             }
             if is_call && self.frames.len() > floor {
-                let name = match generator {
+                let position = self.position();
+                // How code of the library calls something is nothing to see.
+                let by_itself =
+                    generator.or(ended.filter(|_| position.is_none()).map(|it| it.function));
+                let name = match by_itself {
                     Some(function) => self.called(function),
                     None => Some(self.call_name()),
                 };
-                *fault = fault.with_frame(TraceFrame::new(name, self.position()));
+                *fault = fault.with_frame(TraceFrame::new(name, position));
             }
         }
         Err(fault)

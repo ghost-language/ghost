@@ -134,9 +134,10 @@ that waits, and of the calls it is in) and `Generator`. What programs see are th
 `library/promise.gs` and `generator.gs`, whose first field holds the real one. `Op::Begin` makes
 the promise of a call, `Op::Await` answers at once or sets the call aside, and `Op::Settle` ends
 it. `Waits` has what can go on, the timers and the jobs of threads, and only `go_through` lets
-anything go on. Code in Rust that calls a function waits for its answer with `wait_here`, or says
+anything go on. `Machine::stop` is `promise.stop()`: what a promise `needs` says what ends with
+it, so whatever makes a promise that something works for says so with `need`. Code in Rust that calls a function waits for its answer with `wait_here`, or says
 that nobody does with `drop_answer`. `Interpreter::begin` and `turn` are for hosts with frames.
-SPEC §8.12 has the rules, and `conformance/cases/waiting.cases`, `yielding.cases`,
+SPEC §8.12 has the rules, and `conformance/cases/waiting.cases`, `stopping.cases`, `yielding.cases`,
 `docs/waiting.md` and `docs/generators.md` go with it.
 
 `Set`, `Bytes` and `Pattern` are `Value`s of their own, whose classes are the `Maker`s in

@@ -70,6 +70,7 @@ use crate::heap::{Gc, Marker, Trace};
 use crate::library::arguments::check_count;
 use crate::library::{self, Args, Scheme};
 use crate::machine::Machine;
+use crate::machine::wait::Promise;
 use crate::names::Symbols;
 use crate::ops::MAX_ITEMS;
 use crate::suggest;
@@ -838,14 +839,24 @@ impl Machine {
 
     /// Settles a promise that the host keeps.
     pub fn settle_kept(&mut self, kept: &Kept, outcome: Answer) -> Outcome<bool> {
-        let value = self.host.kept(kept)?;
-        let Some(promise) = self.promise_in(value) else {
-            let message =
-                format!("{} was to be settled, and only a promise can be", value.described());
-            return Err(Box::new(Fault::new(Kind::Internal, message)));
-        };
+        let promise = self.kept_promise(kept, "settled")?;
         let outcome = outcome.and_then(|value| self.take_in(value, 0));
         Ok(self.settle_with(promise, outcome))
+    }
+
+    /// Stops one, and all that it was waiting for.
+    pub fn stop_kept(&mut self, kept: &Kept) -> Outcome<bool> {
+        let promise = self.kept_promise(kept, "stopped")?;
+        Ok(self.stop(promise))
+    }
+
+    fn kept_promise(&self, kept: &Kept, done: &str) -> Outcome<Gc<Promise>> {
+        let value = self.host.kept(kept)?;
+        self.promise_in(value).ok_or_else(|| {
+            let message =
+                format!("{} was to be {done}, and only a promise can be", value.described());
+            Box::new(Fault::new(Kind::Internal, message))
+        })
     }
 
     /// What a promise that the host keeps has come to, if it is settled.

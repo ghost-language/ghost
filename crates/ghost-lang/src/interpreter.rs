@@ -131,7 +131,7 @@ impl Interpreter {
     ///
     /// let mut ghost = ghost_lang::Interpreter::new(std::io::stdout());
     /// let program = r#"
-    ///     import { wait } from "ghost:os";
+    ///     import { wait } from "ghost:timer";
     ///     let isOpen = false;
     ///     async function openDoor() { await wait(100); isOpen = true; }
     ///     openDoor();
@@ -173,6 +173,12 @@ impl Interpreter {
     /// it was settled already.
     pub fn settle(&mut self, promise: &Kept, outcome: host::Answer) -> Result<bool, Box<Fault>> {
         self.machine.settle_kept(promise, outcome)
+    }
+
+    /// Stops a promise as `promise.stop()` does, with the function that it is of and what
+    /// that waits for. It answers false if the promise was settled already.
+    pub fn stop(&mut self, promise: &Kept) -> Result<bool, Box<Fault>> {
+        self.machine.stop_kept(promise)
     }
 
     /// What a promise has come to, or `None` while that is not known. Anything else is what

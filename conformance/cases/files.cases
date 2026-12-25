@@ -402,7 +402,7 @@ import "ghost:os";
 os.sleep(1);
 os.sleep(-1);
 --- err
-value error: `os.sleep()` expects a duration of zero or greater, got -1
+value error: `os.sleep()` expects a time of zero or more, got -1
  --> main.gs:3:4
   |
 3 | os.sleep(-1);

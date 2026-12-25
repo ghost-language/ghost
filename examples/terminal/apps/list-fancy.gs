@@ -2,7 +2,7 @@
 import { App, List, Spinner, keyHelp, run, style } from "ghost:terminal";
 import "ghost:terminal";
 import "ghost:math";
-import "ghost:os";
+import "ghost:timer";
 import "ghost:random";
 import { names, remarks } from "../data/groceries";
 
@@ -42,7 +42,7 @@ class Groceries extends App {
         this.said = text;
         this.count += 1;
         const mine = this.count;
-        await os.wait(1000);
+        await timer.wait(1000);
         if (mine == this.count) { this.said = null; }
     }
 

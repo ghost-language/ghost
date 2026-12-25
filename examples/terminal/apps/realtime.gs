@@ -1,6 +1,6 @@
 // Counts what happens somewhere else, whenever it happens.
 import { App, Spinner, run } from "ghost:terminal";
-import "ghost:os";
+import "ghost:timer";
 import "ghost:random";
 
 class Activity extends App {
@@ -9,7 +9,7 @@ class Activity extends App {
 
     async start() {
         while (this.isRunning) {
-            await os.wait(random.integer(100, 999));
+            await timer.wait(random.integer(100, 999));
             this.count += 1;
         }
     }

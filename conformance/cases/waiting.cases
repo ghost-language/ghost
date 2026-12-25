@@ -1,5 +1,5 @@
 === a-call-runs-until-it-waits
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function cook(dish) {
     console.log("start", dish);
     await wait(1);
@@ -16,7 +16,7 @@ done soup
 hot soup Promise (done)
 
 === things-wait-side-by-side
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function say(text, time = 0) { await wait(time); console.log(text); return text; }
 const slow = say("slow", 30);
 const quick = say("quick", 5);
@@ -27,7 +27,7 @@ slow
 ["slow", "quick"]
 
 === one-after-the-other
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function say(text, time = 0) { await wait(time); console.log(text); return text; }
 for (let text in ["a", "b", "c"]) { await say(text, 1); }
 console.log("over");
@@ -38,7 +38,7 @@ c
 over
 
 === the-program-ends-once-nothing-waits
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function say(text, time = 0) { await wait(time); console.log(text); return text; }
 say("later", 5);
 console.log("the last line");
@@ -47,7 +47,7 @@ the last line
 later
 
 === times-that-are-over-together-ring-in-order
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function say(text, time = 0) { await wait(time); console.log(text); return text; }
 say("three", 3); say("one", 1); say("two", 2); say("another one", 1);
 await wait(10);
@@ -58,7 +58,7 @@ two
 three
 
 === a-promise-can-be-waited-for-by-many
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 const news = new Promise();
 async function reader(name) { console.log(name, "reads", await news); }
 reader("Ada"); reader("Bo");
@@ -97,7 +97,7 @@ console.log(await outer(), await both(), await await outer());
 1 [Promise (done), 1] 1
 
 === wherever-a-value-can-be
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function n(value) { await wait(0); return value; }
 const m = { a: await n(1), b: await n(2) };
 console.log(m, [await n(3), ...await n([4, 5])], `${await n("six")}!`);
@@ -119,7 +119,7 @@ two
 2 [6, 2]
 
 === arrows-methods-and-statics
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 class Shop {
     private static shops = 0;
     prices = { tea: 3 };
@@ -138,7 +138,7 @@ console.log(await shop.price("tea"), await new Stall().price("tea"), await twice
 3 2 6 null [1, 2, []]
 
 === what-is-around-it-stays-its-own
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 const adders = [];
 async function run(name) {
     let sum = 0;
@@ -155,7 +155,7 @@ console.log(await all[0], await all[1], adders[0]());
 12 11 a 13
 
 === a-failure-comes-out-where-it-is-waited-for
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function read(name) { await wait(1); throw new Error(`no ${name}`); }
 async function load() { return await read("map"); }
 try { await load(); } catch (error) { console.log(error.message); console.log(error.report()); }
@@ -192,7 +192,7 @@ null has no property `size`
 null has no property `size`
 
 === try-and-finally-of-waiting-code
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function f(fails) {
     try {
         await wait(1);
@@ -208,7 +208,7 @@ console.log(await f(true), await f(false));
 oh fine
 
 === a-failure-that-nobody-waits-for
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function save() { await wait(1); null.size; }
 save();
 console.log("saving");
@@ -227,7 +227,7 @@ property error: null has no property `size`
   = help: nothing waits for `save()`; with `await` it can be caught
 
 === a-failure-that-is-kept-and-never-looked-at
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function save() { throw new Error("the disk is full"); }
 const saved = save();
 await wait(1);
@@ -245,7 +245,7 @@ error: the disk is full
   = help: nothing waits for `save()`; with `await` it can be caught
 
 === a-failure-that-is-looked-at-later
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function save() { throw new Error("the disk is full"); }
 const saved = save();
 await wait(1);
@@ -254,7 +254,7 @@ try { await saved; } catch (error) { console.log(error.message); }
 the disk is full
 
 === a-promise-that-is-rejected
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 const door = new Promise();
 async function open() { await wait(1); door.reject(new Error("locked")); }
 open();
@@ -293,7 +293,7 @@ console.log("here");
 here
 
 === all-of-them
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function n(value, time) { await wait(time); return value; }
 console.log(await Promise.all([n(1, 5), n(2, 1), 3]));
 console.log(await Promise.all({ a: n(1, 2), b: 2 }), await Promise.all([]), await Promise.all({}));
@@ -311,7 +311,7 @@ error: bad
   = in bad()
 
 === the-first-of-them
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function n(value, time) { await wait(time); return value; }
 async function bad() { await wait(1); throw new Error("bad"); }
 console.log(await Promise.race([n("slow", 20), n("quick", 1)]), await Promise.race([n("slow", 1), "now"]));
@@ -496,7 +496,7 @@ class Mine extends Promise {}
 instance true true false Promise (done) [Promise (done)] Promise (waiting) function function
 
 === types-of-what-comes-of-it
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function price(item: string): number { await wait(1); return item; }
 async function none(): number { await wait(1); }
 async function later(): number { return price("tea"); }
@@ -694,7 +694,7 @@ syntax error: `;` can't start an expression
 import { price } from "shop";
 console.log("price", price);
 +++ shop.gs
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 console.log("opening");
 await wait(1);
 export const price = 3;
@@ -708,7 +708,7 @@ price 3
 function load() { import "slow"; }
 load();
 +++ slow.gs
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 await wait(1);
 --- err
 value error: a file that is imported inside a function can't `await`
@@ -723,18 +723,18 @@ value error: a file that is imported inside a function can't `await`
 
 === text-that-is-run-can-not-wait
 import "ghost:ghost";
-ghost.execute("import \"ghost:os\"; await os.wait(1);");
+ghost.execute("import \"ghost:timer\"; await timer.wait(1);");
 --- err
 value error: text that `ghost.execute()` runs can't `await`
- --> ghost.execute:1:20
+ --> ghost.execute:1:23
   |
-1 | import "ghost:os"; await os.wait(1);
-  |                    ^^^^^
+1 | import "ghost:timer"; await timer.wait(1);
+  |                       ^^^^^
   |
   = help: have it call an `async` function, and wait for what it answers
 
 === a-callback-can-wait
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 const done = [];
 [3, 1, 2].each(async (n) => { await wait(n); done.push(n); });
 console.log(await Promise.all([3, 1, 2].map(async (n) => { await wait(n); return n * 2; })), done);
@@ -761,7 +761,7 @@ stack overflow: `forever()` never stops calling itself
   = help: check the condition that should end it
 
 === many-at-once
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 let sum = 0;
 async function add(n) { await wait(n % 7); await wait(0); sum += n; }
 const all = [];
@@ -772,39 +772,36 @@ console.log(sum);
 1999000
 
 === wait-wants-a-time
-import "ghost:os";
-try { os.wait("a"); } catch (e) { console.log(e.report()); }
-try { os.wait(-1); } catch (e) { console.log(e.report()); }
-try { os.wait(); } catch (e) { console.log(e.report()); }
-console.log(await os.wait(0), await os.wait(0.5));
+import "ghost:timer";
+try { timer.wait("a"); } catch (e) { console.log(e.report()); }
+try { timer.wait(-1); } catch (e) { console.log(e.report()); }
+console.log(await timer.wait(0), await timer.wait(0.5));
+timer.wait();
 --- out
-argument error: `os.wait()` expects argument 1 to be a number, got a string
- --> main.gs:2:10
+argument error: `timer.wait()` expects argument 1 to be a number, got a string
+ --> main.gs:2:13
   |
-2 | try { os.wait("a"); } catch (e) { console.log(e.report()); }
-  |          ^^^^
-value error: `os.wait()` expects a duration of zero or greater, got -1
- --> main.gs:3:10
+2 | try { timer.wait("a"); } catch (e) { console.log(e.report()); }
+  |             ^^^^
+value error: `timer.wait()` expects a time of zero or more, got -1
+ --> main.gs:3:13
   |
-3 | try { os.wait(-1); } catch (e) { console.log(e.report()); }
-  |          ^^^^
-argument error: `os.wait()` expects 1 argument, got 0
- --> main.gs:4:10
-  |
-4 | try { os.wait(); } catch (e) { console.log(e.report()); }
-  |          ^^^^
+3 | try { timer.wait(-1); } catch (e) { console.log(e.report()); }
+  |             ^^^^
+null null
 --- err
-argument error: `os.wait()` expects argument 1 to be a whole number, got 0.5
- --> main.gs:5:40
+argument error: `timer.wait()` expects 1 argument, got 0
+ --> main.gs:5:7
   |
-5 | console.log(await os.wait(0), await os.wait(0.5));
-  |                                        ^^^^
+5 | timer.wait();
+  |       ^^^^
 
 === ending-while-others-wait
 import "ghost:os";
-async function f() { await os.wait(1); console.log("ending"); os.exit(3); }
+import "ghost:timer";
+async function f() { await timer.wait(1); console.log("ending"); os.exit(3); }
 f();
-await os.wait(5000);
+await timer.wait(5000);
 console.log("never");
 --- out
 ending
@@ -821,13 +818,13 @@ memory a
 
 === a-server-answers-while-another-request-waits
 import "ghost:http";
-import "ghost:os";
+import "ghost:timer";
 const quick = new Promise();
 http.handle("/slow", async (request) => { console.log("slow"); await quick; console.log("done"); });
 http.handle("/quick", (request) => { console.log("quick"); });
-http.handle("/wrong", async (request) => { await os.wait(1); console.log("lost"); null.size; });
-http.handle("/waits", async (request) => { await os.wait(1); console.log(request.path ?? "waited"); });
-http.listen({{port}}, async () => { console.log("ready"); await os.wait(1); quick.resolve(); });
+http.handle("/wrong", async (request) => { await timer.wait(1); console.log("lost"); null.size; });
+http.handle("/waits", async (request) => { await timer.wait(1); console.log(request.path ?? "waited"); });
+http.listen({{port}}, async () => { console.log("ready"); await timer.wait(1); quick.resolve(); });
 --- request GET /slow
 --- request GET /quick
 --- request GET /wrong
@@ -844,16 +841,16 @@ GET /waits -> 200
 waited
 --- err
 property error: null has no property `size`
- --> main.gs:6:87
+ --> main.gs:6:90
   |
-6 | http.handle("/wrong", async (request) => { await os.wait(1); console.log("lost"); null.size; });
-  |                                                                                       ^
+6 | ...p.handle("/wrong", async (request) => { await timer.wait(1); console.log("lost"); null.size; });
+  |                                                                                          ^
   |
   = in an anonymous function, awaited at main.gs:8:6
 --- exit 0
 
 === a-variable-by-itself-drops-nothing
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function save() { await wait(1); throw new Error("disk full"); }
 async function go() {
     const saving = save();

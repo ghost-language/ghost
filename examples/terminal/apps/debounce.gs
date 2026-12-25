@@ -1,6 +1,6 @@
 // Ends a second after the last key. Each key starts the wait again.
 import { App, run } from "ghost:terminal";
-import "ghost:os";
+import "ghost:timer";
 
 class Debounce extends App {
     count = 0;
@@ -8,7 +8,7 @@ class Debounce extends App {
     async key(key) {
         this.count += 1;
         const mine = this.count;
-        await os.wait(1000);
+        await timer.wait(1000);
         // Only the last one still has the count that it began with.
         if (mine == this.count) { this.quit(); }
     }

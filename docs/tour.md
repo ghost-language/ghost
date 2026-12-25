@@ -247,6 +247,38 @@ try {
 // That was no JSON.
 ```
 
+## Waiting
+
+An `async` function can wait while the rest of the program goes on. A call of it answers a promise.
+
+```ghost
+import "ghost:timer";
+
+async function cook(dish) {
+    await timer.wait(20);
+    return `hot ${dish}`;
+}
+
+console.log(await cook("soup")); // hot soup
+console.log(await Promise.all([cook("tea"), cook("rice")])); // ["hot tea", "hot rice"]
+
+const blinking = timer.every(500, () => console.log("blink"));
+blinking.stop(); // every promise has this
+```
+
+A function with a `yield` gives its values one at a time, as they are asked for:
+
+```ghost
+function countdown(count) {
+    while (count > 0) {
+        yield count;
+        count -= 1;
+    }
+}
+
+console.log([...countdown(3)]); // [3, 2, 1]
+```
+
 ## A program from before 1.0
 
 It has neither `let` nor `;`. `ghost convert` followed by its folder adds them.

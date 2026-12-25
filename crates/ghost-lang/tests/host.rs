@@ -440,7 +440,7 @@ fn classes_of_a_host_are_types() {
 fn a_host_gives_a_program_its_turns() {
     const FRAME: Duration = Duration::from_millis(10);
     let mut ghost = Interpreter::new(std::io::sink());
-    let program = "import { wait } from \"ghost:os\";
+    let program = "import { wait } from \"ghost:timer\";
         const seen = [];
         function look() { return seen.toString(); }
         async function every(name, time) { while (true) { await wait(time); seen.push(name); } }
@@ -480,6 +480,14 @@ fn a_host_gives_a_program_its_turns() {
     ghost.turn(FRAME).unwrap();
     let fault = ghost.outcome(&promise).unwrap().unwrap_err();
     assert_eq!(fault.message, "null has no property `size`");
+
+    // A host can skip it, too.
+    let Value::Kept(promise) = ghost.call("once", &["d".into()]).unwrap() else { panic!() };
+    assert_eq!(ghost.stop(&promise), Ok(true));
+    assert_eq!(ghost.stop(&promise), Ok(false));
+    ghost.turn(FRAME * 3).unwrap();
+    assert_eq!(ghost.outcome(&promise), Some(Ok(Value::Null)));
+    assert!(!look(&mut ghost).contains('d'));
 
     // Another program begins without what the last one waited for.
     ghost.begin("main.gs", "let x = 1;").unwrap();

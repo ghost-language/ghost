@@ -51,6 +51,16 @@ pub(crate) struct Promise {
     pub is_heard: Cell<bool>,
     /// Whether the statement that made it has thrown it away.
     is_dropped: Cell<bool>,
+    /// What there is to do when it is stopped, until it is settled: the promise that its
+    /// function waits for, a list of promises, a function to call, or the number of a timer
+    /// or a job.
+    needs: Cell<Value>,
+}
+
+impl Promise {
+    pub fn is_settled(&self) -> bool {
+        !matches!(*self.state.borrow(), State::Waiting(_))
+    }
 }
 
 pub(crate) enum State {
@@ -69,6 +79,7 @@ impl Trace for Promise {
             State::Failed(error, _) => marker.mark(*error),
         }
         marker.mark_all(&self.maker);
+        marker.value(self.needs.get());
         None
     }
 }
@@ -96,6 +107,14 @@ pub(crate) struct Paused {
     imports: Vec<(usize, Symbol)>,
     is_program: bool,
     page: Option<Page>,
+}
+
+impl Paused {
+    /// The promise of a function that waits.
+    fn own(&self) -> Option<Value> {
+        let call = self.calls.last().filter(|_| !self.is_program)?;
+        self.registers.get(call.base + call.chunk.own as usize).copied()
+    }
 }
 
 impl Trace for Paused {
@@ -217,6 +236,10 @@ pub(crate) struct Waits {
     timed: HashMap<u64, Gc<Promise>>,
     /// What is being worked on, and what to do with what comes of it.
     jobs: HashMap<u64, (Gc<Promise>, Finish)>,
+    /// Whether any function was ever stopped while it ran.
+    has_stopped_running: bool,
+    /// What has to be called because something was stopped.
+    calls: Vec<Value>,
     /// How many timers and jobs there have been.
     count: u64,
     channel: Option<(Sender<Arrival>, Receiver<Arrival>)>,
@@ -240,6 +263,8 @@ impl Default for Waits {
             later: Vec::new(),
             timed: HashMap::new(),
             jobs: HashMap::new(),
+            has_stopped_running: false,
+            calls: Vec::new(),
             count: 0,
             channel: None,
             program: None,
@@ -259,6 +284,7 @@ impl Waits {
         marker.mark_all(self.timed.values());
         marker.mark_all(self.jobs.values().map(|job| &job.0));
         marker.mark_all(&self.program);
+        marker.values(&self.calls);
         self.answer.iter().for_each(|answer| marker.value(*answer));
     }
 
@@ -269,6 +295,17 @@ impl Waits {
     /// Where a thread sends what it has to tell.
     pub fn sender(&mut self) -> Sender<Arrival> {
         self.channel().0.clone()
+    }
+
+    /// Lets go of a timer or a job. A thread that is at work is not stopped, but nobody
+    /// hears of what it finds.
+    fn forget(&mut self, number: u64) {
+        self.jobs.remove(&number);
+        self.timed.remove(&number);
+        // Most of the moments may be of timers that were stopped.
+        if self.timers.len() > 64 + 2 * self.timed.len() {
+            self.timers.retain(|moment| self.timed.contains_key(&moment.0.number));
+        }
     }
 
     fn number(&mut self) -> u64 {
@@ -293,6 +330,7 @@ impl Machine {
             is_open,
             is_heard: Cell::new(false),
             is_dropped: Cell::new(false),
+            needs: Cell::new(Value::Null),
         });
         instance.set(&mut self.heap, PLACE, Value::Promise(promise));
         promise
@@ -307,9 +345,10 @@ impl Machine {
 
     /// Settles a promise, unless something has. It answers whether it did.
     pub fn settle(&mut self, promise: Gc<Promise>, outcome: Result<Value, Gc<Instance>>) -> bool {
-        if !matches!(*promise.state.borrow(), State::Waiting(_)) {
+        if promise.is_settled() {
             return false;
         }
+        self.heap.assign(&promise.needs, Value::Null);
         let state = match outcome {
             Ok(value) => State::Done(value),
             Err(error) => {
@@ -333,6 +372,72 @@ impl Machine {
             }
         }
         true
+    }
+
+    /// Says what there is to do when a promise is stopped.
+    pub fn need(&mut self, promise: Gc<Promise>, needs: Value) {
+        if !promise.is_settled() {
+            self.heap.assign(&promise.needs, needs);
+        }
+    }
+
+    /// Settles a promise with null and ends what would have settled it: the function it is
+    /// of stays where it waits, and what it waits for is stopped as well, unless anything
+    /// else waits for that, too. What the program settles itself is left alone, and so is a
+    /// function that is running. It answers whether the promise was still open.
+    pub fn stop(&mut self, first: Gc<Promise>) -> bool {
+        let is_open = !first.is_settled();
+        self.waits.has_stopped_running |= self.is_running(first);
+        let mut left = vec![first];
+        while let Some(promise) = left.pop() {
+            let needs = promise.needs.get();
+            if !self.settle(promise, Ok(Value::Null)) {
+                continue;
+            }
+            match needs {
+                Value::Integer(number) => self.waits.forget(number as u64),
+                Value::Function(_) => self.waits.calls.push(needs),
+                Value::List(list) => {
+                    let parts = list.snapshot().into_iter().filter_map(|it| self.promise_in(it));
+                    left.extend(parts);
+                }
+                Value::Promise(other) => {
+                    self.stop_waiting(promise, other);
+                    if self.is_only_for_that(other) {
+                        left.push(other);
+                    }
+                }
+                _ => {}
+            }
+        }
+        is_open
+    }
+
+    /// Takes the function that a promise is of off those that wait for another one.
+    fn stop_waiting(&mut self, promise: Gc<Promise>, other: Gc<Promise>) {
+        if let State::Waiting(waiting) = &mut *other.state.borrow_mut() {
+            let own = |paused: &Gc<Paused>| self.promise_in(paused.own()?);
+            let Some(place) = waiting.iter().position(|it| own(it) == Some(promise)) else {
+                return;
+            };
+            let paused = waiting.remove(place);
+            self.heap.lose_object(paused);
+        }
+    }
+
+    /// Whether a promise can be stopped now that something no longer waits for it.
+    fn is_only_for_that(&self, promise: Gc<Promise>) -> bool {
+        let is_ours = !promise.is_open || !matches!(promise.needs.get(), Value::Null);
+        let is_wanted = match &*promise.state.borrow() {
+            State::Waiting(waiting) => !waiting.is_empty(),
+            _ => true,
+        };
+        is_ours && !is_wanted && !self.is_running(promise)
+    }
+
+    /// Whether the function that a promise is of is among the calls in progress.
+    fn is_running(&self, promise: Gc<Promise>) -> bool {
+        (0..self.frames.len()).any(|place| self.promise_of(place) == Some(promise))
     }
 
     /// Notes that nobody will ever look at a value, which only matters for a promise.
@@ -399,12 +504,21 @@ impl Machine {
 
     /// The promise of the call on top, once it has made it.
     fn own_promise(&self) -> Option<Gc<Promise>> {
-        self.promise_in(self.own(Nature::Async)?)
+        self.promise_of(self.frames.len().checked_sub(1)?)
+    }
+
+    /// The promise of one of the calls in progress.
+    fn promise_of(&self, place: usize) -> Option<Gc<Promise>> {
+        self.promise_in(self.own_of(place, Nature::Async)?)
     }
 
     /// What the call on top answers, if it is of a function of that nature and has begun.
     fn own(&self, nature: Nature) -> Option<Value> {
-        let frame = self.frames.last()?;
+        self.own_of(self.frames.len().checked_sub(1)?, nature)
+    }
+
+    fn own_of(&self, place: usize, nature: Nature) -> Option<Value> {
+        let frame = &self.frames[place];
         let chunk = &frame.function.chunk;
         (chunk.nature == nature).then(|| self.stack[frame.base + chunk.own as usize])
     }
@@ -444,6 +558,15 @@ impl Machine {
             self.set(to, value);
             return Ok(Waited::No);
         };
+        // Whether it was stopped while it ran.
+        if self.waits.has_stopped_running && self.own_promise().is_some_and(|own| own.is_settled())
+        {
+            if self.is_only_for_that(promise) {
+                self.stop(promise);
+            }
+            self.answer_own();
+            return Ok(Waited::Function);
+        }
         let known = match *promise.state.borrow() {
             State::Done(value) => Some(Ok(value)),
             State::Failed(..) => Some(Err(())),
@@ -486,6 +609,9 @@ impl Machine {
         if let State::Waiting(waiting) = &mut *promise.state.borrow_mut() {
             waiting.push(paused);
         }
+        if let Some(own) = self.own_promise() {
+            self.heap.assign(&own.needs, Value::Promise(promise));
+        }
         if is_program {
             self.frames.truncate(first);
             self.waits.program = Some(promise);
@@ -516,6 +642,19 @@ impl Machine {
         }
     }
 
+    /// Notes it if whatever calls the function in Rust that is running does nothing with
+    /// its answer.
+    pub fn note_answered(&mut self, answer: Value) {
+        let reached = self.reached();
+        let is_dropped = self
+            .frames
+            .last()
+            .is_some_and(|frame| frame.function.chunk.dropped.binary_search(&reached).is_ok());
+        if is_dropped {
+            self.drop_answer(answer);
+        }
+    }
+
     /// Notes it if whatever called the function on top does nothing with the answer.
     fn note_dropped(&mut self, floor: usize) {
         let count = self.frames.len();
@@ -534,7 +673,10 @@ impl Machine {
     /// Ends the call on top, if it is of an `async` function, by handing a fault to whoever
     /// waits for it. It answers whether it did.
     pub(super) fn fail_own(&mut self, fault: Box<Fault>, floor: usize) -> Result<(), Box<Fault>> {
-        let Some(promise) = self.own_promise().filter(|_| !fault.is_final) else {
+        let Some(promise) = self.own_promise().filter(|own| !fault.is_final && !own.is_settled())
+        else {
+            // What fails after it was stopped is nobody else's to hear of.
+
             return Err(fault);
         };
         let Value::Instance(error) = self.caught(fault) else {
@@ -559,6 +701,12 @@ impl Machine {
     /// Goes on with what was set aside, now that its promise is settled. `above` is the
     /// first place on the stack that nothing in progress uses.
     fn resume(&mut self, paused: Gc<Paused>, promise: Gc<Promise>, above: usize) -> Outcome<()> {
+        if let Some(own) = paused.own().and_then(|own| self.promise_in(own)) {
+            if own.is_settled() {
+                return Ok(());
+            }
+            self.heap.assign(&own.needs, Value::Null);
+        }
         let floor = self.frames.len();
         let start = self.above().max(above);
         let end = start + paused.registers.len();
@@ -736,7 +884,8 @@ impl Machine {
     pub fn timer(&mut self, time: Duration) -> Value {
         let (value, promise) = self.new_promise(false);
         let number = self.waits.number();
-        let moment = Moment { at: self.waits.clock.now() + time, number };
+        promise.needs.set(Value::Integer(number as i64));
+        let moment = Moment { at: self.waits.clock.now().saturating_add(time), number };
         self.waits.timed.insert(number, promise);
         if time.is_zero() && matches!(self.waits.clock, Clock::Told(_)) {
             self.waits.later.push(moment);
@@ -754,6 +903,7 @@ impl Machine {
     ) -> Value {
         let (value, promise) = self.new_promise(false);
         let number = self.waits.number();
+        promise.needs.set(Value::Integer(number as i64));
         let sender = self.waits.sender();
         self.waits.jobs.insert(number, (promise, Box::new(finish)));
         thread::spawn(move || {
@@ -769,12 +919,9 @@ impl Machine {
         self.waits.timed.is_empty() && self.waits.jobs.is_empty() && !self.is_listening()
     }
 
-    /// Settles the promise of a timer before its time.
-    pub fn cut_short(&mut self, value: Value) {
-        if let Some(promise) = self.promise_in(value) {
-            self.waits.timed.retain(|_, timed| *timed != promise);
-            self.settle(promise, Ok(Value::Null));
-        }
+    /// How late it is by the clock that timers go by.
+    pub fn time(&self) -> Duration {
+        self.waits.clock.now()
     }
 
     /// Settles the timer that is due first, if one is.
@@ -822,6 +969,15 @@ impl Machine {
         self.settle(promise, outcome)
     }
 
+    /// Calls what has to be called because something was stopped.
+    pub fn tidy(&mut self, caller: Args) -> Outcome<()> {
+        while let Some(call) = self.waits.calls.pop() {
+            let answer = self.call(caller, call, &[])?;
+            self.drop_answer(answer);
+        }
+        Ok(())
+    }
+
     /// Goes on with everything that can, until there is nothing that does.
     fn go_through(&mut self, above: usize) -> Outcome<()> {
         loop {
@@ -831,6 +987,7 @@ impl Machine {
             if self.is_signalled() && self.attend() {
                 return Err(stopped());
             }
+            self.tidy(Args { name: "promise.stop()", start: above, count: 0 })?;
             let Some((paused, promise)) = self.waits.ready.pop_front() else { return Ok(()) };
             self.resume(paused, promise, above)?;
             self.stir();
