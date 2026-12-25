@@ -1313,12 +1313,13 @@ impl<'a> Asked<'_, 'a> {
         one_line(span.of(self.machine.sources.text(source)), MOST_SHOWN)
     }
 
-    /// The comment above the line that something is in.
+    /// The comment right above the line that something is in. One with an empty line under it
+    /// is about more than that.
     fn above(&self, file: usize, span: Span) -> String {
         let text = self.machine.sources.text(self.code.files[file].source);
         let line = text[..span.start as usize].rfind('\n').unwrap_or(0);
         let mut lines: Vec<&str> =
-            text[..line].lines().rev().map_while(|line| comment(line.trim())).collect();
+            text[..line].rsplit('\n').map_while(|line| comment(line.trim())).collect();
         lines.reverse();
         lines.join("\n").trim().to_owned()
     }

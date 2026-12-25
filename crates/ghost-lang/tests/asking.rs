@@ -210,6 +210,7 @@ fn a_name_says_what_it_is() {
 
     let village = about("new Vill|age();");
     assert_eq!((village.written.as_str(), village.sort), ("class Village", Sort::Class));
+    assert_eq!(village.about, "", "what is above it is about the file");
     let (file, range) = village.at.unwrap();
     assert_eq!((file.as_str(), &VILLAGE[range]), ("village.gs", "Village"));
 
