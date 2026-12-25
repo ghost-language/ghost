@@ -441,20 +441,23 @@ fn a_host_gives_a_program_its_turns() {
     const FRAME: Duration = Duration::from_millis(10);
     let mut ghost = Interpreter::new(std::io::sink());
     let program = "import { wait } from \"ghost:timer\";
+        import \"ghost:os\";
         const seen = [];
         function look() { return seen.toString(); }
         async function every(name, time) { while (true) { await wait(time); seen.push(name); } }
         async function once(name) { await wait(25); seen.push(name); return name; }
         async function fails() { await wait(5); null.size; }
         every(\"a\", 10);
-        once(\"b\");";
+        once(\"b\");
+        os.sleep(30);";
     ghost.begin("main.gs", program).unwrap();
     let look = |ghost: &mut Interpreter| match ghost.call("look", &[]).unwrap() {
         Value::String(text) => text.replace("\"", ""),
         other => panic!("{other:?}"),
     };
     assert_eq!(look(&mut ghost), "[]");
-    // However long the host takes, only the time it tells of counts.
+    // However long the program takes to begin, and the host after that, only the time that
+    // the host tells of counts.
     std::thread::sleep(Duration::from_millis(30));
     assert!(ghost.turn(Duration::ZERO).unwrap());
     assert_eq!(look(&mut ghost), "[]");

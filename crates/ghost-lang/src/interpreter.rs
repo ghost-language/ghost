@@ -32,10 +32,19 @@ pub struct Interpreter {
 
 impl Machine {
     /// Runs a program until it ends or waits. What the program fails with is in the answer.
-    fn begin_program(&mut self, name: &str, text: &str) -> Result<Outcome<()>, Vec<Fault>> {
+    /// Its time passes only in turns if the host is to tell it.
+    fn begin_program(
+        &mut self,
+        name: &str,
+        text: &str,
+        is_told: bool,
+    ) -> Result<Outcome<()>, Vec<Fault>> {
         self.exit = None;
         (self.session, self.program) = (None, None);
         self.forget_waits();
+        if is_told {
+            self.stop_clock();
+        }
         let (chunk, globals) = self.compile_program(name, text)?;
         (self.session, self.program) = (Some(globals), chunk.source);
         Ok(self.execute(chunk, globals))
@@ -113,7 +122,7 @@ impl Interpreter {
     /// failed: see [`Interpreter::exit_status`].
     pub fn run(&mut self, name: &str, text: &str) -> Result<(), Vec<Fault>> {
         let outcome = self.guarded(|machine| {
-            let outcome = machine.begin_program(name, text)?;
+            let outcome = machine.begin_program(name, text, false)?;
             let outcome = outcome.and_then(|()| machine.finish());
             machine.forget_waits();
             machine.ended(outcome)
@@ -123,7 +132,7 @@ impl Interpreter {
     }
 
     /// Begins a program whose time the host keeps, as a game does with each frame it draws.
-    /// It runs until it has to wait. From then on it only goes on in
+    /// It runs until it has to wait, for which no time passes. From then on it only goes on in
     /// [`Interpreter::turn`], however long that takes.
     ///
     /// ```
@@ -144,8 +153,7 @@ impl Interpreter {
     /// ```
     pub fn begin(&mut self, name: &str, text: &str) -> Result<(), Vec<Fault>> {
         let outcome = self.guarded(|machine| {
-            let outcome = machine.begin_program(name, text)?;
-            machine.stop_clock();
+            let outcome = machine.begin_program(name, text, true)?;
             machine.ended(outcome)
         });
         self.machine.flush();
