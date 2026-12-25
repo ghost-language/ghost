@@ -555,7 +555,8 @@ impl<'a> Asked<'_, 'a> {
             }
             Known::Function(..) | Known::Native(_) | Known::Host(_) => Vec::new(),
         };
-        members.sort_by(|a, b| a.name.cmp(&b.name));
+        // Capitals make no difference, except that classes come after everything else.
+        members.sort_by_cached_key(|it| (it.sort == Sort::Class, it.name.to_lowercase()));
         members
     }
 
