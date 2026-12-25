@@ -749,7 +749,9 @@ const Panel = style({ border: "rounded", padding: [0, 1] });
 const Title = style({ color: "pink", bold: true });
 
 function Kills({ kills, width = 24 }) {
-    return <Panel title="Kills">{bars(kills, { width })}</Panel>;
+    return (
+        <Panel title="Kills">{bars(kills, { width })}</Panel>
+    );
 }
 
 console.log(
@@ -801,6 +803,11 @@ tree and no library behind it that the language would have to know.
 
 Text over several lines is joined by a space, and what only sets lines in is left out, as in JSX.
 
+**A tag that is given back stands in brackets:** `return ( <Row>…</Row> );`, so that it begins on a line
+of its own, set in like everything in it, and one can see where it ends. That goes for `return` always
+and for `=>` if the tag takes up several lines; `item => <li>{item}</li>` is fine. React leaves it to habit
+for `return`. Here it is a rule, with a report that shows the brackets.
+
 **What it means for the rest of the language.**
 
 - **There is one kind of file,** `.gs`, and no `.gsx`. TypeScript needs `.tsx` because `<T>x` was
@@ -836,13 +843,13 @@ draws itself, without `.view()`.
 the new `http`:
 
 ```ghost
-Route.get("/towers", () =>
+Route.get("/towers", () => (
     <Page title="Towers">
         <ul class="towers">
             {Tower.all().map(tower => <li>{tower.name}</li>)}
         </ul>
     </Page>
-);
+));
 ```
 
 - **What is put in is escaped,** so a name with `<script>` in it is only a strange name. `Html` is a type
@@ -865,10 +872,12 @@ class Counter extends App {
     count = 0;
 
     view() {
-        return <Column gap={12} align="center">
-            <Text size={28}>{this.count}</Text>
-            <Button onClick={() => this.count++}>Add one</Button>
-        </Column>;
+        return (
+            <Column gap={12} align="center">
+                <Text size={28}>{this.count}</Text>
+                <Button onClick={() => this.count++}>Add one</Button>
+            </Column>
+        );
     }
 }
 
