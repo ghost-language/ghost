@@ -93,6 +93,10 @@ console.log(enemies.find((it) => it.health > 0).name); // ogre
 
 The position of the first value for which a function answers true, or -1.
 
+### `count(test: function): number`
+
+For how many values a function answers true.
+
 ### `some(test: function): boolean`
 
 Whether a function answers true for one value at least.
@@ -100,6 +104,38 @@ Whether a function answers true for one value at least.
 ### `every(test: function): boolean`
 
 Whether a function answers true for all of them.
+
+## Adding up and comparing
+
+### `sum(): number`
+
+All of its numbers added up. That of an empty list is 0.
+
+```ghost
+const bag = [{ name: "sword", price: 30 }, { name: "rope", price: 5 }];
+console.log(bag.map((it) => it.price).sum()); // 35
+```
+
+### `min()`
+
+The least of numbers, strings or dates, or `null` if there are none.
+
+### `max()`
+
+The most of numbers, strings or dates, or `null` if there are none.
+
+### `minBy(key: function)`
+
+The value for which a function answers the least, or `null` if there are none.
+
+```ghost
+const enemies = [{ name: "bat", distance: 90 }, { name: "ogre", distance: 20 }];
+console.log(enemies.minBy((it) => it.distance).name); // ogre
+```
+
+### `maxBy(key: function)`
+
+The value for which a function answers the most, or `null` if there are none.
 
 ## Making a new one
 
@@ -140,6 +176,16 @@ const best = scores.sort((a, b) => b.points - a.points);
 console.log(best[0].who); // Ben
 ```
 
+### `sortBy(key: function): list`
+
+In the order of what a function answers for each value: numbers, strings or dates. Values that are equal
+in that stay as they were.
+
+```ghost
+const words = ["lantern", "key", "rope"];
+console.log(words.sortBy((it) => it.length())); // ["key", "rope", "lantern"]
+```
+
 ### `reverse(): list`
 
 In the other order.
@@ -147,6 +193,14 @@ In the other order.
 ### `slice(start: number, end: number = length()): list`
 
 The values from `start` up to `end`, without the one at `end`. Both have to be in the list.
+
+### `take(count: number): list`
+
+The first few values, or all if there are fewer.
+
+### `drop(count: number): list`
+
+All but the first few values.
 
 ### `tail(): list`
 
@@ -176,9 +230,42 @@ Lists of so many values each. The last one has what is left.
 console.log([1, 2, 3, 4, 5].chunk(2)); // [[1, 2], [3, 4], [5]]
 ```
 
+### `partition(test: function): list`
+
+Two lists: the values for which a function answers true, and the others.
+
+```ghost
+const [big, small] = [5, 12, 8].partition((it) => it > 6);
+console.log(big, small); // [12, 8] [5]
+```
+
+### `zip(other: list): list`
+
+A list of two for each place: the value of this one there, and that of the other. It ends with the
+shorter of them.
+
 ### `fill(value, start: number = 0, end: number = length()): list`
 
 With one value in every place from `start` up to `end`.
+
+## Turning into something else
+
+### `groupBy(key: function): map`
+
+A map of lists. What a function answers for a value says which list it goes in.
+
+```ghost
+const bag = [{ name: "sword", kind: "weapon" }, { name: "rope", kind: "tool" }, { name: "bow", kind: "weapon" }];
+for (let kind, items in bag.groupBy((it) => it.kind)) {
+    console.log(kind, items.map((it) => it.name));
+}
+// weapon ["sword", "bow"]
+// tool ["rope"]
+```
+
+### `toMap(): map`
+
+A map of what is in lists of a key and a value, as `entries()` of a map has them.
 
 ## Everything else
 

@@ -139,6 +139,12 @@ that nobody does with `drop_answer`. `Interpreter::begin` and `turn` are for hos
 SPEC §8.12 has the rules, and `conformance/cases/waiting.cases`, `yielding.cases`,
 `docs/waiting.md` and `docs/generators.md` go with it.
 
+`Set`, `Bytes` and `Pattern` are `Value`s of their own, whose classes are the `Maker`s in
+`library/set.rs`, `bytes.rs` and `pattern.rs`: `HostClass::of_library`, with an `Own` that says
+which. A set is a `Map` with keys only. What other languages call a method is in `known_as`
+(`library/mod.rs`), for "did you mean". `conformance/cases/sets.cases`, `bytes.cases` and
+`patterns-of-text.cases` go with them.
+
 `ghost:terminal` is `library/terminal.rs` and the folder beside it. Everything it draws is a
 string: `styled.rs` reads one into lines of `Glyph`s, each with its `Style` and width, and
 writes them again, and no other code may measure text or put it together. `Style`, `Color` and

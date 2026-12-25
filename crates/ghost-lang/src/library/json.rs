@@ -325,10 +325,10 @@ impl Reader<'_> {
     }
 }
 
-/// `json.encode(value)`, of a list or a map.
+/// `json.encode(value)`, of a list, a map or a set.
 fn encode(machine: &mut Machine, args: Args) -> Outcome {
     let value = machine.argument(args, 0);
-    if !matches!(value, Value::List(_) | Value::Map(_)) {
+    if !matches!(value, Value::List(_) | Value::Map(_) | Value::Set(_)) {
         return Err(args.refuse(0, "a list or a map", value));
     }
     let mut writer = Writer { name: args.name, out: String::new(), open: Vec::new() };
@@ -358,6 +358,7 @@ fn encode(machine: &mut Machine, args: Args) -> Outcome {
 enum Part {
     List(Gc<List>, usize),
     Map(Gc<Map>, usize),
+    Set(Gc<Map>, usize),
 }
 
 /// The next thing to write, with the map and the key it has there.
@@ -375,17 +376,21 @@ impl Part {
                 let first = *place == 0;
                 (map.next(place).map(|(key, value)| (Some((*map, key)), value)), first)
             }
+            Part::Set(set, place) => {
+                let first = *place == 0;
+                (set.next(place).map(|(item, _)| (None, item)), first)
+            }
         }
     }
 
     fn end(&self) -> char {
-        if matches!(self, Part::List(..)) { ']' } else { '}' }
+        if matches!(self, Part::Map(..)) { '}' } else { ']' }
     }
 
     fn address(&self) -> usize {
         match self {
             Part::List(list, _) => list.address(),
-            Part::Map(map, _) => map.address(),
+            Part::Map(map, _) | Part::Set(map, _) => map.address(),
         }
     }
 }
@@ -413,12 +418,20 @@ impl Writer {
                 self.out.push('{');
                 self.go_deeper(Part::Map(map, 0))?;
             }
+            // JSON has no other name for one.
+            Value::Set(set) => {
+                self.out.push('[');
+                self.go_deeper(Part::Set(set, 0))?;
+            }
             Value::Instance(case) if case.class.is_enum() => {
                 return self.value(case.get(CASE_VALUE));
             }
             _ => {
                 let message = format!("`{}` can't encode {}", self.name, value.described());
-                let help = "JSON has lists, maps, strings, numbers, booleans and null";
+                let help = match value {
+                    Value::Bytes(_) => "JSON is text; `bytes.toList()` makes a list of them",
+                    _ => "JSON has lists, maps, strings, numbers, booleans and null",
+                };
                 return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
             }
         }
@@ -445,7 +458,9 @@ impl Writer {
     fn key(&mut self, map: Gc<Map>, key: Value) -> Outcome<()> {
         if let Value::String(text) = key {
             self.string(&text);
-        } else if matches!(key, Value::Class(_) | Value::Trait(_) | Value::Maker(_)) {
+        } else if matches!(key, Value::Class(_) | Value::Trait(_) | Value::Maker(_))
+            || matches!(key, Value::Instance(instance) if !instance.class.is_enum())
+        {
             let message =
                 format!("`{}` can't encode a map with {} as a key", self.name, key.described());
             let help = "a JSON object has only strings for keys";

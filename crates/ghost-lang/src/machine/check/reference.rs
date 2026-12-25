@@ -21,6 +21,7 @@
 use super::Checker;
 use super::asking::{Meaning, Sort};
 use crate::class::{Member as ClassMember, Promise};
+use crate::host::Own;
 use crate::library::Table;
 use crate::names::Symbol;
 use crate::value::{Arity, Function, Member, Value};
@@ -54,6 +55,9 @@ pub const PAGES: &[(&str, &str)] = pages![
     "reference/values/number.md",
     "reference/values/list.md",
     "reference/values/map.md",
+    "reference/values/set.md",
+    "reference/values/bytes.md",
+    "reference/values/pattern.md",
     "reference/values/duration.md",
     "reference/values/error.md",
     "reference/values/promise.md",
@@ -394,6 +398,10 @@ impl Checker {
             compare("list", self.methods(&methods.list));
             compare("map", self.methods(&methods.map));
             compare("duration", self.methods(&methods.duration));
+            compare("Set", self.made(Own::Set, self.methods(&methods.set)));
+            compare("Bytes", self.made(Own::Bytes, self.methods(&methods.bytes)));
+            let written = vec![("toString".to_owned(), Some(Arity(0, 0)))];
+            compare("Pattern", self.made(Own::Pattern, written));
             for value in machine.builtins.values() {
                 if let Value::Class(class) = value {
                     let is_made = *class.body.name != *"Generator";
@@ -412,6 +420,20 @@ impl Checker {
             }
         }
         found
+    }
+
+    /// These methods, and how one is made.
+    fn made(
+        &self,
+        own: Own,
+        mut all: Vec<(String, Option<Arity>)>,
+    ) -> Vec<(String, Option<Arity>)> {
+        let class = self.machine.builtins.values().find_map(|value| match value {
+            Value::Maker(class) if class.own == Some(own) => Some(class.arity()),
+            _ => None,
+        });
+        all.push(("new".to_owned(), class.flatten()));
+        all
     }
 
     fn methods<T: Copy>(&self, table: &Table<T>) -> Vec<(String, Option<Arity>)> {

@@ -19,6 +19,10 @@ A path begins at the folder of the program, wherever it was started from. A game
 
 All that is in a file.
 
+### `readBytes(path: string): Bytes`
+
+All that is in a file that is not text, such as a picture.
+
 ### `exists(path: string): boolean`
 
 Whether there is a file or a folder.
@@ -37,13 +41,14 @@ The names of what is in a folder, without what is in the folders in it.
 
 ## Writing
 
-### `write(path: string, content: string)`
+### `write(path: string, content: string | Bytes)`
 
-Writes something in place of all that is in a file. The file has to be there: `append()` makes one.
+Writes something in place of all that is in a file, and makes the file if there is none.
 
-### `append(path: string, content: string)`
+### `append(path: string, content: string | Bytes)`
 
-Adds a line at the end of a file, and makes the file if there is none.
+Adds a line at the end of a file, and makes the file if there is none. Bytes are added as they are, with
+no end of a line after them.
 
 ### `mkdir(path: string)`
 

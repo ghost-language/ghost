@@ -528,7 +528,7 @@ type error: a list can't be used as a map key
 2 | console.log({ [kinds]: 1 });
   |             ^
   |
-  = help: a map key has to be a string, a number, a boolean, a date, a class or a case of an enum
+  = help: a map key has to be a string, a number, a boolean, a date, a class or an instance
 
 === two-keys-in-brackets
 console.log({ ["a", "b"]: 1 });
@@ -539,7 +539,7 @@ type error: a list can't be used as a map key
 1 | console.log({ ["a", "b"]: 1 });
   |             ^
   |
-  = help: a map key has to be a string, a number, a boolean, a date, a class or a case of an enum
+  = help: a map key has to be a string, a number, a boolean, a date, a class or an instance
 
 === a-key-in-brackets-needs-a-value
 const kind = "a";

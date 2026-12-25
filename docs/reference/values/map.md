@@ -16,7 +16,8 @@ for (let key, value in player) {
 ```
 
 A key that isn't there answers `null`. Entries stay in the order they were added in.
-A key in brackets is worked out: `{ [kind]: 1 }` has the value of `kind` as its key.
+A key in brackets is worked out: `{ [kind]: 1 }` has the value of `kind` as its key. Strings, numbers,
+booleans, dates, classes and instances can be keys.
 
 ## Reading
 
@@ -47,6 +48,10 @@ console.log({ a: 1, b: 2 }.entries()); // [["a", 1], ["b", 2]]
 ### `length(): number`
 
 How many entries it has.
+
+### `isEmpty(): boolean`
+
+Whether it has none.
 
 ## Changing
 

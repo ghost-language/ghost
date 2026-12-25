@@ -68,8 +68,8 @@ impl Machine {
             _ => self.lookup(file, path).map(|value| self.parts_of(value)),
         };
         let found = found.unwrap_or_default().into_iter().map(|(name, value, can_change)| {
-            let is_plain =
-                !matches!(value, Value::List(_) | Value::Map(_)) && !has_parts(self, value);
+            let is_plain = !matches!(value, Value::List(_) | Value::Map(_) | Value::Set(_))
+                && !has_parts(self, value);
             Variable {
                 name: self.part_name(&name),
                 text: match value {
@@ -118,6 +118,10 @@ impl Machine {
             Value::List(list) => {
                 let items = (0..list.len().min(MOST)).filter_map(|at| Some((at, list.get(at)?)));
                 items.map(|(at, item)| (Name::Index(at), item, true)).collect()
+            }
+            Value::Set(set) => {
+                let items = set.keys().into_iter().take(MOST).enumerate();
+                items.map(|(at, item)| (Name::Index(at), item, false)).collect()
             }
             Value::Map(map) => {
                 let pairs = map.snapshot().into_iter().take(MOST);
@@ -338,7 +342,7 @@ fn is_shown(machine: &Machine, value: Value) -> bool {
 fn has_parts(machine: &Machine, value: Value) -> bool {
     match value {
         Value::List(list) => list.len() > 0,
-        Value::Map(map) => map.len() > 0,
+        Value::Map(map) | Value::Set(map) => map.len() > 0,
         Value::Instance(_) | Value::Class(_) => !machine.parts_of(value).is_empty(),
         _ => false,
     }

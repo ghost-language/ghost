@@ -2501,14 +2501,6 @@ argument error: `file.write()` expects 2 arguments, got 1
 === file-write-3
 import "ghost:file";
 file.write("text", "text");
---- err
-system error: `file.write()` failed: stat <dir>/text: no such file or directory
- --> main.gs:2:6
-  |
-2 | file.write("text", "text");
-  |      ^^^^^
-  |
-  = help: `file.write` replaces the contents of a file that already exists; use `file.append` to create one
 
 === file-write-4
 import "ghost:file";

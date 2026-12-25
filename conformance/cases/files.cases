@@ -28,10 +28,38 @@ import "ghost:file";
 file.read("nope.txt");
 --- fault system error at 2:6
 
-=== writing-does-not-create
+=== writing-makes-the-file
 import "ghost:file";
-file.write("nope.txt", "x");
+file.write("new.txt", "one");
+file.write("new.txt", "two");
+console.log(file.read("new.txt"));
+--- out
+two
+
+=== writing-does-not-make-the-folder
+import "ghost:file";
+file.write("nope/new.txt", "x");
 --- fault system error at 2:6
+
+=== bytes-come-back-as-they-were
+import "ghost:file";
+const picture = new Bytes([0x89, 0x50, 0x4e, 0x47, 0, 255]);
+file.write("picture.png", picture);
+file.append("picture.png", new Bytes([1]));
+console.log(file.readBytes("picture.png"), file.size("picture.png"));
+console.log(file.readBytes("picture.png") == picture.append([1]));
+file.read("picture.png");
+--- out
+Bytes [89 50 4e 47 00 ff 01] 7
+true
+--- err
+system error: `file.read()` failed: read <dir>/picture.png: it is not text from byte 0 on
+ --> main.gs:7:6
+  |
+7 | file.read("picture.png");
+  |      ^^^^
+  |
+  = help: `file.readBytes()` reads a file that is not text in UTF-8
 
 === deleting-a-missing-file
 import "ghost:file";

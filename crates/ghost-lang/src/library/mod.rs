@@ -1,10 +1,10 @@
-//! What a program can use without writing it: modules, `type()`, and the
-//! methods of lists, maps, strings, numbers and durations.
+//! What a program can use without writing it: modules, `type()`, and the methods of values.
 //!
 //! A function here may allocate as it likes, but one that calls back into the
 //! program has to keep what it is still using with [`Machine::hold`].
 
 pub(crate) mod arguments;
+pub(crate) mod bytes;
 mod console;
 mod date;
 pub(crate) mod error;
@@ -19,10 +19,11 @@ mod math;
 mod number;
 mod os;
 mod path;
-mod pattern;
+pub(crate) mod pattern;
 pub(crate) mod promise;
 pub(crate) mod random;
 mod reflect;
+mod set;
 pub(crate) mod string;
 pub(crate) mod terminal;
 pub(crate) mod test;
@@ -32,10 +33,13 @@ pub(crate) use pattern::Patterns;
 
 use crate::date::Duration;
 use crate::fault::{Fault, Kind};
+use crate::host::{HostClass, Own};
 use crate::machine::Machine;
 use crate::names::{Names, Symbol};
 use crate::ops::{self, fault};
-use crate::value::{Arity, Gc, Heap, List, Map, Member, Module, Native, Outcome, Run, Str, Value};
+use crate::value::{
+    Arity, Bytes, Gc, Heap, List, Map, Member, Module, Native, Outcome, Run, Str, Value,
+};
 use std::collections::HashMap;
 
 /// The modules a program can import as `ghost:name`.
@@ -43,6 +47,42 @@ pub(crate) const MODULES: [&str; 13] = [
     "console", "date", "file", "ghost", "http", "json", "math", "os", "path", "random", "reflect",
     "terminal", "test",
 ];
+
+/// What a method is called in Ghost that other languages have another name for.
+pub(crate) fn known_as(object: Value, name: &str) -> Option<&'static str> {
+    let has_methods = matches!(
+        object,
+        Value::List(_) | Value::Map(_) | Value::Set(_) | Value::String(_) | Value::Bytes(_)
+    );
+    if !has_methods {
+        return None;
+    }
+    Some(match (object, name) {
+        (Value::List(_) | Value::Set(_) | Value::String(_) | Value::Bytes(_), "includes")
+        | (Value::List(_) | Value::Set(_), "has") => "contains",
+        (Value::Map(_), "contains" | "containsKey" | "hasKey" | "includes") => "has",
+        (_, "size" | "len") | (Value::Map(_) | Value::Set(_), "count") => "length",
+        (Value::Map(_) | Value::Set(_), "delete" | "discard") => "remove",
+        (Value::Set(_), "push" | "append" | "insert") => "add",
+        (Value::List(_), "append" | "add") => "push",
+        (Value::List(_), "forEach") => "each",
+        (Value::List(_), "any") => "some",
+        (Value::List(_), "all") => "every",
+        (Value::List(_), "skip") => "drop",
+        (Value::List(_), "where" | "select") => "filter",
+        (Value::List(_), "fold" | "inject") => "reduce",
+        (Value::Map(_), "items" | "pairs") => "entries",
+        (Value::String(_), "substring" | "substr" | "sub") => "slice",
+        (Value::String(_), "toUpper" | "upper" | "uppercase") => "toUpperCase",
+        (Value::String(_), "toLower" | "lower" | "lowercase") => "toLowerCase",
+        (Value::String(_), "match" | "exec") => "groups",
+        (Value::String(_), "matchAll") => "allGroups",
+        (Value::String(_), "replaceAll") => "replace",
+        (Value::String(_), "bytes") => "toBytes",
+        (Value::Bytes(_), "decode") => "toText",
+        _ => return None,
+    })
+}
 
 /// What to write instead of a method that a module had before 1.0.
 pub(crate) fn moved(module: &str, name: &str) -> Option<&'static str> {
@@ -54,7 +94,7 @@ pub(crate) fn moved(module: &str, name: &str) -> Option<&'static str> {
 }
 
 pub(crate) const KEY_HELP: &str =
-    "a map key has to be a string, a number, a boolean, a date, a class or a case of an enum";
+    "a map key has to be a string, a number, a boolean, a date, a class or an instance";
 
 /// Functions of a module: each one's name, what messages call it, how many
 /// arguments it takes, and what it does.
@@ -119,6 +159,8 @@ pub(crate) struct Methods {
     pub string: Table<Gc<Str>>,
     pub number: Table<Value>,
     pub duration: Table<Gc<Duration>>,
+    pub set: Table<Gc<Map>>,
+    pub bytes: Table<Gc<Bytes>>,
 }
 
 impl Methods {
@@ -129,6 +171,8 @@ impl Methods {
             string: Table::new(string::METHODS, names),
             number: Table::new(number::METHODS, names),
             duration: Table::new(date::DURATION_METHODS, names),
+            set: Table::new(set::METHODS, names),
+            bytes: Table::new(bytes::METHODS, names),
         }
     }
 }
@@ -145,6 +189,8 @@ impl Methods {
             Value::String(_) => of(&self.string, name),
             Value::Integer(_) | Value::Decimal(_) => of(&self.number, name),
             Value::Duration(_) => of(&self.duration, name),
+            Value::Set(_) => of(&self.set, name),
+            Value::Bytes(_) => of(&self.bytes, name),
             _ => None,
         }
     }
@@ -157,6 +203,8 @@ impl Methods {
             Value::String(_) => self.string.names().collect(),
             Value::Integer(_) | Value::Decimal(_) => self.number.names().collect(),
             Value::Duration(_) => self.duration.names().collect(),
+            Value::Set(_) => self.set.names().collect(),
+            Value::Bytes(_) => self.bytes.names().collect(),
             _ => Vec::new(),
         };
         names.push("toString");
@@ -211,6 +259,16 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let test = module("test", &[test::METHODS], &[], heap, names);
     let type_of = Value::Native(heap.add_permanent(type_of));
     let globals = [("console", console), ("type", type_of)];
+    let mut class = |own: Own, make: Functions| {
+        let (name, called, arity, run) = make[0];
+        let make = heap.add_permanent(Native { name: called, arity, run: Run::Own(run) });
+        (name, Value::Maker(heap.add_permanent(HostClass::of_library(name, own, make))))
+    };
+    let classes = [
+        class(Own::Set, set::MAKE),
+        class(Own::Bytes, bytes::MAKE),
+        class(Own::Pattern, pattern::MAKE),
+    ];
     let others = [
         ("date", date),
         ("file", file),
@@ -227,7 +285,8 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
         ("test", test),
     ];
     let entries = globals.into_iter().chain(others).collect();
-    let globals = globals.iter().map(|(name, value)| (names.intern(name), *value)).collect();
+    let globals =
+        globals.iter().chain(&classes).map(|(name, value)| (names.intern(name), *value)).collect();
     (Scheme { name: SCHEME, entries }, globals)
 }
 

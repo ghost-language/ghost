@@ -22,6 +22,7 @@ pub(crate) mod wait;
 
 use crate::broadcast::broadcast;
 use crate::bytecode::{Chunk, Handler, Location, NO_REGISTER, Op, Reg, Shared};
+use crate::bytes::MAX_BYTES;
 use crate::class::{Class, Site};
 use crate::color::Profile;
 use crate::compiler::Strings;
@@ -1277,6 +1278,11 @@ impl Machine {
             }
             return Ok(());
         }
+        let value = match value {
+            Value::Set(set) => self.heap.list(set.keys()),
+            Value::Bytes(bytes) => self.heap.list(bytes_in(&bytes)),
+            _ => value,
+        };
         let Value::List(items) = value else {
             let message = format!("can't spread {}, only a list", value.described());
             let help =
@@ -1317,6 +1323,9 @@ impl Machine {
                 .and_then(|index| text.chars().nth(index))
                 .map(|character| self.heap.string(character.to_string())),
             Value::Map(map) => map.get(map_key(index)?),
+            Value::Bytes(bytes) => position(object, index)?
+                .and_then(|index| bytes.get(index))
+                .map(|byte| Value::Integer(byte.into())),
             _ => return Err(not_indexable(object)),
         };
         self.set(to, found.unwrap_or(Value::Null));
@@ -1330,10 +1339,7 @@ impl Machine {
         match object {
             Value::List(list) => {
                 let Some(place) = position(object, index)? else {
-                    let mut message = String::from("can't assign to index ");
-                    display::write(&mut message, index);
-                    message.push_str(", which is before the start of the list");
-                    return Err(fault(Kind::Index, message));
+                    return Err(before_the_start(index, "the list"));
                 };
                 if place >= ops::MAX_ITEMS {
                     return Err(library::too_long());
@@ -1348,9 +1354,23 @@ impl Machine {
                 map.set(&mut self.heap, map_key(index)?, value);
                 Ok(())
             }
+            Value::Bytes(bytes) => {
+                let Some(place) = position(object, index)? else {
+                    return Err(before_the_start(index, "the bytes"));
+                };
+                let byte = library::bytes::byte(value)
+                    .map_err(|fault| Box::new(fault.about(Part::Assigned, value)))?;
+                if !bytes.set(place, byte) {
+                    if place >= MAX_BYTES {
+                        return Err(library::bytes::too_long());
+                    }
+                    bytes.write(&mut self.heap, place, &[byte]);
+                }
+                Ok(())
+            }
             Value::String(_) => {
                 let message = "can't assign into a string";
-                let help = "only lists and maps can be assigned into by index";
+                let help = "only lists, maps and bytes can be assigned into by index";
                 let fault = Fault::new(Kind::Type, message).with_help(help);
                 Err(Box::new(fault.about(Part::Object, object)))
             }
@@ -1411,13 +1431,16 @@ impl Machine {
             fault.position = self.position();
             return Box::new(fault);
         }
-        let message = format!("{} has no property `{name}`", object.described());
+        let message = format!("{} no property `{name}`", has(object));
         let fault = Fault::new(Kind::Property, message).about(Part::Object, object);
         let fault = fault.with_clue(Clue::So(format!("it has no `{name}`")));
         let methods = match object {
             Value::Object(host) => self.host_names(host.class, true),
             _ => self.methods.names_for(object),
         };
+        if let Some(meant) = library::known_as(object, name) {
+            return Box::new(fault.meaning(&format!("{meant}()")));
+        }
         if let Value::Object(host) = object
             && let Some(meant) = nearest(name, self.host_names(host.class, false))
         {
@@ -1494,6 +1517,15 @@ impl Machine {
     fn walk(&mut self, place: Reg, from: Reg) -> Outcome<()> {
         let (items, stride) = match self.get(from) {
             Value::List(list) => (list.snapshot(), 1),
+            Value::Set(set) => (set.keys(), 1),
+            // A copy, so that none is missed or seen twice if the loop changes them.
+            Value::Bytes(bytes) => {
+                let copy = self.heap.bytes(bytes.read().clone());
+                self.set(place, copy);
+                self.set(place + 1, Value::Integer(0));
+                self.set(place + 2, Value::Integer(1));
+                return Ok(());
+            }
             Value::Map(map) => {
                 (map.snapshot().into_iter().flat_map(|(key, value)| [key, value]).collect(), 2)
             }
@@ -1506,7 +1538,7 @@ impl Machine {
             }
             other => {
                 let message = format!("can't loop over {}", other.described());
-                let help = "`for ... in` walks a list or a map";
+                let help = "`for ... in` walks a list, a map, a set or bytes";
                 let fault = Fault::new(Kind::Type, message).with_help(help);
                 let so = Clue::So("there is nothing to loop over".into());
                 return Err(Box::new(fault.about(Part::Operand, other).with_clue(so)));
@@ -1552,6 +1584,11 @@ impl Machine {
                     (2, Some(key)) => items.get(index + 1).map(|value| (key, value)),
                     (_, item) => item.map(|value| (Value::Integer(index as i64), value)),
                 }
+            }
+            Value::Bytes(bytes) => {
+                self.set(place + 1, Value::Integer(index + 1));
+                let byte = bytes.get(index as usize);
+                byte.map(|byte| (Value::Integer(index), Value::Integer(byte.into())))
             }
             _ => None,
         };
@@ -1661,6 +1698,8 @@ impl Machine {
             Value::String(text) => try_method!(string, text),
             Value::Integer(_) | Value::Decimal(_) => try_method!(number, object),
             Value::Duration(duration) => try_method!(duration, duration),
+            Value::Set(set) => try_method!(set, set),
+            Value::Bytes(bytes) => try_method!(bytes, bytes),
             Value::Module(module)
                 if let Some(native) = site.native(module).or_else(|| find_native(module, site)) =>
             {
@@ -1739,13 +1778,28 @@ impl Machine {
                 None => fault,
             });
         }
-        let message = format!("{} has no method `{name}`", object.described());
+        let message = format!("{} no method `{name}`", has(object));
         let fault = Fault::new(Kind::Property, message).about(Part::Object, object);
         let fault = fault.with_clue(Clue::So(format!("it has no `{name}()`")));
         let methods = match object {
             Value::Object(host) => self.host_names(host.class, true),
             _ => self.methods.names_for(object),
         };
+        if let Some(meant) = library::known_as(object, name) {
+            return Box::new(fault.meaning(&format!("{meant}()")));
+        }
+        if let Value::Pattern(_) = object {
+            let meant = match name {
+                "test" => "matches",
+                "exec" | "match" => "groups",
+                "matchAll" => "allGroups",
+                _ => name,
+            };
+            if self.methods.string.names().any(|name| name == meant) {
+                let help = format!("strings do that: `text.{meant}(pattern)`");
+                return Box::new(fault.with_help(help));
+            }
+        }
         // A file that was imported whole is a map with functions.
         let entries = match object {
             Value::Map(map) => map.snapshot(),
@@ -2091,8 +2145,22 @@ fn list(value: Value) -> Gc<List> {
     list
 }
 
+fn bytes_in(bytes: &crate::value::Bytes) -> Vec<Value> {
+    bytes.read().iter().map(|byte| Value::Integer((*byte).into())).collect()
+}
+
+#[cold]
+fn before_the_start(index: Value, what: &str) -> Box<Fault> {
+    let mut message = String::from("can't assign to index ");
+    display::write(&mut message, index);
+    message.push_str(", which is before the start of ");
+    message.push_str(what);
+    fault(Kind::Index, message)
+}
+
 /// An index into a list or string. One before the start is no index at all.
 fn position(object: Value, index: Value) -> Outcome<Option<usize>> {
+    let what = || if let Value::Bytes(_) = object { "byte" } else { object.type_name() };
     let index = match index {
         Value::Integer(index) => index,
         Value::Decimal(number) => match whole(number) {
@@ -2100,12 +2168,12 @@ fn position(object: Value, index: Value) -> Outcome<Option<usize>> {
             // Past either end, whichever way it is looked at.
             None if number.trunc() == number => return Ok(None),
             None => {
-                let message = format!("a {} index has to be a whole number", object.type_name());
+                let message = format!("a {} index has to be a whole number", what());
                 return Err(Box::new(Fault::new(Kind::Index, message).about(Part::Index, index)));
             }
         },
         _ => {
-            let (object, got) = (object.type_name(), index.described());
+            let (object, got) = (what(), index.described());
             let message = format!("a {object} index has to be a number, got {got}");
             return Err(Box::new(Fault::new(Kind::Type, message).about(Part::Index, index)));
         }
@@ -2167,9 +2235,15 @@ fn find_native(module: Gc<Module>, site: &Site) -> Option<Gc<Native>> {
     Some(native)
 }
 
+/// A value as the subject of a sentence about what it does not have.
+fn has(value: Value) -> String {
+    let verb = if let Value::Bytes(_) = value { "have" } else { "has" };
+    format!("{} {verb}", value.described())
+}
+
 fn not_indexable(object: Value) -> Box<Fault> {
     let message = format!("can't index {}", object.described());
-    let help = "indexing works on lists, maps, and strings";
+    let help = "indexing works on lists, maps, strings and bytes";
     let so = Clue::So("there is nothing to look up in it".into());
     let fault = Fault::new(Kind::Type, message).with_help(help);
     Box::new(fault.about(Part::Object, object).with_clue(so))
@@ -2183,6 +2257,9 @@ fn not_callable(value: Value) -> Box<Fault> {
         && !class.is_enum()
     {
         fault = fault.with_help(format!("make an instance of it with `new {}()`", class.body.name));
+    }
+    if let Value::Maker(class) = value {
+        fault = fault.with_help(format!("make one with `new {}()`", class.name));
     }
     Box::new(fault.with_clue(Clue::So("it can't be called".into())))
 }

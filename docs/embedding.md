@@ -36,7 +36,7 @@ assert!(!ghost.declares("miss"));
 ```
 
 A `Value` is a copy of what the program has: `Null`, `Bool`, `Integer`, `Decimal`, `String`,
-`List` or `Map`. `into()` makes one from the Rust type. What can't be copied, such as a
+`Bytes`, `List` or `Map`. `into()` makes one from the Rust type. What can't be copied, such as a
 function, comes as a `Kept`: Ghost holds on to it until you drop it, and `call_kept` calls it.
 
 ## Modules

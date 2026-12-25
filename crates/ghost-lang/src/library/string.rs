@@ -11,6 +11,12 @@ const NONE: Arity = Arity(0, 0);
 const ONE: Arity = Arity(1, 1);
 
 pub(super) const METHODS: Listed<Gc<Str>> = &[
+    ("allGroups", "string.allGroups()", ONE, |machine, text, args| {
+        let pattern = machine.pattern(args, 0)?;
+        let found = pattern.captures_iter(&text).take(MAX_ITEMS);
+        let found = found.map(|found| machine.groups(&pattern, &found)).collect();
+        Ok(machine.heap.list(found))
+    }),
     ("charAt", "string.charAt()", ONE, |machine, text, args| {
         let index = usize::try_from(machine.integer(args, 0)?).ok();
         let character = index.and_then(|index| text.chars().nth(index));
@@ -34,8 +40,18 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
         Ok(machine.heap.list(found))
     }),
     ("format", "string.format()", Arity::ANY, format_text),
+    ("groups", "string.groups()", ONE, |machine, text, args| {
+        let pattern = machine.pattern(args, 0)?;
+        let found = pattern.captures(&text);
+        Ok(found.map_or(Value::Null, |found| machine.groups(&pattern, &found)))
+    }),
     ("indexOf", "string.indexOf()", ONE, |machine, text, args| {
-        Ok(place(&text, text.find(&**machine.string(args, 0)?)))
+        let found = match machine.argument(args, 0) {
+            Value::Pattern(_) => machine.pattern(args, 0)?.find(&text).map(|found| found.start()),
+            Value::String(wanted) => text.find(&**wanted),
+            other => return Err(args.refuse(0, "a string or a pattern", other)),
+        };
+        Ok(place(&text, found))
     }),
     ("isEmpty", "string.isEmpty()", NONE, |_, text, _| Ok(Value::Bool(text.is_empty()))),
     ("lastIndexOf", "string.lastIndexOf()", ONE, |machine, text, args| {
@@ -65,6 +81,10 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
         machine.text(text.repeat(times))
     }),
     ("replace", "string.replace()", Arity(2, 2), |machine, text, args| {
+        let is_plain = matches!(machine.argument(args, 0), Value::String(_));
+        if !is_plain || !matches!(machine.argument(args, 1), Value::String(_)) {
+            return replace(machine, text, args);
+        }
         let (from, to) = (machine.string(args, 0)?, machine.string(args, 1)?);
         if to.len() > from.len() {
             let added = text.matches(&**from).count().checked_mul(to.len() - from.len());
@@ -84,6 +104,15 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
         Ok(machine.heap.string(&rest[..offset(rest, to - from)]))
     }),
     ("split", "string.split()", ONE, |machine, text, args| {
+        if let Value::Pattern(_) = machine.argument(args, 0) {
+            let pattern = machine.pattern(args, 0)?;
+            let parts = pattern.split(&text).take(MAX_ITEMS);
+            let parts = parts.map(|part| machine.heap.string(part)).collect();
+            return Ok(machine.heap.list(parts));
+        }
+        if !matches!(machine.argument(args, 0), Value::String(_)) {
+            return Err(args.refuse(0, "a string or a pattern", machine.argument(args, 0)));
+        }
         let separator = machine.string(args, 0)?;
         let parts: Vec<Value> = if separator.is_empty() {
             text.chars().map(|c| machine.heap.string(String::from(c))).take(MAX_ITEMS).collect()
@@ -95,6 +124,9 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
     }),
     ("startsWith", "string.startsWith()", ONE, |machine, text, args| {
         Ok(Value::Bool(text.starts_with(&**machine.string(args, 0)?)))
+    }),
+    ("toBytes", "string.toBytes()", NONE, |machine, text, _| {
+        Ok(machine.heap.bytes(text.as_bytes().to_vec()))
     }),
     // One character for one, so that a string keeps its length.
     ("toLowerCase", "string.toLowerCase()", NONE, |machine, text, _| {
@@ -117,6 +149,48 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
         Ok(machine.heap.string(text.trim_start()))
     }),
 ];
+
+/// `text.replace()` with a pattern, or with a function that says what comes in place of what
+/// was found. It is given that, and then what each group matched.
+fn replace(machine: &mut Machine, text: Gc<Str>, args: Args) -> Outcome {
+    let pattern = match machine.argument(args, 0) {
+        Value::Pattern(_) => machine.pattern(args, 0)?,
+        Value::String(wanted) => {
+            let quoted = regex::escape(&wanted);
+            std::rc::Rc::new(regex::Regex::new(&quoted).map_err(|_| too_long())?)
+        }
+        other => return Err(args.refuse(0, "a string or a pattern", other)),
+    };
+    let to = machine.argument(args, 1);
+    if !matches!(to, Value::String(_) | Value::Function(_) | Value::Native(_)) {
+        return Err(args.refuse(1, "a string or a function", to));
+    }
+    let mut made = String::new();
+    let mut from = 0;
+    for found in pattern.captures_iter(&text) {
+        let all = found.get(0).expect("the first is all that was found");
+        made.push_str(&text[from..all.start()]);
+        from = all.end();
+        if let Value::String(to) = to {
+            made.push_str(&to);
+        } else {
+            let mut groups = Vec::with_capacity(found.len());
+            for group in found.iter() {
+                groups.push(match group {
+                    Some(group) => machine.heap.string(group.as_str()),
+                    None => Value::Null,
+                });
+            }
+            let groups = machine.hold(groups);
+            let answer = machine.call(args, to, &groups.snapshot())?;
+            machine.write(args, &mut made, answer)?;
+            machine.held.pop();
+        }
+        check_length(Some(made.len()))?;
+    }
+    made.push_str(&text[from..]);
+    machine.text(made)
+}
 
 /// How many characters come before a byte, or -1 for none.
 fn place(text: &str, byte: Option<usize>) -> Value {

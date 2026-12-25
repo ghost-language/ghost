@@ -598,10 +598,10 @@ What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`
 
 | Step | Module | What for |
 |---|---|---|
-| **1. Foundations** | `bytes`, a type | Files, networks and pictures are not text (D9) |
-| | `pattern` | Regular expressions kept as values, with what each group matched |
-| | `Set`, and `sortBy`, `groupBy`, `sum` and others on lists | What every program ends up writing |
-| | `encoding` | Base64, hex, addresses, CSV and TOML, beside `json` |
+| **1. Foundations** | `Bytes` *(done)* | Files, networks and pictures are not text (D9) |
+| | `Pattern` *(done)* | Regular expressions kept as values, with what each group matched |
+| | `Set`, and `sortBy`, `groupBy`, `sum` and others on lists *(done)* | What every program ends up writing |
+| | `base64`, `hex`, `url`, `csv`, `toml` | Beside `json`, and like it with `encode` and `decode` each |
 | | `timer` | `wait`, `every`, `after` |
 | **2. Servers and the web** | `http` | `fetch`; a server with status, headers, cookies, routes, queries and files |
 | | `html` | Pages made of *Tags*, below, with everything escaped that is put in |
@@ -614,6 +614,11 @@ What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`
 | | `test`, `log` | For `ghost test`, and for programs that run for months |
 | **4. Desktop and games** | From Lumen and Rune | Windows, drawing, sound, input |
 
+- **What is made with `new` has a capital and needs no import,** as `Promise` and `Error`
+  have: `Set`, `Bytes`, `Pattern`. They are written in Rust, so they are fast and can't be
+  extended. A program's own class of the same name wins.
+- **Any instance can be the key of a map,** as itself. Sets needed it: what has been hit
+  or visited is mostly an instance.
 - **Every module is audited like `math` and `date` were:** complete for its job,
   named by the rules in SPEC §7, words in pairs (D15).
 - **Big parts are optional when building,** so that a game does not carry a
@@ -1526,7 +1531,7 @@ Each phase ends on a check that either passes or does not.
 | **4d. The rest of the language** *(done)* | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` *(done)* and `test` *(done)*. | The same. |
 | **4d½. Types** *(done)* | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** *(done)* | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
-| **4f. The library** *(begun: `ghost:terminal` is done but for its flags)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
+| **4f. The library** *(begun: `ghost:terminal` is done but for its flags, and `Set`, `Bytes`, `Pattern` and the methods of lists are)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
 | **4g. Tags** | *Tags* in §6. Its steps 1 to 3 come after step 1 of the library and before step 2, since `http` gives back pages that are made of them. Step 4 is part of that. | As each of its steps says. |
 | **5. Embedding** *(done, but for trying a sound card and a gamepad)* | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |

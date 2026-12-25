@@ -1,0 +1,90 @@
+# `Pattern`, a regular expression that is kept.
+
+=== a-pattern-is-a-value
+const word = new Pattern("[a-z]+");
+console.log(word, type(word), word == new Pattern("[a-z]+"), word == new Pattern(word), word is Pattern);
+console.log("12 abc de".find(word), "12 abc de".findAll(word), "12".matches(word), "12 é abc".indexOf(word));
+--- out
+[a-z]+ pattern true true true
+abc ["abc", "de"] false 5
+
+=== groups-have-what-each-part-matched
+const time = new Pattern("(\\d+):(\\d+)(:\\d+)?");
+console.log("at 12:30".groups(time), "at 12:30:15".groups(time), "never".groups(time));
+const [hours, minutes] = "at 12:30".groups(time);
+console.log(hours.toNumber() * 60 + minutes.toNumber());
+console.log("1:2 3:4".allGroups(time), "none".allGroups(time), "a".groups("a"));
+--- out
+["12", "30", null] ["12", "30", ":15"] null
+750
+[["1", "2", null], ["3", "4", null]] [] []
+
+=== groups-with-names-are-a-map
+const day = new Pattern("(?<year>\\d{4})-(?<month>\\d\\d)");
+const { year, month } = "on 2024-05-01".groups(day);
+console.log(year, month, "2024-05 2025-06".allGroups(day));
+console.log("k=v".groups("(?<key>\\w)=(?<value>\\w)(?<rest>;)?"));
+--- out
+2024 05 [{year: "2024", month: "05"}, {year: "2025", month: "06"}]
+{key: "k", value: "v", rest: null}
+
+=== a-pattern-says-what-is-replaced
+const digit = new Pattern("[0-9]");
+console.log("a1b2".replace(digit, "#"), "a1b2".replace(digit, "$1"));
+console.log("a1b2".replace(digit, (found) => found.toNumber() * 2));
+console.log("Ada Lovelace".replace(new Pattern("(\\w+) (\\w+)"), (all, first, last) => `${last}, ${first}`));
+console.log("x-y-z".replace("-", () => "+"), "é1é".replace(digit, ""), "abc".replace(new Pattern(""), "."));
+console.log("a".replace(new Pattern("(a)|(b)"), (all, a, b) => `${a} ${b}`));
+--- out
+a#b# a$1b$1
+a2b4
+Lovelace, Ada
+x+y+z éé .a.b.c.
+a null
+
+=== a-pattern-says-where-to-split
+console.log("a, b;c  ,d".split(new Pattern("\\s*[,;]\\s*")), "abc".split(new Pattern("x")));
+--- out
+["a", "b", "c", "d"] ["abc"]
+
+=== what-is-wrong-with-a-pattern
+function attempt(act) { try { act(); } catch (error) { console.log(error.message); } }
+attempt(() => new Pattern("("));
+attempt(() => new Pattern(5));
+attempt(() => "a".find("("));
+attempt(() => "a".replace(new Pattern("a"), 5));
+attempt(() => "a".replace(5, "b"));
+attempt(() => "a".split(5));
+attempt(() => "stop".replace("s", () => { throw new Error("inside"); }));
+"a".match("a");
+--- out
+`new Pattern()` can't use `(` as a pattern: unclosed group
+`new Pattern()` expects argument 1 to be a string, got a number
+`string.find()` can't use `(` as a pattern: unclosed group
+`string.replace()` expects argument 2 to be a string or a function, got a number
+`string.replace()` expects argument 1 to be a string or a pattern, got a number
+`string.split()` expects argument 1 to be a string or a pattern, got a number
+inside
+--- err
+property error: a string has no method `match`
+ --> main.gs:9:5
+  |
+9 | "a".match("a");
+  |     ^^^^^
+  |
+  = help: did you mean `groups()`?
+
+=== a-pattern-is-a-type
+function first(text: string, wanted: Pattern): string { return text.find(wanted); }
+console.log(first("ab12", new Pattern("\\d")));
+first("ab12", "\\d");
+--- out
+1
+--- err
+type error: `first()` expects `wanted` to be a `Pattern`, got a string
+ --> main.gs:3:1
+  |
+3 | first("ab12", "\\d");
+  | ^^^^^
+  |
+  = `wanted` is declared at main.gs:1:38

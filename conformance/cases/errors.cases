@@ -135,7 +135,7 @@ argument error: `string.split()` expects 1 argument, got 0
 === value-methods-report-bad-arguments-2
 "a,b".split(5);
 --- err
-argument error: `string.split()` expects argument 1 to be a string, got a number
+argument error: `string.split()` expects argument 1 to be a string or a pattern, got a number
  --> main.gs:1:7
   |
 1 | "a,b".split(5);

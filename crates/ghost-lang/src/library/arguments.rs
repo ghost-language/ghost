@@ -121,6 +121,14 @@ impl Machine {
         }
     }
 
+    /// A set.
+    pub fn set_given(&self, args: Args, index: usize) -> Outcome<Gc<Map>> {
+        match self.argument(args, index) {
+            Value::Set(set) => Ok(set),
+            other => Err(args.refuse(index, "a set", other)),
+        }
+    }
+
     /// Anything that can be called.
     pub fn function(&self, args: Args, index: usize) -> Outcome {
         match self.argument(args, index) {

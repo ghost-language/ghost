@@ -78,6 +78,14 @@ let { name, health } = { name: "Ada", health: 3 };
 console.log(second, name); // lamp Ada
 ```
 
+A `Set` has everything in it once, and knows at once whether something is in it:
+
+```ghost
+let visited = new Set(["hall"]);
+visited.add("attic");
+console.log(visited.contains("hall"), visited.length()); // true 2
+```
+
 ## Deciding
 
 ```ghost
@@ -120,7 +128,7 @@ switch (direction) {
 
 ## Repeating
 
-`for` goes through a list, a map, a string or a range. `1..3` has its end in it, and `0..<3` doesn't:
+`for` goes through a list, a map, a set, a string or a range. `1..3` has its end in it, and `0..<3` doesn't:
 
 ```ghost
 for (let step in 1..3) { console.log(step); }

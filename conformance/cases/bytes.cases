@@ -1,0 +1,196 @@
+# `Bytes`, which is what files, networks and pictures are made of.
+
+=== bytes-are-numbers-in-a-row
+const bytes = new Bytes([72, 105, 0x21]);
+console.log(bytes, bytes.length(), bytes.isEmpty(), type(bytes), bytes[1], bytes[-1], bytes[3]);
+console.log(new Bytes(), new Bytes(3), new Bytes(3).length(), new Bytes(bytes) == bytes);
+bytes[0] = 74;
+console.log(bytes, bytes.toText(), bytes.toList());
+--- out
+Bytes [48 69 21] 3 false bytes 105 null null
+Bytes [] Bytes [00 00 00] 3 true
+Bytes [4a 69 21] Ji! [74, 105, 33]
+
+=== text-is-bytes-in-utf-8
+const text = "héllo 👻";
+const bytes = text.toBytes();
+console.log(bytes, bytes.length(), text.length(), bytes.toText() == text);
+try { bytes.slice(0, 2).toText(); } catch (error) { console.log(error.message); }
+--- out
+Bytes [68 c3 a9 6c 6c 6f 20 f0 9f 91 bb] 11 7 true
+these bytes are not text from byte 1 on
+
+=== bytes-grow
+const bytes = new Bytes();
+console.log(bytes.push(1), bytes.push(255));
+bytes.append([2, 3]).append(new Bytes([4])).append("A");
+console.log(bytes, bytes.concat([9]), bytes.length());
+bytes[8] = 7;
+console.log(bytes);
+bytes.append(bytes);
+console.log(bytes.length());
+--- out
+1 2
+Bytes [01 ff 02 03 04 41] Bytes [01 ff 02 03 04 41 09] 6
+Bytes [01 ff 02 03 04 41 00 00 07]
+18
+
+=== bytes-are-found
+const bytes = "a needle in hay".toBytes();
+console.log(bytes.indexOf("need"), bytes.indexOf(97), bytes.indexOf([32, 105]), bytes.indexOf("no"), bytes.indexOf(""));
+console.log(bytes.contains("hay"), bytes.contains(0), bytes.contains("aab".toBytes()));
+console.log("aaab".toBytes().indexOf("aab"));
+--- out
+2 0 8 -1 0
+true false false
+1
+
+=== a-part-of-bytes-is-a-copy
+const bytes = new Bytes([1, 2, 3, 4]);
+const part = bytes.slice(1, 3);
+part[0] = 9;
+console.log(part, bytes, bytes.slice(2), bytes.slice(4));
+try { bytes.slice(2, 5); } catch (error) { console.log(error.message); }
+--- out
+Bytes [09 03] Bytes [01 02 03 04] Bytes [03 04] Bytes []
+`bytes.slice()` end index 5 is out of range for bytes of length 4
+
+=== a-loop-over-bytes
+const bytes = new Bytes([5, 6]);
+for (let byte in bytes) { console.log(byte); bytes.push(byte); }
+for (let index, byte in bytes) { console.log(index, byte); }
+console.log([...new Bytes([1, 2]), 3]);
+--- out
+5
+6
+0 5
+1 6
+2 5
+3 6
+[1, 2, 3]
+
+=== numbers-of-several-bytes
+const bytes = new Bytes(8);
+for (let form, number in {
+    int8: -2, uint8: 254, int16: -2, uint16: 65534, int32: -2, uint32: 4294967294, int64: -2,
+    int16be: 258, uint16be: 258, int32be: -2, uint32be: 1, int64be: 1,
+    float32: 1.5, float64: 0.1, float32be: 1.5, float64be: 0.1,
+}) {
+    bytes.write(0, form, number);
+    console.log(form, bytes, bytes.read(0, form));
+}
+--- out
+int8 Bytes [fe 00 00 00 00 00 00 00] -2
+uint8 Bytes [fe 00 00 00 00 00 00 00] 254
+int16 Bytes [fe ff 00 00 00 00 00 00] -2
+uint16 Bytes [fe ff 00 00 00 00 00 00] 65534
+int32 Bytes [fe ff ff ff 00 00 00 00] -2
+uint32 Bytes [fe ff ff ff 00 00 00 00] 4294967294
+int64 Bytes [fe ff ff ff ff ff ff ff] -2
+int16be Bytes [01 02 ff ff ff ff ff ff] 258
+uint16be Bytes [01 02 ff ff ff ff ff ff] 258
+int32be Bytes [ff ff ff fe ff ff ff ff] -2
+uint32be Bytes [00 00 00 01 ff ff ff ff] 1
+int64be Bytes [00 00 00 00 00 00 00 01] 1
+float32 Bytes [00 00 c0 3f 00 00 00 01] 1.5
+float64 Bytes [9a 99 99 99 99 99 b9 3f] 0.1
+float32be Bytes [3f c0 00 00 99 99 b9 3f] 1.5
+float64be Bytes [3f b9 99 99 99 99 99 9a] 0.1
+
+=== the-start-of-a-picture
+const file = new Bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+file.write(file.length(), "uint32be", 13).append("IHDR");
+file.write(file.length(), "uint32be", 640);
+file.write(file.length(), "uint32be", 480);
+console.log(file.slice(12, 16).toText(), file.read(16, "uint32be"), file.read(20, "uint32be"));
+--- out
+IHDR 640 480
+
+=== writing-past-the-end-makes-room
+const bytes = new Bytes();
+bytes.write(2, "uint16", 1);
+console.log(bytes);
+bytes.write(3, "uint32", 0xffffffff);
+console.log(bytes);
+--- out
+Bytes [00 00 01 00]
+Bytes [00 00 01 ff ff ff ff]
+
+=== what-is-wrong-with-bytes
+function attempt(act) { try { act(); } catch (error) { console.log(error.message); } }
+const bytes = new Bytes(2);
+attempt(() => new Bytes([1, 256]));
+attempt(() => new Bytes([1.5]));
+attempt(() => new Bytes(["a"]));
+attempt(() => new Bytes(-1));
+attempt(() => new Bytes("abc"));
+attempt(() => { bytes[0] = 300; });
+attempt(() => { bytes[0] = "a"; });
+attempt(() => { bytes[-1] = 1; });
+attempt(() => bytes["a"]);
+attempt(() => bytes.push(-1));
+attempt(() => bytes.append(5));
+attempt(() => bytes.read(1, "uint16"));
+attempt(() => bytes.read(-1, "uint8"));
+attempt(() => bytes.read(0, "unit8"));
+attempt(() => bytes.read(0, "wide"));
+attempt(() => bytes.write(0, "int8", 128));
+attempt(() => bytes.write(0, "uint16", 1.5));
+attempt(() => bytes.write(-1, "uint8", 1));
+attempt(() => bytes.write(0, "uint8", "1"));
+attempt(() => bytes == "ab");
+--- out
+a byte has to be a whole number from 0 to 255, got 256
+a byte has to be a whole number from 0 to 255, got 1.5
+a byte has to be a number, got a string
+`new Bytes()` can't make -1 bytes
+`new Bytes()` expects argument 1 to be a number or a list, got a string
+a byte has to be a whole number from 0 to 255, got 300
+a byte has to be a number, got a string
+can't assign to index -1, which is before the start of the bytes
+a byte index has to be a number, got a string
+a byte has to be a whole number from 0 to 255, got -1
+`bytes.append()` expects argument 1 to be bytes, a list or a string, got a number
+`bytes.read()` can't read a uint16 at 1: it takes 2 bytes, and there are 2
+`bytes.read()` can't read a uint8 at -1: it takes 1 byte, and there are 2
+`bytes.read()` does not know the form `unit8`
+`bytes.read()` does not know the form `wide`
+`bytes.write()` can't put 128 in an int8
+`bytes.write()` can't put 1.5 in a uint16
+`bytes.write()` can't write at -1, which is before the start
+`bytes.write()` expects argument 3 to be a number, got a string
+can't compare bytes with a string
+
+=== bytes-are-a-type
+function sizeOf(bytes: Bytes): number { return bytes.length(); }
+console.log(sizeOf(new Bytes(4)), new Bytes() is Bytes, "a" is Bytes);
+sizeOf("four");
+--- out
+4 true false
+--- err
+type error: `sizeOf()` expects `bytes` to be `Bytes`, got a string
+ --> main.gs:3:1
+  |
+3 | sizeOf("four");
+  | ^^^^^^
+  |
+  = `bytes` is declared at main.gs:1:24
+
+=== long-bytes-are-cut-short-when-shown
+console.log(new Bytes(33));
+console.log([new Bytes(2), "a"], `${new Bytes([10])}`);
+--- out
+Bytes [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 … and 1 more]
+[Bytes [00 00], "a"] Bytes [0a]
+
+=== bytes-are-not-in-json
+import "ghost:json";
+json.encode({ picture: new Bytes(2) });
+--- err
+type error: `json.encode()` can't encode bytes
+ --> main.gs:2:6
+  |
+2 | json.encode({ picture: new Bytes(2) });
+  |      ^^^^^^
+  |
+  = help: JSON is text; `bytes.toList()` makes a list of them

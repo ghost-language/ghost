@@ -79,7 +79,7 @@ type error: a function can't be used as a map key
 1 | {"name": "Ghost"}[function() { 123 }];
   |                  ^
   |
-  = help: a map key has to be a string, a number, a boolean, a date, a class or a case of an enum
+  = help: a map key has to be a string, a number, a boolean, a date, a class or an instance
 
 === error-handling-10 [L37]
 function foo() { a } foo();

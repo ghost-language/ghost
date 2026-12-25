@@ -561,6 +561,7 @@ impl Type {
             parts.push(match Kinds::named(name.symbol) {
                 Some(Kinds::NULL) => text.into(),
                 Some(_) => format!("a {text}"),
+                None if text == "Bytes" => format!("`{text}`"),
                 None => format!("{article} `{text}`"),
             });
         }

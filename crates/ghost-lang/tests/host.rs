@@ -156,6 +156,8 @@ fn values_come_back_as_they_went() {
         assert_eq!(answer, text.trim_matches('"'), "{text}");
     }
     assert_eq!(answer("let f = () => 1; world.echo(f) == f"), "true");
+    assert_eq!(answer("world.echo(new Bytes([1, 255]))"), "Bytes [01 ff]");
+    assert_eq!(answer("let s = new Set([1]); world.echo(s) == s"), "true");
     assert_eq!(answer("class A {} let a = new A(); world.echo([a])[0] == a"), "true");
     assert_eq!(answer("let b = new Ball(1); world.echo({b: b}).b == b"), "true");
     assert_eq!(
@@ -212,8 +214,7 @@ fn reports_name_what_the_host_added() {
         ("new Wall()", "type error: `Wall` can't be made with `new`"),
         (
             "class Big extends Ball {}",
-            "type error: can't extend `Ball`, which is a class that is not written in Ghost, \
-             not a class",
+            "type error: can't extend `Ball`, which is not written in Ghost",
         ),
         ("new Ball(1) + 1", "type error: can't add a ball and a number"),
         (
