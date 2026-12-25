@@ -48,6 +48,7 @@ mod zone;
 
 pub use interpreter::{Interpreter, Reloaded, Stopper, Test, Tested, Variable, Written};
 pub use machine::check::Checker;
+pub use machine::check::asking::{Entry, Meaning, Sort};
 
 /// Runs the examples in the page about embedding.
 #[cfg(doctest)]

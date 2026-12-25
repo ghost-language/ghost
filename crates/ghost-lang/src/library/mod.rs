@@ -106,7 +106,7 @@ impl<T> Table<T> {
     }
 
     /// What the methods are called, without their type and brackets.
-    fn names(&self) -> impl Iterator<Item = &'static str> {
+    pub fn names(&self) -> impl Iterator<Item = &'static str> {
         let methods = self.0.iter().flatten();
         methods.filter_map(|method| Some(method.name.split_once('.')?.1.trim_end_matches("()")))
     }
