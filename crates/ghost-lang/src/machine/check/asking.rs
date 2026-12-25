@@ -537,6 +537,10 @@ impl<'a> Asked<'_, 'a> {
                             native_function(text, native, Sort::Function, &of)
                         }
                         ModuleMember::Class(class) => self.maker(text, *class, of.clone()),
+                        ModuleMember::Part(_) => {
+                            let is_class = text.starts_with(char::is_uppercase);
+                            plain(text, if is_class { Sort::Class } else { Sort::Function }, &of)
+                        }
                         _ => plain(text, Sort::Property, &of),
                     });
                 }

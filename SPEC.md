@@ -1755,6 +1755,35 @@ A colour is one of the sixteen of the terminal (`black`, `red`, `green`, `yellow
 the nearest it has. There are no styles where the output is not a terminal, with `NO_COLOR`,
 in a page that a server answers, and under `ghost test`.
 
+**Questions and apps.** `docs/apps.md` is the page, `conformance/cases/apps.cases` has the
+cases. Options are checked as above.
+
+| Method/Property | Arity | Behavior |
+|---|---|---|
+| `App` | — | The abstract class of an app. `view()` has to be there; `start()`, `key(key)`, `paste(text)`, `mouse(event)`, `resize(width, height)` and `interrupt()` can be, and may be `async`. It has `quit(answer?)`, `every(milliseconds, work)` and `isRunning`. |
+| `ask(question, options?)` | 1–2 | A promise of a text, or `null` after escape. Options: `default`, `text`, `placeholder`, `secret`, `check` (a function that gets the text and answers what is wrong or `null`; it may be `async`). |
+| `choose(question, items, options?)` | 2–3 | A promise of one of a list, or of a key of a map whose values are shown; `null` after escape. Options: `many` (the answer is a list, in the order of the items), `height` (8). Nothing to choose from is a `Value` error. |
+| `confirm(question, options?)` | 1–2 | A promise of a boolean, `false` after escape. Option: `default` (`true`). |
+| `progress(items, title?)` | 1–2 | A generator of what is in a list or a generator, which shows how far a loop has got. |
+| `run(app, options?)` | 1–2 | A promise of what the app gave to `quit()`. Options: `fullScreen`, `mouse`, `keep` (`true`: the last picture stays). Rejected if anything in the app fails. An app that runs already is a `Value` error. |
+| `simulate(app, options?)` | 1–2 | A `Simulation` of a terminal, for tests, with an app or a function without parameters in it. Options: `width` (80), `height` (24). It has `press(...keys)`, `type(text)`, `paste(text)`, `click(column, row)` and `resize(width, height)`, which are `async` and throw what fails in the app, and `text`, `answer`, `isRunning`, `width` and `height`. There is one at a time. |
+| `spin(title, work)` | 2 | A spinner until a promise, or what a function answers, has settled; then the same as that. |
+| `TextField` | — | An app that is a line of text to be edited. Options of `new`: `text`, `placeholder`, `secret`. It has `text`, `cursor` and `change(text)`. |
+
+- An app is drawn after everything that happened to it and after anything else in the program
+  has gone on, at most once in 16 ms for the latter. `view()` can be called at any time and should
+  change nothing.
+- A key is called what it writes, or `enter`, `tab`, `escape`, `backspace`, `delete`, `insert`, `up`,
+  `down`, `left`, `right`, `home`, `end`, `pageUp`, `pageDown`, `f1` to `f12`, with `ctrl+`, `alt+` and
+  `shift+` before it, in that order. What was typed before an app began is for the next one.
+- Of apps that run at the same time, the one that began last has the screen and the keys.
+- Ctrl-C calls `interrupt()`, which ends the program with status 130 unless the app has its own.
+- What the program prints meanwhile goes above the app, or comes after it with `fullScreen`.
+- The terminal is as it was before a report is printed, and whenever the program ends.
+- Without a terminal, `run()` is a `System` error, a question writes itself and reads a line,
+  `progress()` shows nothing and `spin()` only its title. At the end of the input `ask()` answers its
+  `default` or `null`, `choose()` `null` and `confirm()` `false`.
+
 ---
 
 ## 10. CLI and Embedding

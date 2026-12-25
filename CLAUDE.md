@@ -86,7 +86,8 @@ language on one. They are what an editor shows, and where it has from what a fun
 called with and does: `machine/check/reference.rs` reads them and says how they are written.
 `tests/reference.rs` fails when something in the library has no entry, when an entry is of
 something that isn't there, and when an example doesn't do what it says. So a new function needs
-its entry there, and a new page its line in `PAGES`.
+its entry there, and a new page its line in `PAGES`. What `ghost:terminal` has that is written in
+Ghost is a `Member::Part`, and each class among it has a page, as `App` does.
 
 `assert` is a statement: `Compiler::assertion` takes the condition apart, and `Op::Unmet`
 and `Op::Untrue` make the fault when a part does not hold. `difference.rs` finds where two
@@ -143,6 +144,11 @@ string: `styled.rs` reads one into lines of `Glyph`s, each with its `Style` and 
 writes them again, and no other code may measure text or put it together. `Style`, `Color` and
 `Palette` are in `color.rs`. `tests/terminal.rs` has what it draws in colour,
 `conformance/cases/terminal.cases` and `docs/terminal.md` the rest.
+Apps and questions are Ghost code, `app.gs` and `questions.gs`, which is only loaded once a program
+asks for it. `live.rs` has what it stands on: `Live` is the terminal while a program has it, and
+`Machine::close_terminal` gives it back, which has to happen before anything else is printed.
+`crates/ghost-cli/tests/apps.rs` plays them on a real terminal, and `conformance/cases/apps.cases`
+and `docs/apps.md` go with them.
 
 Only `false` and `null` count as false. `and` and `or` take any value and answer a
 boolean, and `Parser::check_sides` reports `name or "nobody"`.

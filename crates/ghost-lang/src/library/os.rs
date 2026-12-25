@@ -17,11 +17,14 @@ pub(super) const METHODS: super::Functions = &[
     }),
     ("exit", "os.exit()", Arity(1, 2), exit),
     ("sleep", "os.sleep()", Arity(1, 1), sleep),
-    ("wait", "os.wait()", Arity(1, 1), |machine, args| {
-        let time = milliseconds(machine, args)?;
-        Ok(machine.timer(time))
-    }),
+    ("wait", "os.wait()", Arity(1, 1), wait),
 ];
+
+/// `os.wait(milliseconds)`: a promise that is settled after that time.
+pub(super) fn wait(machine: &mut Machine, args: Args) -> Outcome {
+    let time = milliseconds(machine, args)?;
+    Ok(machine.timer(time))
+}
 
 pub(super) const PROPERTIES: super::Properties = &[("name", |machine| {
     // The name programs have always seen.

@@ -138,7 +138,7 @@ fn whole(value: Value) -> Option<usize> {
 }
 
 /// Some names in a sentence.
-fn listed(names: &[&str], and: &str) -> String {
+pub(super) fn listed(names: &[&str], and: &str) -> String {
     let names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
     match names.split_last() {
         Some((last, [])) => last.clone(),

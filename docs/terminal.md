@@ -244,3 +244,5 @@ import "ghost:terminal";
 console.log("=".repeat(terminal.width / 2));
 // ========================================
 ```
+
+Questions, progress and whole programs are in [Questions and apps](apps.md).

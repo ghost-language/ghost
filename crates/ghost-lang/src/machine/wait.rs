@@ -19,6 +19,7 @@ use crate::fault::{Fault, Frame as TraceFrame, Kind};
 use crate::heap::{Heap, Marker, Trace};
 use crate::library::Args;
 use crate::library::promise::PLACE;
+use crate::library::terminal::live::Event;
 use crate::machine::reload::Renewal;
 use crate::names::Symbol;
 use crate::ops::fault;
@@ -172,6 +173,8 @@ pub(super) enum Waited {
 pub(crate) enum Arrival {
     /// The work of a number is done, or has panicked.
     Done(u64, thread::Result<Box<dyn Any + Send>>),
+    /// Something has happened at the terminal that an app has taken.
+    Terminal(Vec<Event>),
     #[cfg(feature = "http")]
     Request(crate::library::http::Job),
 }
@@ -257,11 +260,6 @@ impl Waits {
         marker.mark_all(self.jobs.values().map(|job| &job.0));
         marker.mark_all(&self.program);
         self.answer.iter().for_each(|answer| marker.value(*answer));
-    }
-
-    /// Whether nothing is going to happen by itself.
-    fn is_idle(&self) -> bool {
-        self.timed.is_empty() && self.jobs.is_empty()
     }
 
     fn channel(&mut self) -> &(Sender<Arrival>, Receiver<Arrival>) {
@@ -727,6 +725,7 @@ impl Frame {
 impl Machine {
     /// Forgets everything that another program was waiting for.
     pub fn forget_waits(&mut self) {
+        self.close_terminal(true);
         let clock = Clock::Real(Duration::ZERO, Instant::now());
         self.waits = Waits { clock, count: self.waits.count, ..Waits::default() };
         self.heap.failed.clear();
@@ -765,6 +764,19 @@ impl Machine {
         value
     }
 
+    /// Whether nothing is going to happen by itself.
+    fn is_idle(&self) -> bool {
+        self.waits.timed.is_empty() && self.waits.jobs.is_empty() && !self.is_listening()
+    }
+
+    /// Settles the promise of a timer before its time.
+    pub fn cut_short(&mut self, value: Value) {
+        if let Some(promise) = self.promise_in(value) {
+            self.waits.timed.retain(|_, timed| *timed != promise);
+            self.settle(promise, Ok(Value::Null));
+        }
+    }
+
     /// Settles the timer that is due first, if one is.
     fn ring(&mut self) -> bool {
         let now = self.waits.clock.now();
@@ -794,6 +806,7 @@ impl Machine {
                 };
                 self.settle_with(promise, outcome);
             }
+            Arrival::Terminal(events) => self.hear(events),
             #[cfg(feature = "http")]
             Arrival::Request(job) => self.serving.waiting.push_back(job),
         }
@@ -820,6 +833,7 @@ impl Machine {
             }
             let Some((paused, promise)) = self.waits.ready.pop_front() else { return Ok(()) };
             self.resume(paused, promise, above)?;
+            self.stir();
         }
     }
 
@@ -831,10 +845,10 @@ impl Machine {
             if is_so(self) {
                 return Ok(true);
             }
-            if self.receive(Duration::ZERO) | self.ring() {
+            if self.receive(Duration::ZERO) | self.ring() | self.tell_app() {
                 continue;
             }
-            if self.waits.is_idle() {
+            if self.is_idle() {
                 return Ok(false);
             }
             self.rest(NAP);
@@ -847,6 +861,7 @@ impl Machine {
         self.flush();
         let now = self.waits.clock.now();
         let due = self.waits.timers.peek().map(|first| first.0.at.saturating_sub(now));
+        let most = self.time_to_draw().map_or(most, |time| time.min(most));
         self.receive(due.map_or(most, |due| due.min(most)));
     }
 
@@ -967,7 +982,7 @@ impl Machine {
                 self.waits.owed = end - self.waits.clock.now();
                 return Err(fault);
             }
-            if self.receive_now() {
+            if self.receive_now() | self.tell_app() {
                 continue;
             }
             // Each timer finds the clock at its own time, so that a program does the same
@@ -975,7 +990,7 @@ impl Machine {
             let at = self.waits.timers.peek().map(|first| first.0.at).filter(|at| *at <= end);
             self.waits.clock = Clock::Told(at.unwrap_or(end).max(self.waits.clock.now().min(end)));
             if !self.ring() {
-                return Ok(!self.waits.is_idle());
+                return Ok(!self.is_idle());
             }
         }
     }

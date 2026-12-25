@@ -3134,6 +3134,199 @@ console.log("=".repeat(terminal.width / 2));
 --- out
 ========================================
 
+=== apps-page-1
+import { ask, choose, confirm } from "ghost:terminal";
+
+const name = await ask("What is your name?");
+const level = await choose("How hard?", ["Easy", "Normal", "Hard"]);
+
+if (await confirm("Start?")) {
+    console.log(name, level);
+}
+--- out (no newline)
+What is your name? How hard?
+  1. Easy
+  2. Normal
+  3. Hard
+Number: Start? (Y/n) 
+
+=== apps-page-2
+import { ask, simulate } from "ghost:terminal";
+
+function checkPort(text) {
+    const port = text.toNumber();
+    if (port == null or port < 1024) {
+        return "a number from 1024 on";
+    }
+}
+
+const screen = simulate(() => ask("Which port?", { check: checkPort }));
+
+await screen.type("80\n");
+console.log(screen);
+// ? Which port?
+// › 80
+//   a number from 1024 on
+--- out
+? Which port?
+› 80
+  a number from 1024 on
+
+=== apps-page-3
+import { choose, simulate } from "ghost:terminal";
+
+const towers = { arrow: "Arrow", frost: "Frost", cannon: "Cannon" };
+const screen = simulate(() => choose("Which towers?", towers, { many: true }));
+
+await screen.press(" ", "down", "down", " ");
+console.log(screen);
+// ? Which towers?
+//   ◉ Arrow
+//   ◯ Frost
+// › ◉ Cannon
+
+await screen.press("enter");
+console.log(screen.answer);
+// ["arrow", "cannon"]
+--- out
+? Which towers?
+  ◉ Arrow
+  ◯ Frost
+› ◉ Cannon
+["arrow", "cannon"]
+
+=== apps-page-4
+import { progress } from "ghost:terminal";
+
+let sum = 0;
+for (let number in progress([1, 2, 3], "Adding")) {
+    sum += number;
+}
+console.log(sum);
+// 6
+--- out
+6
+
+=== apps-page-5
+import { spin } from "ghost:terminal";
+import { wait } from "ghost:os";
+
+async function save() {
+    await wait(20);
+    return "3 files";
+}
+
+const saved = await spin("Saving", save);
+--- out
+Saving
+
+=== apps-page-6
+import { App, box, column, run, simulate, style } from "ghost:terminal";
+
+const title = style({ color: "pink", bold: true });
+
+class Counter extends App {
+    count = 0;
+
+    key(key) {
+        switch (key) {
+            case "up" { this.count += 1; }
+            case "down" { this.count -= 1; }
+            case "q" { this.quit(this.count); }
+        }
+    }
+
+    view() {
+        return box(column([title("Counter"), `${this.count} so far`, "q to end"]));
+    }
+}
+
+const screen = simulate(new Counter());
+await screen.press("up", "up");
+console.log(screen);
+// ╭──────────╮
+// │ Counter  │
+// │ 2 so far │
+// │ q to end │
+// ╰──────────╯
+--- out
+╭──────────╮
+│ Counter  │
+│ 2 so far │
+│ q to end │
+╰──────────╯
+
+=== apps-page-7
+import { App, column, simulate, TextField } from "ghost:terminal";
+
+class Notes extends App {
+    field = new TextField({ placeholder: "a note" });
+    notes = [];
+
+    key(key) {
+        if (key == "enter") {
+            this.notes.push(this.field.text);
+            this.field.change("");
+        } else {
+            this.field.key(key);
+        }
+    }
+
+    view() {
+        return column([...this.notes, `> ${this.field.view()}`]);
+    }
+}
+
+const screen = simulate(new Notes());
+await screen.type("buy milk\ncall Bo\n");
+console.log(screen);
+// buy milk
+// call Bo
+// > a note
+--- out
+buy milk
+call Bo
+> a note
+
+=== apps-page-8
+import { App, confirm, simulate } from "ghost:terminal";
+
+class Editor extends App {
+    async key(key) {
+        if (key == "q" and await confirm("Leave without saving?", { default: false })) {
+            this.quit();
+        }
+    }
+
+    view() {
+        return "some text";
+    }
+}
+
+const screen = simulate(new Editor());
+await screen.press("q", "y");
+console.log(screen.isRunning);
+// false
+--- out
+false
+
+=== apps-page-9
+import { ask, confirm, simulate } from "ghost:terminal";
+import { test } from "ghost:test";
+
+async function register() {
+    const name = await ask("Name?");
+    return if (await confirm(`Are you ${name}?`)) { name; } else { null; };
+}
+
+test("somebody registers", async () => {
+    const screen = simulate(register);
+    await screen.type("Bo\n");
+    assert screen.text.contains("Are you Bo?");
+    await screen.press("y");
+    assert screen.answer == "Bo";
+});
+
 === formatting-page-1
 let total = 0;
 for (let i = 0; i < 3; i++) { total += i; }

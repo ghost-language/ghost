@@ -504,3 +504,25 @@ fn a_program_that_waits_outside_of_its_functions_is_left_alone() {
     program.change("main.gs", &changed);
     program.is("[x, y]", "[2, 1]");
 }
+
+#[test]
+fn an_app_goes_on_with_its_new_methods() {
+    let text = |look: &str| {
+        format!(
+            "import {{ App, simulate }} from \"ghost:terminal\";
+             class Counter extends App {{
+                 private count = 0;
+                 key(key) {{ this.count++; }}
+                 view() {{ return `{look} ${{this.count}}`; }}
+             }}
+             const screen = simulate(new Counter());
+             async function press() {{ await screen.press(\"a\"); }}"
+        )
+    };
+    let mut program = main_file(&text("so far"));
+    program.call("press");
+    program.is("screen.text", "so far 1");
+    program.change("main.gs", &text("now"));
+    program.call("press");
+    program.is("screen.text", "now 2");
+}

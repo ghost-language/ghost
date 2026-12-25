@@ -1239,6 +1239,7 @@ impl<'a> Declared<'a> {
                 Err(machine.no_property(Value::Module(module), symbol))
             }
             (Known::Module(module), Use::Call(given)) => match module.methods.get(&symbol) {
+                None if matches!(module.member(symbol), Some(ModuleMember::Part(_))) => Ok(()),
                 None => Err(machine.no_method(Value::Module(module), symbol)),
                 Some(native) => given
                     .map_or(Ok(()), |given| check_count(native.name, native.arity, given.len())),

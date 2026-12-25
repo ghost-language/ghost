@@ -66,6 +66,7 @@ impl Machine {
         marker.values(&self.held);
         marker.mark_all([&self.error, &self.promise, &self.generator].into_iter().flatten());
         self.waits.trace(marker);
+        self.terminal.trace(marker);
         marker.mark_all(&self.thrown);
         self.files.trace(marker);
         self.host.trace(marker);

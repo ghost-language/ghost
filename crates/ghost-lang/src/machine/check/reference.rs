@@ -20,10 +20,10 @@
 
 use super::Checker;
 use super::asking::{Meaning, Sort};
-use crate::class::Member as ClassMember;
+use crate::class::{Member as ClassMember, Promise};
 use crate::library::Table;
 use crate::names::Symbol;
-use crate::value::{Arity, Member, Value};
+use crate::value::{Arity, Function, Member, Value};
 use std::collections::{BTreeSet, HashMap};
 
 macro_rules! pages {
@@ -47,6 +47,7 @@ pub const PAGES: &[(&str, &str)] = pages![
     "testing.md",
     "formatting.md",
     "terminal.md",
+    "apps.md",
     "reference/values/globals.md",
     "reference/values/string.md",
     "reference/values/number.md",
@@ -66,6 +67,8 @@ pub const PAGES: &[(&str, &str)] = pages![
     "reference/modules/os.md",
     "reference/modules/http.md",
     "reference/modules/terminal.md",
+    "reference/modules/app.md",
+    "reference/modules/text-field.md",
     "reference/modules/test.md",
     "reference/modules/reflect.md",
     "reference/modules/ghost.md",
@@ -252,6 +255,24 @@ impl Said {
     }
 }
 
+fn arity_of(function: &Function) -> Arity {
+    let chunk = &function.chunk;
+    Arity(chunk.required as u8, if chunk.rest { u8::MAX } else { chunk.parameters as u8 })
+}
+
+/// What a page has to say of a member of a class that is written in Ghost.
+fn entry(
+    name_of: impl Fn(Symbol) -> String,
+    (name, member): (&Symbol, &ClassMember),
+) -> (String, Option<Arity>) {
+    let name = if *name == Symbol::CONSTRUCTOR { "new".to_owned() } else { name_of(*name) };
+    let arity = match member {
+        ClassMember::Method { function, .. } => Some(arity_of(function)),
+        _ => None,
+    };
+    (name, arity)
+}
+
 impl Checker {
     /// Adds a page about something that isn't Ghost's, such as a module of a host, so that an
     /// editor can say what is on it. Those about Ghost are there.
@@ -308,16 +329,42 @@ impl Checker {
             }
         };
         let machine = &self.machine;
+        // Another one, because what is written in Ghost has to be loaded.
+        let mut own = Checker::new();
         let name_of = |name| machine.names.text(name).to_owned();
         let entries = machine.schemes.iter().filter(|it| it.name == scheme);
         for (name, value) in entries.flat_map(|it| &it.entries) {
             let Value::Module(module) = value else { continue };
-            let members = module.members.iter().filter_map(|(name, member)| match member {
-                Member::Method(native) => Some((name_of(*name), Some(native.arity))),
-                Member::Class(_) => None,
-                _ => Some((name_of(*name), None)),
-            });
-            compare(&format!("{scheme}:{name}"), members.collect());
+            let mut members = Vec::new();
+            for (name, member) in &module.members {
+                let arity = match member {
+                    Member::Method(native) => Some(native.arity),
+                    Member::Class(_) => continue,
+                    Member::Part(get) => match get(&mut own.machine) {
+                        Ok(Value::Function(function)) => Some(arity_of(&function)),
+                        Ok(Value::Class(class)) => {
+                            let text = |name| own.machine.names.text(name).to_owned();
+                            // Those of the class that it extends are on the page about that.
+                            let is_own = |(_, member): &(&Symbol, &ClassMember)| {
+                                member.by().body == class.body && !member.by().private
+                            };
+                            let shown = class.table(false).iter().filter(is_own);
+                            let mut shown: Vec<_> = shown.map(|it| entry(text, it)).collect();
+                            // Those that a class which extends it has to write.
+                            let promises = class.promises.iter().filter(|it| it.by == class.body);
+                            let promised =
+                                |it: &Promise| (text(it.name), Some(arity_of(&it.function)));
+                            shown.extend(promises.map(promised));
+                            compare(&class.body.name, shown);
+                            continue;
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                members.push((name_of(*name), arity));
+            }
+            compare(&format!("{scheme}:{name}"), members);
             for (_, member) in &module.members {
                 let Member::Class(class) = member else { continue };
                 let make = class.arity().map(|arity| ("new".to_owned(), Some(arity)));
@@ -348,20 +395,7 @@ impl Checker {
                                 ClassMember::Method { .. } | ClassMember::Accessor { .. }
                             )
                     });
-                    let member = |(name, member): (&Symbol, &ClassMember)| {
-                        let name = if *name == Symbol::CONSTRUCTOR {
-                            "new".into()
-                        } else {
-                            name_of(*name)
-                        };
-                        let ClassMember::Method { function, .. } = member else {
-                            return (name, None);
-                        };
-                        let chunk = &function.chunk;
-                        let most = if chunk.rest { u8::MAX } else { chunk.parameters as u8 };
-                        (name, Some(Arity(chunk.required as u8, most)))
-                    };
-                    compare(&class.body.name, shown.map(member).collect());
+                    compare(&class.body.name, shown.map(|it| entry(name_of, it)).collect());
                 }
             }
         }

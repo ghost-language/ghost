@@ -242,8 +242,10 @@ fn module(
         (short, Member::Method(heap.add_permanent(Native { name, arity, run: Run::Own(run) })))
     });
     let properties = properties.iter().map(|&(name, get)| (name, Member::Property(get)));
-    let members =
-        methods.chain(properties).map(|(name, member)| (names.intern(name), member)).collect();
+    let parts = if name == "terminal" { terminal::PARTS } else { &[] };
+    let parts = parts.iter().map(|&(name, get)| (name, Member::Part(get)));
+    let members = methods.chain(parts).chain(properties);
+    let members = members.map(|(name, member)| (names.intern(name), member)).collect();
     Value::Module(heap.add_permanent(Module::new(name, members)))
 }
 

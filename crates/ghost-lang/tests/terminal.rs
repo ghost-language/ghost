@@ -122,3 +122,24 @@ fn parts_have_colours_of_their_own() {
         assert_eq!(shown(Palette::Full, program), expected, "{program}");
     }
 }
+
+/// What an app holds has to be found by a collector that never rests, whoever plays it.
+#[test]
+fn apps_and_questions_are_played() {
+    let program = "
+import { App, ask, choose, progress, simulate } from \"ghost:terminal\";
+class Names extends App {
+    names = [];
+    async key(key) {
+        if (key == \"a\") { this.names.push(await ask(\"Who?\")); }
+        if (key == \"q\") { this.quit(await choose(\"Which?\", this.names)); }
+    }
+    view() { return `${this.names}`; }
+}
+const screen = simulate(new Names(), { width: 30 });
+for (let name in progress([\"Bo\", \"Al\"])) { await screen.press(\"a\"); await screen.type(name); await screen.press(\"enter\"); }
+console.log(screen.text);
+await screen.press(\"q\", \"l\", \"enter\");
+console.log(screen.answer);";
+    assert_eq!(shown(Palette::Basic, program), "[\"Bo\", \"Al\"]\nAl");
+}

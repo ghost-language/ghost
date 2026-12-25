@@ -59,7 +59,7 @@ fn print_line(machine: &mut Machine, args: Args, label: Option<&str>) -> Outcome
 }
 
 /// `console.read(prompt)`: a line without its ending, or null after the last.
-fn read(machine: &mut Machine, args: Args) -> Outcome {
+pub(super) fn read(machine: &mut Machine, args: Args) -> Outcome {
     if args.count == 1 {
         let prompt = machine.string(args, 0)?;
         machine.print(&prompt)?;
@@ -86,6 +86,9 @@ impl Machine {
                 return Err(fault(Kind::System, "can't write the output: the page is too long"));
             }
             page.extend_from_slice(text.as_bytes());
+            return Ok(Value::Null);
+        }
+        if self.print_above(text) {
             return Ok(Value::Null);
         }
         match self.out.write_all(text.as_bytes()) {
