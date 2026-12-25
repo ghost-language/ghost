@@ -272,7 +272,9 @@ let faults = checker.finish();
 assert_eq!(faults[0].message, "`window.resize()` expects 2 arguments, got 1");
 ```
 
-`add_file` reads a file and all that it imports, and `to_json` writes what `--json` answers.
+`add_file` reads a file and all that it imports. What `lend_text` says of a file is taken instead
+of what is on the disk, also when another file imports it, which is what an editor with unsaved
+files needs. Files that import each other can be lent in any order. And `to_json` writes what `--json` answers.
 
 ## Helping somebody write
 
@@ -296,8 +298,7 @@ assert_eq!(meaning.at.unwrap().0, "main.gs");
 Unlike `ghost check` it guesses. A variable is what it was first given, a field what the class
 puts in it, and a parameter what the first calls hand over. Where it knows nothing at all it
 suggests every member it has seen, with `is_guess`. What needs an import first has it in
-`import`. Add the host's modules and the files that are not saved before each question: an
-answer forgets them.
+`import`. Lend the files that are not saved before each question: an answer forgets them.
 
 ## Writing pages about what a host adds
 

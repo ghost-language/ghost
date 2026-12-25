@@ -182,6 +182,7 @@ impl Checker {
         self.faults.clear();
         self.files.clear();
         self.by_path.clear();
+        self.lent.clear();
         self.machine.files.let_go();
         answer
     }

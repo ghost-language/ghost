@@ -65,6 +65,8 @@ pub struct Checker {
     files: Vec<File>,
     /// Which one each path is, or `None` if it could not be read as a program.
     by_path: HashMap<PathBuf, Option<usize>>,
+    /// What files say that are being edited, whatever is on the disk.
+    lent: HashMap<PathBuf, String>,
     faults: Vec<Fault>,
     /// Whether it is there to answer questions, and not to find faults.
     is_asking: bool,
@@ -110,6 +112,7 @@ impl Checker {
             root: env::current_dir().unwrap_or_default(),
             files: Vec::new(),
             by_path: HashMap::new(),
+            lent: HashMap::new(),
             faults: Vec::new(),
             is_asking: false,
             said: reference::Said::default(),
@@ -140,15 +143,39 @@ impl Checker {
         });
     }
 
+    /// Says what a file is to be taken to say, as an editor has it. Nothing is read until
+    /// [`Checker::add_file`] adds it or another file imports it, so files that import each other
+    /// can be lent in any order. It counts until the next answer.
+    ///
+    /// ```
+    /// let mut checker = ghost_lang::Checker::new();
+    /// checker.lend_text("main.gs", "import { Player } from \"player\";\nnew Player().jump();");
+    /// checker.lend_text("player.gs", "export class Player { walk() {} }");
+    /// checker.add_file("main.gs")?;
+    /// assert_eq!(checker.finish()[0].message, "a Player has no method `jump`");
+    /// # Ok::<(), std::io::Error>(())
+    /// ```
+    pub fn lend_text(&mut self, name: &str, text: &str) {
+        self.lent.insert(tidy(&self.root.join(name)), text.to_owned());
+    }
+
+    /// What is in a file, or in what was lent for it.
+    fn text_of(&self, path: &Path) -> io::Result<String> {
+        match self.lent.get(path) {
+            Some(text) => Ok(text.clone()),
+            None => fs::read(path).map(|text| String::from_utf8_lossy(&text).into_owned()),
+        }
+    }
+
     /// Adds a file, and those it imports. Nothing is read twice.
     pub fn add_file(&mut self, path: impl AsRef<Path>) -> io::Result<()> {
         // Without the `.` and `..` in it, so that an import finds the same one.
         let path = tidy(&self.root.join(path));
         if !self.by_path.contains_key(&path) {
-            let text = fs::read(&path)?;
+            let text = self.text_of(&path)?;
             self.guarded(|checker| {
                 let name = checker.name(&path);
-                checker.read(path, &name, &String::from_utf8_lossy(&text));
+                checker.read(path, &name, &text);
             });
         }
         Ok(())
@@ -172,6 +199,7 @@ impl Checker {
         explain_all(&mut faults, &self.machine.sources);
         self.files.clear();
         self.by_path.clear();
+        self.lent.clear();
         self.machine.files.let_go();
         faults
     }
@@ -229,10 +257,10 @@ impl Checker {
             };
             // One that can't be read is reported with the file that wants it.
             if let Some(path) = path.filter(|path| !self.by_path.contains_key(path))
-                && let Ok(text) = fs::read(&path)
+                && let Ok(text) = self.text_of(&path)
             {
                 let name = self.name(&path);
-                let opened = self.open(path, &name, &String::from_utf8_lossy(&text));
+                let opened = self.open(path, &name, &text);
                 waiting.extend(opened.map(|file| (file, 0)));
             }
         }
@@ -448,7 +476,9 @@ impl Checker {
         let folders = from.ancestors().skip(1);
         let around = folders.take_while(|folder| folder.starts_with(&self.root));
         let near = from.parent().into_iter().chain(around).chain([&*self.root]);
-        let is_there = |path: &PathBuf| self.by_path.contains_key(path) || path.is_file();
+        let is_there = |path: &PathBuf| {
+            self.by_path.contains_key(path) || self.lent.contains_key(path) || path.is_file()
+        };
         let mut paths = near.map(|folder| place(folder, asked));
         let path = paths.find(|path| path != from && is_there(path));
         // If nothing else has the name, it imports itself.
