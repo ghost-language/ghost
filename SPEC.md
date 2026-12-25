@@ -363,8 +363,9 @@ the version's release notes.
   `0xff`, and a `_` can stand between any two digits, `1_000_000` (only in Rust; issue
   #106). There is no octal, and `toNumber()` reads none of these.
 - **Strings:** single- or double-quoted, with backslash escapes for `\n \t \r
-  \\ \" \'`; any other escaped character is passed through literally
-  (backslash included). Strings may span multiple lines literally.
+  \\ \" \'`, and `\u{1f47b}` for a character by its number in hexadecimal (only in Rust,
+  where any other `\u` is reported); any other escaped character is passed through literally
+  (backslash included), so that `"\d+"` is a pattern as it stands. Strings may span multiple lines literally.
 - **Template literals:** backtick-delimited, JS-style, with `${expr}`
   interpolation (see §8.10). Interpolations nest (`` `${ `${x}` }` ``); the
   scanner tracks brace depth per open interpolation so a `}` belonging to a
@@ -1712,13 +1713,41 @@ Import: `import "ghost:json"` or `import { decode, encode } from "ghost:json"`
 | Method | Arity | Behavior |
 |---|---|---|
 | `decode(text)` | 1 | Parses JSON into a `list` or `map`. A syntactically valid JSON document whose top level is a bare scalar (number/string/boolean/null) is rejected with help text suggesting the caller wrap it in `[ ]`. |
-| `encode(value)` | 1 | Serializes a `list` or `map` (recursively) to a JSON string. Map keys are converted via their `String()`, and a case of an enum is written as its value. A `set` is written as a list; `Bytes`, and a map with an instance as a key, are type errors; any other top-level argument type is an `Argument` error. |
+| `encode(value[, options])` | 1–2 | Serializes a `list` or `map` (recursively) to a JSON string. Option: `indent` (`0`), how many spaces each level begins with; without it everything is on one line. Map keys are converted via their `String()`, and a case of an enum is written as its value. A `set` is written as a list; `Bytes`, and a map with an instance as a key, are type errors; any other top-level argument type is an `Argument` error. |
 
-No pretty-printing option (indentation), no streaming, and — because a
-`Date` has no JSON representation of its own — encoding a `Date` inside a
-structure falls through `object.ObjectToAnyValue`'s unhandled-type case to
-Go's `nil`/`null` silently (worth confirming as intended, since it is easy
-to lose a date value with no error raised).
+A date is written as its text. There is no streaming.
+
+#### Beside it, only in Rust
+
+Each is named after what it reads, and has `encode` and `decode` as `json` has. An option that
+there is not is an `Argument` error, and text that can't be read a `Value` error that says where.
+
+**`ghost:toml`** (TOML 1.0, and times without seconds as in 1.1)
+
+| Method | Arity | Behavior |
+|---|---|---|
+| `decode(text)` | 1 | A `map`. A day, with or without a time, is a `date`, in UTC if it names no zone; a time alone a `string`. A whole number that does not fit 64 bits is an error. |
+| `encode(map)` | 1 | Keys first, then a `[table]` for each map and `[[table]]` for each map in a list with nothing else in it. `null`, bytes, and what contains itself are errors. |
+
+**`ghost:csv`** (RFC 4180, and any end of a line)
+
+| Method | Arity | Behavior |
+|---|---|---|
+| `decode(text[, options])` | 1–2 | A `list` of a `map` for each row, whose keys are the first row; all values are strings. Options: `hasHeader` (`true`), without which each row is a `list`, and `separator` (`","`). Empty lines are skipped. Two columns with one name, and a row with more or fewer values than the first, are errors. |
+| `encode(rows[, options])` | 1–2 | Of maps, whose keys are the first line, or of lists. Lines end with `\n`. Option: `separator`. A `null` or missing value is empty. |
+
+**`ghost:url`** (RFC 3986)
+
+| Method | Arity | Behavior |
+|---|---|---|
+| `encode(text)` / `decode(text)` | 1 | One part of an address, with everything escaped but letters, digits and `-._~`. |
+| `parse(address)` | 1 | A `map` with `path` and `query`, and with `scheme`, `user`, `password`, `host`, `port` and `fragment` if they are there. `query` is a map, in which a name that is there several times has a list. `path` and `fragment` stay as written. |
+| `build(parts)` | 1 | The way back. |
+| `join(base, address)` | 2 | What a relative address means at `base`. |
+
+**`ghost:base64`**: `encode(content)`, `encodeForURL(content)` (with `-` and `_`, and no `=`), and
+`decode(text)`, which reads both and answers `Bytes`. **`ghost:hex`**: `encode(content)` and
+`decode(text)`. `content` is a string or `Bytes`.
 
 ### 9.11 `http`
 

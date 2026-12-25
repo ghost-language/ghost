@@ -143,7 +143,8 @@ SPEC §8.12 has the rules, and `conformance/cases/waiting.cases`, `yielding.case
 `library/set.rs`, `bytes.rs` and `pattern.rs`: `HostClass::of_library`, with an `Own` that says
 which. A set is a `Map` with keys only. What other languages call a method is in `known_as`
 (`library/mod.rs`), for "did you mean". `conformance/cases/sets.cases`, `bytes.cases` and
-`patterns-of-text.cases` go with them.
+`patterns-of-text.cases` go with them. `formats.cases` goes with `base64`, `hex`, `url`, `csv` and
+`toml`. A map of options, wherever a function takes one, is read by `library/options.rs`.
 
 `ghost:terminal` is `library/terminal.rs` and the folder beside it. Everything it draws is a
 string: `styled.rs` reads one into lines of `Glyph`s, each with its `Style` and width, and

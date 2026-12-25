@@ -105,18 +105,9 @@ fn read(machine: &mut Machine, args: Args) -> Outcome {
     machine.text(text)
 }
 
-/// Text or bytes, to write to a file.
-fn content(machine: &Machine, args: Args, end: &[u8]) -> Outcome<Vec<u8>> {
-    match machine.argument(args, 1) {
-        Value::String(text) => Ok([text.as_bytes(), end].concat()),
-        Value::Bytes(bytes) => Ok(bytes.read().clone()),
-        other => Err(args.refuse(1, "a string or bytes", other)),
-    }
-}
-
 /// `file.write(path, content)`: replaces what is in a file, making it if need be.
 fn write(machine: &mut Machine, args: Args) -> Outcome {
-    let (path, content) = (machine.path(args, 0)?, content(machine, args, b"")?);
+    let (path, content) = (machine.path(args, 0)?, machine.content(args, 1)?);
     let file = OpenOptions::new().write(true).truncate(true).create(true).open(&path);
     let mut file = file.map_err(|why| unopened(args, "open", &path, why))?;
     let written = file.write_all(&content);
@@ -126,7 +117,10 @@ fn write(machine: &mut Machine, args: Args) -> Outcome {
 /// `file.append(path, content)`: adds a line or some bytes to a file, making it if need be.
 fn append(machine: &mut Machine, args: Args) -> Outcome {
     // In one go, so that lines from two programs do not mix.
-    let (path, content) = (machine.path(args, 0)?, content(machine, args, b"\n")?);
+    let (path, mut content) = (machine.path(args, 0)?, machine.content(args, 1)?);
+    if let Value::String(_) = machine.argument(args, 1) {
+        content.push(b'\n');
+    }
     let file = OpenOptions::new().append(true).create(true).open(&path);
     let mut file = file.map_err(|why| unopened(args, "open", &path, why))?;
     let written = file.write_all(&content);

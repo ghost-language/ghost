@@ -10,9 +10,19 @@ console.log(text); // {"level":3,"items":["rope"]}
 console.log(json.decode(text).level); // 3
 ```
 
-### `encode(value: list | map): string`
+### `encode(value: list | map, options?: map): string`
 
-A list or a map as JSON, with everything in it.
+A list or a map as JSON, with everything in it. `indent` puts each value on a line of its own, with so many
+spaces in front, for a file that people read.
+
+```ghost
+import "ghost:json";
+
+console.log(json.encode({ level: 3 }, { indent: 4 }));
+// {
+//     "level": 3
+// }
+```
 
 ### `decode(text: string): list | map`
 

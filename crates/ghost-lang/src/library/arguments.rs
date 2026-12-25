@@ -107,6 +107,15 @@ impl Machine {
         }
     }
 
+    /// The bytes of a string, or some bytes.
+    pub fn content(&self, args: Args, index: usize) -> Outcome<Vec<u8>> {
+        match self.argument(args, index) {
+            Value::String(text) => Ok(text.as_bytes().to_vec()),
+            Value::Bytes(bytes) => Ok(bytes.read().clone()),
+            other => Err(args.refuse(index, "a string or bytes", other)),
+        }
+    }
+
     pub fn list(&self, args: Args, index: usize) -> Outcome<Gc<List>> {
         match self.argument(args, index) {
             Value::List(list) => Ok(list),

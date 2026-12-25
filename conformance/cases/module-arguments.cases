@@ -2756,7 +2756,7 @@ argument error: `json.decode()` expects 1 argument, got 9
 import "ghost:json";
 json.encode();
 --- err
-argument error: `json.encode()` expects 1 argument, got 0
+argument error: `json.encode()` expects between 1 and 2 arguments, got 0
  --> main.gs:2:6
   |
 2 | json.encode();
@@ -2766,7 +2766,7 @@ argument error: `json.encode()` expects 1 argument, got 0
 import "ghost:json";
 json.encode("text", "text");
 --- err
-argument error: `json.encode()` expects 1 argument, got 2
+argument error: `json.encode()` expects argument 1 to be a list or a map, got a string
  --> main.gs:2:6
   |
 2 | json.encode("text", "text");
@@ -2776,7 +2776,7 @@ argument error: `json.encode()` expects 1 argument, got 2
 import "ghost:json";
 json.encode(1, 2, 3, 4, 5, 6, 7, 8, 9);
 --- err
-argument error: `json.encode()` expects 1 argument, got 9
+argument error: `json.encode()` expects between 1 and 2 arguments, got 9
  --> main.gs:2:6
   |
 2 | json.encode(1, 2, 3, 4, 5, 6, 7, 8, 9);

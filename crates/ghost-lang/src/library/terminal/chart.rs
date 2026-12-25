@@ -1,10 +1,10 @@
 //! Small charts, drawn with blocks.
 
-use super::options::Options;
 use super::{Args, check_size};
 use crate::color::Style;
 use crate::display;
 use crate::fault::{Fault, Kind, Part};
+use crate::library::options::Options;
 use crate::machine::Machine;
 use crate::styled::{self, Line, Side};
 use crate::value::{Outcome, Value};

@@ -4,12 +4,15 @@
 //! program has to keep what it is still using with [`Machine::hold`].
 
 pub(crate) mod arguments;
+mod base64;
 pub(crate) mod bytes;
 mod console;
+mod csv;
 mod date;
 pub(crate) mod error;
 mod file;
 mod ghost;
+mod hex;
 #[cfg(feature = "http")]
 pub(crate) mod http;
 mod json;
@@ -17,6 +20,7 @@ mod list;
 mod map;
 mod math;
 mod number;
+mod options;
 mod os;
 mod path;
 pub(crate) mod pattern;
@@ -27,6 +31,8 @@ mod set;
 pub(crate) mod string;
 pub(crate) mod terminal;
 pub(crate) mod test;
+mod toml;
+mod url;
 
 pub(crate) use arguments::Args;
 pub(crate) use pattern::Patterns;
@@ -43,9 +49,9 @@ use crate::value::{
 use std::collections::HashMap;
 
 /// The modules a program can import as `ghost:name`.
-pub(crate) const MODULES: [&str; 13] = [
-    "console", "date", "file", "ghost", "http", "json", "math", "os", "path", "random", "reflect",
-    "terminal", "test",
+pub(crate) const MODULES: [&str; 18] = [
+    "base64", "console", "csv", "date", "file", "ghost", "hex", "http", "json", "math", "os",
+    "path", "random", "reflect", "terminal", "test", "toml", "url",
 ];
 
 /// What a method is called in Ghost that other languages have another name for.
@@ -246,6 +252,11 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let console = module("console", &[console::METHODS], &[], heap, names);
     let math = module("math", &math::ALL, math::CONSTANTS, heap, names);
     let random = module("random", &[random::METHODS], random::PROPERTIES, heap, names);
+    let base64 = module("base64", &[base64::METHODS], &[], heap, names);
+    let csv = module("csv", &[csv::METHODS], &[], heap, names);
+    let hex = module("hex", &[hex::METHODS], &[], heap, names);
+    let toml = module("toml", &[toml::METHODS], &[], heap, names);
+    let url = module("url", &[url::METHODS], &[], heap, names);
     let date = module("date", &[date::METHODS], &[], heap, names);
     let file = module("file", &[file::METHODS], &[], heap, names);
     let ghost = module("ghost", &[ghost::METHODS], ghost::PROPERTIES, heap, names);
@@ -270,9 +281,12 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
         class(Own::Pattern, pattern::MAKE),
     ];
     let others = [
+        ("base64", base64),
+        ("csv", csv),
         ("date", date),
         ("file", file),
         ("ghost", ghost),
+        ("hex", hex),
         #[cfg(feature = "http")]
         ("http", http),
         ("json", json),
@@ -283,6 +297,8 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
         ("reflect", reflect),
         ("terminal", terminal),
         ("test", test),
+        ("toml", toml),
+        ("url", url),
     ];
     let entries = globals.into_iter().chain(others).collect();
     let globals =
@@ -311,6 +327,14 @@ fn module(
 #[cold]
 pub(crate) fn too_long() -> Box<Fault> {
     fault(Kind::Value, format!("a list can't have more than {} elements", ops::MAX_ITEMS))
+}
+
+/// Where a byte of a text is, for people: a line as an editor counts them, and a character of it.
+fn place_in(text: &str, at: usize) -> String {
+    let before = &text[..at];
+    let line = before.matches('\n').count() + 1;
+    let column = before.rsplit('\n').next().unwrap_or(before).chars().count() + 1;
+    format!("at line {line}, column {column}")
 }
 
 /// Checks both ends of a run of elements or characters. `what` is what there are

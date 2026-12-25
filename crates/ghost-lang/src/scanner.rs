@@ -20,6 +20,8 @@ pub struct Scanner<'a> {
     /// opened inside it. Only a `}` seen at zero ends the interpolation, however
     /// many maps and blocks it holds.
     interpolations: Vec<usize>,
+    /// For a program from before 1.0: where each `\u` begins that is no escape. None was then.
+    pub(crate) older: Option<Vec<u32>>,
 }
 
 impl<'a> Scanner<'a> {
@@ -33,6 +35,7 @@ impl<'a> Scanner<'a> {
             start: 0,
             faults: Vec::new(),
             interpolations: Vec::new(),
+            older: None,
         }
     }
 
@@ -234,9 +237,66 @@ impl<'a> Scanner<'a> {
             Some('r') => value.push('\r'),
             Some('\\') => value.push('\\'),
             Some(character) if itself.contains(&character) => value.push(character),
+            Some('u') => {
+                let (at, reported) = (self.at, self.faults.len());
+                let character = self.numbered();
+                value.extend(character);
+                if let (Some(older), None) = (&mut self.older, character) {
+                    older.push(at as u32 - 2);
+                    value.push_str("\\u");
+                    self.at = at;
+                    self.faults.truncate(reported);
+                }
+            }
             Some(character) => value.extend(['\\', character]),
             None => value.push('\\'),
         }
+    }
+
+    /// The character whose number comes after a `\u`, as in `\u{1f47b}`.
+    fn numbered(&mut self) -> Option<char> {
+        let from = self.at - 2;
+        let rest = &self.text[self.at..];
+        let digits = |text: &str| text.bytes().take_while(u8::is_ascii_hexdigit).count();
+        let (length, count, is_closed) = match rest.strip_prefix('{') {
+            Some(rest) => {
+                let count = digits(rest);
+                let is_closed = rest[count..].starts_with('}');
+                (1 + count + usize::from(is_closed), count, is_closed)
+            }
+            None => (digits(rest).min(4), digits(rest).min(4), false),
+        };
+        self.at += length;
+        let number = rest[..length].trim_matches(['{', '}']);
+        let code = if count <= 6 { u32::from_str_radix(number, 16).ok() } else { None };
+        let character = code.and_then(char::from_u32);
+        if is_closed && character.is_some() {
+            return character;
+        }
+        let span = Span::new(from, self.at);
+        let written = &self.text[from..self.at];
+        let (message, help) = match character {
+            _ if is_closed && count > 0 => {
+                let help = if code.is_some_and(|code| code <= 0x10_ffff) {
+                    r"it is half of one; a whole one is written as in `\u{1f47b}`"
+                } else {
+                    r"the last one is `\u{10ffff}`"
+                };
+                (format!("there is no character `{written}`"), help.into())
+            }
+            Some(_) if count == 4 && length == 4 => {
+                (format!("`{written}` needs braces"), format!(r"write `\u{{{number}}}`"))
+            }
+            _ => {
+                let help = r"write `\u{e9}` for a character by its number, or `\\` for a `\`";
+                (r"a `\u` needs the number of a character".into(), help.into())
+            }
+        };
+        let at = Position { source: self.source, span };
+        let fault = self.report(message);
+        fault.position = Some(at);
+        fault.help = Some(help);
+        None
     }
 
     fn number(&mut self) -> Token {

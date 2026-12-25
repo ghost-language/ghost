@@ -601,7 +601,7 @@ What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`
 | **1. Foundations** | `Bytes` *(done)* | Files, networks and pictures are not text (D9) |
 | | `Pattern` *(done)* | Regular expressions kept as values, with what each group matched |
 | | `Set`, and `sortBy`, `groupBy`, `sum` and others on lists *(done)* | What every program ends up writing |
-| | `base64`, `hex`, `url`, `csv`, `toml` | Beside `json`, and like it with `encode` and `decode` each |
+| | `base64`, `hex`, `url`, `csv`, `toml` *(done)* | Beside `json`, and like it with `encode` and `decode` each |
 | | `timer` | `wait`, `every`, `after` |
 | **2. Servers and the web** | `http` | `fetch`; a server with status, headers, cookies, routes, queries and files |
 | | `html` | Pages made of *Tags*, below, with everything escaped that is put in |
@@ -1531,7 +1531,7 @@ Each phase ends on a check that either passes or does not.
 | **4d. The rest of the language** *(done)* | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` *(done)* and `test` *(done)*. | The same. |
 | **4d½. Types** *(done)* | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** *(done)* | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
-| **4f. The library** *(begun: `ghost:terminal` is done but for its flags, and `Set`, `Bytes`, `Pattern` and the methods of lists are)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
+| **4f. The library** *(begun: `ghost:terminal` is done but for its flags, and `Set`, `Bytes`, `Pattern` the methods of lists and the formats beside `json` are)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
 | **4g. Tags** | *Tags* in §6. Its steps 1 to 3 come after step 1 of the library and before step 2, since `http` gives back pages that are made of them. Step 4 is part of that. | As each of its steps says. |
 | **5. Embedding** *(done, but for trying a sound card and a gamepad)* | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |

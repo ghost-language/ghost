@@ -29,6 +29,11 @@ impl Key {
         }
     }
 
+    /// The value that it is.
+    pub fn value(self) -> Value {
+        self.0
+    }
+
     fn is(self, value: Value) -> bool {
         match (self.0, value) {
             (Value::String(a), Value::String(b)) => same_text(a, b),

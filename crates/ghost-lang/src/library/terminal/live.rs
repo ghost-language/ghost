@@ -4,10 +4,10 @@
 //! that listens for keys, the screen, and when it is time to draw again.
 
 use super::super::{Args, Functions};
-use super::options::{Options, joined, listed};
 use crate::color;
 use crate::fault::{Fault, Kind, Part};
 use crate::keyboard::{self, Input, Keyboard, Mouse};
+use crate::library::options::{Options, joined, listed};
 use crate::machine::Machine;
 use crate::machine::wait::{Arrival, Promise};
 use crate::screen::{Manner, Screen};
