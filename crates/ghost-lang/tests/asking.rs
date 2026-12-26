@@ -294,3 +294,29 @@ fn every_beginning_of_a_program_can_be_asked_about() {
         assert_eq!(count.load(Ordering::Relaxed), 0, "{}", &GAME[..at]);
     }
 }
+
+#[test]
+fn what_is_lent_is_read_by_what_imports_it() {
+    // Each needs the other, and what is on the disk says something else.
+    let folder = std::env::temp_dir().join(format!("ghost-lent-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("b.gs"), "export class Old {}\n").unwrap();
+    let a = "import { B } from \"b\";\nexport class A { b = new B(); go() {} }\n";
+    let b = "import { A } from \"a\";\nexport class B { a = new A(); }\n";
+    let main = "import { B } from \"b\";\nlet it = new B();\nit.a.go();\n";
+    let mut checker = checker();
+    checker.set_directory(&folder);
+    for order in [["a.gs", "b.gs"], ["b.gs", "a.gs"]] {
+        checker.lend_text("a.gs", a);
+        checker.lend_text("b.gs", b);
+        for path in order {
+            checker.add_file(path).unwrap();
+        }
+        let found = checker.about("main.gs", main, main.find("go").unwrap()).unwrap();
+        assert_eq!(found.at.unwrap().0, "a.gs");
+    }
+    // An answer has forgotten it.
+    let found = checker.about("main.gs", main, main.find("B").unwrap());
+    assert_eq!(found, None);
+    std::fs::remove_dir_all(folder).unwrap();
+}
