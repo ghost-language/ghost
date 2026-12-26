@@ -175,6 +175,7 @@ impl Parser<'_> {
             Number => return Some(self.number()),
             TemplateText | TemplateEnd => return Some(self.template()),
             Bang | Minus => return Some(self.unary()),
+            TagStart => return Some(self.tag()),
             Ellipsis => return Some(self.misplaced_spread()),
             LeftParen => return Some(self.group(token.span.start, false)),
             LeftBracket => {
@@ -231,6 +232,14 @@ impl Parser<'_> {
             TokenKind::RightBrace => Some("{"),
             _ => None,
         };
+        let (before, rest) = self.scanner.text().split_at(token.span.start as usize);
+        // After a value the `<` was read as an operator.
+        let name = rest.strip_prefix("</").or_else(|| rest.strip_prefix('/')?.into());
+        if let Some(name) = name.filter(|_| rest.starts_with('<') || before.ends_with('<')) {
+            let name = name[..name.find(['>', '\n']).unwrap_or(0)].to_owned();
+            self.report(token.span, format!("`</{name}>` ends a tag that never began"));
+            return;
+        }
         let found = self.describe(token);
         self.report(token.span, format!("{found} can't start an expression")).help =
             opening.map(|opening| {
@@ -248,7 +257,7 @@ impl Parser<'_> {
                 let Some(arguments) = self.items(TokenKind::RightParen) else {
                     return self.missing();
                 };
-                self.add(ExprKind::Call { callee: left, arguments }, token.span)
+                self.add(ExprKind::Call { callee: left, arguments, is_tag: false }, token.span)
             }
             TokenKind::LeftBracket => self.index(left),
             TokenKind::Dot => self.member(left, true),
@@ -297,6 +306,7 @@ impl Parser<'_> {
                 ExprKind::Map(_) => "the map",
                 ExprKind::Function(_) => "the function",
                 ExprKind::Null => "null",
+                ExprKind::Call { is_tag: true, .. } | ExprKind::Children { .. } => "the tag",
                 _ => continue,
             };
             let help =
@@ -638,7 +648,7 @@ impl Parser<'_> {
         self.expect(end).then_some(items)
     }
 
-    fn spread(&mut self) -> ExprId {
+    pub(super) fn spread(&mut self) -> ExprId {
         let span = self.current.span;
         self.advance();
         let list = self.expression(Level::Lowest);

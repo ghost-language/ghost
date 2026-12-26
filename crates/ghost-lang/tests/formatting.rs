@@ -136,3 +136,54 @@ fn what_can_not_be_read_is_reported() {
     let report = format("main.gs", "let = 1;", Profile::Plain).unwrap_err();
     assert!(report.starts_with("syntax error: expected a name, found `=`\n --> main.gs:1:5"));
 }
+
+#[test]
+fn tags_are_set_in_like_brackets() {
+    check(&[
+        ("a(<Row   gap = { 2 }  isOpen>x</Row>);", "a(<Row gap={2} isOpen>x</Row>);\n"),
+        ("a(<Row {... look}  a='b'/>);", "a(<Row {...look} a=\"b\" />);\n"),
+        ("a(<Row a={ {b:1} } c={ [1,2] }/>);", "a(<Row a={{ b: 1 }} c={[1, 2]} />);\n"),
+        ("a(<ui . Row ></ui . Row >);", "a(<ui.Row></ui.Row>);\n"),
+        ("a(<>x</ >);", "a(<>x</>);\n"),
+        ("a(<A> b {c }<D/> <E>f</E >  </A>);", "a(<A> b {c}<D /> <E>f</E>  </A>);\n"),
+        ("let x=a?<A/>:<B/>;", "let x = a ? <A /> : <B />;\n"),
+        ("a(<A>{b.map(c=><D>{c}</D>)}</A>);", "a(<A>{b.map(c => <D>{c}</D>)}</A>);\n"),
+        ("a(<A>{if(b){<C/>}else{null}}</A>);", "a(<A>{if (b) { <C /> } else { null }}</A>);\n"),
+        ("a(<A>b</A>,c);", "a(<A>b</A>, c);\n"),
+        ("a(<A>\n</A>);", "a(<A></A>);\n"),
+        ("a(<A>1 < 2, don't // no \"remark\"</A>);", "a(<A>1 < 2, don't // no \"remark\"</A>);\n"),
+        (
+            "a(<A data-id=\"1\" xlink:href=\"2\" class=\"c\" />);",
+            "a(<A data-id=\"1\" xlink:href=\"2\" class=\"c\" />);\n",
+        ),
+    ]);
+    // Lines end where they did.
+    check(&[
+        (
+            "function f() {\nreturn (\n<Row gap={2}>\nHello\n  <B>x</B>\n\n\n{y}\n </Row>\n);\n}",
+            "function f() {\n    return (\n        <Row gap={2}>\n            Hello\n            <B>x</B>\n\n            {y}\n        </Row>\n    );\n}\n",
+        ),
+        (
+            "let a = (\n<Row\ngap={2}\n  align=\"center\"\n>\na text\n   over two lines\n</Row>\n);",
+            "let a = (\n    <Row\n        gap={2}\n        align=\"center\"\n    >\n        a text\n        over two lines\n    </Row>\n);\n",
+        ),
+        (
+            "let a = (\n<Row>\n{b.map(c => (\n<D>\n{c}\n</D>\n))}\n</Row>\n);",
+            "let a = (\n    <Row>\n        {b.map(c => (\n            <D>\n                {c}\n            </D>\n        ))}\n    </Row>\n);\n",
+        ),
+        (
+            "let a = (\n<Row>\n{if (b) {\n<C />\n} else {\n<D />\n}}\n{// a remark\n}\n</Row>\n);",
+            "let a = (\n    <Row>\n        {if (b) {\n            <C />;\n        } else {\n            <D />;\n        }}\n        { // a remark\n        }\n    </Row>\n);\n",
+        ),
+        (
+            "let a = (\n<Row>\nHello <B>x</B> and {y},\nhow are you?\n</Row>\n);",
+            "let a = (\n    <Row>\n        Hello <B>x</B> and {y},\n        how are you?\n    </Row>\n);\n",
+        ),
+        ("let a = (\n<Row\ngap={2}\n/>\n);", "let a = (\n    <Row\n        gap={2}\n    />\n);\n"),
+        // A tag by itself needs no `,` after it.
+        (
+            "log(\n<A />,\n);\nlog(\n<A />,\nb\n);",
+            "log(\n    <A />\n);\nlog(\n    <A />,\n    b,\n);\n",
+        ),
+    ]);
+}

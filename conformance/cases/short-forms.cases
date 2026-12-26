@@ -455,23 +455,131 @@ console.log([...1 .. 3, ...null ?? [5]]);
 --- out
 [1, 2, 3, 5]
 
-=== a-map-pattern-has-no-rest
-let { ...a } = { b: 1 };
+=== the-rest-of-a-list
+let [a, ...rest] = [1, 2, 3];
+console.log(a, rest);
+[a, ...rest] = [9];
+console.log(a, rest);
+[a, ...rest] = [];
+console.log(a, rest);
+let [...copy] = rest; copy.push(1); console.log(rest, copy);
+let [x, z = 3, ...others] = [1, null, 5];
+console.log(x, z, others);
+function first([a, ...rest], ...more) { return [a, rest, more]; }
+console.log(first([1, 2, 3], 4, 5));
+for (let [name, ...points] in [["a", 1, 2], ["b"]]) { console.log(name, points); }
+--- out
+1 [2, 3]
+9 []
+null []
+[] [1]
+1 3 [5]
+[1, [2, 3], [4, 5]]
+a [1, 2]
+b []
+
+=== the-rest-of-a-map
+let { x, ...more } = { x: 1, y: 2, 3: 4 };
+console.log(x, more);
+{ x, ...more } = { z: 1 };
+console.log(x, more);
+let m = { a: 1, b: { c: 2, d: 3 } };
+let { ...copy } = m; copy.b = 9; console.log(m, copy);
+let { b: renamed, a = 5, ...outer } = m;
+console.log(renamed, a, outer);
+function f({ gap = 1, ...look }) { return look; }
+console.log(f({ gap: 3, color: "red" }), f({}));
+for (let { id, ...others } in [{ id: 1, a: 2 }, { id: 2 }]) { console.log(id, others); }
+class Card { constructor({ title, ...rest }) { console.log(title, rest); } }
+new Card({ title: "x", y: 1 });
+--- out
+1 {y: 2, 3: 4}
+null {z: 1}
+{a: 1, b: {c: 2, d: 3}} {a: 1, b: 9}
+{c: 2, d: 3} 1 {}
+{color: "red"} {}
+1 {a: 2}
+2 {}
+x {y: 1}
+
+=== the-rest-comes-last
+let { ...a, b } = {};
+let [...c, d] = [];
+let { e, ...f = 1 } = {};
 --- err
-syntax error: a map pattern can't have `...`
+syntax error: `...` has to be the last in a map pattern
  --> main.gs:1:7
   |
-1 | let { ...a } = { b: 1 };
+1 | let { ...a, b } = {};
   |       ^^^
+syntax error: `...` has to be the last in a list pattern
+ --> main.gs:2:6
+  |
+2 | let [...c, d] = [];
+  |      ^^^
+syntax error: `...` can't have a default
+ --> main.gs:3:15
+  |
+3 | let { e, ...f = 1 } = {};
+  |               ^
+  |
+  = help: what is left over is empty if there is nothing, never null
 
-=== a-map-pattern-has-no-rest-after-names
-let { a, ...b } = { b: 1 };
+=== the-rest-has-a-name
+let { ...{ a } } = {};
 --- err
-syntax error: a map pattern can't have `...`
+syntax error: a map pattern can only have plain names
  --> main.gs:1:10
   |
-1 | let { a, ...b } = { b: 1 };
-  |          ^^^
+1 | let { ...{ a } } = {};
+  |          ^
+
+=== the-rest-of-an-instance
+class Point { x = 1; y = 2; }
+let { x, ...rest } = new Point();
+--- err
+type error: can't take the rest of an instance of `Point`, only of a map
+ --> main.gs:2:5
+  |
+2 | let { x, ...rest } = new Point();
+  |     ^
+  |
+  = help: name what you need from it instead of using `...`
+
+=== the-rest-of-nothing
+let [a, ...rest] = null;
+--- err
+type error: can't take null apart as a list
+ --> main.gs:1:5
+  |
+1 | let [a, ...rest] = null;
+  |     ^
+  |
+  = help: `[…]` takes apart a list
+
+=== the-rest-of-a-text
+let [a, ...rest] = "abc";
+--- err
+type error: can't take a string apart as a list
+ --> main.gs:1:5
+  |
+1 | let [a, ...rest] = "abc";
+  |     ^
+  |
+  = help: `[…]` takes apart a list
+
+=== the-rest-does-not-change-a-const
+const rest = 1;
+{ ...rest } = {};
+--- err
+name error: `rest` is a `const`, so it can't be assigned to again
+ --> main.gs:2:6
+  |
+2 | { ...rest } = {};
+  |      ^^^^
+  |
+  = `rest` is declared at main.gs:1:7
+  = help: make it with `let` if it has to change
 
 === a-range-without-its-end
 console.log(0 ..< 3, 0..<0, 3..<1, 2..<3, -1..<1);

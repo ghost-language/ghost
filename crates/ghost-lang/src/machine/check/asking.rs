@@ -9,8 +9,9 @@
 use super::{Body, Checker, Code, Declared, Known, ModuleMember};
 use crate::bindings::{Binding, From, contains};
 use crate::class::{Class, Member as ClassMember};
-use crate::compiler::Declaration;
+use crate::compiler::{self, Declaration};
 use crate::host::HostClass;
+use crate::library::terminal;
 use crate::machine::Machine;
 use crate::names::Symbol;
 use crate::scanner::Scanner;
@@ -209,6 +210,8 @@ pub(super) enum Source {
 enum Spot<'a> {
     /// A member of something.
     Member(ExprId, Name),
+    /// An attribute of a tag, and what that calls.
+    Attribute(ExprId, Name),
     /// A name in code, and whether it comes after `new`.
     Name(Symbol, bool),
     /// The name of a type, a class that is extended, or a trait.
@@ -257,6 +260,14 @@ impl<'a> Asked<'_, 'a> {
                     if is_here(name.span) =>
                 {
                     return Some(Spot::Member(*object, *name));
+                }
+                ExprKind::Call { callee, arguments, is_tag: true } => {
+                    let names = compiler::attributes(file.tree, arguments[0]);
+                    // What is between its ends is an attribute without a name of its own.
+                    let mut names = names.into_iter().filter(|name| name.0 != Symbol::CHILDREN);
+                    if let Some((symbol, span)) = names.find(|name| is_here(name.1)) {
+                        return Some(Spot::Attribute(*callee, Name { symbol, span }));
+                    }
                 }
                 ExprKind::Name(name) if is_here(expression.span) => {
                     let is_new = |other: &ExprKind| match other {
@@ -330,6 +341,7 @@ impl<'a> Asked<'_, 'a> {
                 };
                 if members.is_empty() { self.all_members(name) } else { members }
             }
+            Some(Spot::Attribute(callee, _)) => self.attributes(callee),
             Some(Spot::Name(_, is_new)) => {
                 let mut names = self.names_here();
                 if is_new {
@@ -362,6 +374,31 @@ impl<'a> Asked<'_, 'a> {
         let mut seen = HashSet::new();
         all.retain(|it| !it.name.is_empty() && seen.insert(it.name.clone()));
         all
+    }
+
+    /// What a tag that calls this takes.
+    fn attributes(&self, callee: ExprId) -> Vec<Meaning> {
+        let of = self.file().tree[callee].whole.of(self.machine.sources.text(self.file().source));
+        match self.resolve(self.here, callee) {
+            Some(Known::Function(function, source)) => {
+                let file = self.code.files.iter().position(|file| file.source == source);
+                let pattern = function.parameters.first().and_then(|it| it.pattern.as_ref());
+                let Some(Target::Map { items, .. }) = pattern else { return Vec::new() };
+                let taken = items.iter().map(|(key, _)| *key);
+                let taken = taken.filter(|name| name.symbol != Symbol::CHILDREN);
+                let named = |name: Name| Meaning {
+                    at: file.and_then(|file| self.at(file, name.span)),
+                    ..plain(self.text(name.symbol), Sort::Parameter, of)
+                };
+                taken.map(named).collect()
+            }
+            Some(Known::Native(native)) => {
+                let known = terminal::attributes(native.name).unwrap_or_default();
+                let known = known.into_iter().filter(|name| *name != "children");
+                known.map(|name| plain(name.to_owned(), Sort::Parameter, of)).collect()
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// Every name that can be used at the place, the nearest first.
@@ -773,6 +810,10 @@ impl<'a> Asked<'_, 'a> {
                     let only = same.next()?;
                     same.next().is_none().then_some(only)
                 })
+            }
+            Spot::Attribute(callee, name) => {
+                let text = self.text(name.symbol);
+                self.attributes(callee).into_iter().find(|it| it.name == text)
             }
             Spot::Name(name, _) => self.named(name),
             Spot::Type(name) => self.named(name.symbol).or_else(|| {

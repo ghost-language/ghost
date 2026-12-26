@@ -1,10 +1,12 @@
 // Two cards, one of which is in front of the other.
-import { App, box, overlay, run, style } from "ghost:terminal";
+import { App, Box, Column, Overlay, Text, run, style } from "ghost:terminal";
 
-const quiet = style({ color: "#605f6b" });
+const Quiet = style({ color: "#605f6b" });
 
-function card(text) {
-    return box(text, { width: 20, height: 10, align: "center", vertical: "center", borderColor: "#6b50ff" });
+function Card({ children }) {
+    return (
+        <Box width={20} height={10} align="center" vertical="center" borderColor="#6b50ff">{children}</Box>
+    );
 }
 
 class Cards extends App {
@@ -16,12 +18,21 @@ class Cards extends App {
     }
 
     view() {
-        const hello = { block: card("Hello"), place: { column: 0, row: 0 } };
-        const goodbye = { block: card("Goodbye"), place: { column: 10, row: 2 } };
+        const hello = { block: <Card>Hello</Card>, column: 0, row: 0 };
+        const goodbye = { block: <Card>Goodbye</Card>, column: 10, row: 2 };
         const [back, front] = if (this.isTurned) { [goodbye, hello]; } else { [hello, goodbye]; };
-        const table = style({ width: 60, height: 12 })("");
-        return overlay(overlay(table, back.block, back.place), front.block, front.place) +
-            quiet("\nPress any key to swap the cards, or q to quit.");
+        return (
+            <Column>
+                <Overlay column={front.column} row={front.row}>
+                    <Overlay column={back.column} row={back.row}>
+                        <Text width={60} height={12} />
+                        {back.block}
+                    </Overlay>
+                    {front.block}
+                </Overlay>
+                <Quiet>Press any key to swap the cards, or q to quit.</Quiet>
+            </Column>
+        );
     }
 }
 

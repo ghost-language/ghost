@@ -320,3 +320,32 @@ fn what_is_lent_is_read_by_what_imports_it() {
     assert_eq!(found, None);
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn a_tag_says_what_it_takes() {
+    let card = "import { Row, bars } from \"ghost:terminal\";
+/// Something with a title.
+function Card({ title, stars = 0, children }) { return title; }
+function Open({ look, ...rest }) { return rest; }
+";
+    for (written, expected) in [
+        ("console.log(<Card | />);", "title stars"),
+        ("console.log(<Card t|>a</Card>);", "title stars"),
+        ("console.log(<Card title=\"a\" s|", "title stars"),
+        ("console.log(<Card s|\n{title}\n</Card>);", "title stars"),
+        ("console.log(<Open |/>);", "look"),
+        ("console.log(<Row g|>a</Row>);", "align gap"),
+        ("console.log(<card g|>a</card>);", ""),
+    ] {
+        assert_eq!(names(&suggested(&format!("{card}{written}"))).join(" "), expected, "{written}");
+    }
+    let found = suggested(&format!("{card}console.log(<Card>{{ada.|}}</Card>);"));
+    assert!(names(&found).contains(&"walk"));
+    let found = suggested(&format!("{card}console.log(<C| />);"));
+    assert!(names(&found).contains(&"Card"));
+    let found = about(&format!("{card}console.log(<Ca|rd title=\"\" />);"));
+    assert_eq!(found.about, "Something with a title.");
+    let found = about(&format!("{card}console.log(<Card st|ars={{1}} />);"));
+    assert_eq!((found.sort, found.of.as_str()), (Sort::Parameter, "Card"));
+    assert!(found.at.is_some());
+}

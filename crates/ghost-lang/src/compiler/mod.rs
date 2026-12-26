@@ -18,7 +18,10 @@ use crate::class::Site;
 use crate::fault::{Clue, Fault, Kind};
 use crate::names::{Names, Symbol, Symbols};
 use crate::source::{Position, Span};
-use crate::tree::{Block, ExprId, Function, Import, Item, Name, Place, Stmt, Target, Tree};
+use crate::tree::{
+    Block, ExprId, ExprKind, Function, Import, Item, MapKey, Name, Parameter, Place, Stmt, Target,
+    Tree,
+};
 use crate::value::{Globals, Heap, Outcome, Value};
 pub(crate) use class::Declaration;
 use std::collections::HashMap;
@@ -221,6 +224,28 @@ pub(crate) fn required(function: &Function) -> usize {
     let fixed = function.parameters.len() - usize::from(function.rest);
     let last = function.parameters[..fixed].iter().rposition(|p| p.default.is_none());
     last.map_or(0, |last| last + 1)
+}
+
+/// The names that a function looks for in the map it is given, if it is that sort of function
+/// and does not keep the others as well.
+pub(crate) fn taken(function: &Function) -> Option<Vec<Symbol>> {
+    match &function.parameters[..] {
+        [] => Some(Vec::new()),
+        [Parameter { pattern: Some(Target::Map { items, rest: None, .. }), .. }] => {
+            Some(items.iter().map(|(key, _)| key.symbol).collect())
+        }
+        _ => None,
+    }
+}
+
+/// The names in the map that a tag gives.
+pub(crate) fn attributes(tree: &Tree, map: ExprId) -> Vec<(Symbol, Span)> {
+    let ExprKind::Map(entries) = &tree[map].kind else { return Vec::new() };
+    let names = entries.iter().filter_map(|(key, _)| match key {
+        MapKey::Name(name) => Some((name.symbol, name.span)),
+        _ => None,
+    });
+    names.collect()
 }
 
 /// A function being compiled.
@@ -561,19 +586,34 @@ impl Compiler<'_> {
     fn take_apart(&mut self, pattern: &Target, from: Reg, is_new: bool) {
         match pattern {
             Target::Place(_) => unreachable!("this is not a pattern"),
-            Target::List { items, span } => {
+            Target::List { items, rest, span } => {
                 let first = self.reserve(items.len());
                 self.emit(Op::Unpack(first, from, items.len() as u16), *span);
                 for (index, item) in items.iter().enumerate() {
                     self.give(*item, first + index as Reg, is_new);
                 }
+                if let Some(name) = *rest {
+                    let list = self.temporary();
+                    self.emit(Op::RestOfList(list, from, items.len() as u16), *span);
+                    self.give(Item { name, default: None }, list, is_new);
+                }
             }
-            Target::Map { items, span } => {
+            Target::Map { items, rest, span } => {
                 self.emit(Op::ExpectMap(from), *span);
                 let entry = self.temporary();
                 for (key, item) in items {
                     self.emit_named(Op::GetProperty(entry, from), key.span, key.symbol, key.span);
                     self.give(*item, entry, is_new);
+                }
+                if let Some(name) = *rest {
+                    let map = self.temporary();
+                    let first = self.reserve(items.len());
+                    for (index, (key, _)) in items.iter().enumerate() {
+                        let text = self.string(key.symbol);
+                        self.loaded(text, Some(first + index as Reg), key.span);
+                    }
+                    self.emit(Op::RestOfMap(map, from, items.len() as u16), *span);
+                    self.give(Item { name, default: None }, map, is_new);
                 }
             }
         }
@@ -648,6 +688,7 @@ impl Compiler<'_> {
         chunk.parameters = fixed;
         chunk.rest = function.rest;
         chunk.required = required(function);
+        chunk.takes = taken(function);
 
         self.building().chunk.name = function.name.map(|name| name.symbol);
 

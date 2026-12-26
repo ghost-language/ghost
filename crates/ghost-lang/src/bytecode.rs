@@ -15,8 +15,8 @@ use crate::names::Symbol;
 use crate::source::{Position, SourceId, Span};
 use crate::tree::{BinaryOp, Name, Sort, Type};
 use crate::value::{Gc, Kinds, Value};
-use std::cell::Cell;
-use std::rc::Rc;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 
 /// The number of a register.
 pub(crate) type Reg = u16;
@@ -128,6 +128,10 @@ pub(crate) enum Op {
     List(Reg, Reg, u16),
     /// Adds a run of registers to a list being written out.
     Append(Reg, Reg, u16),
+    /// Adds a run of registers to the children of a tag. What is null is left out, the
+    /// elements of a list are children by themselves, and several that belong together are
+    /// one text or a list of their own.
+    Children(Reg, Reg, u16),
     /// Adds the elements of the second list to the first, or what is in the second
     /// map to the first.
     Spread(Reg, Reg),
@@ -146,6 +150,13 @@ pub(crate) enum Op {
     InitProperty(Reg, Reg),
     /// The start of a run, the list, and how many of its elements to put there.
     Unpack(Reg, Reg, u16),
+    /// Checks that a function takes what the tag that calls it has.
+    Tag(Reg, u32),
+    /// Makes a list of the elements of a list after the first `count`.
+    RestOfList(Reg, Reg, u16),
+    /// Makes a map of what is in a map, without the `count` keys that are in the registers
+    /// after the first.
+    RestOfMap(Reg, Reg, u16),
     /// Faults unless the value is a map, for a pattern that expects one.
     ExpectMap(Reg),
     /// Faults unless the value is of one of these kinds. What for is in
@@ -272,6 +283,7 @@ pub(crate) struct Chunk {
     pub sites: Vec<Site>,
     pub classes: Vec<ClassPlan>,
     pub imports: Vec<ImportPlan>,
+    pub tags: Vec<TagPlan>,
     /// The functions written inside this one.
     pub functions: Vec<Rc<Chunk>>,
     /// What it is called, if it has a name.
@@ -291,6 +303,9 @@ pub(crate) struct Chunk {
     /// How many arguments it has to be given.
     pub required: usize,
     pub rest: bool,
+    /// For one that takes its only parameter apart, and for one without any, the names that
+    /// it looks for.
+    pub takes: Option<Vec<Symbol>>,
     /// Whether it is a method, with `this` in its first register.
     pub is_method: bool,
     /// Whether it is what sets the fields of an instance, which nobody calls.
@@ -460,6 +475,16 @@ pub(crate) struct Check {
     pub name: Symbol,
     /// Which of the chunk's types it is.
     pub plan: u32,
+}
+
+/// What is written in a tag.
+pub(crate) struct TagPlan {
+    /// What it calls.
+    pub span: Span,
+    /// The names of its attributes, and `children` if anything is in it.
+    pub names: Vec<(Symbol, Span)>,
+    /// The last function that was found to take all of them.
+    pub known: RefCell<Weak<Chunk>>,
 }
 
 /// What an import asks for.
@@ -775,9 +800,19 @@ impl Op {
             }
             Op::Template(a, first, count)
             | Op::List(a, first, count)
-            | Op::Append(a, first, count) => {
+            | Op::Append(a, first, count)
+            | Op::Children(a, first, count) => {
                 registers[0].0 = a;
                 registers[1] = (first, count);
+            }
+            Op::Tag(a, _) => registers[0].0 = a,
+            Op::RestOfList(a, b, _) => {
+                registers[0].0 = a;
+                registers[1].0 = b;
+            }
+            Op::RestOfMap(a, b, count) => {
+                registers[0] = (a, count + 1);
+                registers[1].0 = b;
             }
             Op::Unpack(first, list, count) => {
                 registers[0] = (first, count);

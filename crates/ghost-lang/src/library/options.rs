@@ -82,12 +82,9 @@ impl Options {
                 Value::String(name) => name.to_string(),
                 other => crate::display::text(other),
             };
-            let message = format!("`{}` has no option `{}`", self.args.name, self.full(&name));
-            let help = match nearest(&name, known.iter().copied()) {
-                Some(meant) => format!("did you mean `{meant}`?"),
-                None => format!("it has {}", listed(known, "and")),
-            };
-            let fault = Fault::new(Kind::Argument, message).with_help(help);
+            let sort = if self.args.is_tag() { "attribute" } else { "option" };
+            let mut fault = unknown(self.args.name, sort, &self.full(&name), known);
+            fault.option = Some(name);
             return Err(Box::new(fault.about(Part::Argument(self.index), Value::Map(map))));
         }
         Ok(())
@@ -109,9 +106,11 @@ impl Options {
             Value::String(text) if text.len() < 40 => format!("{:?}", &**text),
             other => other.described(),
         };
-        let name = self.full(name);
-        let message = format!("`{}` expects `{name}` to be {wanted}, got {got}", self.args.name);
-        Box::new(Fault::new(kind, message).about(Part::Argument(self.index), value))
+        let whole = self.full(name);
+        let message = format!("`{}` expects `{whole}` to be {wanted}, got {got}", self.args.name);
+        let mut fault = Fault::new(kind, message);
+        fault.option = Some(whole.split('.').next().unwrap_or(name).to_string());
+        Box::new(fault.about(Part::Argument(self.index), value))
     }
 
     /// A whole number that is not less than another.
@@ -175,7 +174,7 @@ impl Options {
 
     pub fn color(&self, machine: &mut Machine, name: &str) -> Outcome<Option<Color>> {
         let value = self.get(machine, name);
-        value.map(|value| color_of(self.args, Part::Argument(self.index), value)).transpose()
+        value.map(|value| self.read_color(name, value)).transpose()
     }
 
     /// One colour, or several in a list.
@@ -184,8 +183,14 @@ impl Options {
             Some(Value::List(colors)) => colors.snapshot(),
             color => color.into_iter().collect(),
         };
-        let part = Part::Argument(self.index);
-        colors.into_iter().map(|color| color_of(self.args, part, color)).collect()
+        colors.into_iter().map(|color| self.read_color(name, color)).collect()
+    }
+
+    fn read_color(&self, name: &str, value: Value) -> Outcome<Color> {
+        color_of(self.args, Part::Argument(self.index), value).map_err(|mut fault| {
+            fault.option = Some(name.to_string());
+            fault
+        })
     }
 
     /// One character that takes up one column.
@@ -249,7 +254,19 @@ fn whole(value: Value) -> Option<usize> {
 }
 
 /// Some names in a sentence.
-pub(super) fn listed(names: &[&str], and: &str) -> String {
+/// The fault of an option that there is not.
+pub(crate) fn unknown(of: &str, sort: &str, name: &str, known: &[&str]) -> Fault {
+    let message = format!("`{of}` has no {sort} `{name}`");
+    // What is inside another option has the name of that before it.
+    let last = name.rsplit('.').next().unwrap_or(name);
+    let help = match nearest(last, known.iter().copied()) {
+        Some(meant) => format!("did you mean `{meant}`?"),
+        None => format!("it has {}", listed(known, "and")),
+    };
+    Fault::new(Kind::Argument, message).with_help(help)
+}
+
+pub(crate) fn listed(names: &[&str], and: &str) -> String {
     joined(names.iter().map(|name| format!("`{name}`")).collect(), and)
 }
 

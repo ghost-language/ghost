@@ -1,0 +1,450 @@
+=== a-tag-is-a-call-with-one-map
+function Tag(options) { return options; }
+console.log(<Tag a={1} b="two" c {...{ d: 4, a: 5 }} b="three">x</Tag>);
+console.log(<Tag />, <Tag></Tag>, <Tag>{null}</Tag>, <Tag children={[1]} />);
+console.log(<Tag class="a" for={1} data-id="b" xlink:href="c" if while={null} />.keys());
+--- out
+{a: 5, b: "three", c: true, d: 4, children: ["x"]}
+{} {} {children: []} {children: [1]}
+["class", "for", "data-id", "xlink:href", "if", "while"]
+
+=== a-tag-of-something-in-a-map
+const shapes = { Round: ({ size, children }) => children[0].repeat(size) };
+const local = { Deep: { Tag: ({ children }) => children.length() } };
+console.log(<shapes.Round size={2}>a</shapes.Round>, <local.Deep.Tag>{1}{2}</local.Deep.Tag>);
+--- out
+aa 2
+
+=== what-is-between-tags
+function T({ children }) { return children; }
+console.log(<T>a</T>, <T> a </T>, <T>a{1}b</T>, <T>{1}{2}</T>, <T>{1} {2}</T>);
+console.log(<T>
+    a line
+      and another
+
+    and a third
+</T>);
+console.log(<T>
+    {1}
+    {2} of {3},
+    more
+    <T>x</T><T>y</T>
+    <T>x</T> and
+</T>);
+console.log(<T>it's "quoted" // here & there, 1 < 2 {"{"}{"<b>"}{"}"}</T>);
+console.log(<T>a{/* nothing */}b{ // nothing
+}c</T>);
+--- out
+["a"] [" a "] ["a1b"] [1, 2] ["1 2"]
+["a line and another and a third"]
+[1, "2 of 3, more", "x", "y", "x and"]
+["it's \"quoted\" // here & there, 1 < 2 {<b>}"]
+["abc"]
+
+=== lists-and-nothing-in-a-tag
+function T({ children }) { return children; }
+const items = [1, 2];
+console.log(<T>{items}</T>, <T>{[]}</T>, <T>{[null, 1]}</T>, <T>{items.map(item => [item, item])}</T>);
+console.log(<T>{false}{true}</T>, <T>{if (false) { 1 }}</T>, <T>a{null}</T>);
+console.log(<T>
+    {items}{3}
+    {items} 4
+</T>);
+items.push(3);
+console.log(items);
+--- out
+[1, 2] [] [1] [[1, 1], [2, 2]]
+[false, true] [] ["a"]
+[1, 2, 3, "12 4"]
+[1, 2, 3]
+
+=== a-few-things-without-a-tag
+console.log(<></>, <>a</>, <>{1}{[2, 3]}<>b</></>, (<>
+    a
+    {1}
+</>));
+--- out
+[] ["a"] [1, 2, 3, "b"] ["a", 1]
+
+=== tags-in-tags-and-functions
+function B({ children }) { return `<${children.join("|")}>`; }
+const names = ["a", "b"];
+console.log(<B><B>1</B>{names.map(name => <B>{name}</B>)}{names.map(name => (
+    <B>
+        {name}
+        {name.toUpperCase()}
+    </B>
+))}</B>);
+function whole() {
+    return (
+        <B>{if (names.isEmpty()) { <B>none</B> } else { <B>some</B> }}</B>
+    );
+}
+console.log(whole(), `${<B>in a template</B>}`, [<B>1</B>.length(), <B>x</B>[1]]);
+--- out
+<<1>|<a>|<b>|<a|A>|<b|B>>
+<<some>> <in a template> [3, "x"]
+
+=== less-than-is-still-less-than
+const a = 1; const b = 2; const list = [3];
+console.log(a <b, a<b, list[0] <b, (a) <b, a < b and b <a, "a" <"b");
+function f() { return a; }
+console.log(f() <b, a <-b);
+--- out
+true true false true false true
+true false
+
+=== a-tag-after-a-block
+function T({ children }) { return children; }
+if (true) { }
+<T>a</T>;
+const x = { a: 1 }
+    < 3;
+--- err
+type error: can't compare a map with a number
+ --> main.gs:5:5
+  |
+5 |     < 3;
+  |     ^
+
+=== a-method-and-a-class-instance-in-a-tag
+class Page {
+    title = "Home";
+    Part({ children }) { return `${this.title}: ${children[0]}`; }
+    toString() { return (<this.Part>all</this.Part>); }
+}
+console.log(new Page().toString());
+--- out
+Home: all
+
+=== a-tag-of-an-async-function
+async function Load({ name }) { return name; }
+console.log(await <Load name="x" />);
+--- out
+x
+
+=== attributes-are-worked-out-in-their-order
+function say(x) { console.log(x); return x; }
+function T(options) { return options; }
+console.log(<T a={say(1)} b={say(2)}>{say(3)}<T c={say(4)} /></T>);
+--- out
+1
+2
+3
+4
+{a: 1, b: 2, children: [3, {c: 4}]}
+
+=== an-attribute-a-function-does-not-take
+function Card({ title, stars = 0 }) { return title; }
+console.log(<Card {...{ other: 1 }} title="a" />);
+console.log(<Card title="a" star={1} />);
+--- out
+a
+--- err
+argument error: `<Card>` has no attribute `star`
+ --> main.gs:3:29
+  |
+3 | console.log(<Card title="a" star={1} />);
+  |                             ^^^^
+  |
+  = help: did you mean `stars`?
+
+=== an-attribute-a-function-without-parameters-does-not-take
+function Rule() { return "---"; }
+console.log(<Rule />);
+console.log(<Rule width={3} />);
+--- out
+---
+--- err
+argument error: `<Rule>` has no attribute `width`
+ --> main.gs:3:19
+  |
+3 | console.log(<Rule width={3} />);
+  |                   ^^^^^
+  |
+  = help: `Rule` is a function without parameters
+
+=== children-that-are-not-taken
+function Card({ title }) { return title; }
+console.log(<Card title="a"></Card>);
+console.log(<Card title="a">b</Card>);
+--- out
+a
+--- err
+argument error: `<Card>` takes nothing between its tags
+ --> main.gs:3:14
+  |
+3 | console.log(<Card title="a">b</Card>);
+  |              ^^^^
+  |
+  = help: to show it, take it as well: `{ title, children }`
+
+=== any-attribute-is-taken-with-the-rest-or-a-name
+function Rest({ a, ...rest }) { return rest; }
+function Whole(options) { return options; }
+console.log(<Rest a={1} b={2}>c</Rest>, <Whole b={2}>c</Whole>);
+--- out
+{b: 2, children: ["c"]} {b: 2, children: ["c"]}
+
+=== the-function-of-a-tag-can-change
+function One({ a }) { return a; }
+function Two({ b }) { return b; }
+for (let Tag in [One, One, Two]) { console.log(<Tag a={1} />); }
+--- out
+1
+1
+--- err
+argument error: `<Tag>` has no attribute `a`
+ --> main.gs:3:53
+  |
+3 | for (let Tag in [One, One, Two]) { console.log(<Tag a={1} />); }
+  |                                                     ^
+  |
+  = help: did you mean `b`?
+
+=== a-class-is-no-tag
+class List { }
+const tag = <List a={1} />;
+--- err
+type error: `List` is a class, and a tag calls a function
+ --> main.gs:2:14
+  |
+2 | const tag = <List a={1} />;
+  |              ^^^^
+  |
+  = help: keep a `new List()` in a variable or a field, and put that in: `{…}`
+
+=== a-value-is-no-tag
+const five = 5;
+<five />;
+--- err
+type error: can't call a number, which is not a function
+ --> main.gs:2:2
+  |
+2 | <five />;
+  |  ^^^^
+  |
+  = `five` is the number 5
+
+=== a-tag-that-there-is-not
+function Card() { }
+<Crad />;
+--- err
+name error: there is no variable called `Crad`
+ --> main.gs:2:2
+  |
+2 | <Crad />;
+  |  ^^^^
+  |
+  = help: did you mean `Card`?
+
+=== a-failure-in-a-tag-has-its-name
+function Card({ size }) { return size / 0; }
+function Deck() { return (<Card size={1} />); }
+<Deck />;
+--- err
+value error: can't divide by zero
+ --> main.gs:1:39
+  |
+1 | function Card({ size }) { return size / 0; }
+  |                                       ^
+  |
+  = in Card(), called at main.gs:2:28
+  = in Deck(), called at main.gs:3:2
+
+=== a-tag-without-its-end
+const a = (
+    <Row>
+        <Box>a</Box>
+);
+--- err
+syntax error: `<Row>` is never closed
+ --> main.gs:2:5
+  |
+2 |     <Row>
+  |     ^^^^^
+  |
+  = help: write `</Row>` where it ends
+syntax error: expected `)`, found the end of the file
+ --> main.gs:5:1
+
+=== a-tag-with-the-end-of-another
+const a = <Row><Box>a</Row></Box>;
+--- err
+syntax error: `</Row>` can't close `<Box>`
+ --> main.gs:1:22
+  |
+1 | const a = <Row><Box>a</Row></Box>;
+  |                      ^^^^^^
+  |
+  = help: write `</Box>`
+syntax error: `</Box>` can't close `<Row>`
+ --> main.gs:1:28
+  |
+1 | const a = <Row><Box>a</Row></Box>;
+  |                            ^^^^^^
+  |
+  = help: write `</Row>`
+
+=== an-end-without-a-tag
+const a = </Row>;
+--- err
+syntax error: `</Row>` ends a tag that never began
+ --> main.gs:1:11
+  |
+1 | const a = </Row>;
+  |           ^
+
+=== a-tag-without-its-bracket
+const a = <Row gap={2};
+--- err
+syntax error: expected an attribute or `>`, found `;`
+ --> main.gs:1:23
+  |
+1 | const a = <Row gap={2};
+  |                       ^
+
+=== an-attribute-without-its-value
+const a = <Row gap= />;
+--- err
+syntax error: expected a string or `{`, found `/>`
+ --> main.gs:1:21
+  |
+1 | const a = <Row gap= />;
+  |                     ^^
+  |
+  = help: put any other value in braces: `gap={value}`
+
+=== an-attribute-without-braces
+const a = <Row gap=2 />;
+--- err
+syntax error: expected a string or `{`, found `2`
+ --> main.gs:1:20
+  |
+1 | const a = <Row gap=2 />;
+  |                    ^
+  |
+  = help: put any other value in braces: `gap={value}`
+
+=== a-brace-between-tags
+const a = <Row>a } b</Row>;
+--- err
+syntax error: a `}` has to be written `{"}"}` between tags
+ --> main.gs:1:18
+  |
+1 | const a = <Row>a } b</Row>;
+  |                  ^
+
+=== a-tag-that-is-returned-without-brackets
+function f() {
+    return <Row>a</Row>;
+}
+--- err
+syntax error: a tag that is given back needs brackets around it
+ --> main.gs:2:12
+  |
+2 |     return <Row>a</Row>;
+  |            ^^^^^^^^^^^^
+  |
+  = help: write `return (` before it and `)` after it, on lines of their own
+
+=== a-tag-over-lines-after-an-arrow-without-brackets
+const f = a => <Row>
+    a
+</Row>;
+--- err
+syntax error: a tag that is given back needs brackets around it
+ --> main.gs:1:16
+  |
+1 | const f = a => <Row>
+  |                ^^^^^
+  |
+  = help: write `=> (` before it and `)` after it, on lines of their own
+
+=== nothing-in-the-braces-of-an-attribute
+const a = <Row gap={} />;
+--- err
+syntax error: there is no value in these braces
+ --> main.gs:1:20
+  |
+1 | const a = <Row gap={} />;
+  |                    ^^
+
+=== a-loop-in-a-tag
+const a = <Row>{for (let x in [1]) { x; }}</Row>;
+--- err
+syntax error: a loop gives nothing that a tag could show
+ --> main.gs:1:17
+  |
+1 | const a = <Row>{for (let x in [1]) { x; }}</Row>;
+  |                 ^^^
+  |
+  = help: a list of what to show does: `{items.map(item => …)}`
+
+=== dots-in-a-tag
+const a = <Row>{...[1]}</Row>;
+--- err
+syntax error: `...` is not needed in a tag
+ --> main.gs:1:17
+  |
+1 | const a = <Row>{...[1]}</Row>;
+  |                 ^^^
+  |
+  = help: put the list in as it is: `{items}`
+
+=== and-before-a-tag
+const a = <Row>{true and <Row />}</Row>;
+--- err
+syntax error: `and` answers true or false, never the tag on the right
+ --> main.gs:1:26
+  |
+1 | const a = <Row>{true and <Row />}</Row>;
+  |                          ^^^^^^^
+
+=== tags-of-before
+let a = 1
+a = a <b>c
+--- err
+syntax error: this statement has to end with `;`
+ --> main.gs:1:10
+  |
+1 | let a = 1
+  |          ^
+
+=== the-end-of-a-tag-that-never-began
+const a = <Row>a</Row></Row>;
+--- err
+syntax error: `</Row>` ends a tag that never began
+ --> main.gs:1:24
+  |
+1 | const a = <Row>a</Row></Row>;
+  |                        ^
+
+=== a-tag-in-braces-without-a-name
+const a = <Row {b} />;
+--- err
+syntax error: an attribute needs a name
+ --> main.gs:1:17
+  |
+1 | const a = <Row {b} />;
+  |                 ^
+  |
+  = help: write `{...map}` for all that a map has, or `name={value}` for one
+
+=== the-tags-of-the-terminal-have-names-of-their-own
+import { Column, Row, Text, style } from "ghost:terminal";
+const Loud = style({ bold: true });
+console.log(<Row><Loud>a</Loud><Text color="red">b</Text></Row> == "ab", <Column />.length());
+console.log(<Row><Text background="red" width={3} height={2} /><Text /></Row> == "   \n   ");
+console.log(<Loud colour="red">a</Loud>);
+--- out
+true 0
+true
+--- err
+argument error: `style(…)` has no attribute `colour`
+ --> main.gs:5:19
+  |
+5 | console.log(<Loud colour="red">a</Loud>);
+  |                   ^^^^^^
+  |
+  = help: did you mean `color`?

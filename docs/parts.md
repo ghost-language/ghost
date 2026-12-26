@@ -1,11 +1,11 @@
 # Parts of apps
 
 `ghost:terminal` has the parts that most [apps](apps.md) need. Each of them is an app itself, so
-it runs alone or inside another. The app around it calls `view()` where the part should be, and
+it runs alone or inside another. The app around it puts the part where it should be, and calls its
 `key()` with the keys it should have.
 
 ```ghost
-import { App, column, keyHelp, List, simulate } from "ghost:terminal";
+import { App, Column, List, keyHelp, simulate } from "ghost:terminal";
 
 class Menu extends App {
     private list = new List(["Play", "Options", "Quit"]);
@@ -15,8 +15,12 @@ class Menu extends App {
     }
 
     view() {
-        const help = keyHelp({ "↑/↓": "move", enter: "choose" });
-        return column([this.list.view(), help], { gap: 1 });
+        return (
+            <Column gap={1}>
+                {this.list}
+                {keyHelp({ "↑/↓": "move", enter: "choose" })}
+            </Column>
+        );
     }
 }
 
@@ -144,11 +148,11 @@ the lines. `top` is its first line, `go(line)` moves it and `share` says how far
 `size` says how many that are:
 
 ```ghost
-import { column, Pages } from "ghost:terminal";
+import { Column, Pages } from "ghost:terminal";
 
 const pages = new Pages(["Yuzu", "Citron", "Kumquat", "Pomelo", "Lime"], { size: 2 });
 pages.key("right");
-console.log(column([...pages.items, pages.view()]));
+console.log(<Column>{pages.items}{pages}</Column>);
 // Kumquat
 // Pomelo
 // ○ ● ○

@@ -100,7 +100,16 @@ impl Parser<'_> {
             let start = self.current.span.start;
             let (read, _) = self.code(code, Self::assignment_or_expression);
             let statement = match read {
-                Stmt::Expression(value) => Stmt::Return { value: Some(value), span },
+                Stmt::Expression(value) => {
+                    if self.expressions[value.0 as usize]
+                        .whole
+                        .of(self.scanner.text())
+                        .contains('\n')
+                    {
+                        self.check_brackets(value, "=> (");
+                    }
+                    Stmt::Return { value: Some(value), span }
+                }
                 assignment => assignment,
             };
             self.blocks -= 1;

@@ -1,18 +1,24 @@
 // Two apps inside of another, one of which has the keys.
-import { App, Spinner, Timer, row, run, style } from "ghost:terminal";
+import { App, Column, Row, Spinner, Text, Timer, run, style } from "ghost:terminal";
 
 const kinds = ["line", "dot", "dots", "jump", "pulse", "points", "globe", "moon", "monkey"];
-const help = style({ color: 241 });
+const Help = style({ color: 241 });
 
-function pane(text, isFocused) {
-    return style({
-        width: 17,
-        height: 7,
-        align: "center",
-        vertical: "center",
-        border: if (isFocused) { "square"; } else { { top: " ", right: " ", bottom: " ", left: " " }; },
-        borderColor: 69,
-    })(text);
+const empty = { top: " ", right: " ", bottom: " ", left: " " };
+
+function Pane({ isFocused, children }) {
+    return (
+        <Text
+            width={17}
+            height={7}
+            align="center"
+            vertical="center"
+            border={isFocused ? "square" : empty}
+            borderColor={69}
+        >
+            {children}
+        </Text>
+    );
 }
 
 class Both extends App {
@@ -40,9 +46,15 @@ class Both extends App {
     }
 
     view() {
-        const name = if (this.isTimer) { "timer"; } else { "spinner"; };
-        const panes = row([pane(this.timer.view(), this.isTimer), pane(this.spinner.view(), !this.isTimer)]);
-        return `${panes}\n${help(`tab: focus next • n: new ${name} • q: exit`)}`;
+        return (
+            <Column>
+                <Row>
+                    <Pane isFocused={this.isTimer}>{this.timer}</Pane>
+                    <Pane isFocused={!this.isTimer}>{this.spinner}</Pane>
+                </Row>
+                <Help>tab: focus next • n: new {this.isTimer ? "timer" : "spinner"} • q: exit</Help>
+            </Column>
+        );
     }
 }
 

@@ -57,6 +57,8 @@ known! {
     FUNCTION "function" 29
     DATE "date" 30
     DURATION "duration" 31
+    // What is in a tag, among its attributes.
+    CHILDREN "children" 32
 }
 
 impl Symbol {

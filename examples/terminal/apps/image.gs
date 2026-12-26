@@ -1,5 +1,5 @@
 // A planet that can be moved around, drawn with two spots in each letter.
-import { App, overlay, pixels, run, style } from "ghost:terminal";
+import { App, Overlay, Text, pixels, run } from "ghost:terminal";
 import "ghost:math";
 
 const size = 24;
@@ -50,8 +50,12 @@ class Picture extends App {
     }
 
     view() {
-        const page = style({ width: this.x + size, height: this.y + size / 2 })(help);
-        return if (this.isHidden) { page; } else { overlay(page, planet, { column: this.x, row: this.y }); };
+        return (
+            <Overlay column={this.x} row={this.y}>
+                <Text width={this.x + size} height={this.y + size / 2}>{help}</Text>
+                {if (!this.isHidden) { planet; }}
+            </Overlay>
+        );
     }
 }
 

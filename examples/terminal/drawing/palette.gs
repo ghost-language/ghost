@@ -1,13 +1,17 @@
 // Every colour that has a number, each beside the number it has.
-import { row, style } from "ghost:terminal";
+import { Row, Text } from "ghost:terminal";
 
 function swatches(first, last) {
-    const parts = [];
-    for (let color in first..last) {
-        parts.push(style({ color: color, width: 4, align: "right" })(color));
-        parts.push(style({ background: color, width: 6 })(""));
-    }
-    return row(parts, { gap: 1 });
+    return (
+        <Row gap={1}>
+            {[...first..last].map(color => (
+                <Row gap={1}>
+                    <Text color={color} width={4} align="right">{color}</Text>
+                    <Text background={color} width={6} />
+                </Row>
+            ))}
+        </Row>
+    );
 }
 
 const lines = [];

@@ -183,6 +183,28 @@ next();
 console.log(next()); // 2
 ```
 
+What nests deeply can be written as tags. Each calls the function it names, with its attributes and what is
+between its ends:
+
+```ghost
+import { Box, Row } from "ghost:terminal";
+
+function Lives({ count }) {
+    return (
+        <Row gap={1}>
+            {count} lives
+        </Row>
+    );
+}
+
+console.log(<Box title="Ada"><Lives count={3} /></Box>);
+// ╭─ Ada ───╮
+// │ 3 lives │
+// ╰─────────╯
+```
+
+The page about [tags](tags.md) has the rest.
+
 ## Classes
 
 ```ghost

@@ -416,7 +416,7 @@ impl Surveyor<'_> {
                 runs_text
             }
             ExprKind::Template { values, .. } => self.all(values),
-            ExprKind::List(items) => self.all(items),
+            ExprKind::List(items) | ExprKind::Children { parts: items, .. } => self.all(items),
             ExprKind::Map(entries) => {
                 let mut assigns = false;
                 for (key, value) in entries {

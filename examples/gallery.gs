@@ -2,12 +2,12 @@
 
 import "ghost:math";
 import {
-    App, FilePicker, List, Motion, Pages, Spinner, Stopwatch, Table, Tabs, TextArea, TextField, Timer, Viewport,
-    box, column, keyHelp, markdown, meter, row, run, style,
+    App, Box, Column, FilePicker, List, Motion, Pages, Row, Spinner, Stopwatch, Table, Tabs, Text, TextArea, TextField,
+    Timer, Viewport, keyHelp, markdown, meter, run, style,
 } from "ghost:terminal";
 
-const strong = style({ bold: true });
-const quiet = style({ dim: true });
+const Strong = style({ bold: true });
+const Quiet = style({ dim: true });
 
 const fruits = ["Grapefruit", "Yuzu", "Citron", "Kumquat", "Pomelo", "Lime", "Bergamot", "Clementine", "Tangerine", "Satsuma", "Ugli", "Lemon"];
 
@@ -25,8 +25,20 @@ const towns = [
 const story = markdown("# Marmalade\n\nThe **Romans** learned from the Greeks that quinces slowly cooked with honey would *set* when cool.\n\n- Take 2 kilos of oranges\n- Add as much sugar\n- Stir for an hour\n\n> It became a favourite treat of Anne Boleyn.\n\n```ghost\nconst jar = new Jar(\"orange\");\njar.close();\n```\n\nIn 1524 Henry VIII received a box of marmalade from Mr. Hull of Exeter. This was probably *marmelada*, a solid quince paste from Portugal, still made and sold in southern Europe today.", { width: 50 });
 
 // Something with its name above it.
-function named(name, part) {
-    return column([strong(name), part], { gap: 1 });
+function Named({ name, children }) {
+    return (
+        <Column gap={1}>
+            <Strong>{name}</Strong>
+            {children}
+        </Column>
+    );
+}
+
+// A box that has another colour while its part has the keys.
+function Field({ name, width, isHere, children }) {
+    return (
+        <Box title={name} width={width} borderColor={isHere ? "#7d56f4" : null}>{children}</Box>
+    );
 }
 
 class Gallery extends App {
@@ -86,32 +98,62 @@ class Gallery extends App {
     mouse(event) { this.parts[this.at].mouse(event); }
 
     private get page() {
-        switch (this.tabs.name) {
-            case "Lists" { return row([named("One", this.list.view()), named("Several", this.many.view())], { gap: 12 }); }
-            case "Tables" { return this.table.view(); }
-            case "Text" {
-                const field = (label, part, place) => box(part.view(), { title: label, width: 24, borderColor: if (this.at == place) { "#7d56f4"; } else { null; } });
-                const fields = column([field("Name", this.name, 0), field("Town", this.town, 1), field("Password", this.word, 2)]);
-                return row([fields, box(this.notes.view(), { title: "Notes", borderColor: if (this.at == 3) { "#7d56f4"; } else { null; } })], { gap: 3 });
-            }
-            case "Pages" { return row([this.view1.view(), column([...this.pages.items, "", this.pages.view()])], { gap: 4 }); }
-            case "Files" { return this.files.view(); }
-        }
         const share = this.share.value;
-        const bars = column([
-            meter(share, { width: 36 }),
-            meter(share, { width: 36, color: ["#5a56e0", "#ee6ff8"] }),
-            meter(share, { width: 36, color: ["#ff7ccb", "#fdff8c"] }),
-            " ".repeat(math.round(math.max(0, this.ball.value))) + "●",
-        ], { gap: 1 });
-        const clocks = `${this.watch.view()}  ${quiet("since you began")}\n${this.timer.view()}   ${quiet("to go")}`;
-        return row([column(this.spinners.map((spinner) => spinner.view())), column([bars, clocks], { gap: 1 })], { gap: 8 });
+        return switch (this.tabs.name) {
+            case "Lists" {
+                <Row gap={12}>
+                    <Named name="One">{this.list}</Named>
+                    <Named name="Several">{this.many}</Named>
+                </Row>;
+            }
+            case "Tables" { this.table; }
+            case "Text" {
+                <Row gap={3}>
+                    <Column>
+                        <Field name="Name" width={24} isHere={this.at == 0}>{this.name}</Field>
+                        <Field name="Town" width={24} isHere={this.at == 1}>{this.town}</Field>
+                        <Field name="Password" width={24} isHere={this.at == 2}>{this.word}</Field>
+                    </Column>
+                    <Field name="Notes" isHere={this.at == 3}>{this.notes}</Field>
+                </Row>;
+            }
+            case "Pages" {
+                <Row gap={4}>
+                    {this.view1}
+                    <Column>
+                        {this.pages.items}
+                        {" "}
+                        {this.pages}
+                    </Column>
+                </Row>;
+            }
+            case "Files" { this.files; }
+            default {
+                <Row gap={8}>
+                    <Column>{this.spinners}</Column>
+                    <Column gap={1}>
+                        {meter(share, { width: 36 })}
+                        {meter(share, { width: 36, color: ["#5a56e0", "#ee6ff8"] })}
+                        {meter(share, { width: 36, color: ["#ff7ccb", "#fdff8c"] })}
+                        {" ".repeat(math.round(math.max(0, this.ball.value))) + "●"}
+                        <Column>
+                            <Row gap={2}>{this.watch}<Quiet>since you began</Quiet></Row>
+                            <Row gap={3}>{this.timer}<Quiet>to go</Quiet></Row>
+                        </Column>
+                    </Column>
+                </Row>;
+            }
+        };
     }
 
     view() {
-        const help = keyHelp({ "ctrl+←/→": "tab", "ctrl+n": "next part", "↑/↓": "move", "ctrl+q": "quit" });
-        const page = style({ height: 13, padding: [0, 1] })(this.page);
-        return column([this.tabs.view(), page, " " + help], { gap: 1 });
+        return (
+            <Column gap={1}>
+                {this.tabs}
+                <Text height={13} padding={[0, 1]}>{this.page}</Text>
+                {" "}{keyHelp({ "ctrl+←/→": "tab", "ctrl+n": "next part", "↑/↓": "move", "ctrl+q": "quit" })}
+            </Column>
+        );
     }
 }
 

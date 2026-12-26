@@ -6,27 +6,27 @@ console.log(loud("a"), loud(1.5), loud([1]), loud(null), gradient("abc", ["red",
 a 1.5 [1] null abc function
 
 === a-value-draws-as-it-is-shown
-import { box, style } from "ghost:terminal";
+import { Box, style } from "ghost:terminal";
 class Name { toString() { return "two\nlines"; } }
-console.log(box(new Name()));
-console.log(box([1, "a"]), style({})(new Name()));
+console.log(<Box>{new Name()}</Box>);
+console.log(<Box>{[[1, "a"]]}</Box>, style({})(new Name()));
 --- out
 ╭───────╮
 │ two   │
 │ lines │
 ╰───────╯
-╭──────────╮
-│ [1, "a"] │
-╰──────────╯ two
+╭────╮
+│ 1a │
+╰────╯ two
 lines
 
 === boxes
-import { box } from "ghost:terminal";
-console.log(box("one\ntwo", { title: "Title", padding: 0 }));
-for (let border in ["rounded", "square", "thick", "double", "ascii", "none"]) { console.log(box(border, { border })); }
-console.log(box("a", { padding: 1 }));
-console.log(box("a", { padding: [1, 4] }));
-console.log(box(box("in"), { border: "thick" }));
+import { Box } from "ghost:terminal";
+console.log(<Box title="Title" padding={0}>{"one\ntwo"}</Box>);
+for (let border in ["rounded", "square", "thick", "double", "ascii", "none"]) { console.log(<Box border={border}>{border}</Box>); }
+console.log(<Box padding={1}>a</Box>);
+console.log(<Box padding={[1, 4]}>a</Box>);
+console.log(<Box border="thick"><Box>in</Box></Box>);
 --- out
 ╭─ Title ─╮
 │one      │
@@ -65,11 +65,11 @@ console.log(box(box("in"), { border: "thick" }));
 ┗━━━━━━━━┛
 
 === the-size-of-a-box
-import { box } from "ghost:terminal";
-console.log(box("one two three", { width: 9 }));
-for (let align in ["left", "center", "right"]) { console.log(box("a\nbcd", { width: 12, height: 5, align })); }
-console.log(box("", { title: "a long title" }), box("abc", { title: "a long title", width: 11 }), box("abc", { width: 1 }));
-console.log(box("a\nb\nc", { height: 2 }));
+import { Box } from "ghost:terminal";
+console.log(<Box width={9}>one two three</Box>);
+for (let align in ["left", "center", "right"]) { console.log(<Box width={12} height={5} align={align}>{"a\nbcd"}</Box>); }
+console.log(<Box title="a long title">{""}</Box>, <Box title="a long title" width={11}>abc</Box>, <Box width={1}>abc</Box>);
+console.log(<Box height={2}>{"a\nb\nc"}</Box>);
 --- out
 ╭───────╮
 │ one   │
@@ -107,10 +107,10 @@ console.log(box("a\nb\nc", { height: 2 }));
 ╰───╯
 
 === rows
-import { box, row } from "ghost:terminal";
-const tall = box("1\n2\n3");
-for (let align in ["top", "center", "bottom"]) { console.log(row([tall, box("x"), "y"], { gap: 2, align })); }
-console.log(row(["a", null, "b", 3]), row([]) == "", row(["a\n\nb", "c\nd"]));
+import { Box, Row } from "ghost:terminal";
+const tall = <Box>{"1\n2\n3"}</Box>;
+for (let align in ["top", "center", "bottom"]) { console.log(<Row gap={2} align={align}>{[tall, <Box>x</Box>, "y"]}</Row>); }
+console.log(<Row>{["a", null, "b", 3]}</Row>, <Row /> == "", <Row>{["a\n\nb", "c\nd"]}</Row>);
 --- out
 ╭───╮  ╭───╮  y
 │ 1 │  │ x │
@@ -132,9 +132,9 @@ ab3 true ac
 b
 
 === columns
-import { column } from "ghost:terminal";
-for (let align in ["left", "center", "right"]) { console.log(column(["a\nbcd", null, "wide enough", 3], { align })); }
-console.log(column(["a", "b"], { gap: 2 }), column([null]) == "");
+import { Column } from "ghost:terminal";
+for (let align in ["left", "center", "right"]) { console.log(<Column align={align}>{["a\nbcd", null, "wide enough", 3]}</Column>); }
+console.log(<Column gap={2}>{["a", "b"]}</Column>, <Column>{null}</Column> == "");
 --- out
 a
 bcd
@@ -323,8 +323,8 @@ a ve… ██ 1 true a 0
 ▁▅█ █▆▁ ▁▁ true ▁▅█
 
 === wide-and-narrow-letters
-import { box, measure, truncate, wrap } from "ghost:terminal";
-console.log(box("東京\nab"), measure("東京"), measure("❤️"), measure("é"), measure("a\nlonger"), measure(""));
+import { Box, wrap, truncate, measure } from "ghost:terminal";
+console.log(<Box>{"東京\nab"}</Box>, measure("東京"), measure("❤️"), measure("é"), measure("a\nlonger"), measure(""));
 console.log(truncate("東京の天気", 6), truncate("abc", 3), truncate("abc\nabcd", 3));
 console.log(wrap("the quick   brown extraordinary fox", 9));
 console.log(wrap("東京の天気は晴れ", 7), wrap("", 3) == "");
@@ -344,10 +344,10 @@ nary fox
 晴れ true
 
 === what-a-terminal-would-obey-is-left-out
-import { box, strip } from "ghost:terminal";
+import { Box, strip } from "ghost:terminal";
 import "ghost:json";
 const text = json.decode("[\"a\\u001b[2Jb\\u001b[31mc\\u0007\\r\\u001b]0;title\\u0007d\\te\"]")[0];
-console.log(strip(text), box(text));
+console.log(strip(text), <Box>{text}</Box>);
 --- out
 abcd    e ╭───────────╮
 │ abcd    e │
@@ -472,45 +472,45 @@ not */
 "never ended
 
 === options-that-are-wrong
-import { bars, box, bullets, column, row, style, table, truncate, wrap } from "ghost:terminal";
+import { Box, Column, Row, truncate, wrap, style, bullets, bars, table } from "ghost:terminal";
 function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
-t(() => box("x", { colour: "red" }));
-t(() => box("x", { size: 1 }));
-t(() => box("x", { [1]: 1 }));
-t(() => box("x", { padding: -1 }));
-t(() => box("x", { padding: [1] }));
-t(() => box("x", { padding: "a" }));
-t(() => box("x", { border: "round" }));
-t(() => box("x", { border: 1 }));
-t(() => box("x", { width: 0 }));
-t(() => box("x", { width: 1.5 }));
-t(() => box("x", { width: "wide" }));
-t(() => box("x", 5));
-t(() => box("x", { width: null, title: null }));
+t(() => <Box {...{ colour: "red" }}>x</Box>);
+t(() => <Box {...{ size: 1 }}>x</Box>);
+t(() => <Box {...{ [1]: 1 }}>x</Box>);
+t(() => <Box padding={-1}>x</Box>);
+t(() => <Box padding={[1]}>x</Box>);
+t(() => <Box padding="a">x</Box>);
+t(() => <Box border="round">x</Box>);
+t(() => <Box border={1}>x</Box>);
+t(() => <Box width={0}>x</Box>);
+t(() => <Box width={1.5}>x</Box>);
+t(() => <Box width="wide">x</Box>);
+t(() => <Box {...5}>x</Box>);
+t(() => <Box width={null} title={null}>x</Box>);
 t(() => style({ color: "pnik" }));
 t(() => style({ color: 3 }));
 t(() => style({ bold: 1 }));
 t(() => style({})());
-t(() => column([], { gap: 10001 }));
-t(() => row([], { align: "left" }));
+t(() => <Column gap={10001} />);
+t(() => <Row align="left" />);
 t(() => table([], { columns: 5 }));
 t(() => bullets([], { numbered: "yes" }));
 t(() => bars({}, { max: 1 }));
 t(() => wrap("x", 0));
 t(() => truncate("x", "y"));
 --- out
-argument error: `box()` has no option `colour`
-argument error: `box()` has no option `size`
-argument error: `box()` has no option `1`
-value error: `box()` expects `padding` to be a whole number, a list of two as in `[1, 2]`, or a map as in `{ left: 2 }`, got -1
-value error: `box()` expects `padding` to be a whole number, a list of two as in `[1, 2]`, or a map as in `{ left: 2 }`, got a list
-argument error: `box()` expects `padding` to be a whole number, a list of two as in `[1, 2]`, or a map as in `{ left: 2 }`, got "a"
-value error: `box()` expects `border` to be "ascii", "double", "none", "rounded", "square" or "thick", got "round"
-argument error: `box()` expects `border` to be "ascii", "double", "none", "rounded", "square" or "thick", got 1
-value error: `box()` expects `width` to be a whole number from 1 to 10000, got 0
-value error: `box()` expects `width` to be a whole number from 1 to 10000, got 1.5
-argument error: `box()` expects `width` to be a whole number from 1 to 10000, got "wide"
-argument error: `box()` expects argument 2 to be a map, got a number
+argument error: `<Box>` has no attribute `colour`
+argument error: `<Box>` has no attribute `size`
+argument error: `<Box>` has no attribute `1`
+value error: `<Box>` expects `padding` to be a whole number, a list of two as in `[1, 2]`, or a map as in `{ left: 2 }`, got -1
+value error: `<Box>` expects `padding` to be a whole number, a list of two as in `[1, 2]`, or a map as in `{ left: 2 }`, got a list
+argument error: `<Box>` expects `padding` to be a whole number, a list of two as in `[1, 2]`, or a map as in `{ left: 2 }`, got "a"
+value error: `<Box>` expects `border` to be "ascii", "double", "none", "rounded", "square" or "thick", got "round"
+argument error: `<Box>` expects `border` to be "ascii", "double", "none", "rounded", "square" or "thick", got 1
+value error: `<Box>` expects `width` to be a whole number from 1 to 10000, got 0
+value error: `<Box>` expects `width` to be a whole number from 1 to 10000, got 1.5
+argument error: `<Box>` expects `width` to be a whole number from 1 to 10000, got "wide"
+type error: can't spread a number in a map, only a map
 ╭───╮
 │ x │
 ╰───╯
@@ -518,8 +518,8 @@ value error: there is no color "pnik"
 function
 argument error: `style()` expects `bold` to be a boolean, got 1
 argument error: `style(…)()` expects 1 argument, got 0
-value error: `column()` expects `gap` to be a whole number from 0 to 10000, got 10001
-value error: `row()` expects `align` to be "top", "center" or "bottom", got "left"
+value error: `<Column>` expects `gap` to be a whole number from 0 to 10000, got 10001
+value error: `<Row>` expects `align` to be "top", "center" or "bottom", got "left"
 argument error: `table()` expects `columns` to be a list of names, or a map with a name for each key, got a number
 value error: `bullets()` expects `numbered` to be a boolean or "roman", got "yes"
 argument error: `bars()` has no option `max`
@@ -527,11 +527,11 @@ value error: `wrap()` expects argument 2 to be between 1 and 10000, got 0
 argument error: `truncate()` expects argument 2 to be a number, got a string
 
 === things-that-can-t-be-drawn
-import { bars, box, bullets, gradient, row, sparkline, table, tree } from "ghost:terminal";
+import { Box, Row, bullets, sparkline, bars, tree, table, gradient } from "ghost:terminal";
 function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
 t(() => gradient("x", ["red"]));
 t(() => gradient("x", ["red", "zz"]));
-t(() => row("x"));
+t(() => <Row>{["x"]}</Row>);
 t(() => table([1]));
 t(() => tree("x"));
 t(() => bars({ a: -1 }));
@@ -540,13 +540,13 @@ t(() => bars({ a: 0 / 0 }));
 t(() => sparkline([1, "a"]));
 t(() => { const a = {}; a.a = [a]; return tree(a); });
 t(() => { const a = [1]; a.push([a]); return bullets(a); });
-t(() => { const a = [1]; a.push(a); return box(a); });
-t(() => box("a\n".repeat(100000), { width: 10000 }));
+t(() => { const a = [1]; a.push(a); return (<Box>{a}</Box>); });
+t(() => <Box width={10000}>{"a\n".repeat(100000)}</Box>);
 t(() => { let a = []; for (let i in 0..<200) { a = { a }; } return tree(a); });
 --- out
 value error: `gradient()` needs at least 2 colors, got 1
 value error: there is no color "zz"
-argument error: `row()` expects argument 1 to be a list, got a string
+x
 argument error: `table()` expects argument 1 to be a list whose rows are lists or maps, got one with a number in it
 argument error: `tree()` expects argument 1 to be a map or a list, got a string
 value error: `bars()` can't draw a number below zero, got -1
@@ -555,21 +555,22 @@ value error: can't divide by zero
 argument error: `sparkline()` can only draw numbers, got a string
 value error: a tree can't have itself as a branch
 value error: a list that contains itself can't be drawn
-╭────────────╮
-│ [1, [...]] │
-╰────────────╯
-value error: `box()` can't draw 100003 lines that are 9998 wide
+╭─────────────╮
+│ 1           │
+│ 1[1, [...]] │
+╰─────────────╯
+value error: `<Box>` can't draw 100003 lines that are 9998 wide
 value error: a tree can't be more than 100 levels deep
 
 === a-misspelled-option
-import { box } from "ghost:terminal";
-box("x", { colour: "red" });
+import { Box } from "ghost:terminal";
+<Box colour="red">x</Box>;
 --- err
-argument error: `box()` has no option `colour`
- --> main.gs:2:1
+argument error: `<Box>` has no attribute `colour`
+ --> main.gs:2:6
   |
-2 | box("x", { colour: "red" });
-  | ^^^
+2 | <Box colour="red">x</Box>;
+  |      ^^^^^^
   |
   = help: did you mean `color`?
 
@@ -586,18 +587,18 @@ value error: there is no color "purpel"
   = help: did you mean "purple"?
 
 === a-list-that-changes-while-it-is-drawn
-import { bullets, column, table, tree } from "ghost:terminal";
+import { Column, bullets, tree, table } from "ghost:terminal";
 const list = [];
 class Eats { toString() { while (list.length() > 0) { list.pop(); } return "eaten" + "!".repeat(3); } }
 function fill() { list.push(new Eats()); list.push("b" + "c"); list.push(["d" + "e"]); return list; }
-console.log(column(fill()));
+console.log(<Column>{fill()}</Column>);
 console.log(bullets(fill()));
 console.log(tree(fill()));
 console.log(table([fill(), ["x"]]));
 --- out
 eaten!!!
 bc
-["de"]
+de
 • eaten!!!
 eaten!!!
 bc
@@ -673,15 +674,15 @@ argument error: `style()` expects `border.top` to be one character that is as wi
 value error: `style()` expects `padding` to be a whole number, a list of two as in `[1, 2]`, or a map as in `{ left: 2 }`, got a list
 
 === one-thing-in-front-of-another
-import { overlay } from "ghost:terminal";
+import { Overlay } from "ghost:terminal";
 function t(f) { try { console.log(f()); } catch (e) { console.log(`${e.kind}: ${e.message}`); } }
 const show = (text) => text.split("\n").map((line) => `|${line}|`).join("\n");
-t(() => show(overlay("aaaaa\nbbbbb\nccccc", "XX")));
-t(() => show(overlay("猫猫猫", "X", { column: 1 })));
-t(() => show(overlay("猫猫猫", "X", { column: 2 })));
-t(() => show(overlay("ab", "X\nYYY", { column: 4, row: 2 })));
-t(() => show(overlay("", "X")));
-t(() => show(overlay("abc", "")));
+t(() => show(<Overlay>{["aaaaa\nbbbbb\nccccc", "XX"]}</Overlay>));
+t(() => show(<Overlay column={1}>{["猫猫猫", "X"]}</Overlay>));
+t(() => show(<Overlay column={2}>{["猫猫猫", "X"]}</Overlay>));
+t(() => show(<Overlay column={4} row={2}>{["ab", "X\nYYY"]}</Overlay>));
+t(() => show(<Overlay>{["", "X"]}</Overlay>));
+t(() => show(<Overlay>{["abc", ""]}</Overlay>));
 --- out
 |aaaaa|
 |bXXbb|
@@ -864,10 +865,10 @@ VIII. item 8
 value error `bullets()` expects `numbered` to be a boolean or "roman", got "greek"
 
 === colours-with-numbers-and-angles
-import { box, colors, gradient, isDark, notify, style } from "ghost:terminal";
+import { Box, style, notify, colors, gradient, isDark } from "ghost:terminal";
 console.log(style({ color: 0, background: 255, blink: true, cursor: "bar" })("letters"));
 console.log(gradient("ab\ncd", ["red", "blue"], { angle: 45 }), colors, isDark, notify("done"));
-console.log(box("a", { borderColor: ["red", "blue"], borderTurn: 0.5 }));
+console.log(<Box borderColor={["red", "blue"]} borderTurn={0.5}>a</Box>);
 for (let options in [{ color: 256 }, { color: -1 }, { color: 1.5 }, { cursor: "circle" }, { border: "rounded", borderColor: ["red"] }, { borderTurn: "a" }]) {
     try { style(options); } catch (error) { console.log(error.kind, error.message); }
 }

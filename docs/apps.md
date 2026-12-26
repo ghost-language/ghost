@@ -134,9 +134,9 @@ An app is a class that extends `App`. It keeps what it knows in its fields, and 
 what that looks like:
 
 ```ghost
-import { App, box, column, run, simulate, style } from "ghost:terminal";
+import { App, Box, Text, run, simulate, style } from "ghost:terminal";
 
-const title = style({ color: "pink", bold: true });
+const Title = style({ color: "pink", bold: true });
 
 class Counter extends App {
     count = 0;
@@ -150,7 +150,13 @@ class Counter extends App {
     }
 
     view() {
-        return box(column([title("Counter"), `${this.count} so far`, "q to end"]));
+        return (
+            <Box>
+                <Title>Counter</Title>
+                {this.count} so far
+                <Text dim>q to end</Text>
+            </Box>
+        );
     }
 }
 
@@ -252,12 +258,12 @@ input and then run an app about it. `examples/terminal/apps/pipe.gs` does that.
 
 ### Apps in apps
 
-An app is a value like any other, so one can be a part of another. It draws the part where it
-wants it and gives it the keys it should have. `TextField` is a line that can be edited, and
+An app is a value like any other, so one can be a part of another. That puts it where it wants it,
+in `{` and `}`, and gives it the keys it should have. `TextField` is a line that can be edited, and
 [Parts of apps](parts.md) has all the others, such as lists, tables, tabs and spinners:
 
 ```ghost
-import { App, column, simulate, TextField } from "ghost:terminal";
+import { App, Column, TextField, simulate } from "ghost:terminal";
 
 class Notes extends App {
     field = new TextField({ placeholder: "a note" });
@@ -273,7 +279,12 @@ class Notes extends App {
     }
 
     view() {
-        return column([...this.notes, `> ${this.field.view()}`]);
+        return (
+            <Column>
+                {this.notes}
+                {"> "}{this.field}
+            </Column>
+        );
     }
 }
 

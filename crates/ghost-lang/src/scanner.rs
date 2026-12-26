@@ -16,12 +16,29 @@ pub struct Scanner<'a> {
     at: usize,
     start: usize,
     faults: Vec<Fault>,
-    /// One entry for each `${` still open, innermost last, counting the braces
-    /// opened inside it. Only a `}` seen at zero ends the interpolation, however
-    /// many maps and blocks it holds.
-    interpolations: Vec<usize>,
+    /// What is still open that decides how what follows is read, innermost last.
+    open: Vec<Open>,
+    /// Whether a value can end with the last token, so that a `<` after it compares.
+    after_value: bool,
+    /// Whether the last token was a `.` or `?.`, after which any word is a name.
+    after_dot: bool,
     /// For a program from before 1.0: where each `\u` begins that is no escape. None was then.
     pub(crate) older: Option<Vec<u32>>,
+}
+
+/// What the scanner is inside of.
+#[derive(Clone, Copy, PartialEq)]
+enum Open {
+    /// A `${` or a `{` in a tag, counting the braces opened inside it. Only a `}` seen at
+    /// zero ends it, however many maps and blocks it holds.
+    Template(usize),
+    Held(usize),
+    /// Between the `<` of a tag and its `>`, where its attributes are.
+    Tag,
+    /// Between the `</` that ends a tag and its `>`.
+    Closing,
+    /// Between the two, where text is text.
+    Children,
 }
 
 impl<'a> Scanner<'a> {
@@ -34,7 +51,9 @@ impl<'a> Scanner<'a> {
             at: 0,
             start: 0,
             faults: Vec::new(),
-            interpolations: Vec::new(),
+            open: Vec::new(),
+            after_value: false,
+            after_dot: false,
             older: None,
         }
     }
@@ -62,15 +81,161 @@ impl<'a> Scanner<'a> {
     /// Looks at what comes next and goes back to where it was.
     pub(crate) fn ahead<T>(&mut self, look: impl FnOnce(&mut Self) -> T) -> T {
         let (at, start, reported) = (self.at, self.start, self.faults.len());
-        let interpolations = self.interpolations.clone();
+        let (open, after_value, after_dot) = (self.open.clone(), self.after_value, self.after_dot);
         let found = look(self);
-        (self.at, self.start, self.interpolations) = (at, start, interpolations);
+        (self.at, self.start, self.open) = (at, start, open);
+        (self.after_value, self.after_dot) = (after_value, after_dot);
         self.faults.truncate(reported);
         found
     }
 
     /// The next token. At the end of the file it is `EndOfFile` every time.
     pub fn token(&mut self) -> Token {
+        use TokenKind::*;
+        let token = match self.open.last() {
+            Some(Open::Children) => self.child(),
+            Some(Open::Tag | Open::Closing) => self.in_tag(),
+            _ => self.plain(),
+        };
+        self.after_value = self.after_dot
+            || matches!(
+                token.kind,
+                Name | String
+                    | Number
+                    | TemplateEnd
+                    | RightParen
+                    | RightBracket
+                    | RightBrace
+                    | PlusPlus
+                    | MinusMinus
+                    | TagEnd
+                    | TagDone
+                    | True
+                    | False
+                    | Null
+                    | This
+                    | Super
+            );
+        self.after_dot = matches!(token.kind, Dot | QuestionDot);
+        token
+    }
+
+    /// Whether a `.` comes right after what was read last.
+    pub(crate) fn is_at_dot(&self) -> bool {
+        self.peek() == Some('.')
+    }
+
+    /// Whether the `<` that was just read begins a tag: only where a value can begin, and
+    /// with a name or the `>` of `<>` right after it. A block that ended on an earlier line
+    /// is no value.
+    fn begins_tag(&self) -> bool {
+        let before = self.text[..self.start].trim_end_matches([' ', '\t']);
+        let is_free =
+            !self.after_value || before.ends_with('\n') && before.trim_end().ends_with('}');
+        is_free && self.older.is_none() && self.peek().is_some_and(|c| c == '>' || begins_name(c))
+    }
+
+    /// What is between a tag and its end: text, another tag, a `{`, or the end itself.
+    fn child(&mut self) -> Token {
+        let rest = &self.text[self.at..];
+        let length = rest
+            .char_indices()
+            .find(|&(at, character)| match character {
+                '{' | '}' => true,
+                '<' => {
+                    let after = rest[at + 1..].chars().next();
+                    after.is_none_or(|c| matches!(c, '/' | '>') || begins_name(c))
+                }
+                _ => false,
+            })
+            .map_or(rest.len(), |(at, _)| at);
+        // What sets a line in belongs to the program, and not to the text.
+        let mut text = &rest[..length];
+        let trimmed = text.trim_start();
+        if text[..text.len() - trimmed.len()].contains('\n') {
+            self.at += text.len() - trimmed.len();
+            text = trimmed;
+        }
+        let trimmed = text.trim_end();
+        if text[trimmed.len()..].contains('\n') {
+            text = trimmed;
+        }
+        self.start = self.at;
+        if !text.is_empty() {
+            self.at += text.len();
+            if !text.contains('\n') {
+                return self.finish_with(TokenKind::TagText, text);
+            }
+            let last = text.lines().count() - 1;
+            let lines = text.lines().enumerate().map(|(index, line)| match index {
+                0 => line.trim_end(),
+                _ if index == last => line.trim_start(),
+                _ => line.trim(),
+            });
+            let lines: Vec<_> = lines.filter(|line| !line.is_empty()).collect();
+            return self.finish_with(TokenKind::TagText, &lines.join(" "));
+        }
+        self.at = self.text.len() - self.text[self.at..].trim_start().len();
+        self.start = self.at;
+        if self.take("{") {
+            self.open.push(Open::Held(0));
+            return self.finish(TokenKind::LeftBrace);
+        }
+        if self.take("}") {
+            self.report("a `}` has to be written `{\"}\"}` between tags");
+            return self.token();
+        }
+        if self.take("</") {
+            *self.open.last_mut().expect("the children are open") = Open::Closing;
+            return self.finish(TokenKind::TagClose);
+        }
+        if self.take("<") {
+            self.open.push(Open::Tag);
+            return self.finish(TokenKind::TagStart);
+        }
+        self.finish(TokenKind::EndOfFile)
+    }
+
+    /// A token between the `<` or `</` of a tag and its `>`.
+    fn in_tag(&mut self) -> Token {
+        self.skip_blanks();
+        self.start = self.at;
+        let rest = &self.text[self.at..];
+        if self.take("/>") {
+            self.open.pop();
+            return self.finish(TokenKind::TagDone);
+        }
+        if self.take(">") {
+            if self.open.pop() == Some(Open::Tag) {
+                self.open.push(Open::Children);
+            }
+            return self.finish(TokenKind::TagEnd);
+        }
+        if self.take("{") {
+            self.open.push(Open::Held(0));
+            return self.finish(TokenKind::LeftBrace);
+        }
+        if rest.starts_with(begins_name) {
+            // Any word will do, and the names of a page have more in them.
+            let is_part = |c| continues_name(c) || matches!(c, '-' | ':');
+            let length = rest.find(|c| !is_part(c)).unwrap_or(rest.len());
+            self.at += length;
+            return self.finish_with(TokenKind::Name, &rest[..length]);
+        }
+        if self.take("=") {
+            return self.finish(TokenKind::Equal);
+        }
+        // Another tag can only begin here because this one was never finished.
+        if self.take("</") {
+            self.open.pop();
+            self.open.push(Open::Closing);
+            return self.finish(TokenKind::TagClose);
+        }
+        self.plain()
+    }
+
+    /// A token where no tag is open.
+    fn plain(&mut self) -> Token {
         use TokenKind::*;
 
         loop {
@@ -86,21 +251,25 @@ impl<'a> Scanner<'a> {
                 '[' => LeftBracket,
                 ']' => RightBracket,
                 '{' => {
-                    if let Some(open) = self.interpolations.last_mut() {
+                    if let Some(Open::Template(open) | Open::Held(open)) = self.open.last_mut() {
                         *open += 1;
                     }
                     LeftBrace
                 }
-                '}' => match self.interpolations.last_mut() {
-                    Some(0) => {
-                        self.interpolations.pop();
+                '}' => match self.open.last_mut() {
+                    Some(Open::Template(0)) => {
+                        self.open.pop();
                         return self.template();
                     }
-                    Some(open) => {
+                    Some(Open::Held(0)) => {
+                        self.open.pop();
+                        RightBrace
+                    }
+                    Some(Open::Template(open) | Open::Held(open)) => {
                         *open -= 1;
                         RightBrace
                     }
-                    None => RightBrace,
+                    _ => RightBrace,
                 },
                 ',' => Comma,
                 ';' => Semicolon,
@@ -129,6 +298,10 @@ impl<'a> Scanner<'a> {
                 '=' if self.take("=") => EqualEqual,
                 '=' if self.take(">") => Arrow,
                 '=' => Equal,
+                '<' if self.begins_tag() => {
+                    self.open.push(Open::Tag);
+                    TagStart
+                }
                 '<' if self.take("=") => LessEqual,
                 '<' => Less,
                 '>' if self.take("=") => GreaterEqual,
@@ -218,7 +391,7 @@ impl<'a> Scanner<'a> {
                 }
                 Some('`') => break,
                 Some('$') if self.take("{") => {
-                    self.interpolations.push(0);
+                    self.open.push(Open::Template(0));
                     return self.finish_with(TokenKind::TemplateText, &value);
                 }
                 Some('\\') => self.escape(&mut value, &['`', '$']),
@@ -367,6 +540,10 @@ impl<'a> Scanner<'a> {
         }
         found
     }
+}
+
+fn begins_name(character: char) -> bool {
+    character == '_' || character.is_alphabetic()
 }
 
 /// Letters, digits and underscores. Outside ASCII the rule is loose on purpose:

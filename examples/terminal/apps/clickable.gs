@@ -1,5 +1,5 @@
 // Windows that come where one clicks, can be dragged around, and go when their button is pressed.
-import { App, box, isDark, overlay, run, style } from "ghost:terminal";
+import { App, Box, Column, Overlay, isDark, run, style } from "ghost:terminal";
 import "ghost:terminal";
 import "ghost:math";
 import "ghost:random";
@@ -8,12 +8,11 @@ import { adjectives, nouns } from "../data/words";
 const [wide, high] = [36, 8];
 // Where the button is in a window.
 const corner = { column: wide - 18, row: high - 3 };
-const text = style({ color: "#e7e1cc" });
-const special = style({ color: if (isDark) { "#73f59f"; } else { "#43bf6d"; } });
-const button = style({ padding: [0, 3], color: "#fff7db", background: "#6124df" });
-const hotButton = style({ padding: [0, 3], color: "#fff7db", background: "#ff5f87" });
+const Text = style({ color: "#e7e1cc" });
+const Special = style({ color: if (isDark) { "#73f59f"; } else { "#43bf6d"; } });
+const Button = style({ padding: [0, 3], color: "#fff7db" });
 const pattern = style({ color: 238 });
-const words = style({ color: 239, padding: [1, 2] });
+const Words = style({ color: 239, padding: [1, 2] });
 
 const any = (list) => list[random.integer(0, list.length() - 1)];
 const within = (number, most) => math.max(0, math.min(number, most));
@@ -42,13 +41,18 @@ class Window {
     }
 
     view() {
-        const window = box(`${special(this.word)} ${text("draws near. Command?")}`, {
-            width: wide,
-            height: high,
-            padding: [1, 3],
-            borderColor: if (this.isHot) { "#f25d94"; } else { "#874bfd"; },
-        });
-        return overlay(window, if (this.isButtonHot) { hotButton("Run Away"); } else { button("Run Away"); }, corner);
+        const window = (
+            <Box width={wide} height={high} padding={[1, 3]} borderColor={this.isHot ? "#f25d94" : "#874bfd"}>
+                <Special>{this.word}</Special> <Text>draws near. Command?</Text>
+            </Box>
+        );
+        const button = <Button background={this.isButtonHot ? "#ff5f87" : "#6124df"}>Run Away</Button>;
+        return (
+            <Overlay column={corner.column} row={corner.row}>
+                {window}
+                {button}
+            </Overlay>
+        );
     }
 }
 
@@ -97,8 +101,20 @@ class Desk extends App {
         const count = this.windows.length();
         const help = if (count == 0) { "Click to spawn."; } else { `Drag to move. Click to spawn more than ${count}.`; };
         let picture = pattern((0..<terminal.height).map(() => "/".repeat(terminal.width)).join("\n"));
-        picture = overlay(picture, words(`${help}\n\nPress q to quit.`), { column: 0, row: 0 });
-        for (let window in this.windows) { picture = overlay(picture, window.view(), { column: window.x, row: window.y }); }
+        picture = (
+            <Overlay column={0} row={0}>
+                {picture}
+                <Words>
+                    <Column gap={1}>
+                        {help}
+                        Press q to quit.
+                    </Column>
+                </Words>
+            </Overlay>
+        );
+        for (let window in this.windows) {
+            picture = <Overlay column={window.x} row={window.y}>{picture}{window.view()}</Overlay>;
+        }
         return picture;
     }
 }

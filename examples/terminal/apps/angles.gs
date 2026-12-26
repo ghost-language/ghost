@@ -1,5 +1,5 @@
 // Colours that cross a block, whose size and angle can be changed.
-import { App, box, gradient, run, style } from "ghost:terminal";
+import { App, Box, Column, Text, gradient, run, style } from "ghost:terminal";
 import "ghost:terminal";
 import "ghost:math";
 
@@ -10,8 +10,8 @@ const gradients = [
     ["#9370db", "#dda0dd", "#ffb6c1"],
     ["#9900ff", "#00fa68", "#ed5353"],
 ];
-const info = style({ color: "#888888" });
-const controls = style({ color: "#666666" });
+const Info = style({ color: "#888888" });
+const Controls = style({ color: "#666666" });
 
 class Angles extends App {
     wide = 20;
@@ -41,17 +41,19 @@ class Angles extends App {
 
     view() {
         const block = (0..<this.high).map(() => "█".repeat(this.wide)).join("\n");
-        const frame = box(gradient(block, this.colors, { angle: this.angle }), {
-            padding: 0,
-            borderColor: ["#ff388b", "#6b50ff", "#12c78f", "#6b50ff", "#eb4268"],
-        });
-        return [
-            style({ height: terminal.height - 4 })(frame),
-            "",
-            info(`Size: ${this.wide}x${this.high} | Angle: ${this.angle}° | Colors: ${this.colors.length()}`),
-            "",
-            controls(`Controls: a/d (angle) | ←→ (width) | ↑↓ (height) | 1-${gradients.length()} (color scheme) | mouse click`),
-        ].join("\n");
+        return (
+            <Column gap={1}>
+                <Text height={terminal.height - 4}>
+                    <Box padding={0} borderColor={["#ff388b", "#6b50ff", "#12c78f", "#6b50ff", "#eb4268"]}>
+                        {gradient(block, this.colors, { angle: this.angle })}
+                    </Box>
+                </Text>
+                <Info>Size: {this.wide}x{this.high} | Angle: {this.angle}° | Colors: {this.colors.length()}</Info>
+                <Controls>
+                    Controls: a/d (angle) | ←→ (width) | ↑↓ (height) | 1-{gradients.length()} (color scheme) | mouse click
+                </Controls>
+            </Column>
+        );
     }
 }
 

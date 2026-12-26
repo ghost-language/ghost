@@ -1,5 +1,5 @@
 // Colours that go from one to the next, along a line.
-import { column, gradient, isDark, style } from "ghost:terminal";
+import { Column, Row, gradient, isDark, style } from "ghost:terminal";
 
 const gradients = {
     "Sunset": ["#ff6b6b", "#ffb74d", "#ffdfba"],
@@ -9,11 +9,17 @@ const gradients = {
     "Fire": ["#ff0000", "#ffa500", "#ffff00"],
 };
 
-const title = style({ bold: true, color: if (isDark) { "#e2e8f0"; } else { "#2d3748"; } });
-const name = style({ width: 14, color: if (isDark) { "#cbd5e0"; } else { "#4a5568"; } });
+const Title = style({ bold: true, color: if (isDark) { "#e2e8f0"; } else { "#2d3748"; } });
+const Name = style({ width: 14, color: if (isDark) { "#cbd5e0"; } else { "#4a5568"; } });
 
-const lines = [title("Color Gradient Examples") + "\n"];
-for (let called, colors in gradients) {
-    lines.push(name(called) + gradient("█".repeat(50), colors) + "\n");
-}
-console.log(column(lines));
+console.log(
+    <Column gap={1}>
+        <Title>Color Gradient Examples</Title>
+        {gradients.entries().map(([name, colors]) => (
+            <Row>
+                <Name>{name}</Name>
+                {gradient("█".repeat(50), colors)}
+            </Row>
+        ))}
+    </Column>
+);

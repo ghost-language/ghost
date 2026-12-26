@@ -259,6 +259,8 @@ pub struct Fault {
     /// Whether it stands for an error that the machine keeps for it.
     pub(crate) is_thrown: bool,
     pub(crate) clues: Vec<Clue>,
+    /// The option it is about, which has a place of its own if it was given in a tag.
+    pub(crate) option: Option<String>,
     /// How far into its next turn a recursion being folded up is.
     turn: usize,
 }
@@ -282,6 +284,7 @@ impl Fault {
             cause: None,
             is_final: false,
             is_thrown: false,
+            option: None,
             clues: Vec::new(),
             turn: 0,
         }

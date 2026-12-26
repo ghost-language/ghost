@@ -1,5 +1,5 @@
 // As many editors beside each other as one wants.
-import { App, TextArea, box, keyHelp, row, run } from "ghost:terminal";
+import { App, Box, Column, Row, TextArea, keyHelp, run } from "ghost:terminal";
 import "ghost:terminal";
 import "ghost:math";
 
@@ -37,11 +37,17 @@ class Editors extends App {
     }
 
     view() {
-        const all = this.editors.map((editor, place) => {
-            return box(editor.view(), { borderColor: if (place == this.at) { 57; } else { 236; } });
-        });
         const help = { tab: "next", "shift+tab": "prev", "ctrl+n": "add an editor", "ctrl+w": "remove an editor", esc: "quit" };
-        return `${row(all)}\n\n${keyHelp(help)}`;
+        return (
+            <Column gap={1}>
+                <Row>
+                    {this.editors.map((editor, place) => (
+                        <Box borderColor={place == this.at ? 57 : 236}>{editor}</Box>
+                    ))}
+                </Row>
+                {keyHelp(help)}
+            </Column>
+        );
     }
 }
 

@@ -46,6 +46,7 @@ curl -fsSL https://github.com/ghost-language/ghost/raw/HEAD/install.sh | GHOST_V
 `ghost test` runs tests: see [Testing](docs/testing.md).
 Parameters, fields and results can have types: see [Types](docs/types.md).
 `async` functions wait while others go on: see [Waiting](docs/waiting.md).
+Layouts and pages are written as tags: see [Tags](docs/tags.md).
 Programs draw boxes, tables and more: see [In the terminal](docs/terminal.md).
 They ask questions and fill the whole screen: see [Questions and apps](docs/apps.md) and
 [Parts of apps](docs/parts.md).

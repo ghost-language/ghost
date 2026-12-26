@@ -3,23 +3,29 @@
 `ghost:terminal` makes what a program prints nice to look at.
 
 ```ghost
-import { box, column, style } from "ghost:terminal";
+import { Box, style } from "ghost:terminal";
 
-const title = style({ color: "pink", bold: true });
+const Title = style({ color: "pink", bold: true });
 
-console.log(box(column([title("Saved"), "3 files, 12 kB"])));
+console.log(
+    <Box>
+        <Title>Saved</Title>
+        3 files, 12 kB
+    </Box>
+);
 // ╭────────────────╮
 // │ Saved          │
 // │ 3 files, 12 kB │
 // ╰────────────────╯
 ```
 
-Everything in it answers a string, which may have several lines. So a box can be printed, go
-into another box, or be kept for later. Nothing is drawn until it is printed.
+A layout is made of [tags](tags.md). Each of them answers a string, which may have several lines,
+and so does everything else here. So a box can be printed, go into another box, or be kept for
+later. Nothing is drawn until it is printed.
 
 ## Styles
 
-`style()` answers a function that gives a text its look:
+`style()` answers a function that gives a text its look. It can be called, or used as a tag:
 
 ```ghost
 import { style } from "ghost:terminal";
@@ -29,6 +35,15 @@ const bad = style({ color: "brightWhite", background: "red", bold: true });
 
 console.log(good("12 passed"), bad(" 1 failed "));
 // 12 passed  1 failed
+```
+
+For a look that is needed once, there is `<Text>`, whose attributes are the same options:
+
+```ghost
+import { Text } from "ghost:terminal";
+
+console.log(<Text color="green" bold>12 passed</Text>);
+// 12 passed
 ```
 
 | Option | |
@@ -111,12 +126,18 @@ Text that is too wide goes on in the next line. Nothing is ever wider than the t
 The options are a map like any other. So a definition has a name, and another can begin with it:
 
 ```ghost
-import { row, style } from "ghost:terminal";
+import { Row, style } from "ghost:terminal";
 
 const button = { padding: [0, 3], color: "white", background: "gray" };
-const chosen = { ...button, background: "magenta", underline: true };
+const Button = style(button);
+const Chosen = style({ ...button, background: "magenta", underline: true });
 
-console.log(row([style(chosen)("Yes"), style(button)("Maybe")], { gap: 2 }));
+console.log(
+    <Row gap={2}>
+        <Chosen>Yes</Chosen>
+        <Button>Maybe</Button>
+    </Row>
+);
 //    Yes        Maybe
 ```
 
@@ -124,12 +145,12 @@ A border of your own is a map with a character for each side. A side that is lef
 drawn. `borders` has the characters of the others, to begin with:
 
 ```ghost
-import { borders, row, style } from "ghost:terminal";
+import { Row, borders, style } from "ghost:terminal";
 
 const heading = style({ border: { bottom: "─" } });
 const note = style({ border: { left: "┃" }, padding: { left: 1 } });
-const closed = style({ border: { ...borders.rounded, bottomLeft: "┴", bottomRight: "┴" }, padding: [0, 1] });
-const open = style({ border: { ...borders.rounded, bottom: " ", bottomLeft: "┘", bottomRight: "└" }, padding: [0, 1] });
+const Closed = style({ border: { ...borders.rounded, bottomLeft: "┴", bottomRight: "┴" }, padding: [0, 1] });
+const Open = style({ border: { ...borders.rounded, bottom: " ", bottomLeft: "┘", bottomRight: "└" }, padding: [0, 1] });
 
 console.log(heading("Fruits to try"));
 // Fruits to try
@@ -137,7 +158,7 @@ console.log(heading("Fruits to try"));
 console.log(note("Yuzu\nCitron"));
 // ┃ Yuzu
 // ┃ Citron
-console.log(row([open("One"), closed("Two"), closed("Three")]));
+console.log(<Row><Open>One</Open><Closed>Two</Closed><Closed>Three</Closed></Row>);
 // ╭─────╮╭─────╮╭───────╮
 // │ One ││ Two ││ Three │
 // ┘     └┴─────┴┴───────┴
@@ -145,15 +166,18 @@ console.log(row([open("One"), closed("Two"), closed("Three")]));
 
 The corners are `topLeft`, `topRight`, `bottomLeft` and `bottomRight`.
 
-`overlay()` puts something in front of something else, in the middle if nothing is said. `align`
-and `vertical` move it to a side, and `column` and `row` to a place that is counted from 0:
+`<Overlay>` puts everything in it in front of the first thing in it, in the middle if nothing is said.
+`align` and `vertical` move it to a side, and `column` and `row` to a place that is counted from 0:
 
 ```ghost
-import { box, overlay, style } from "ghost:terminal";
+import { Box, Overlay, Text } from "ghost:terminal";
 
-const sea = style({ width: 30, height: 5, fill: "~ " })("");
-
-console.log(overlay(sea, box("Land!")));
+console.log(
+    <Overlay>
+        <Text width={30} height={5} fill="~ " />
+        <Box>Land!</Box>
+    </Overlay>
+);
 // ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
 // ~ ~ ~ ~ ~ ╭───────╮ ~ ~ ~ ~ ~
 // ~ ~ ~ ~ ~ │ Land! │ ~ ~ ~ ~ ~
@@ -165,12 +189,12 @@ console.log(overlay(sea, box("Land!")));
 
 ## Boxes
 
-`box()` is the short way to put a line around something:
+`<Box>` is the short way to put a line around something:
 
 ```ghost
-import { box } from "ghost:terminal";
+import { Box } from "ghost:terminal";
 
-console.log(box("Ghost 1.0 is out!", { title: "News", padding: 1, border: "double" }));
+console.log(<Box title="News" padding={1} border="double">Ghost 1.0 is out!</Box>);
 // ╔═ News ══════════════╗
 // ║                     ║
 // ║  Ghost 1.0 is out!  ║
@@ -178,24 +202,33 @@ console.log(box("Ghost 1.0 is out!", { title: "News", padding: 1, border: "doubl
 // ╚═════════════════════╝
 ```
 
-It takes the options of a style. If nothing is said, the border is `"rounded"` and the padding
+Its attributes are the options of a style. If nothing is said, the border is `"rounded"` and the padding
 `[0, 1]`.
 
 ## Rows and columns
 
-`row()` puts things beside each other and `column()` below each other:
+`<Row>` puts things beside each other and `<Column>` below each other:
 
 ```ghost
-import { box, column, row } from "ghost:terminal";
+import { Box, Column, Row } from "ghost:terminal";
 
+const stats = { hits: 12, misses: 3, accuracy: "80%" };
 const isLate = false;
 
-const stats = row([box("12\nhits"), box("3\nmisses"), box("80%\naccuracy")], { gap: 1 });
-console.log(column([
-    "Your game",
-    stats,
-    isLate ? "Time for bed." : null,
-], { align: "center" }));
+console.log(
+    <Column align="center">
+        Your game
+        <Row gap={1}>
+            {stats.keys().map(name => (
+                <Box>
+                    {stats[name]}
+                    {name}
+                </Box>
+            ))}
+        </Row>
+        {if (isLate) { "Time for bed." }}
+    </Column>
+);
 //            Your game
 // ╭──────╮ ╭────────╮ ╭──────────╮
 // │ 12   │ │ 3      │ │ 80%      │
@@ -203,9 +236,12 @@ console.log(column([
 // ╰──────╯ ╰────────╯ ╰──────────╯
 ```
 
-`null` is left out, so a part can be there or not. `gap` is how much room there is between
-the parts. `align` is `"top"`, `"center"` or `"bottom"` in a row, and `"left"`, `"center"` or
+`null` is left out, so a part can be there or not. The items of a list are parts by themselves. `gap` is
+how much room there is between the parts. `align` is `"top"`, `"center"` or `"bottom"` in a row, and `"left"`, `"center"` or
 `"right"` in a column.
+
+Text and what touches it are one part, however they are written: `{count} so far` is one line, and
+`<Good>12</Good> passed` too. What is on a line of its own in the program is a part of its own.
 
 ## Tables
 

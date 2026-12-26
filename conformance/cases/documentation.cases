@@ -2406,6 +2406,16 @@ console.log(loudness, theme); // 8 dark
 8 dark
 
 === short-forms-page-15
+let [first, ...others] = [3, 5, 8];
+let { name, ...rest } = { name: "Ada", score: 40, lives: 3 };
+
+console.log(first, others); // 3 [5, 8]
+console.log(name, rest);    // Ada {score: 40, lives: 3}
+--- out
+3 [5, 8]
+Ada {score: 40, lives: 3}
+
+=== short-forms-page-16
 function button({ text, width = 80, color = "blue" }) {
     return `${text}: ${width} wide, ${color}`;
 }
@@ -2416,7 +2426,7 @@ console.log(button({ width: 120, text: "Quit" })); // Quit: 120 wide, blue
 Play: 80 wide, blue
 Quit: 120 wide, blue
 
-=== short-forms-page-16
+=== short-forms-page-17
 let players = [{ name: "Ada", score: 40 }, { name: "Bo", score: 12 }];
 
 console.log(players.map(({ name }) => name)); // ["Ada", "Bo"]
@@ -2431,14 +2441,14 @@ for (let { name, score } in players) {
 Ada 40
 Bo 12
 
-=== short-forms-page-17
+=== short-forms-page-18
 console.log(1_000_000);    // 1000000
 console.log(0xff, 0b1101); // 255 13
 --- out
 1000000
 255 13
 
-=== short-forms-page-18
+=== short-forms-page-19
 let names = ["Ada", "Bo"];
 
 for (let i in 0..<names.length()) {
@@ -2941,11 +2951,16 @@ open null
 true
 
 === terminal-page-1
-import { box, column, style } from "ghost:terminal";
+import { Box, style } from "ghost:terminal";
 
-const title = style({ color: "pink", bold: true });
+const Title = style({ color: "pink", bold: true });
 
-console.log(box(column([title("Saved"), "3 files, 12 kB"])));
+console.log(
+    <Box>
+        <Title>Saved</Title>
+        3 files, 12 kB
+    </Box>
+);
 // ╭────────────────╮
 // │ Saved          │
 // │ 3 files, 12 kB │
@@ -2968,6 +2983,14 @@ console.log(good("12 passed"), bad(" 1 failed "));
 12 passed  1 failed 
 
 === terminal-page-3
+import { Text } from "ghost:terminal";
+
+console.log(<Text color="green" bold>12 passed</Text>);
+// 12 passed
+--- out
+12 passed
+
+=== terminal-page-4
 import { blend, gradient } from "ghost:terminal";
 
 console.log(gradient("G H O S T", ["pink", "purple", "teal"]));
@@ -2978,7 +3001,7 @@ console.log(blend(["#ff7eb6", "#7d56f4"], 4));
 G H O S T
 ["#ff7eb6", "#d277cd", "#a76ae2", "#7d56f4"]
 
-=== terminal-page-4
+=== terminal-page-5
 import { isDark, style } from "ghost:terminal";
 
 const quiet = style({ color: if (isDark) { "#a0aec0"; } else { "#4a5568"; } });
@@ -2987,7 +3010,7 @@ console.log(quiet("Nothing has changed."));
 --- out
 Nothing has changed.
 
-=== terminal-page-5
+=== terminal-page-6
 import { style } from "ghost:terminal";
 
 const card = style({ border: "rounded", padding: [1, 3], width: 24, align: "center" });
@@ -3005,24 +3028,30 @@ console.log(card("Are you sure?"));
 │                      │
 ╰──────────────────────╯
 
-=== terminal-page-6
-import { row, style } from "ghost:terminal";
+=== terminal-page-7
+import { Row, style } from "ghost:terminal";
 
 const button = { padding: [0, 3], color: "white", background: "gray" };
-const chosen = { ...button, background: "magenta", underline: true };
+const Button = style(button);
+const Chosen = style({ ...button, background: "magenta", underline: true });
 
-console.log(row([style(chosen)("Yes"), style(button)("Maybe")], { gap: 2 }));
+console.log(
+    <Row gap={2}>
+        <Chosen>Yes</Chosen>
+        <Button>Maybe</Button>
+    </Row>
+);
 //    Yes        Maybe
 --- out
    Yes        Maybe   
 
-=== terminal-page-7
-import { borders, row, style } from "ghost:terminal";
+=== terminal-page-8
+import { Row, borders, style } from "ghost:terminal";
 
 const heading = style({ border: { bottom: "─" } });
 const note = style({ border: { left: "┃" }, padding: { left: 1 } });
-const closed = style({ border: { ...borders.rounded, bottomLeft: "┴", bottomRight: "┴" }, padding: [0, 1] });
-const open = style({ border: { ...borders.rounded, bottom: " ", bottomLeft: "┘", bottomRight: "└" }, padding: [0, 1] });
+const Closed = style({ border: { ...borders.rounded, bottomLeft: "┴", bottomRight: "┴" }, padding: [0, 1] });
+const Open = style({ border: { ...borders.rounded, bottom: " ", bottomLeft: "┘", bottomRight: "└" }, padding: [0, 1] });
 
 console.log(heading("Fruits to try"));
 // Fruits to try
@@ -3030,7 +3059,7 @@ console.log(heading("Fruits to try"));
 console.log(note("Yuzu\nCitron"));
 // ┃ Yuzu
 // ┃ Citron
-console.log(row([open("One"), closed("Two"), closed("Three")]));
+console.log(<Row><Open>One</Open><Closed>Two</Closed><Closed>Three</Closed></Row>);
 // ╭─────╮╭─────╮╭───────╮
 // │ One ││ Two ││ Three │
 // ┘     └┴─────┴┴───────┴
@@ -3043,12 +3072,15 @@ Fruits to try
 │ One ││ Two ││ Three │
 ┘     └┴─────┴┴───────┴
 
-=== terminal-page-8
-import { box, overlay, style } from "ghost:terminal";
+=== terminal-page-9
+import { Box, Overlay, Text } from "ghost:terminal";
 
-const sea = style({ width: 30, height: 5, fill: "~ " })("");
-
-console.log(overlay(sea, box("Land!")));
+console.log(
+    <Overlay>
+        <Text width={30} height={5} fill="~ " />
+        <Box>Land!</Box>
+    </Overlay>
+);
 // ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
 // ~ ~ ~ ~ ~ ╭───────╮ ~ ~ ~ ~ ~
 // ~ ~ ~ ~ ~ │ Land! │ ~ ~ ~ ~ ~
@@ -3061,10 +3093,10 @@ console.log(overlay(sea, box("Land!")));
 ~ ~ ~ ~ ~ ╰───────╯ ~ ~ ~ ~ ~ 
 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ 
 
-=== terminal-page-9
-import { box } from "ghost:terminal";
+=== terminal-page-10
+import { Box } from "ghost:terminal";
 
-console.log(box("Ghost 1.0 is out!", { title: "News", padding: 1, border: "double" }));
+console.log(<Box title="News" padding={1} border="double">Ghost 1.0 is out!</Box>);
 // ╔═ News ══════════════╗
 // ║                     ║
 // ║  Ghost 1.0 is out!  ║
@@ -3077,17 +3109,26 @@ console.log(box("Ghost 1.0 is out!", { title: "News", padding: 1, border: "doubl
 ║                     ║
 ╚═════════════════════╝
 
-=== terminal-page-10
-import { box, column, row } from "ghost:terminal";
+=== terminal-page-11
+import { Box, Column, Row } from "ghost:terminal";
 
+const stats = { hits: 12, misses: 3, accuracy: "80%" };
 const isLate = false;
 
-const stats = row([box("12\nhits"), box("3\nmisses"), box("80%\naccuracy")], { gap: 1 });
-console.log(column([
-    "Your game",
-    stats,
-    isLate ? "Time for bed." : null,
-], { align: "center" }));
+console.log(
+    <Column align="center">
+        Your game
+        <Row gap={1}>
+            {stats.keys().map(name => (
+                <Box>
+                    {stats[name]}
+                    {name}
+                </Box>
+            ))}
+        </Row>
+        {if (isLate) { "Time for bed." }}
+    </Column>
+);
 //            Your game
 // ╭──────╮ ╭────────╮ ╭──────────╮
 // │ 12   │ │ 3      │ │ 80%      │
@@ -3100,7 +3141,7 @@ console.log(column([
 │ hits │ │ misses │ │ accuracy │
 ╰──────╯ ╰────────╯ ╰──────────╯
 
-=== terminal-page-11
+=== terminal-page-12
 import { table } from "ghost:terminal";
 
 const towers = [
@@ -3136,7 +3177,7 @@ Arrow    100
 Frost    250
 Bank     400
 
-=== terminal-page-12
+=== terminal-page-13
 import { table } from "ghost:terminal";
 
 const stock = [["Yuzu", 12], ["Citron", 0], ["Pomelo", 3]];
@@ -3164,7 +3205,7 @@ console.log(table(stock, {
 │ Pomelo │    3 │
 ╰────────┴──────╯
 
-=== terminal-page-13
+=== terminal-page-14
 import { bullets, tree } from "ghost:terminal";
 
 console.log(bullets(["flour", "eggs", ["two large ones", "or three small ones"], "milk"]));
@@ -3202,7 +3243,7 @@ my-game
 │   ╰ frost.gs
 ╰ size: 2 MB
 
-=== terminal-page-14
+=== terminal-page-15
 import { bullets } from "ghost:terminal";
 
 const isDone = { Yuzu: true, Citron: false, Pomelo: true };
@@ -3216,7 +3257,7 @@ console.log(bullets(isDone.keys(), { marker: (name) => isDone[name] ? "✓" : " 
   Citron
 ✓ Pomelo
 
-=== terminal-page-15
+=== terminal-page-16
 import { tree } from "ghost:terminal";
 
 const marks = { item: "├── ", last: "└── ", down: "│   ", gap: "    " };
@@ -3232,7 +3273,7 @@ src
 └── towers
     └── arrow.gs
 
-=== terminal-page-16
+=== terminal-page-17
 import { pixels } from "ghost:terminal";
 
 const [o, x] = [null, "red"];
@@ -3249,7 +3290,7 @@ console.log(pixels([
 ░▒▒▒░
   ░  
 
-=== terminal-page-17
+=== terminal-page-18
 import { bars, meter, sparkline } from "ghost:terminal";
 
 console.log(bars({ tea: 12, coffee: 30, water: 7.5 }, { width: 30, color: "teal" }));
@@ -3269,7 +3310,7 @@ water  ████▊ 7.5
 This week: ▂▃▂▅█▆▁
 ████████░░░░░░░░░░░░░ 40%
 
-=== terminal-page-18
+=== terminal-page-19
 import { code, markdown } from "ghost:terminal";
 
 console.log(markdown("# Help\n\nType a **command**:\n\n- `run` starts it\n- `quit` ends it"));
@@ -3291,7 +3332,7 @@ Type a command:
 • quit ends it
 let answer = 42;
 
-=== terminal-page-19
+=== terminal-page-20
 import { measure, strip, style, truncate, wrap } from "ghost:terminal";
 
 const bold = style({ bold: true });
@@ -3312,7 +3353,7 @@ The quick
 brown fox
 true
 
-=== terminal-page-20
+=== terminal-page-21
 import "ghost:terminal";
 
 console.log("=".repeat(terminal.width / 2));
@@ -3407,9 +3448,9 @@ const saved = await spin("Saving", save);
 Saving
 
 === apps-page-6
-import { App, box, column, run, simulate, style } from "ghost:terminal";
+import { App, Box, Text, run, simulate, style } from "ghost:terminal";
 
-const title = style({ color: "pink", bold: true });
+const Title = style({ color: "pink", bold: true });
 
 class Counter extends App {
     count = 0;
@@ -3423,7 +3464,13 @@ class Counter extends App {
     }
 
     view() {
-        return box(column([title("Counter"), `${this.count} so far`, "q to end"]));
+        return (
+            <Box>
+                <Title>Counter</Title>
+                {this.count} so far
+                <Text dim>q to end</Text>
+            </Box>
+        );
     }
 }
 
@@ -3463,7 +3510,7 @@ async function build() { await run(new Build(), { title: "Building" }); }
 
 
 === apps-page-8
-import { App, column, simulate, TextField } from "ghost:terminal";
+import { App, Column, TextField, simulate } from "ghost:terminal";
 
 class Notes extends App {
     field = new TextField({ placeholder: "a note" });
@@ -3479,7 +3526,12 @@ class Notes extends App {
     }
 
     view() {
-        return column([...this.notes, `> ${this.field.view()}`]);
+        return (
+            <Column>
+                {this.notes}
+                {"> "}{this.field}
+            </Column>
+        );
     }
 }
 
@@ -3535,7 +3587,7 @@ test("somebody registers", async () => {
 
 
 === parts-page-1
-import { App, column, keyHelp, List, simulate } from "ghost:terminal";
+import { App, Column, List, keyHelp, simulate } from "ghost:terminal";
 
 class Menu extends App {
     private list = new List(["Play", "Options", "Quit"]);
@@ -3545,8 +3597,12 @@ class Menu extends App {
     }
 
     view() {
-        const help = keyHelp({ "↑/↓": "move", enter: "choose" });
-        return column([this.list.view(), help], { gap: 1 });
+        return (
+            <Column gap={1}>
+                {this.list}
+                {keyHelp({ "↑/↓": "move", enter: "choose" })}
+            </Column>
+        );
     }
 }
 
@@ -3637,11 +3693,11 @@ toledo
 Toledo
 
 === parts-page-5
-import { column, Pages } from "ghost:terminal";
+import { Column, Pages } from "ghost:terminal";
 
 const pages = new Pages(["Yuzu", "Citron", "Kumquat", "Pomelo", "Lime"], { size: 2 });
 pages.key("right");
-console.log(column([...pages.items, pages.view()]));
+console.log(<Column>{pages.items}{pages}</Column>);
 // Kumquat
 // Pomelo
 // ○ ● ○
@@ -3719,6 +3775,149 @@ console.log(keyHelp({ "↑/↓": "move", "ctrl+s": "save", q: "quit" }, { full: 
 ↑/↓     move
 ctrl+s  save
 q       quit
+
+=== tags-page-1
+import { Box, Row, Text } from "ghost:terminal";
+
+const player = { name: "Ada", lives: 3 };
+
+console.log(
+    <Row gap={1} align="center">
+        <Box title="Player">
+            <Text bold>{player.name}</Text>
+            {player.lives} lives
+        </Box>
+        is next.
+    </Row>
+);
+// ╭─ Player ─╮
+// │ Ada      │ is next.
+// │ 3 lives  │
+// ╰──────────╯
+--- out
+╭─ Player ─╮
+│ Ada      │ is next.
+│ 3 lives  │
+╰──────────╯
+
+=== tags-page-2
+function Card({ title, stars = 0, children }) {
+    return `[${title} ${"*".repeat(stars)}] ${children.join(" + ")}`;
+}
+
+console.log(<Card title="Frost" stars={3}>slows {"enemies"} down</Card>);
+// [Frost ***] slows enemies down
+
+console.log(Card({ title: "Frost", stars: 3, children: ["slows enemies down"] }));
+// [Frost ***] slows enemies down
+--- out
+[Frost ***] slows enemies down
+[Frost ***] slows enemies down
+
+=== tags-page-3
+import { Box } from "ghost:terminal";
+
+function Panel({ children, ...look }) {
+    return (
+        <Box border="double" {...look}>{children}</Box>
+    );
+}
+
+console.log(<Panel title="News">Ghost has tags.</Panel>);
+// ╔═ News ══════════╗
+// ║ Ghost has tags. ║
+// ╚═════════════════╝
+--- out
+╔═ News ══════════╗
+║ Ghost has tags. ║
+╚═════════════════╝
+
+=== tags-page-4
+import { Column } from "ghost:terminal";
+
+const towers = [
+    { name: "Arrow", cost: 100 },
+    { name: "Frost", cost: 250 },
+];
+const gold = 120;
+
+console.log(
+    <Column>
+        You have {gold} gold, and don't need more.
+        {if (gold < 200) { "Save up!" }}
+        {towers.map(tower => `${tower.name}: ${tower.cost}`)}
+    </Column>
+);
+// You have 120 gold, and don't need more.
+// Save up!
+// Arrow: 100
+// Frost: 250
+--- out
+You have 120 gold, and don't need more.
+Save up!
+Arrow: 100
+Frost: 250
+
+=== tags-page-5
+function rows(names) {
+    return names.map(name => (
+        <>
+            {name}
+            {name.length()}
+        </>
+    ));
+}
+
+console.log(rows(["Ada", "Casper"]));
+// [["Ada", 3], ["Casper", 6]]
+--- out
+[["Ada", 3], ["Casper", 6]]
+
+=== tags-page-6
+import { Row } from "ghost:terminal";
+
+function Score({ name, points }) {
+    return (
+        <Row gap={1}>
+            {name}
+            {points}
+        </Row>
+    );
+}
+
+console.log(<Score name="Ada" points={12} />);
+// Ada 12
+--- out
+Ada 12
+
+=== tags-page-7
+import { App, Column, List, simulate } from "ghost:terminal";
+
+class Menu extends App {
+    list = new List(["Play", "Quit"]);
+
+    key(key) { this.list.key(key); }
+
+    view() {
+        return (
+            <Column>
+                What now?
+                {this.list}
+            </Column>
+        );
+    }
+}
+
+const screen = simulate(new Menu());
+await screen.press("down");
+console.log(screen);
+// What now?
+//   Play
+// › Quit
+--- out
+What now?
+  Play
+› Quit
 
 === formatting-page-1
 let total = 0;
