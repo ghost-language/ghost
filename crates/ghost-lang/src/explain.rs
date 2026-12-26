@@ -302,7 +302,7 @@ impl<'a> Program<'a> {
                 Part::Object => Some(*object),
                 _ => argument(arguments),
             },
-            (ExprKind::Call { callee, arguments }, _) => {
+            (ExprKind::Call { callee, arguments, .. }, _) => {
                 let called = &self.tree[*callee];
                 let is_at = match called.kind {
                     ExprKind::Name(_) => called.span == at,
@@ -348,6 +348,7 @@ impl<'a> Program<'a> {
                 | ExprKind::String(_)
                 | ExprKind::Template { .. }
                 | ExprKind::List(_)
+                | ExprKind::Children { .. }
                 | ExprKind::Map(_)
                 | ExprKind::Function(_)
         )

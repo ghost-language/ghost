@@ -13,6 +13,8 @@ pub(crate) fn parts(sources: &Sources, source: SourceId) -> Vec<(Span, Role)> {
     let mut scanner = Scanner::new(sources, source, &mut names);
     let mut parts = Vec::new();
     let mut end = 0;
+    // Whether the name of a tag comes next.
+    let mut names_tag = false;
     // A name that is a word if another follows it, as in `private size`.
     let mut word = None;
     loop {
@@ -30,7 +32,15 @@ pub(crate) fn parts(sources: &Sources, source: SourceId) -> Vec<(Span, Role)> {
             return parts;
         }
         end = token.span.end;
-        let role = role(token.kind);
+        let is_dot = token.kind == TokenKind::Dot;
+        let role = if names_tag && token.kind == TokenKind::Name {
+            Role::Keyword
+        } else {
+            role(token.kind)
+        };
+        names_tag = matches!(token.kind, TokenKind::TagStart | TokenKind::TagClose)
+            || names_tag && scanner.is_at_dot()
+            || names_tag && is_dot;
         if role != Role::Normal {
             parts.push((token.span, role));
         }
@@ -59,10 +69,10 @@ fn role(kind: TokenKind) -> Role {
     use TokenKind::*;
     match kind {
         Name | Dot | QuestionDot | LeftBrace | RightBrace | LeftBracket | RightBracket
-        | LeftParen | RightParen => Role::Normal,
+        | LeftParen | RightParen | TagText => Role::Normal,
         String | TemplateText | TemplateEnd => Role::Text,
         Number | True | False | Null => Role::Constant,
-        Semicolon | Comma | Colon => Role::Dim,
+        Semicolon | Comma | Colon | TagStart | TagEnd | TagDone | TagClose => Role::Dim,
         _ => Role::Keyword,
     }
 }

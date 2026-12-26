@@ -167,6 +167,16 @@ let { volume: loudness, theme = "dark" } = settings;
 console.log(loudness, theme); // 8 dark
 ```
 
+`...` and a name at the end take what is left over, as a list or a map of its own:
+
+```ghost
+let [first, ...others] = [3, 5, 8];
+let { name, ...rest } = { name: "Ada", score: 40, lives: 3 };
+
+console.log(first, others); // 3 [5, 8]
+console.log(name, rest);    // Ada {score: 40, lives: 3}
+```
+
 A parameter can do the same. Whoever calls the function then says what each value is
 for, in any order, and leaves out what has a default:
 

@@ -526,3 +526,24 @@ fn an_app_goes_on_with_its_new_methods() {
     program.call("press");
     program.is("screen.text", "now 2");
 }
+
+#[test]
+fn a_tag_calls_what_its_function_is_now() {
+    let program = |takes: &str, gives: &str| {
+        format!(
+            "function Card({{ {takes} }}) {{ return {gives}; }}\nfunction show() {{ return (<Card title=\"a\" {{...{{ stars: 2 }}}}>b</Card>); }}\n"
+        )
+    };
+    let mut running = main_file(&program("title, children", "title"));
+    running.is("show()", "a");
+    running.is("show()", "a");
+    assert!(running.change("main.gs", &program("title, stars, children", "stars")).is_empty());
+    running.is("show()", "2");
+    assert!(
+        running.change("main.gs", &program("title, ...rest", "rest.keys().length()")).is_empty()
+    );
+    running.is("show()", "2");
+    running.change("main.gs", &program("stars, children", "stars"));
+    let fault = running.ghost.evaluate("prompt", "show()").unwrap_err();
+    assert_eq!(fault[0].message, "`<Card>` has no attribute `title`");
+}

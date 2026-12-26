@@ -20,7 +20,7 @@ mod list;
 mod map;
 mod math;
 mod number;
-mod options;
+pub(crate) mod options;
 mod os;
 mod path;
 pub(crate) mod pattern;

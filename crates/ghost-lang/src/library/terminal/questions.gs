@@ -1,6 +1,11 @@
 // What a question looks like while it is asked, and once it is answered.
 function asking(question, below) {
-    return column([`${accent("?")} ${strong(question)}`, below]);
+    return (
+        <Column>
+            {accent("?")} {strong(question)}
+            {below}
+        </Column>
+    );
 }
 
 function answered(question, answer) {
@@ -48,8 +53,13 @@ class Ask extends App {
             const text = this.field.text;
             return answered(this.question, if (this.field.secret) { "•".repeat(text.length()); } else { text; });
         }
-        const problem = if (this.problem != null) { "  " + wrong(this.problem); } else { null; };
-        return asking(this.question, column([`${accent("›")} ${this.field.view()}`, problem]));
+        return asking(
+            this.question,
+            <Column>
+                {accent("›")} {this.field}
+                {if (this.problem != null) { "  " + wrong(this.problem); }}
+            </Column>
+        );
     }
 }
 

@@ -1,5 +1,5 @@
 === an-app-in-a-test
-import { App, box, simulate } from "ghost:terminal";
+import { App, Box, simulate } from "ghost:terminal";
 class Counter extends App {
     count = 0;
     words = "";
@@ -12,7 +12,7 @@ class Counter extends App {
     }
     paste(text) { this.words += text; }
     mouse(event) { if (event.action == "press") { this.words += `${event.column},${event.row}`; } }
-    view() { return box(`${this.count} ${this.words}`); }
+    view() { return (<Box>{`${this.count} ${this.words}`}</Box>); }
 }
 const screen = simulate(new Counter());
 console.log(screen.text);
@@ -101,7 +101,7 @@ text true
 false saved
 
 === the-size-of-a-screen-in-a-test
-import { App, box, simulate } from "ghost:terminal";
+import { App, Box, simulate } from "ghost:terminal";
 import "ghost:terminal";
 class Wide extends App {
     size = null;
@@ -273,7 +273,7 @@ value error: there is no key called "entr"
   = help: did you mean "enter"?
 
 === options-of-apps-that-are-wrong
-import { App, simulate, TextField, ask, choose, confirm } from "ghost:terminal";
+import { App, TextField, simulate, ask, choose, confirm } from "ghost:terminal";
 class Hello extends App { view() { return "hello"; } }
 const tries = [
     () => simulate(new Hello(), { wide: 3 }),
@@ -518,7 +518,7 @@ argument error: `progress()` expects a list or a generator, got a number
   |                    ^^^^^^^^
 
 === a-text-field-in-an-app
-import { App, simulate, TextField, column } from "ghost:terminal";
+import { App, Column, TextField, simulate } from "ghost:terminal";
 class Notes extends App {
     field = new TextField({ placeholder: "a note" });
     notes = [];
@@ -531,7 +531,7 @@ class Notes extends App {
         }
     }
     paste(text) { this.field.paste(text); }
-    view() { return column([this.notes.join(", "), this.field.view()]); }
+    view() { return (<Column>{this.notes.join(", ")}{this.field.view()}</Column>); }
 }
 const screen = simulate(new Notes());
 await screen.type("one\n");

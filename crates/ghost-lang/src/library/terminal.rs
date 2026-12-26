@@ -26,13 +26,39 @@ use look::{BORDERS, Border, LINES, ROUNDED};
 use std::collections::{HashSet, VecDeque};
 use std::time::Instant;
 
+/// The attributes of `<Row>` and `<Column>`.
+const IN_LINE: [&str; 3] = ["align", "children", "gap"];
+
+/// The attributes of a function that tags call.
+pub(crate) fn attributes(name: &str) -> Option<Vec<&'static str>> {
+    match name {
+        "<Row>" | "<Column>" => Some(IN_LINE.to_vec()),
+        "<Box>" | "<Text>" => Some(look::known(true)),
+        "<Overlay>" => Some(look::IN_FRONT.to_vec()),
+        _ => None,
+    }
+}
+
 pub(super) const METHODS: Functions = &[
+    ("Box", "<Box>", Arity(1, 1), look::box_tag),
+    ("Column", "<Column>", Arity(1, 1), |machine, args| {
+        let options = Options::new(machine, args, 0, &IN_LINE)?;
+        let blocks = machine.children(args, &options)?;
+        let lines = below(machine, args, &options, blocks)?;
+        machine.draw(&lines)
+    }),
+    ("Overlay", "<Overlay>", Arity(1, 1), look::overlay_tag),
+    ("Row", "<Row>", Arity(1, 1), |machine, args| {
+        let options = Options::new(machine, args, 0, &IN_LINE)?;
+        let blocks = machine.children(args, &options)?;
+        let lines = beside(machine, args, &options, blocks)?;
+        machine.draw(&lines)
+    }),
+    ("Text", "<Text>", Arity(1, 1), look::text_tag),
     ("bars", "bars()", Arity(1, 2), chart::bars),
     ("blend", "blend()", Arity(2, 2), look::blend),
-    ("box", "box()", Arity(1, 2), look::boxed),
     ("bullets", "bullets()", Arity(1, 2), bullets),
     ("code", "code()", Arity(1, 1), code),
-    ("column", "column()", Arity(1, 2), column),
     ("gradient", "gradient()", Arity(2, 3), gradient),
     ("markdown", "markdown()", Arity(1, 2), markdown::markdown),
     ("measure", "measure()", Arity(1, 1), |machine, args| {
@@ -41,9 +67,7 @@ pub(super) const METHODS: Functions = &[
     }),
     ("meter", "meter()", Arity(1, 2), look::meter),
     ("notify", "notify()", Arity(1, 1), live::notify),
-    ("overlay", "overlay()", Arity(2, 3), look::overlay),
     ("pixels", "pixels()", Arity(1, 1), look::pixels),
-    ("row", "row()", Arity(1, 2), row),
     ("sparkline", "sparkline()", Arity(1, 1), chart::sparkline),
     ("strip", "strip()", Arity(1, 1), |machine, args| {
         let lines = machine.block(args, machine.argument(args, 0))?;
@@ -238,16 +262,34 @@ impl Machine {
         Ok(styled::read(&text))
     }
 
-    /// Each of a list as lines of text. Null is nothing at all, so that a part of a page
-    /// can be there or not.
-    fn blocks(&mut self, args: Args) -> Outcome<Vec<Vec<Line>>> {
-        let items = self.list(args, 0)?.snapshot();
+    fn blocks_of(&mut self, args: Args, items: Vec<Value>) -> Outcome<Vec<Vec<Line>>> {
         self.hold(items.clone());
         let mut blocks = Vec::new();
         for item in items {
             if !matches!(item, Value::Null) {
                 blocks.push(self.block(args, item)?);
             }
+        }
+        Ok(blocks)
+    }
+
+    /// What is in a tag. A list in it is a text with what touches that, and so stands on
+    /// one line.
+    fn children(&mut self, args: Args, options: &Options) -> Outcome<Vec<Vec<Line>>> {
+        let children = match options.get(self, "children") {
+            Some(Value::List(children)) => children.snapshot(),
+            child => child.into_iter().collect(),
+        };
+        let mut blocks = Vec::new();
+        for child in children {
+            blocks.push(match child {
+                Value::Null => continue,
+                Value::List(parts) => {
+                    let parts = self.blocks_of(args, parts.snapshot())?;
+                    beside_each_other(args, parts, 0, Side::Start)?
+                }
+                child => self.block(args, child)?,
+            });
         }
         Ok(blocks)
     }
@@ -351,12 +393,24 @@ const ACROSS: [(&str, Side); 3] =
 const DOWN: [(&str, Side); 3] =
     [("top", Side::Start), ("center", Side::Center), ("bottom", Side::End)];
 
-/// `row(blocks, options)`: blocks beside each other.
-fn row(machine: &mut Machine, args: Args) -> Outcome {
-    let options = Options::new(machine, args, 1, &["align", "gap"])?;
+/// Blocks beside each other, as some options say.
+fn beside(
+    machine: &mut Machine,
+    args: Args,
+    options: &Options,
+    blocks: Vec<Vec<Line>>,
+) -> Outcome<Vec<Line>> {
     let gap = options.number(machine, "gap", 0)?.unwrap_or(0);
     let align = options.choice(machine, "align", &DOWN)?.unwrap_or(Side::Start);
-    let blocks = machine.blocks(args)?;
+    beside_each_other(args, blocks, gap, align)
+}
+
+fn beside_each_other(
+    args: Args,
+    blocks: Vec<Vec<Line>>,
+    gap: usize,
+    align: Side,
+) -> Outcome<Vec<Line>> {
     let height = blocks.iter().map(Vec::len).max().unwrap_or(0);
     let width: usize = blocks.iter().map(|block| styled::widest(block) + gap).sum();
     check_size(args, height, width)?;
@@ -374,15 +428,18 @@ fn row(machine: &mut Machine, args: Args) -> Outcome {
         }
         start += wide + gap;
     }
-    machine.draw(&lines)
+    Ok(lines)
 }
 
-/// `column(blocks, options)`: blocks below each other.
-fn column(machine: &mut Machine, args: Args) -> Outcome {
-    let options = Options::new(machine, args, 1, &["align", "gap"])?;
+/// Blocks below each other, as some options say.
+fn below(
+    machine: &mut Machine,
+    args: Args,
+    options: &Options,
+    blocks: Vec<Vec<Line>>,
+) -> Outcome<Vec<Line>> {
     let gap = options.number(machine, "gap", 0)?.unwrap_or(0);
     let align = options.choice(machine, "align", &ACROSS)?.unwrap_or(Side::Start);
-    let blocks = machine.blocks(args)?;
     let width = blocks.iter().map(|block| styled::widest(block)).max().unwrap_or(0);
     let height: usize = blocks.iter().map(|block| block.len() + gap).sum();
     check_size(args, height, width.max(1))?;
@@ -400,7 +457,7 @@ fn column(machine: &mut Machine, args: Args) -> Outcome {
             lines.push(line);
         }
     }
-    machine.draw(&lines)
+    Ok(lines)
 }
 
 /// `bullets(items, options)`: a list for people. A list inside it belongs to the item

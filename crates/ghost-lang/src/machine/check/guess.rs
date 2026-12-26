@@ -240,7 +240,7 @@ impl<'a> Declared<'a> {
                     {
                         arguments
                     }
-                    ExprKind::Call { callee, arguments }
+                    ExprKind::Call { callee, arguments, .. }
                         if class.is_none()
                             && matches!(file.tree[*callee].kind, ExprKind::Name(own) if own == name) =>
                     {

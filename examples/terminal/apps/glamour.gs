@@ -1,8 +1,8 @@
 // Markdown in a window of its own.
-import { App, Viewport, box, markdown, run, style } from "ghost:terminal";
+import { App, Box, Column, Viewport, markdown, run, style } from "ghost:terminal";
 import { menu } from "../data/menu";
 
-const help = style({ color: 241 });
+const Help = style({ color: 241 });
 
 class Menu extends App {
     page = new Viewport(markdown(menu, { width: 72 }), { width: 74, height: 20 });
@@ -14,7 +14,14 @@ class Menu extends App {
         }
     }
 
-    view() { return box(this.page.view(), { borderColor: 62 }) + help("\n  ↑/↓: Navigate • q: Quit\n"); }
+    view() {
+        return (
+            <Column>
+                <Box borderColor={62}>{this.page}</Box>
+                <Help>{"  "}↑/↓: Navigate • q: Quit</Help>
+            </Column>
+        );
+    }
 }
 
 await run(new Menu());

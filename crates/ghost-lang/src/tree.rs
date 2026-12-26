@@ -139,6 +139,8 @@ pub enum Target {
     List {
         /// What the elements are bound to, by position.
         items: Vec<Item>,
+        /// What the elements after those are bound to, as in `[first, ...rest]`.
+        rest: Option<Name>,
         /// The `[`.
         span: Span,
     },
@@ -146,6 +148,8 @@ pub enum Target {
     Map {
         /// The key read and what its value is bound to.
         items: Vec<(Name, Item)>,
+        /// What a map with the other keys is bound to, as in `{a, ...rest}`.
+        rest: Option<Name>,
         /// The `{`.
         span: Span,
     },
@@ -174,7 +178,10 @@ impl Target {
     pub fn names(&self) -> Vec<Name> {
         match self {
             Target::Place(Place::Name(name)) => vec![*name],
-            _ => self.items().iter().map(|item| item.name).collect(),
+            Target::Place(_) => Vec::new(),
+            Target::List { rest, .. } | Target::Map { rest, .. } => {
+                self.items().iter().map(|item| item.name).chain(*rest).collect()
+            }
         }
     }
 }
@@ -249,6 +256,13 @@ pub enum ExprKind {
     Map(Vec<(MapKey, ExprId)>),
     /// `...list`, only ever inside a list, a map or a call's arguments.
     Spread(ExprId),
+    /// What is in a tag, which becomes a list. The tag itself is a [`ExprKind::Call`].
+    Children {
+        /// Texts, tags and other values.
+        parts: Vec<ExprId>,
+        /// How many of them belong together, again and again: a text and what touches it.
+        runs: Vec<u32>,
+    },
     /// `-a` or `!a`
     Unary(UnaryOp, ExprId),
     /// `a + b`
@@ -280,6 +294,8 @@ pub enum ExprKind {
     },
     /// `callee(arguments)`
     Call {
+        /// Whether it is written as a tag, `<Row gap={2}>`, whose only argument is a map.
+        is_tag: bool,
         /// What is called.
         callee: ExprId,
         /// The arguments.

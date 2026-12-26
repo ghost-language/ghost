@@ -19,7 +19,7 @@ use self::guess::{FUEL, Put};
 use self::types::Given;
 use super::class::not_a_class;
 use super::import::{kept_private, not_found, nothing_to_take, place, reason};
-use super::{Machine, not_callable};
+use super::{Machine, not_callable, tag};
 use crate::bindings::{Binding, From, contains};
 use crate::bytecode::Nature;
 use crate::class::{Class, Member as ClassMember};
@@ -29,6 +29,7 @@ use crate::fault::{Clue, Fault, Kind};
 use crate::host::{HostClass, Own};
 use crate::interpreter::broken;
 use crate::library::arguments::{check_count, too_few};
+use crate::library::{options, terminal};
 use crate::map::Key;
 use crate::names::Symbol;
 use crate::ops::fault;
@@ -967,7 +968,7 @@ impl<'a> Declared<'a> {
             ExprKind::Integer(value) => Some(Known::Like(Value::Integer(*value))),
             ExprKind::Decimal(value) => Some(Known::Like(Value::Decimal(*value))),
             ExprKind::String(_) | ExprKind::Template { .. } => Some(Known::Like(code.string)),
-            ExprKind::List(_) => Some(Known::Like(code.list)),
+            ExprKind::List(_) | ExprKind::Children { .. } => Some(Known::Like(code.list)),
             ExprKind::Maybe(inner) => next(*inner),
             ExprKind::New { class, .. } => match next(*class)? {
                 Known::Class(class) => Some(Known::Instance(class)),
@@ -1145,7 +1146,10 @@ impl<'a> Declared<'a> {
                     self.look_at_member(checker, code, *object, *name, Use::Read);
                     (*object, *name, Use::Assign(None))
                 }
-                ExprKind::Call { callee, arguments } => {
+                ExprKind::Call { callee, arguments, is_tag } => {
+                    if *is_tag && self.look_at_tag(checker, code, *callee, arguments[0]) {
+                        continue;
+                    }
                     let span = self.tree[*callee].span;
                     self.look_at_call(checker, code, *callee, span, count(arguments));
                     continue;
@@ -1176,6 +1180,45 @@ impl<'a> Declared<'a> {
         }
         self.look_at_types(checker, code);
         debug_assert_eq!(checker.files[index].source, self.source);
+    }
+
+    /// Checks what a tag calls, and the names of its attributes. Answers whether that is
+    /// all there is to say.
+    fn look_at_tag(
+        &self,
+        checker: &mut Checker,
+        code: &Code<'a>,
+        callee: ExprId,
+        map: ExprId,
+    ) -> bool {
+        let Expr { span, whole, .. } = self.tree[callee];
+        let written = whole.of(checker.machine.sources.text(self.source)).to_string();
+        let names = compiler::attributes(self.tree, map);
+        let faults: Vec<_> = match self.resolve(code, &checker.machine, callee, MAX_STEPS) {
+            Some(Known::Class(class)) if !class.is_enum() => {
+                vec![(span, tag::class_in_tag(&class.body.name))]
+            }
+            Some(Known::Host(class)) => vec![(span, tag::class_in_tag(class.name))],
+            Some(Known::Function(function, _)) => {
+                let Some(taken) = compiler::taken(function) else { return false };
+                let others = names.iter().filter(|(name, _)| !taken.contains(name));
+                let fault = |name| tag::not_taken(&checker.machine.names, &written, name, &taken);
+                others.map(|(name, span)| (*span, fault(*name))).collect()
+            }
+            Some(Known::Native(native)) => {
+                let Some(known) = terminal::attributes(native.name) else { return false };
+                let text = |name| checker.machine.names.text(name);
+                let others = names.iter().filter(|(name, _)| !known.contains(&text(*name)));
+                let fault = |name| options::unknown(native.name, "attribute", text(name), &known);
+                others.map(|(name, span)| (*span, Box::new(fault(*name)))).collect()
+            }
+            _ => return false,
+        };
+        let is_wrong = !faults.is_empty();
+        for (span, fault) in faults {
+            checker.note(self.source, span, fault);
+        }
+        is_wrong
     }
 
     /// Checks a call of something by itself.

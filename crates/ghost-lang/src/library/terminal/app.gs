@@ -9,6 +9,7 @@ function isPlayed() { return simulation != null and simulation.isRunning; }
 
 abstract class App {
     view();
+    toString() { return this.view(); }
 
     start() {}
     key(key) {}

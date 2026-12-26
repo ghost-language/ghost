@@ -1,8 +1,8 @@
 // Asks before it throws something away.
-import { App, TextArea, box, keyHelp, run, style } from "ghost:terminal";
+import { App, Box, Column, TextArea, keyHelp, run, style } from "ghost:terminal";
 
-const quiet = style({ color: 241 });
-const saved = style({ color: 170 });
+const Quiet = style({ color: 241 });
+const Saved = style({ color: 170 });
 
 class Editor extends App {
     area = new TextArea({ placeholder: "Only the best words", width: 50 });
@@ -39,9 +39,20 @@ class Editor extends App {
 
     view() {
         if (this.isLeaving) {
-            return box(`You have unsaved changes. Quit without saving? ${quiet("[yN]")}`, { padding: [1, 3], borderColor: 170 });
+            return (
+                <Box padding={[1, 3]} borderColor={170}>
+                    You have unsaved changes. Quit without saving? <Quiet>[yN]</Quiet>
+                </Box>
+            );
         }
-        return `Type some important things.\n${this.area.view()}\n ${saved(this.said)}\n ${keyHelp({ "ctrl+s": "save", esc: "quit" })}`;
+        return (
+            <Column>
+                Type some important things.
+                {this.area}
+                <Saved>{" "}{this.said}</Saved>
+                {" "}{keyHelp({ "ctrl+s": "save", esc: "quit" })}
+            </Column>
+        );
     }
 }
 

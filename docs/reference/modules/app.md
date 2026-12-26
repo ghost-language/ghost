@@ -30,6 +30,10 @@ methods up to `interrupt()` are for a class to write, and only `view()` has to b
 
 What the app looks like now.
 
+### `toString(): string`
+
+What `view()` gives, so an app can be put into the tag of another: `<Column>{this.list}</Column>`.
+
 ### `start()`
 
 Called once, when the app begins.

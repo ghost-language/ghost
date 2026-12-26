@@ -131,21 +131,24 @@ pub(super) const LETTERS: [&str; 10] = [
 
 const CURSORS: [(&str, u8); 3] = [("block", 1), ("underline", 3), ("bar", 5)];
 
-/// Reads the options that are about letters.
-pub(super) fn letters(machine: &mut Machine, options: &Options) -> Outcome<Style> {
+/// Reads the options that are about letters. What is not said is as it was before.
+pub(super) fn letters(machine: &mut Machine, options: &Options, before: Style) -> Outcome<Style> {
     let mut text = Style {
-        color: options.color(machine, "color")?,
-        background: options.color(machine, "background")?,
-        ..Style::default()
+        color: options.color(machine, "color")?.or(before.color),
+        background: options.color(machine, "background")?.or(before.background),
+        ..before
     };
     for (name, mark) in MARKS {
-        if options.boolean(machine, name)? {
+        if options.boolean_or(machine, name, before.marks & mark != 0)? {
             text.marks |= mark;
+        } else {
+            text.marks &= !mark;
         }
     }
     let blinks = options.boolean(machine, "blink")?;
     text.cursor = match options.get(machine, "cursor") {
-        None | Some(Value::Bool(false)) => 0,
+        None => before.cursor,
+        Some(Value::Bool(false)) => 0,
         // However it is where the reader is at home.
         Some(Value::Bool(true)) => 1,
         Some(_) => {
@@ -164,6 +167,7 @@ const KNOWN: &[&str] = &[
     "border",
     "borderColor",
     "borderTurn",
+    "children",
     "color",
     "cursor",
     "dim",
@@ -181,53 +185,71 @@ const KNOWN: &[&str] = &[
     "width",
 ];
 
+/// `KNOWN` without what only a tag has.
+pub(super) fn known(is_tag: bool) -> Vec<&'static str> {
+    KNOWN.iter().copied().filter(|name| is_tag || *name != "children").collect()
+}
+
 impl Look {
-    fn read(machine: &mut Machine, args: Args, index: usize, is_box: bool) -> Outcome<Look> {
-        let options = Options::new(machine, args, index, KNOWN)?;
-        let text = letters(machine, &options)?;
-        let is_block = is_box || BLOCK.iter().any(|name| options.get(machine, name).is_some());
-        let frame = match frame(machine, &options)? {
-            Some(frame) => frame,
-            None if is_box => ROUNDED.map(Frame::from).unwrap_or_default(),
-            None => Frame::default(),
-        };
+    fn plain() -> Look {
+        Look {
+            text: Style::default(),
+            is_block: false,
+            frame: Frame::default(),
+            line: LINES,
+            title: Line::new(),
+            padding: [0; 4],
+            margin: [0; 4],
+            width: None,
+            height: None,
+            align: Side::Start,
+            vertical: Side::Start,
+            fill: Line::new(),
+            blend: Vec::new(),
+            turn: 0.0,
+        }
+    }
+
+    /// That of a box.
+    fn boxed() -> Look {
+        let frame = ROUNDED.map(Frame::from).unwrap_or_default();
+        Look { is_block: true, frame, padding: [0, 1, 0, 1], ..Look::plain() }
+    }
+
+    /// Changes what some options say, and leaves the rest as it is.
+    fn with(mut self, machine: &mut Machine, args: Args, options: &Options) -> Outcome<Look> {
+        self.text = letters(machine, options, self.text)?;
+        self.is_block |= BLOCK.iter().any(|name| options.get(machine, name).is_some());
+        if let Some(frame) = frame(machine, options)? {
+            self.frame = frame;
+        }
+        let background = self.text.background;
         let mut blend = options.colors(machine, "borderColor")?;
-        let line = match blend[..] {
-            [] => Style { background: text.background, ..LINES },
-            [color, ..] => {
-                Style { color: Some(color), background: text.background, ..Style::default() }
-            }
-        };
-        blend.truncate(if blend.len() > 1 { blend.len() } else { 0 });
-        let turn = options.decimal(machine, "borderTurn")?.unwrap_or(0.0).rem_euclid(1.0);
-        let title = match options.get(machine, "title") {
-            Some(title) => machine.block(args, title)?.swap_remove(0),
-            None => Line::new(),
-        };
-        let mut fill = match options.get(machine, "fill") {
-            Some(fill) => machine.block(args, fill)?.swap_remove(0),
-            None => Line::new(),
-        };
+        if let Some(&color) = blend.first() {
+            self.line = Style { color: Some(color), ..Style::default() };
+            blend.truncate(if blend.len() > 1 { blend.len() } else { 0 });
+            self.blend = blend;
+        }
+        self.line.background = background;
+        if let Some(turn) = options.decimal(machine, "borderTurn")? {
+            self.turn = turn.rem_euclid(1.0);
+        }
+        if let Some(title) = options.get(machine, "title") {
+            self.title = machine.block(args, title)?.swap_remove(0);
+        }
+        if let Some(fill) = options.get(machine, "fill") {
+            self.fill = machine.block(args, fill)?.swap_remove(0);
+        }
         let color = options.color(machine, "fillColor")?;
         let color = if color.is_some() { Style { color, ..Style::default() } } else { LINES };
-        styled::paint(std::slice::from_mut(&mut fill), color);
-        let padding = options.room(machine, "padding")?;
-        Ok(Look {
-            text,
-            is_block,
-            frame,
-            line,
-            title,
-            padding: padding.unwrap_or(if is_box { [0, 1, 0, 1] } else { [0; 4] }),
-            margin: options.room(machine, "margin")?.unwrap_or_default(),
-            width: options.number(machine, "width", 1)?,
-            height: options.number(machine, "height", 1)?,
-            align: options.choice(machine, "align", &ACROSS)?.unwrap_or(Side::Start),
-            vertical: options.choice(machine, "vertical", &DOWN)?.unwrap_or(Side::Start),
-            fill,
-            blend,
-            turn,
-        })
+        styled::paint(std::slice::from_mut(&mut self.fill), color);
+        self.padding = options.room(machine, "padding")?.unwrap_or(self.padding);
+        self.margin = options.room(machine, "margin")?.unwrap_or(self.margin);
+        self.width = options.number(machine, "width", 1)?.or(self.width);
+        self.height = options.number(machine, "height", 1)?.or(self.height);
+        self.align = options.choice(machine, "align", &ACROSS)?.unwrap_or(self.align);
+        self.vertical = options.choice(machine, "vertical", &DOWN)?.unwrap_or(self.vertical);
+        Ok(self)
     }
 
     /// What there is where nothing is written.
@@ -431,20 +453,28 @@ pub(super) fn borders(machine: &mut Machine) -> Outcome {
 
 /// `style(options)`: a function that gives something this look.
 pub(super) fn style(machine: &mut Machine, args: Args) -> Outcome {
-    let look = Rc::new(Look::read(machine, args, 0, false)?);
+    let options = Options::new(machine, args, 0, &known(false))?;
+    let look = Rc::new(Look::plain().with(machine, args, &options)?);
     let native = Native { name: "style(…)()", arity: Arity(1, 1), run: Run::Style(look) };
     Ok(Value::Native(machine.heap.add(native)))
 }
 
-/// Calls what `style()` answered.
+/// Calls what `style()` answered, with a value or as a tag.
 pub(crate) fn paint(machine: &mut Machine, args: Args, look: &Look) -> Outcome {
     let value = machine.argument(args, 0);
+    if let Value::Map(_) = value {
+        return draw_tag(machine, args, look.clone());
+    }
     if !look.is_block && !machine.has_styles() {
         let mut text = String::new();
         machine.write(args, &mut text, value)?;
         return machine.text(text);
     }
-    let mut lines = machine.block(args, value)?;
+    let lines = machine.block(args, value)?;
+    draw(machine, args, look, lines)
+}
+
+fn draw(machine: &mut Machine, args: Args, look: &Look, mut lines: Vec<Line>) -> Outcome {
     if look.is_block {
         lines = look.draw(args, lines, machine.limit())?;
     } else {
@@ -453,33 +483,54 @@ pub(crate) fn paint(machine: &mut Machine, args: Args, look: &Look) -> Outcome {
     machine.draw(&lines)
 }
 
-/// `box(content, options)`: something with a line around it.
-pub(super) fn boxed(machine: &mut Machine, args: Args) -> Outcome {
-    let look = Look::read(machine, args, 1, true)?;
-    let lines = machine.block(args, machine.argument(args, 0))?;
-    let lines = look.draw(args, lines, machine.limit())?;
-    machine.draw(&lines)
+/// A look as a tag. Its attributes can change it, and what is in it stands below each other.
+fn draw_tag(machine: &mut Machine, mut args: Args, look: Look) -> Outcome {
+    if !args.is_tag() {
+        args.name = "style(…)";
+    }
+    let options = Options::new(machine, args, 0, &known(true))?;
+    let look = look.with(machine, args, &options)?;
+    let mut lines = machine.children(args, &options)?.concat();
+    if lines.is_empty() {
+        lines.push(Line::new());
+    }
+    draw(machine, args, &look, lines)
 }
 
-/// `overlay(under, over, options)`: something in front of something else.
-pub(super) fn overlay(machine: &mut Machine, args: Args) -> Outcome {
-    let options = Options::new(machine, args, 2, &["align", "column", "row", "vertical"])?;
+/// `<Box>`: something with a line around it.
+pub(super) fn box_tag(machine: &mut Machine, args: Args) -> Outcome {
+    draw_tag(machine, args, Look::boxed())
+}
+
+/// `<Text>`: something with any look.
+pub(super) fn text_tag(machine: &mut Machine, args: Args) -> Outcome {
+    draw_tag(machine, args, Look::plain())
+}
+
+/// The attributes of `<Overlay>`.
+pub(super) const IN_FRONT: [&str; 5] = ["align", "children", "column", "row", "vertical"];
+
+/// `<Overlay>`: things in front of each other, the first of them behind all others.
+pub(super) fn overlay_tag(machine: &mut Machine, args: Args) -> Outcome {
+    let options = Options::new(machine, args, 0, &IN_FRONT)?;
     let align = options.choice(machine, "align", &ACROSS)?.unwrap_or(Side::Center);
     let vertical = options.choice(machine, "vertical", &DOWN)?.unwrap_or(Side::Center);
     let (column, row) = (options.number(machine, "column", 0)?, options.number(machine, "row", 0)?);
-    let mut under = machine.block(args, machine.argument(args, 0))?;
-    let over = machine.block(args, machine.argument(args, 1))?;
-    let wide = styled::widest(&over);
-    let free = |all: usize, taken: usize| all.saturating_sub(taken);
-    let column = column.unwrap_or_else(|| align.before(free(styled::widest(&under), wide)));
-    let row = row.unwrap_or_else(|| vertical.before(free(under.len(), over.len())));
-    let height = under.len().max(row + over.len());
-    check_size(args, height, styled::widest(&under).max(column + wide))?;
-    under.resize(height, Line::new());
-    for (line, mut part) in under[row..].iter_mut().zip(over) {
-        // It hides what is behind it, also where its own lines are short.
-        styled::pad(&mut part, wide, Side::Start, Style::default());
-        styled::cover(line, column, part);
+    let mut blocks = machine.children(args, &options)?.into_iter();
+    let mut under = blocks.next().unwrap_or_default();
+    for over in blocks {
+        let wide = styled::widest(&over);
+        let free = |all: usize, taken: usize| all.saturating_sub(taken);
+        let column = column.unwrap_or_else(|| align.before(free(styled::widest(&under), wide)));
+        let row = row.unwrap_or_else(|| vertical.before(free(under.len(), over.len())));
+        let height = under.len().max(row + over.len());
+        check_size(args, height, styled::widest(&under).max(column + wide))?;
+        under.resize(height, Line::new());
+        for (line, mut part) in under[row..].iter_mut().zip(over) {
+            // It hides what is behind it, also where its own lines are short.
+            styled::pad(&mut part, wide, Side::Start, Style::default());
+            styled::cover(line, column, part);
+        }
     }
     machine.draw(&under)
 }

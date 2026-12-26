@@ -1,7 +1,7 @@
 // The keys that there are, in a line or in columns.
-import { App, keyHelp, row, run, style } from "ghost:terminal";
+import { App, Column, Row, keyHelp, run, style } from "ghost:terminal";
 
-const chosen = style({ color: "#ff75b7" });
+const Chosen = style({ color: "#ff75b7" });
 
 class Help extends App {
     last = null;
@@ -19,16 +19,22 @@ class Help extends App {
     }
 
     view() {
-        const status = if (this.last == null) { "Waiting for input..."; } else { "You chose: " + chosen(this.last); };
-        const help = if (this.isFull) {
-            row([
-                keyHelp({ "↑/k": "move up", "↓/j": "move down", "←/h": "move left", "→/l": "move right" }, { full: true }),
-                keyHelp({ "?": "toggle help", q: "quit" }, { full: true }),
-            ], { gap: 4 });
-        } else {
-            keyHelp({ "?": "toggle help", q: "quit" });
-        };
-        return `\n${status}\n\n\n${help}`;
+        return (
+            <Column gap={2}>
+                <Column>
+                    {" "}
+                    {if (this.last == null) { "Waiting for input..."; } else { <>You chose: <Chosen>{this.last}</Chosen></>; }}
+                </Column>
+                {if (this.isFull) {
+                    <Row gap={4}>
+                        {keyHelp({ "↑/k": "move up", "↓/j": "move down", "←/h": "move left", "→/l": "move right" }, { full: true })}
+                        {keyHelp({ "?": "toggle help", q: "quit" }, { full: true })}
+                    </Row>;
+                } else {
+                    keyHelp({ "?": "toggle help", q: "quit" });
+                }}
+            </Column>
+        );
     }
 }
 

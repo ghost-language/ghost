@@ -5,14 +5,15 @@
 //! And without one, the answer is either a variable where it stands or the
 //! first free register, which is then taken.
 
-use super::Compiler;
 use super::class::Declaration;
-use crate::bytecode::{Op, Reg};
+use super::{Compiler, attributes};
+use crate::bytecode::{Op, Reg, TagPlan};
 use crate::fault::Kind;
 use crate::ops;
 use crate::source::Span;
 use crate::tree::{BinaryOp, Expr, ExprId, ExprKind, LogicalOp, MapKey, Place, UnaryOp};
 use crate::value::Value;
+use std::cell::RefCell;
 
 /// How many elements of a list literal are worked out before they are added.
 const BATCH: usize = 64;
@@ -124,12 +125,15 @@ impl Compiler<'_> {
                 self.emit_named(op, span, name.symbol, name.span);
                 to
             }
-            ExprKind::Call { callee, arguments } => {
+            ExprKind::Call { callee, arguments, is_tag } => {
                 let at = match &self.tree[*callee] {
                     Expr { kind: ExprKind::Name(_), span, .. } => *span,
                     Expr { kind: ExprKind::Property { name, .. }, .. } => name.span,
                     _ => span,
                 };
+                if *is_tag {
+                    return self.tag(*callee, arguments[0], at, left, to);
+                }
                 match self.arguments(arguments) {
                     Some(count) => self.emit(Op::Call(left, count), at),
                     None => self.emit(Op::CallSpread(left), at),
@@ -403,6 +407,21 @@ impl Compiler<'_> {
                 self.items(items, list, span);
                 self.settle(list, to, mark)
             }
+            ExprKind::Children { parts, runs } => {
+                let list = self.temporary();
+                self.emit(Op::List(list, list, 0), span);
+                let mut parts = parts.iter();
+                for &count in runs {
+                    let inner = self.mark();
+                    for part in parts.by_ref().take(count as usize) {
+                        let register = self.temporary();
+                        self.value(*part, Some(register));
+                    }
+                    self.emit(Op::Children(list, inner as Reg, count as Reg), span);
+                    self.release(inner);
+                }
+                self.settle(list, to, mark)
+            }
             ExprKind::Map(entries) => {
                 let map = self.temporary();
                 self.emit(Op::Map(map), span);
@@ -549,7 +568,20 @@ impl Compiler<'_> {
         }
     }
 
-    fn loaded(&mut self, value: Value, to: Option<Reg>, span: Span) -> Reg {
+    /// Compiles a tag, a call of what is in `callee`.
+    fn tag(&mut self, name: ExprId, map: ExprId, at: Span, callee: Reg, to: Option<Reg>) -> Reg {
+        self.arguments(&[map]);
+        let names = attributes(self.tree, map);
+        let plan = TagPlan { span: self.tree[name].whole, names, known: RefCell::default() };
+        let tags = &mut self.building().chunk.tags;
+        tags.push(plan);
+        let index = tags.len() as u32 - 1;
+        self.emit(Op::Tag(callee, index), at);
+        self.emit(Op::Call(callee, 1), at);
+        self.answered(callee, to)
+    }
+
+    pub(super) fn loaded(&mut self, value: Value, to: Option<Reg>, span: Span) -> Reg {
         let to = to.unwrap_or_else(|| self.temporary());
         self.load(value, to, span);
         to

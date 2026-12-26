@@ -149,7 +149,7 @@ fn read(machine: &mut Machine, args: Args, known: &[&str]) -> Outcome<(Table, us
                 machine.hold(vec![answer]);
                 let options = Options::answered(args, 1, answer, "style", &OF_CELL)?;
                 let side = options.choice(machine, "align", &ACROSS)?;
-                Ok((letters(machine, &options)?, side))
+                Ok((letters(machine, &options, Style::default())?, side))
             })
             .collect::<Outcome<Vec<_>>>()
     };

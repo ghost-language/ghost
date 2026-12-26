@@ -1,7 +1,7 @@
 // Changes the colours of the terminal itself, which come back when it ends.
-import { App, List, TextField, column, run, style } from "ghost:terminal";
+import { App, Column, List, TextField, run, style } from "ghost:terminal";
 
-const strong = style({ bold: true });
+const Strong = style({ bold: true });
 
 class Colors extends App {
     choices = new List({
@@ -44,9 +44,24 @@ class Colors extends App {
 
     view() {
         if (this.kind == null) {
-            return column([strong("Choose a terminal-wide color to set:"), "", this.choices.view(), "", "↑/↓ choose • enter pick • q quit"]);
+            return (
+                <Column gap={1}>
+                    <Strong>Choose a terminal-wide color to set:</Strong>
+                    {this.choices}
+                    ↑/↓ choose • enter pick • q quit
+                </Column>
+            );
         }
-        return column([strong(`Enter a ${this.kind}:`), "", this.field.view(), "", this.problem, "enter set • esc back"]);
+        return (
+            <Column gap={1}>
+                <Strong>Enter a {this.kind}:</Strong>
+                {this.field}
+                <Column>
+                    {this.problem}
+                    enter set • esc back
+                </Column>
+            </Column>
+        );
     }
 }
 

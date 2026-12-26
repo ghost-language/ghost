@@ -165,8 +165,15 @@ impl Printer<'_> {
             ExprKind::Step { target, increase } => {
                 format!("({}{})", self.place(*target), if *increase { "++" } else { "--" })
             }
-            ExprKind::Call { callee, arguments } => {
-                format!("{}({})", self.expression(*callee), self.all(arguments))
+            ExprKind::Call { callee, arguments, is_tag } => {
+                let tag = if *is_tag { "<>" } else { "" };
+                format!("{}{tag}({})", self.expression(*callee), self.all(arguments))
+            }
+            ExprKind::Children { parts, runs } => {
+                let mut parts = parts.iter().map(|part| self.expression(*part));
+                let run = |&count: &u32| parts.by_ref().take(count as usize).collect::<Vec<_>>();
+                let runs: Vec<_> = runs.iter().map(run).map(|run| run.join(" ~ ")).collect();
+                format!("[{}]", runs.join(", "))
             }
             ExprKind::Method { object, name, arguments } => {
                 let name = self.text(name.symbol);
@@ -632,5 +639,28 @@ fn a_fallback_is_looser_than_a_sum_and_tighter_than_a_comparison() {
         ("0 ..< a ?? 1", "(0 ..< (a ?? 1))"),
         ("a?.b ?? c", "(<a?.b> ?? c)"),
         ("{ ...a ?? {}, b: 1 }.c", "{...(a ?? {}), b: 1}.c"),
+    ]);
+}
+
+#[test]
+fn a_tag_is_read_as_a_call() {
+    check(&[
+        ("a(<B />)", "a(B<>({}))"),
+        ("a(<b.C d e={1} f=\"g\" {...h} />)", "a(b.C<>({d: true, e: 1, f: \"g\", ...h}))"),
+        ("a(<B></B>)", "a(B<>({}))"),
+        ("a(<B>{/* c */}</B>)", "a(B<>({}))"),
+        ("a(<B>c {d}!{e}</B>)", "a(B<>({children: [\"c \" ~ d ~ \"!\" ~ e]}))"),
+        ("a(<B>{d}{e}<C /><C /></B>)", "a(B<>({children: [d, e, C<>({}), C<>({})]}))"),
+        ("a(<B>\n{d}\n  c\n\n d {e}\n</B>)", "a(B<>({children: [d, \"c d \" ~ e]}))"),
+        ("a(<>c<D /></>)", "a([\"c\" ~ D<>({})])"),
+        // A tag is a value like any other.
+        ("<A /> == b", "(A<>({}) == b)"),
+        ("a ? <B /> : <C />", "(a ? B<>({}) : C<>({}))"),
+        ("[<A />, <B />.c]", "[A<>({}), B<>({}).c]"),
+        // After a value it is `<`.
+        ("a <b", "(a < b)"),
+        ("a() <b", "(a() < b)"),
+        ("a[0] <b", "(a[0] < b)"),
+        ("{ a: 1 } <b", "({a: 1} < b)"),
     ]);
 }

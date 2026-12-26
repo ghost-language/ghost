@@ -1,10 +1,10 @@
 // Two fields that say at once what is wrong with them.
-import { App, TextField, run, style } from "ghost:terminal";
+import { App, Column, TextField, run, style } from "ghost:terminal";
 
-const label = style({ color: "#ff985a" });
-const next = style({ color: "#8c8c9e" });
-const right = style({ color: "#12c78f" });
-const wrong = style({ color: "#ff388b" });
+const Label = style({ color: "#ff985a" });
+const Next = style({ color: "#8c8c9e" });
+const Right = style({ color: "#12c78f" });
+const Wrong = style({ color: "#ff388b" });
 const banned = ["very", "bad", "words", "that", "should", "not", "appear", "in", "book", "titles"];
 
 function isbnProblem(text) {
@@ -23,6 +23,17 @@ function titleProblem(text) {
     if (text.trim() == "") { return "Book title is empty"; }
     const word = banned.find((word) => text.contains(word));
     return if (word == null) { null; } else { `Book title contains banned word "${word}"`; };
+}
+
+// A field with its name, and what there is to say about it.
+function Field({ name, field, problem, praise }) {
+    return (
+        <Column>
+            <Label>{name}</Label>
+            {field}
+            {if (field.text == "") { " "; } else if (problem == null) { <Right>{praise}</Right>; } else { <Wrong>{problem}</Wrong>; }}
+        </Column>
+    );
 }
 
 class BookForm extends App {
@@ -44,23 +55,15 @@ class BookForm extends App {
     }
 
     view() {
-        const said = (field, problem, praise) => {
-            if (field.text == "") { return ""; }
-            return if (problem == null) { right(praise); } else { wrong(problem); };
-        };
-        return [
-            "Search book:",
-            "",
-            label("ISBN"),
-            this.isbn.view(),
-            said(this.isbn, isbnProblem(this.isbn.text), "Valid ISBN"),
-            "",
-            label("Title"),
-            this.title.view(),
-            said(this.title, titleProblem(this.title.text), "Valid title"),
-            "",
-            if (this.canFind) { next("Find ->"); } else { ""; },
-        ].join("\n");
+        const { isbn, title } = this;
+        return (
+            <Column gap={1}>
+                Search book:
+                <Field name="ISBN" field={isbn} problem={isbnProblem(isbn.text)} praise="Valid ISBN" />
+                <Field name="Title" field={title} problem={titleProblem(title.text)} praise="Valid title" />
+                <Next>{this.canFind ? "Find ->" : " "}</Next>
+            </Column>
+        );
     }
 }
 

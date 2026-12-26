@@ -458,7 +458,9 @@ fn follows(tree: &Tree, id: ExprId, changed: &HashSet<Symbol>) -> bool {
             | ExprKind::Decimal(_)
             | ExprKind::String(_) => {}
             ExprKind::Name(name) => names_one |= changed.contains(name),
-            ExprKind::Template { values, .. } | ExprKind::List(values) => waiting.extend(values),
+            ExprKind::Template { values, .. }
+            | ExprKind::Children { parts: values, .. }
+            | ExprKind::List(values) => waiting.extend(values),
             ExprKind::Map(entries) => {
                 for (key, value) in entries {
                     waiting.push(*value);

@@ -3,22 +3,26 @@
 Boxes, tables and colours for programs that write to a terminal, questions, and whole apps.
 
 ```ghost
-import { box, style, row } from "ghost:terminal";
+import { Box, style } from "ghost:terminal";
 
-const strong = style({ bold: true, color: "orange" });
-console.log(box(strong("Game over"), { title: "Lumen" }));
+const Strong = style({ bold: true, color: "orange" });
+console.log(<Box title="Lumen"><Strong>Game over</Strong></Box>);
 ```
 
-What draws something answers a string. Options are a map, and all of them can be left out. A color is a name such
+Layouts are made of tags. What draws something answers a string. Options are a map, and all of them can be left out. A color is a name such
 as `red`, `gray` or `brightBlue`, or a mix such as `"#ff7eb6"`.
 
 ## Text
 
 ### `style(options: map): function`
 
-A function that gives a text a look. Options for its letters are `color`, `background`, `bold`, `dim`, `italic`,
+A function that gives a text a look, which can also be used as a tag. Options for its letters are `color`, `background`, `bold`, `dim`, `italic`,
 `underline`, `strike` and `reverse`. Those for its room are `padding`, `margin`, `border`, `borderColor`, `title`,
 `width`, `height`, `align`, `vertical` and `fill`.
+
+### `Text(options: map): string`
+
+Something with a look of its own: `<Text color="red" bold>Stop</Text>`. Attributes are the options of `style()`.
 
 ### `gradient(text: string, colors: list, options?: map): string`
 
@@ -42,22 +46,23 @@ A text without its colors.
 
 ## Laying out
 
-### `box(content, options?: map): string`
+### `Box(options: map): string`
 
-A line around something. Options are `border` (`"rounded"`, `"square"`, `"thick"`, `"double"`, `"ascii"` or
-`"none"`), `color`, `background`, `title`, `padding`, `width`, `height` and `align`.
+A line around something: `<Box title="News">Hello</Box>`. Attributes are the options of `style()`, such as `border`
+(`"rounded"`, `"square"`, `"thick"`, `"double"`, `"ascii"` or `"none"`), `title`, `padding`, `width` and `align`.
 
-### `row(blocks: list, options?: map): string`
+### `Row(options: map): string`
 
-Blocks beside each other. Options are `gap` and `align` (`"top"`, `"center"` or `"bottom"`).
+What is in it beside each other: `<Row gap={2}>…</Row>`. Attributes are `gap` and `align` (`"top"`, `"center"` or
+`"bottom"`).
 
-### `column(blocks: list, options?: map): string`
+### `Column(options: map): string`
 
-Blocks below each other. Options are `gap` and `align` (`"left"`, `"center"` or `"right"`).
+What is in it below each other. Attributes are `gap` and `align` (`"left"`, `"center"` or `"right"`).
 
-### `overlay(below, above, options?: map): string`
+### `Overlay(options: map): string`
 
-Something in front of something else. Options are `align`, `vertical`, `column` and `row`.
+The first thing in it with the others in front. Attributes are `align`, `vertical`, `column` and `row`.
 
 ### `borders: map`
 

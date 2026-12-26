@@ -17,7 +17,7 @@ Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
 what Go gets wrong. `crates/ghost-lang` is the Rust implementation: so far the
 scanner, parser, compiler, bytecode machine, error reports, colour, classes,
 imports, the methods of values, every module, `try` and `catch`, and a collector.
-`let`, `const`, `;`, `export`, `try`, `async`, `yield`, `enum`, `x => …`, `?.`, `??`, `..<`, `...` and `[key]:` in a
+Tags such as `<Row>…</Row>`, `let`, `const`, `;`, `export`, `try`, `async`, `yield`, `enum`, `x => …`, `?.`, `??`, `..<`, `...` and `[key]:` in a
 map, defaults in patterns and most of what classes can do are only in Rust:
 Go stays as it was, and the two no longer read the same programs.
 `crates/ghost-cli` is the `ghost` command, its prompt and line editor.
@@ -121,6 +121,13 @@ no report and no program may ever see. An enum is a class with `Sort::Enum`, who
 cases `make_cases` puts in readonly static members. `conformance/cases/patterns.cases`,
 `enums.cases` and `docs/enums.md` go with these.
 
+A tag is an `ExprKind::Call` with `is_tag`, read by `parser/tag.rs`: one map with the attributes and, as
+`children`, an `ExprKind::Children`, whose `runs` say how many parts touch each other. The scanner alone
+decides whether a `<` begins one, as `format.rs` and `highlight.rs` read tokens without a parser. `Op::Tag`
+stands before the call and `machine/tag.rs` has what it checks, once for each chunk a tag meets: a
+function that takes its parameter apart (`Chunk::takes`) refuses what it doesn't take. A pattern has a
+`rest`. `conformance/cases/tags.cases`, `docs/tags.md` and SPEC §8.13 go with these.
+
 A type is a `Type` in the tree and a `TypePlan` in the chunk of the function it is in: a set
 of `Kinds` and the classes it names. `Op::Expect` and `Op::ExpectType` check it, and
 `Op::ReturnKind` and `Op::ReturnType` do so while they return. `machine/types.rs` has the
@@ -153,7 +160,8 @@ writes them again, and no other code may measure text or put it together. `Style
 `Palette` are in `color.rs`. `tests/terminal.rs` has what it draws in colour,
 `conformance/cases/terminal.cases` and `docs/terminal.md` the rest. `examples/terminal` has the
 examples of Lip Gloss and Bubble Tea in Ghost, and `ghost-cli/tests/apps.rs` runs all of them.
-`look.rs` is `style()` and `box()`: both read a `Look`, which is only letters or a whole block.
+`look.rs` is `style()`, `<Text>` and `<Box>`: they read a `Look`, which is only letters or a whole block.
+In a tag of this module a child that is a list stands on one line (`Machine::children`).
 Apps, their parts and questions are Ghost code, `app.gs`, `parts.gs` and `questions.gs`, which is only
 loaded once a program asks for it. They are one file to the compiler, which stops with an internal
 error if anything is wrong in it: `ghost check` on the three put together says what. A part that moves

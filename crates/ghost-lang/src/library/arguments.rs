@@ -21,6 +21,11 @@ pub(crate) struct Args {
 }
 
 impl Args {
+    /// Whether the function is one that tags call, and is given a map with attributes.
+    pub fn is_tag(self) -> bool {
+        self.name.starts_with('<') || self.name == "style(…)"
+    }
+
     #[cold]
     pub fn refuse(self, index: usize, wanted: &str, value: Value) -> Box<Fault> {
         self.refuse_for(index, wanted, &value.described(), value)

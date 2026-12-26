@@ -17,6 +17,7 @@ mod execute;
 pub(crate) mod import;
 mod inspect;
 pub(crate) mod reload;
+mod tag;
 mod types;
 pub(crate) mod wait;
 
@@ -802,6 +803,14 @@ impl Machine {
 
                 Op::List(to, first, count) => self.make_list(to, first, count),
                 Op::Append(to, first, count) => self.append(to, first, count),
+                Op::Children(to, first, count) => attempt!(self.add_children(to, first, count)),
+                Op::Tag(callee, index) => {
+                    let function = frame!().function;
+                    let plan = &function.chunk.tags[index as usize];
+                    if !matches!(get!(callee), Value::Function(f) if plan.is_known(&f.chunk)) {
+                        attempt!(self.check_tag(callee, plan));
+                    }
+                }
                 Op::Spread(to, from) => {
                     frame!().pc = pc;
                     attempt!(self.spread(to, from));
@@ -876,6 +885,8 @@ impl Machine {
                     }
                 }
                 Op::Unpack(first, from, count) => attempt!(self.unpack(first, from, count)),
+                Op::RestOfList(to, from, count) => self.rest_of_list(to, from, count),
+                Op::RestOfMap(to, from, count) => attempt!(self.rest_of_map(to, from, count)),
                 Op::ExpectMap(register) => attempt!(self.expect_map(register)),
                 Op::Expect(register, kinds) => {
                     if !kinds.has(Kinds::of(unsafe { &*at!(register) })) {
@@ -1500,6 +1511,39 @@ impl Machine {
         Ok(())
     }
 
+    /// What a list has after its first elements. It is known to be one by now.
+    #[inline(never)]
+    fn rest_of_list(&mut self, to: Reg, from: Reg, count: u16) {
+        let items = list(self.get(from)).snapshot();
+        let rest = items.into_iter().skip(count as usize).collect();
+        let rest = self.heap.list(rest);
+        self.set(to, rest);
+    }
+
+    /// What a map has besides the keys in the registers after `to`.
+    #[inline(never)]
+    fn rest_of_map(&mut self, to: Reg, from: Reg, count: u16) -> Outcome<()> {
+        let value = self.get(from);
+        let Value::Map(map) = value else {
+            let message = format!("can't take the rest of {}, only of a map", value.described());
+            let help = "name what you need from it instead of using `...`";
+            let fault = Fault::new(Kind::Type, message).with_help(help);
+            return Err(Box::new(fault.about(Part::Operand, value)));
+        };
+        self.make_map(to);
+        let Value::Map(rest) = self.get(to) else { unreachable!("it was just made") };
+        let named = |machine: &Self, key: &str| {
+            (to + 1..=to + count)
+                .any(|named| matches!(machine.get(named), Value::String(name) if **name == *key))
+        };
+        for (key, value) in map.snapshot() {
+            if !matches!(key, Value::String(key) if named(self, &key)) {
+                rest.set(&mut self.heap, map_key(key)?, value);
+            }
+        }
+        Ok(())
+    }
+
     #[inline(never)]
     fn expect_map(&mut self, register: Reg) -> Outcome<()> {
         match self.get(register) {
@@ -1850,7 +1894,7 @@ impl Machine {
     #[inline(never)]
     fn unwind(&mut self, mut fault: Box<Fault>, floor: usize) -> Outcome<Option<Value>> {
         if fault.position.is_none() {
-            fault.position = self.position();
+            fault.position = self.attribute_at_fault(&fault).or_else(|| self.position());
         }
         while self.frames.len() > floor {
             if !fault.is_final

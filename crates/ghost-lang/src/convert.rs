@@ -244,6 +244,7 @@ impl Walk<'_> {
             ExprKind::Call { arguments: ids, .. }
             | ExprKind::Method { arguments: ids, .. }
             | ExprKind::Template { values: ids, .. }
+            | ExprKind::Children { parts: ids, .. }
             | ExprKind::List(ids) => self.all(ids),
             ExprKind::Map(entries) => {
                 for (key, value) in entries {

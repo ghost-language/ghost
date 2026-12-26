@@ -83,6 +83,17 @@ tokens! {
     /// The last piece of template text.
     TemplateEnd "a template literal"
 
+    /// The `<` that a tag begins with.
+    TagStart "<"
+    /// The `>` after what a tag begins or ends with.
+    TagEnd ">"
+    /// The end of a tag with nothing in it.
+    TagDone "/>"
+    /// What the end of a tag begins with.
+    TagClose "</"
+    /// Text between tags. What only sets its lines in is not part of it.
+    TagText "text"
+
     And "and"
     As "as"
     Assert "assert"
@@ -152,7 +163,7 @@ impl TokenKind {
     pub fn describe(self) -> String {
         use TokenKind::*;
         match self {
-            Name | String | Number | TemplateText | TemplateEnd | EndOfFile => {
+            Name | String | Number | TemplateText | TemplateEnd | TagText | EndOfFile => {
                 self.spelling().to_string()
             }
             _ => format!("`{}`", self.spelling()),

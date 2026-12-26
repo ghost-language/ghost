@@ -181,13 +181,13 @@ fn every_failure_can_be_drawn() {
 }
 
 /// Pieces that open, close or join things, which is where a parser goes wrong.
-const PIECES: [&str; 67] = [
+const PIECES: [&str; 72] = [
     "(", ")", "{", "}", "[", "]", ",", ";", ".", "..", "...", ":", "?", "=", "+=", "++", "-", "%",
     "`", "${", "\"", "'", "\\", "/*", "*/", "//", "\n", "\0", "é", "1e", "if", "else", "for", "in",
     "while", "switch", "case", "default", "function", "class", "trait", "extends", "use", "import",
     "from", "new", "return", "break", "let", "const", "export", "try", "catch", "throw", "=>",
     "?.", "??", "..<", "enum", "is", "=> x", "assert", "async", "await", "yield", "static",
-    "super",
+    "super", "<A b={", "</A>", " />", "<>", "</>",
 ];
 
 /// Damages every program in the suite in a few places, over and over. Whatever
@@ -232,7 +232,12 @@ fn damaged_programs_are_compiled_without_a_panic() {
                 checker.add_text("main.gs", &text);
                 let found = checker.finish();
                 assert!(found.iter().all(|fault| fault.kind != Kind::Internal), "{text}");
-                let Err(faults) = ghost.check("main.gs", &text) else { continue };
+                let Err(faults) = ghost.check("main.gs", &text) else {
+                    if let Err(report) = format("main.gs", &text, Profile::Plain) {
+                        panic!("{text}\n{report}");
+                    }
+                    continue;
+                };
                 let shown = [Layout::Drawn, Layout::Quiet, Layout::Plain].map(|layout| {
                     let look = Look { layout, profile: Profile::Colored, width: random(100) };
                     ghost.render_all(&faults, look)

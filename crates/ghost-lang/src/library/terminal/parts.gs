@@ -389,11 +389,11 @@ class List extends App {
             } else {
                 item.label;
             };
-            lines.push(row([mark, tick, label], { gap: 1 }));
+            lines.push(<Row gap={1}>{mark}{tick}{label}</Row>);
         }
         if (found.isEmpty()) { lines.push(quiet(if (this.words == "") { "  nothing here"; } else { "  nothing like that"; })); }
         const more = found.length() - end + this.top;
-        const search = if (this.words != "") { `${quiet("/")} ${this.search.view()}`; } else { null; };
+        const search = if (this.words != "") { <Row gap={1}>{quiet("/")}{this.search}</Row>; };
         const rest = if (this.isPaged) {
             this.dots();
         } else if (more > 0) {
@@ -401,7 +401,13 @@ class List extends App {
         } else {
             null;
         };
-        return column([search, ...lines, rest]);
+        return (
+            <Column>
+                {search}
+                {lines}
+                {rest}
+            </Column>
+        );
     }
 }
 
@@ -460,12 +466,18 @@ class Table extends App {
         }
         const more = count - end + this.top;
         const rest = if (more > 0) { quiet(`  ${more} more`); } else { null; };
-        return column([...lines, aside(this.drawn.below, " "), rest]);
+        return (
+            <Column>
+                {lines}
+                {aside(this.drawn.below, " ")}
+                {rest}
+            </Column>
+        );
     }
 }
 
 function aside(block, mark) {
-    return if (block == "") { null; } else { row([mark, block], { gap: 1 }); };
+    return if (block == "") { null; } else { <Row gap={1}>{mark}{block}</Row>; };
 }
 
 class Viewport extends App {
@@ -540,7 +552,12 @@ class Viewport extends App {
         const shown = this.lines.slice(this.top, end).join("\n");
         if (!this.hasBar) { return style({ width: this.width, height: this.height })(shown); }
         const text = style({ width: math.max(1, this.width - 2), height: this.height })(shown);
-        return row([text, this.bar()], { gap: 1 });
+        return (
+            <Row gap={1}>
+                {text}
+                {this.bar()}
+            </Row>
+        );
     }
 
     private bar() {
@@ -631,16 +648,28 @@ class Tabs extends App {
         const tab = { borderColor: this.color, padding: [0, 1] };
         const closed = style({ ...tab, border: { ...edge, bottomLeft: "┴", bottomRight: "┴" } });
         const open = style({ ...tab, bold: true, border: { ...edge, bottom: " ", bottomLeft: "┘", bottomRight: "└" } });
-        const all = row(this.names.map((name, place) => if (place == this.at) { open(name); } else { closed(name); }));
+        const draw = (name, place) => if (place == this.at) { open(name); } else { closed(name); };
+        const all = <Row>{this.names.map(draw)}</Row>;
         const rest = math.max(1, (this.width ?? width()) - measure(all) - 1);
         const line = style({ color: this.color });
         const [start, end] = if (page == null) { ["─", "─"]; } else { ["╭", "╮"]; };
-        const tabs = row([line(start), all, line("─".repeat(rest - 1) + end)], { align: "bottom" });
+        const tabs = (
+            <Row align="bottom">
+                {line(start)}
+                {all}
+                {line("─".repeat(rest - 1) + end)}
+            </Row>
+        );
         if (page == null) { return tabs; }
         const { left, right, bottom, bottomLeft, bottomRight } = edge;
         const sides = { left: left, right: right, bottom: bottom, bottomLeft: bottomLeft, bottomRight: bottomRight };
         const pane = style({ width: measure(tabs), padding: [0, 1], borderColor: this.color, border: sides });
-        return column([tabs, pane(page)]);
+        return (
+            <Column>
+                {tabs}
+                {pane(page)}
+            </Column>
+        );
     }
 }
 
@@ -708,8 +737,13 @@ class FilePicker extends App {
     }
 
     view() {
-        const problem = if (this.problem != null) { wrong(this.problem); } else { null; };
-        return column([quiet(this.folder), this.list.view(), problem]);
+        return (
+            <Column>
+                {quiet(this.folder)}
+                {this.list}
+                {if (this.problem != null) { wrong(this.problem); }}
+            </Column>
+        );
     }
 }
 

@@ -26,8 +26,8 @@ fn shown(palette: Palette, program: &str) -> String {
     let mut ghost = Interpreter::new(output.clone());
     ghost.set_profile(Profile::Colored);
     ghost.set_palette(palette);
-    let names = "bars, box, bullets, code, column, gradient, markdown, measure, meter, \
-                 overlay, pixels, row, strip, style, table, tree, truncate, wrap";
+    let names = "Box, Column, Overlay, Row, Text, bars, bullets, code, gradient, markdown, measure, meter, \
+                 pixels, strip, style, table, tree, truncate, wrap";
     let program = format!("import {{ {names} }} from \"ghost:terminal\";\n{program}");
     ghost.run("main.gs", &program).unwrap_or_else(|faults| panic!("{faults:?}"));
     let text = String::from_utf8(output.0.take()).unwrap();
@@ -83,8 +83,8 @@ fn colours_are_the_nearest_there_are() {
 #[test]
 fn a_style_stays_in_its_block() {
     let program = "const red = style({ color: \"red\" });
-        console.log(row([red(\"a\\nb\"), \"c\"], { gap: 1 }));
-        console.log(box(red(\"one two\"), { width: 7, borderColor: \"blue\" }));
+        console.log(<Row gap={1}>{red(\"a\\nb\")}<>c</></Row>);
+        console.log(<Box width={7} borderColor=\"blue\">{red(\"one two\")}</Box>);
         console.log(measure(red(\"abc\")), strip(red(\"abc\")).length());
         console.log(truncate(red(\"abcdef\"), 3), wrap(red(\"ab cd\"), 2));";
     let expected = [
@@ -117,7 +117,7 @@ fn parts_have_colours_of_their_own() {
             "console.log(markdown(\"# A\\n**b** `c`\"));",
             "\\e[1;4;35mA\\e[0m\n\n\\e[1mb\\e[0m \\e[36mc\\e[0m",
         ),
-        ("console.log(box(\"a\", { background: \"red\", border: \"none\" }));", r"\e[41m a \e[0m"),
+        ("console.log(<Box background=\"red\" border=\"none\">a</Box>);", r"\e[41m a \e[0m"),
         (
             "console.log(meter(0.5, { width: 4, label: \"\", color: [\"#000\", \"#fff\"] }));",
             r"\e[38;2;0;0;0m━\e[0;38;2;54;54;54m━\e[0;2m━━\e[0m",
@@ -150,7 +150,7 @@ fn a_layout_paints_only_what_it_should() {
         assert_eq!(shown(Palette::Full, &program), expected, "{program}");
     }
     let program = "const red = style({ color: \"red\" });
-        console.log(overlay(red(\"abcde\"), \"X\"));";
+        console.log(<Overlay>{red(\"abcde\")}<>X</></Overlay>);";
     assert_eq!(shown(Palette::Full, program), r"\e[31mab\e[0mX\e[31mde\e[0m");
 }
 
@@ -185,7 +185,7 @@ fn what_has_several_colours_gets_them() {
     let border = |turn: &str| {
         let options =
             format!("{{ borderColor: [\"red\", \"#00ff00\", \"red\"], borderTurn: {turn} }}");
-        shown(Palette::Full, &format!("console.log(box(\"a\", {options}));"))
+        shown(Palette::Full, &format!("console.log(<Box {{...{options}}}>a</Box>);"))
     };
     assert_eq!(border("0"), border("1"));
     assert_ne!(border("0"), border("0.5"));
@@ -195,7 +195,7 @@ fn what_has_several_colours_gets_them() {
 #[test]
 fn parts_of_apps_are_played() {
     let program = "
-import { App, List, Motion, Pages, simulate, Spinner, Table, Tabs, TextArea, TextField, Viewport } from \"ghost:terminal\";
+import { App, Column, List, Motion, Pages, simulate, Spinner, Table, Tabs, TextArea, TextField, Viewport } from \"ghost:terminal\";
 class All extends App {
     parts = [
         new List([\"a\" + \"b\", \"c\"], { many: true, search: true }),
@@ -208,7 +208,7 @@ class All extends App {
         new Spinner({ frames: [\"*\"] }),
     ];
     key(key) { for (let part in this.parts) { part.key(key); } }
-    view() { return column(this.parts.map((part) => part.view())); }
+    view() { return (<Column>{this.parts}</Column>); }
 }
 const screen = simulate(new All(), { width: 20, height: 40 });
 await screen.press(\"down\", \" \", \"a\", \"right\");

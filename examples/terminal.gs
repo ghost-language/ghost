@@ -1,6 +1,6 @@
-import { bars, box, bullets, column, gradient, row, sparkline, style, table } from "ghost:terminal";
+import { Box, Column, Row, bars, bullets, gradient, sparkline, style, table } from "ghost:terminal";
 
-const dim = style({ dim: true });
+const Dim = style({ dim: true });
 const good = style({ color: "green", bold: true });
 const bad = style({ color: "red", bold: true });
 
@@ -16,13 +16,18 @@ const title = gradient("T O W E R   D E F E N S E", ["pink", "purple", "teal"]);
 const kills = bars({ Arrow: 42, Frost: 17, Cannon: 8 }, { width: 30, color: "purple" });
 const next = bullets(["repair the cannon", "build a wall", ["stone, not wood"]]);
 
-console.log(column([
-    title,
-    dim(`${towers.length()} towers, wave ${waves.length()}`),
-    table(towers),
-    row([
-        box(kills, { title: "Kills" }),
-        box(column([sparkline(waves), dim("per wave")]), { title: "Enemies" }),
-    ], { gap: 1 }),
-    box(next, { title: "To do", borderColor: "teal" }),
-], { gap: 1 }));
+console.log(
+    <Column gap={1}>
+        {title}
+        <Dim>{towers.length()} towers, wave {waves.length()}</Dim>
+        {table(towers)}
+        <Row gap={1}>
+            <Box title="Kills">{kills}</Box>
+            <Box title="Enemies">
+                {sparkline(waves)}
+                <Dim>per wave</Dim>
+            </Box>
+        </Row>
+        <Box title="To do" borderColor="teal">{next}</Box>
+    </Column>
+);

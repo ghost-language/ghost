@@ -1,12 +1,12 @@
 // A list of things to do, to be used in a terminal: ghost examples/tasks.gs
 
 import "ghost:math";
-import { App, TextField, box, column, confirm, row, run, style } from "ghost:terminal";
+import { App, Box, Column, Row, TextField, confirm, run, style } from "ghost:terminal";
 
-const title = style({ color: "pink", bold: true });
-const quiet = style({ dim: true });
-const done = style({ dim: true, strike: true });
-const here = style({ color: "pink" });
+const Title = style({ color: "pink", bold: true });
+const Quiet = style({ dim: true });
+const Done = style({ dim: true, strike: true });
+const Here = style({ color: "pink" });
 
 class Task {
     isDone = false;
@@ -14,7 +14,7 @@ class Task {
     constructor(public name) {}
 
     toString() {
-        return if (this.isDone) { `◉ ${done(this.name)}`; } else { `◯ ${this.name}`; };
+        return if (this.isDone) { <Row>◉ <Done>{this.name}</Done></Row>; } else { `◯ ${this.name}`; };
     }
 }
 
@@ -57,13 +57,26 @@ class Tasks extends App {
     }
 
     view() {
-        const lines = this.tasks.map((task, place) => {
-            return row([if (place == this.at) { here("›"); } else { " "; }, task], { gap: 1 });
-        });
-        return column([
-            box(column([...lines, "", `${here("+")} ${this.field.view()}`]), { title: title("Tasks"), width: 40 }),
-            quiet("  tab: done   enter: add   escape: leave"),
-        ]);
+        return (
+            <Column>
+                <Box title={<Title>Tasks</Title>} width={40}>
+                    <Column>
+                        {this.tasks.map((task, place) => (
+                            <Row gap={1}>
+                                <Here>{place == this.at ? "›" : " "}</Here>
+                                {task}
+                            </Row>
+                        ))}
+                    </Column>
+                    {" "}
+                    <Row gap={1}>
+                        <Here>+</Here>
+                        {this.field}
+                    </Row>
+                </Box>
+                <Quiet>{"  "}tab: done   enter: add   escape: leave</Quiet>
+            </Column>
+        );
     }
 }
 

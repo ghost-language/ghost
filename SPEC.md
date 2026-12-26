@@ -468,8 +468,10 @@ sharing one binding with every other iteration (§13.14).
   is, and a private one is private.
 - `{a = 1}`, `{b: c = 1}` and `[a = 1]` say what a name is instead of `null`. It is
   worked out only if it is needed, and can use the names before it.
+- `...rest` at the end takes what is left over: in `[ ]` as a new list, in `{ }` as a new map, which needs
+  a map to take it from. It is empty and never `null` if nothing is left, and has no default.
 
-Only the Rust implementation has defaults, instances and patterns outside of a
+Only the Rust implementation has defaults, `...`, instances and patterns outside of a
 statement. A pattern can stand:
 
 - after `let` or `const`: `let {x, y} = point;`
@@ -481,7 +483,7 @@ statement. A pattern can stand:
 - on the left of `=`, without defaults, to change variables that exist:
   `[a, b] = [b, a];`
 
-A pattern has only names in it, no other patterns, no `obj.x` and no `...`. Taking
+A pattern has only names in it, no other patterns and no `obj.x`. Taking
 apart a value of another sort is a type error. There is no chained assignment
 (`a = b = 5` does not parse as one assignment to both).
 
@@ -675,6 +677,7 @@ button.onClick = () => this.open = true;
     value of a field.
 
   `docs/types.md` is the page for the documentation site.
+- **Tags** (only in Rust), `<Card title="A">…</Card>`, are calls as well (§8.13).
 - User-defined functions and methods get the same **missing-argument
   checking** every library function already has (§14 decision 1, revised): a
   call that leaves a required parameter unbound is an `Argument` fault
@@ -1147,6 +1150,39 @@ which answers `null` after the last one. `isDone` is whether there was a last on
 runs up to each `yield` and stays there until it is asked again. `yield;` gives `null`. It is a
 statement, `return` can have no value in such a function, and an `async` function can't
 `yield`. The type after the parameters is that of each value.
+
+### 8.13 Tags
+
+Only in Rust. `docs/tags.md` is the page, `conformance/cases/tags.cases` has the cases.
+
+```ghost
+function Card({ title, stars = 0, children }) { … }
+
+<Card title="Frost" stars={3}>slows {kind} down</Card>;
+Card({ title: "Frost", stars: 3, children: [`slows ${kind} down`] }); // the same
+```
+
+- A `<` begins a tag where a value can't end before it, and where a line ends after the `}` before it,
+  if a letter, `_` or `>` follows at once. Everywhere else it compares.
+- **A tag is a call** of the function it names, `<Card>` or `<ui.Card>`, with one argument: a map of its
+  attributes. It is worked out from left to right, the function first.
+- **An attribute** is `name={value}`, `name="text"` as a string is written, `name` for `true`, or `{...map}`. Of two with
+  one name the later counts. Any word can be a name, also with `-` and `:` in it.
+- **`children`** is a list of what is between the tag and its end. It is not there if nothing is written
+  between them. `null` is left out, and the items of a list are children by themselves.
+- **Text** is taken as it is, without escapes; `{` and `}` are written `{"{"}` and `{"}"}`. Where a line ends in it
+  there is one space, and blanks around a text that have the end of a line in them are left out.
+- **What touches,** with no end of a line between, is one child if any of it is a text, or a string
+  or template in braces. If all of that is text, numbers and booleans, on one line each, it is one string, as a
+  template makes it. Otherwise it is a list, which whoever draws it puts on one line.
+- Between `{` and `}` is one expression, or nothing but remarks. `if` gives `null` without an `else`. A loop
+  there is a `Syntax` error.
+- **`<>…</>`** is that list of children by itself, without a call.
+- **After `return`** a tag has to be in brackets, and after `=>` if it takes up several lines.
+- **What a function doesn't take is an `Argument` error** that points at the attribute: for a function with one
+  parameter that is a map pattern without a rest, and for one without parameters. So are children that
+  a function has no `children` for. What comes from `{...map}` is not looked at.
+- A tag that names a class is a `Type` error: what keeps something is made with `new` and put in as a value.
 
 ---
 
@@ -1828,11 +1864,11 @@ Functions that are part of Ghost say nothing about themselves: they are an `Argu
 
 ### 9.15 `terminal`
 
-Import: `import { box, style } from "ghost:terminal"` (§8.9). Only in Rust. What makes output
+Import: `import { Box, style } from "ghost:terminal"` (§8.9). Only in Rust. What makes output
 nice to look at. `docs/terminal.md` is the page, `conformance/cases/terminal.cases` has the
 cases.
 
-Each function answers a string, which may have several lines and, on a terminal with colour,
+Each function and tag answers a string, which may have several lines and, on a terminal with colour,
 styles as escape sequences. A value that is not a string is drawn as `console.log()` shows
 it. Escape sequences in what is given to them are read as styles; any other, and any other
 control character, is left out. Options come in a map: one that a function does not have is an
@@ -1844,11 +1880,11 @@ and one that is out of range or no known word a `Value` error.
 | `bars(amounts, options?)` | 1–2 | A bar for each entry of a map with numbers that are not below zero. Options: `width` of the whole chart (60, or that of the terminal if it is less), `color`. |
 | `blend(colors, count)` | 2 | A list of so many colours, as `"#rrggbb"`, from the first to the last of at least two. They are mixed as eyes see them (Oklab), as in `gradient()`. |
 | `borders` (property) | — | A map with the characters of each border that has a name, in the form that `border` takes. |
-| `box(content, options?)` | 1–2 | A line around something: `style()` with `border: "rounded"` and `padding: [0, 1]` unless they are given. |
+| `<Box>` | — | A line around its children: `style()` with `border: "rounded"` and `padding: [0, 1]` unless they are given. |
 | `bullets(items, options?)` | 1–2 | A line for each item. A list inside it belongs to the item before it. Options: `numbered` (`true` or `"roman"`), `marker` (`"•"`, or a function that gets the item), `color` of the markers. A marker that has a colour keeps it, and one with several lines goes on beside the item. |
 | `code(text)` | 1 | A program in Ghost, in the colours of reports. |
 | `colors` (property) | — | How many colours the terminal has: 16777216, 256, 16 or 0. |
-| `column(blocks, options?)` | 1–2 | Blocks below each other, without those that are `null`. Options: `gap`, `align` (`"left"`, `"center"`, `"right"`). |
+| `<Column>` | — | Its children below each other. Attributes: `gap`, `align` (`"left"`, `"center"`, `"right"`). |
 | `gradient(text, colors, options?)` | 2–3 | A text whose colour goes from one to the next of at least two. Option: `angle` in degrees (0: from left to right; 90: from top to bottom), for which a line counts as twice as high as a column is wide. |
 | `height` (property) | — | How many lines the terminal has, or 24. |
 | `isDark` (property) | — | Whether what is behind the letters is dark. `COLORFGBG` says it, or the terminal is asked and has 300 ms to answer; `true` if nobody knows. |
@@ -1856,17 +1892,21 @@ and one that is out of range or no known word a `Value` error.
 | `measure(text)` | 1 | How many columns the widest line takes up. |
 | `meter(share, options?)` | 1–2 | A bar that is filled to a part from 0 to 1; anything else is a `Value` error. Options: `width` with the label (40, or that of the terminal if it is less), `color` (a list blends), `label` (the percentage, rounded down). |
 | `notify(text)` | 1 | Has the desktop show a text (OSC 9). Nothing happens without a terminal. |
-| `overlay(under, over, options?)` | 2–3 | Something in front of something else. Options: `align` and `vertical` (`"center"`), or `column` and `row`, from 0. Of a wide letter that is half covered nothing is seen. |
+| `<Overlay>` | — | Its first child with the others in front. Attributes: `align` and `vertical` (`"center"`), or `column` and `row`, from 0. Of a wide letter that is half covered nothing is seen. |
 | `pixels(rows)` | 1 | A picture from a list of rows, which are lists of colours or `null` for nothing. Two rows are one line. Without colours, ` ░▒▓█` say how light they are. |
-| `row(blocks, options?)` | 1–2 | Blocks beside each other, without those that are `null`. Options: `gap`, `align` (`"top"`, `"center"`, `"bottom"`). |
+| `<Row>` | — | Its children beside each other. Attributes: `gap`, `align` (`"top"`, `"center"`, `"bottom"`). |
 | `sparkline(numbers)` | 1 | How numbers go up and down, in one line. `null` is a gap. |
 | `strip(text)` | 1 | The text without styles. |
-| `style(options)` | 1 | A function that gives a text a look. Options for letters: `color`, `background`, `bold`, `dim`, `italic`, `underline`, `strike`, `reverse`, and `cursor` (`true`, `"block"`, `"underline"`, `"bar"`), which puts the cursor of the terminal on the first letter while an app runs; `blink` says whether that one blinks. Inside each other, the inner one has the last word. Any other option makes a block (below). |
+| `style(options)` | 1 | A function that gives a text a look, which is also a tag: `<Title>Ada</Title>`. Options for letters: `color`, `background`, `bold`, `dim`, `italic`, `underline`, `strike`, `reverse`, and `cursor` (`true`, `"block"`, `"underline"`, `"bar"`), which puts the cursor of the terminal on the first letter while an app runs; `blink` says whether that one blinks. Inside each other, the inner one has the last word. Any other option makes a block (below). |
 | `table(rows, options?)` | 1–2 | Rows that are maps or lists. Options: `columns` (a list of names, which are the keys if rows are maps, or a map with a name for each key), `border` (a name) and `borderColor`, `lines` between rows, `width`, `fill` (as wide as `width` even if it needs less), `style(value, column, row)`, which answers options for letters and `align` or `null`; `row` counts from 0 and is `null` for the names. Columns with only numbers are at the right. |
+| `<Text>` | — | Its children with the look that its attributes say, which are the options of `style()`. |
 | `tree(value, options?)` | 1–2 | A map as branches, with maps and lists in it as branches of those. Options: `color` of the branches, or a function that gets what they are below, and `marks`, a map with `item`, `last`, `down` and `gap`. |
 | `truncate(text, width)` | 2 | Each line cut to a width, with `…` at the end of one that was longer. |
 | `width` (property) | — | How many columns the terminal has, or 80. |
 | `wrap(text, width)` | 2 | Lines broken between words, or inside one that is longer than the width. |
+
+In a tag of this module children stand below each other, but for those of a `<Row>` and an `<Overlay>`.
+One that is a list stands on one line. An `App` is drawn as its `view()`.
 
 The options of `style()` that make a block, from the inside out:
 

@@ -73,9 +73,11 @@ fn gist(
         let is_idle = token.kind == TokenKind::Semicolon
             || token.kind == TokenKind::Comma && next.is_some_and(closes);
         if !is_idle {
-            use TokenKind::{Name, String, TemplateEnd, TemplateText};
+            use TokenKind::{Name, String, TagText, TemplateEnd, TemplateText};
             let written = match token.kind {
-                Name | String | TemplateEnd | TemplateText => names.text(token.text).to_owned(),
+                Name | String | TagText | TemplateEnd | TemplateText => {
+                    names.text(token.text).to_owned()
+                }
                 _ => token.span.of(text).to_owned(),
             };
             said.push((statements.contains(&token.span.start), written));
@@ -274,6 +276,25 @@ enum Sort {
     List,
     Other,
     Template,
+    /// The name of a tag and its attributes, up to its `>`.
+    Tag,
+    /// What is between a tag and its end.
+    Children,
+    /// The name in the end of a tag.
+    Closing,
+    /// A value in a tag, which has no spaces inside its `{` and `}`.
+    Held,
+}
+
+impl Sort {
+    /// Whether what is inside has something between it, a `,` or a `;`.
+    fn is_separated(self) -> bool {
+        matches!(self, Sort::List | Sort::Other | Sort::Template)
+    }
+
+    fn is_tag(self) -> bool {
+        matches!(self, Sort::Tag | Sort::Children | Sort::Closing)
+    }
 }
 
 /// Brackets that are open.
@@ -286,6 +307,8 @@ struct Frame {
     inside: usize,
     /// How many `?` still wait for their `:`.
     questions: usize,
+    /// Whether a `,` was among them.
+    has_comma: bool,
 }
 
 /// What was written last.
@@ -318,7 +341,14 @@ struct Printer<'a> {
 impl<'a> Printer<'a> {
     fn new(pieces: &'a [Piece<'a>], notes: &Notes) -> Self {
         let set = |places: &[u32]| places.iter().copied().collect();
-        let file = Frame { sort: Sort::Block, is_long: true, outside: 0, inside: 0, questions: 0 };
+        let file = Frame {
+            sort: Sort::Block,
+            is_long: true,
+            outside: 0,
+            inside: 0,
+            questions: 0,
+            has_comma: false,
+        };
         Printer {
             pieces,
             statements: set(&notes.statements),
@@ -370,7 +400,9 @@ impl<'a> Printer<'a> {
             (frame.sort, frame.is_long, frame.outside, frame.inside)
         };
         let is_template = matches!(kind, TemplateText | TemplateEnd);
-        let ends_frame = closes(kind) || is_template && piece.text.starts_with('}');
+        let ends_frame = closes(kind)
+            || is_template && piece.text.starts_with('}')
+            || matches!(kind, TagEnd | TagDone | TagClose);
         let is_statement =
             sort == Sort::Block && piece.start.is_some_and(|at| self.statements.contains(&at));
         let last = self.last;
@@ -383,8 +415,11 @@ impl<'a> Printer<'a> {
             let has_cases = piece.start.is_some_and(|at| self.cases.contains(&at));
             if is_answer {
                 self.push(";");
-            } else if (sort == Sort::List || has_cases) && after != Star {
-                // Nothing can follow the `*` of an import.
+            } else if (sort == Sort::List || has_cases)
+                && after != Star
+                && !(matches!(after, TagEnd | TagDone) && !self.frame().has_comma)
+            {
+                // Nothing can follow the `*` of an import, and a tag by itself needs none.
                 self.push(",");
             }
         }
@@ -392,7 +427,8 @@ impl<'a> Printer<'a> {
         // Where a line begins with this token, or with a comment before it.
         let begins = is_statement
             || after_opening
-            || sort != Sort::Block && matches!(after, Comma | Semicolon)
+            || sort.is_separated() && matches!(after, Comma | Semicolon)
+            || sort.is_tag()
             || after == RightBrace && matches!(kind, Else | Catch)
             || kind == EndOfFile;
         let indent = if begins { inside } else { inside + 1 };
@@ -405,7 +441,10 @@ impl<'a> Printer<'a> {
             LeftParen => matches!(after, If | While | For | Switch | Catch),
             _ => false,
         };
-        let mut breaks = if ends_frame {
+        let mut breaks = if kind == TagClose {
+            // A blank at the end of a text would be lost if a line ended after it.
+            !after_opening && (gap.breaks() || is_long && after != TagText)
+        } else if ends_frame {
             is_long && !after_opening
         } else if is_statement || after_opening {
             is_long && last.is_some()
@@ -467,16 +506,25 @@ impl<'a> Printer<'a> {
                 self.push(" ");
             }
         } else if !is_nullable
+            && !matches!(sort, Sort::Children | Sort::Closing)
+            && !(sort == Sort::Tag
+                && (after == Equal || !matches!(kind, Name | LeftBrace | TagDone)))
+            && !(sort == Sort::Held && (after_opening || ends_frame))
             && last.is_some_and(|last| needs_space(last, kind, ends_frame, is_choice))
         {
             self.push(" ");
         }
-        self.push(&piece.text);
+        if kind == TagText {
+            self.text(&piece.text, inside);
+        } else {
+            self.push(&piece.text);
+        }
 
         if let Some(frame) = self.frames.pop_if(|_| ends_frame) {
             self.closed = frame.outside;
         }
         match kind {
+            Comma => self.frames.last_mut().expect("the file is open").has_comma = true,
             Question if !is_nullable => {
                 self.frames.last_mut().expect("the file is open").questions += 1
             }
@@ -500,14 +548,40 @@ impl<'a> Printer<'a> {
                     | Null
                     | This
                     | Super
-            );
-        let opens = matches!(kind, LeftParen | LeftBracket | LeftBrace | TemplateText);
+                    | TagDone
+            )
+            || kind == TagEnd && sort == Sort::Closing;
+        let opens = matches!(kind, LeftParen | LeftBracket | LeftBrace | TemplateText)
+            || kind == TagEnd && sort == Sort::Tag;
+        if matches!(kind, TagStart | TagClose) {
+            let sort = if kind == TagStart { Sort::Tag } else { Sort::Closing };
+            // The attributes come after the name, which can be that of something in a module.
+            let is_name = |at: usize| pieces[at].kind == Dot || pieces[at - 1].kind == Dot;
+            let first = (index + 2..pieces.len()).find(|&at| !is_name(at));
+            let is_long = first.is_some_and(|first| {
+                pieces[first].gap.breaks() && !matches!(pieces[first].kind, TagEnd | TagDone)
+            });
+            let is_long = is_long && kind == TagStart && pieces[index + 1].kind != TagEnd;
+            let outside = match kind {
+                TagStart => self.lines.last().expect("something was written").indent,
+                _ => outside,
+            };
+            self.frames.push(Frame {
+                sort,
+                is_long,
+                outside,
+                inside: outside + 1,
+                questions: 0,
+                has_comma: false,
+            });
+        }
         if opens {
             let sort = self.sort(index, last);
             let next = &pieces[index + 1];
             let is_long = match sort {
                 Sort::Block => piece.is_long,
                 Sort::Template => false,
+                Sort::Children => next.gap.breaks() && next.kind != TagClose,
                 _ => next.gap.breaks() && !(closes(next.kind) && next.gap.comments.is_empty()),
             };
             // However many lines the parameters or the condition before a block take.
@@ -515,8 +589,21 @@ impl<'a> Printer<'a> {
                 && (after == RightParen
                     || after == Arrow && index > 1 && pieces[index - 2].kind == RightParen);
             let line = self.lines.last().expect("something was written").indent;
-            let outside = if is_body { self.closed } else { line };
-            self.frames.push(Frame { sort, is_long, outside, inside: outside + 1, questions: 0 });
+            let outside = if is_body {
+                self.closed
+            } else if sort == Sort::Children {
+                outside
+            } else {
+                line
+            };
+            self.frames.push(Frame {
+                sort,
+                is_long,
+                outside,
+                inside: outside + 1,
+                questions: 0,
+                has_comma: false,
+            });
         }
         let end = piece.end;
         self.last = Some(Last { kind, end, opens, ends_value, is_unary, owes_line });
@@ -527,6 +614,8 @@ impl<'a> Printer<'a> {
         let piece = &self.pieces[index];
         match piece.kind {
             TokenKind::TemplateText => Sort::Template,
+            TokenKind::TagEnd => Sort::Children,
+            TokenKind::LeftBrace if self.frame().sort.is_tag() => Sort::Held,
             TokenKind::LeftBrace => {
                 let is_block = piece.start.is_some_and(|at| self.blocks.contains(&at));
                 if is_block { Sort::Block } else { Sort::List }
@@ -562,6 +651,24 @@ impl<'a> Printer<'a> {
         self.lines.push(Line { indent, text: String::new(), comment: None, is_apart });
     }
 
+    /// Writes the text in a tag, whose lines end where they did.
+    fn text(&mut self, text: &str, indent: usize) {
+        let count = text.lines().count();
+        let mut is_apart = false;
+        for (index, line) in text.lines().enumerate() {
+            let line = if index > 0 { line.trim_start() } else { line };
+            let line = if index + 1 < count { line.trim_end() } else { line };
+            if index > 0 && line.is_empty() {
+                is_apart = true;
+                continue;
+            }
+            if index > 0 {
+                self.line(indent, mem::take(&mut is_apart));
+            }
+            self.push(line);
+        }
+    }
+
     fn push(&mut self, text: &str) {
         self.lines.last_mut().expect("a line was begun").text += text;
     }
@@ -574,14 +681,14 @@ fn needs_space(last: Last, kind: TokenKind, ends_frame: bool, is_choice: bool) -
         return last.kind == LeftBrace && !ends_frame;
     }
     if ends_frame {
-        return kind == RightBrace;
+        return matches!(kind, RightBrace | TagDone);
     }
     if last.is_unary {
         // `--` is something else.
         return last.kind == Minus && kind == Minus;
     }
     match (last.kind, kind) {
-        (Dot | QuestionDot | DotDot | DotDotLess | Ellipsis, _) => false,
+        (Dot | QuestionDot | DotDot | DotDotLess | Ellipsis | TagStart, _) => false,
         (_, Comma | Semicolon | Dot | QuestionDot | DotDot | DotDotLess) => false,
         (_, PlusPlus | MinusMinus) => false,
         (_, Colon) => is_choice,

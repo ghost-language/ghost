@@ -10,6 +10,7 @@ mod control;
 mod declaration;
 mod expression;
 mod import;
+mod tag;
 mod types;
 
 use crate::fault::{Fault, Kind};
@@ -635,15 +636,16 @@ impl<'a> Parser<'a> {
         let open = self.current.span;
         let is_map = self.at(LeftBrace);
         let (sort, close) = if is_map { ("map", RightBrace) } else { ("list", RightBracket) };
-        let mut items = Vec::new();
+        let (mut items, mut rest) = (Vec::new(), None);
         self.advance();
         while !self.at(close) {
+            if self.at(Ellipsis) {
+                rest = Some(self.rest(sort, close)?);
+                break;
+            }
             let is_key =
                 is_map && self.next_is(Colon) && (self.at(Name) || self.current.kind.is_keyword());
-            if self.at(Ellipsis) {
-                self.report(self.current.span, format!("a {sort} pattern can't have `...`"));
-                return None;
-            } else if self.current.kind.is_keyword() && !is_key {
+            if self.current.kind.is_keyword() && !is_key {
                 self.report_reserved("a name");
                 return None;
             } else if !self.at(Name) && !is_key {
@@ -683,10 +685,47 @@ impl<'a> Parser<'a> {
             }
         }
         Some(if is_map {
-            Target::Map { items, span: open }
+            Target::Map { items, rest, span: open }
         } else {
-            Target::List { items: items.into_iter().map(|item| item.1).collect(), span: open }
+            let items = items.into_iter().map(|item| item.1).collect();
+            Target::List { items, rest, span: open }
         })
+    }
+
+    /// Reads the `...rest` that a pattern ends with, up to what closes it.
+    fn rest(&mut self, sort: &str, close: TokenKind) -> Option<Name> {
+        let dots = self.current.span;
+        self.advance();
+        if self.current.kind.is_keyword() {
+            self.report_reserved("a name");
+            return None;
+        } else if !self.at(TokenKind::Name) {
+            self.report_not_a_name(sort);
+            return None;
+        }
+        let name = self.name();
+        self.advance();
+        if self.at(TokenKind::Equal) {
+            let help = "what is left over is empty if there is nothing, never null";
+            self.report(self.current.span, "`...` can't have a default").help = Some(help.into());
+            return None;
+        }
+        if self.at(TokenKind::Comma) && self.next_is(close) {
+            self.advance();
+        }
+        if !self.at(close) {
+            if self.at(TokenKind::Comma) {
+                self.report_rest_first(dots, sort);
+            } else {
+                self.expected(&close.describe(), self.current);
+            }
+            return None;
+        }
+        Some(name)
+    }
+
+    fn report_rest_first(&mut self, dots: Span, sort: &str) {
+        self.report(dots, format!("`...` has to be the last in a {sort} pattern"));
     }
 
     /// Reports the current token for being no name in a pattern.
@@ -711,7 +750,9 @@ impl<'a> Parser<'a> {
         } else {
             self.around.returns = self.around.returns.or(Some(span));
             self.advance();
-            Some(self.expression(Level::Lowest))
+            let value = self.expression(Level::Lowest);
+            self.check_brackets(value, "return (");
+            Some(value)
         };
         Stmt::Return { value, span }
     }
@@ -868,13 +909,17 @@ impl<'a> Parser<'a> {
         };
         let problem = match kind {
             ExprKind::List(items) => {
+                let (items, rest) = self.without_rest(items, "list")?;
                 let item = |id| plain(self, id).map(|name| Item { name, default: None });
                 if let Some(items) = items.into_iter().map(item).collect() {
-                    return Some(Target::List { items, span });
+                    return Some(Target::List { items, rest, span });
                 }
                 "a list pattern can only have plain names"
             }
-            ExprKind::Map(entries) => {
+            ExprKind::Map(mut entries) => {
+                let values = entries.iter().map(|entry| entry.1).collect();
+                let (values, rest) = self.without_rest(values, "map")?;
+                entries.truncate(values.len());
                 let mut items = Vec::new();
                 let problem = entries.into_iter().find_map(|(key, value)| {
                     let key = match key {
@@ -882,7 +927,7 @@ impl<'a> Parser<'a> {
                         MapKey::Value(_) => {
                             return Some("a map pattern can only have plain names");
                         }
-                        MapKey::Spread => return Some("a map pattern can't have `...`"),
+                        MapKey::Spread => unreachable!("only the last can be one"),
                     };
                     let Some(name) = plain(self, value) else {
                         return Some("a map pattern can only have plain names");
@@ -891,7 +936,7 @@ impl<'a> Parser<'a> {
                     None
                 });
                 match problem {
-                    None => return Some(Target::Map { items, span }),
+                    None => return Some(Target::Map { items, rest, span }),
                     Some(problem) => problem,
                 }
             }
@@ -899,5 +944,31 @@ impl<'a> Parser<'a> {
         };
         self.report(span, problem);
         None
+    }
+
+    /// Takes the `...rest` at the end of a literal off, where it is a pattern.
+    fn without_rest(
+        &mut self,
+        mut items: Vec<ExprId>,
+        sort: &str,
+    ) -> Option<(Vec<ExprId>, Option<Name>)> {
+        let spread = |parser: &Self, id: ExprId| match parser.expressions[id.0 as usize] {
+            Expr { kind: ExprKind::Spread(inner), span, .. } => Some((inner, span)),
+            _ => None,
+        };
+        let Some(place) = items.iter().position(|item| spread(self, *item).is_some()) else {
+            return Some((items, None));
+        };
+        let (inner, dots) = spread(self, items[place])?;
+        if place + 1 < items.len() {
+            self.report_rest_first(dots, sort);
+            return None;
+        }
+        let Some(Place::Name(name)) = self.place(inner) else {
+            self.report(dots, format!("a {sort} pattern can only have plain names"));
+            return None;
+        };
+        items.pop();
+        Some((items, Some(name)))
     }
 }
