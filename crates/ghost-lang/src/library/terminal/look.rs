@@ -3,10 +3,10 @@
 //! Both read the same options into a [`Look`]. One that only says something about letters
 //! goes on them wherever they are. Anything about room makes a block of what it is given.
 
-use super::options::Options;
 use super::{ACROSS, Args, DOWN, check_size};
 use crate::color::{Color, Style};
 use crate::fault::{Fault, Kind};
+use crate::library::options::Options;
 use crate::machine::Machine;
 use crate::styled::{self, Glyph, Line, Side};
 use crate::value::{Arity, Key, Map, Native, Outcome, Run, Value};

@@ -25,3 +25,15 @@ Something that will be known later. See `Promise`.
 ### `Generator`
 
 What a function with `yield` answers. See `Generator`.
+
+### `Set`
+
+Things that are each in it once. See `Set`.
+
+### `Bytes`
+
+What files, networks and pictures are made of. See `Bytes`.
+
+### `Pattern`
+
+A regular expression. See `Pattern`.

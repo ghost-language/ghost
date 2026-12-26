@@ -6,7 +6,8 @@ use super::{Listed, range, too_long};
 use crate::fault::{Fault, Kind};
 use crate::machine::Machine;
 use crate::ops::{self, MAX_ITEMS, fault};
-use crate::value::{Arity, Gc, Key, List, Outcome, Value};
+use crate::tree::BinaryOp;
+use crate::value::{Arity, Gc, Key, List, Map, Outcome, Value};
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
@@ -18,6 +19,18 @@ pub(super) const METHODS: Listed<Gc<List>> = &[
     ("concat", "list.concat()", ONE, concat),
     ("contains", "list.contains()", ONE, |machine, list, args| {
         Ok(Value::Bool(place_of(list, machine.argument(args, 0)).is_some()))
+    }),
+    ("count", "list.count()", ONE, |machine, list, args| {
+        let mut count = 0;
+        search(machine, list, args, |_, answer| {
+            count += i64::from(answer.is_true());
+            None::<()>
+        })?;
+        Ok(Value::Integer(count))
+    }),
+    ("drop", "list.drop()", ONE, |machine, list, args| {
+        let count = most(machine, list, args)?;
+        Ok(machine.heap.list(list.slice(count..list.len())))
     }),
     ("each", "list.each()", ONE, |machine, list, args| {
         search(machine, list, args, |_, _| None::<()>)?;
@@ -41,6 +54,7 @@ pub(super) const METHODS: Listed<Gc<List>> = &[
     ("first", "list.first()", NONE, |_, list, _| Ok(list.get(0).unwrap_or(Value::Null))),
     ("flatMap", "list.flatMap()", ONE, flat_map),
     ("flatten", "list.flatten()", NONE, flatten),
+    ("groupBy", "list.groupBy()", ONE, group_by),
     ("indexOf", "list.indexOf()", ONE, |machine, list, args| {
         Ok(index_or_none(place_of(list, machine.argument(args, 0))))
     }),
@@ -56,6 +70,33 @@ pub(super) const METHODS: Listed<Gc<List>> = &[
     }),
     ("length", "list.length()", NONE, |_, list, _| Ok(length(list))),
     ("map", "list.map()", ONE, map),
+    ("max", "list.max()", NONE, |_, list, args| {
+        let items = list.snapshot();
+        furthest(args, BinaryOp::Greater, &items).map(|at| at.map_or(Value::Null, |at| items[at]))
+    }),
+    ("maxBy", "list.maxBy()", ONE, |machine, list, args| {
+        furthest_by(machine, list, args, BinaryOp::Greater)
+    }),
+    ("min", "list.min()", NONE, |_, list, args| {
+        let items = list.snapshot();
+        furthest(args, BinaryOp::Less, &items).map(|at| at.map_or(Value::Null, |at| items[at]))
+    }),
+    ("minBy", "list.minBy()", ONE, |machine, list, args| {
+        furthest_by(machine, list, args, BinaryOp::Less)
+    }),
+    ("partition", "list.partition()", ONE, |machine, list, args| {
+        let (fit, rest) = (machine.hold(Vec::new()), machine.hold(Vec::new()));
+        search(machine, list, args, |(_, item), answer| {
+            if answer.is_true() {
+                fit.push(item)
+            } else {
+                rest.push(item)
+            }
+            None::<()>
+        })?;
+        machine.heap.count(list.len() * size_of::<Value>());
+        Ok(machine.heap.list(vec![Value::List(fit), Value::List(rest)]))
+    }),
     ("pop", "list.pop()", NONE, |machine, list, _| {
         Ok(list.pop(&mut machine.heap).unwrap_or(Value::Null))
     }),
@@ -91,15 +132,158 @@ pub(super) const METHODS: Listed<Gc<List>> = &[
         Ok(Value::Bool(found.is_some()))
     }),
     ("sort", "list.sort()", Arity(0, 1), sort),
+    ("sortBy", "list.sortBy()", ONE, |machine, list, args| {
+        let items = copy(machine, list);
+        let keys = keys_of(machine, items, args)?.snapshot();
+        check_order(args, &keys)?;
+        let places = (0..keys.len() as i64).map(Value::Integer).collect();
+        let at = |place: Value| match place {
+            Value::Integer(place) => place as usize,
+            _ => unreachable!("they are places"),
+        };
+        let is_less = |a, b| Ok(natural_order(keys[at(a)], keys[at(b)]) == Ordering::Less);
+        let sorted = merge_sort(places, is_less)?.into_iter();
+        let sorted = sorted.map(|place| items.get(at(place)).unwrap_or(Value::Null)).collect();
+        Ok(machine.heap.list(sorted))
+    }),
+    ("sum", "list.sum()", NONE, |_, list, args| {
+        list.snapshot().into_iter().try_fold(Value::Integer(0), |total, item| match item {
+            Value::Integer(_) | Value::Decimal(_) => {
+                let sum = ops::arithmetic(BinaryOp::Add, total, item).unwrap_or(Ok(Value::Null));
+                sum.map_err(|_| ops::too_large(args.name))
+            }
+            other => {
+                let message = format!("`list.sum()` adds up numbers, got {}", other.described());
+                Err(fault(Kind::Type, message))
+            }
+        })
+    }),
     ("tail", "list.tail()", NONE, |machine, list, _| match list.len() {
         0 => Ok(Value::Null),
         length => Ok(machine.heap.list(list.slice(1..length))),
     }),
+    ("take", "list.take()", ONE, |machine, list, args| {
+        let count = most(machine, list, args)?;
+        Ok(machine.heap.list(list.slice(0..count)))
+    }),
+    ("toMap", "list.toMap()", NONE, to_map),
     ("unique", "list.unique()", NONE, unique),
     ("unshift", "list.unshift()", ONE, |machine, list, args| {
         insert(machine, list, 0, machine.argument(args, 0))
     }),
+    ("zip", "list.zip()", ONE, |machine, list, args| {
+        let other = machine.list(args, 0)?.snapshot().into_iter();
+        let pairs = list.snapshot().into_iter().zip(other);
+        let pairs = pairs.map(|(a, b)| machine.heap.list(vec![a, b])).collect();
+        Ok(machine.heap.list(pairs))
+    }),
 ];
+
+/// The first argument as a number of elements, of which there may be fewer.
+fn most(machine: &Machine, list: Gc<List>, args: Args) -> Outcome<usize> {
+    Ok(machine.integer(args, 0)?.clamp(0, list.len() as i64) as usize)
+}
+
+/// What the function that is the first argument answers for each element.
+fn keys_of(machine: &mut Machine, list: Gc<List>, args: Args) -> Outcome<Gc<List>> {
+    let keys = machine.hold(Vec::with_capacity(list.len()));
+    search(machine, list, args, |_, answer| {
+        keys.push(answer);
+        None::<()>
+    })?;
+    Ok(keys)
+}
+
+/// Checks that values can be put in order: only numbers, only strings or only dates.
+fn check_order(args: Args, values: &[Value]) -> Outcome<()> {
+    let Some(first) = values.first().map(|value| value.type_name()) else { return Ok(()) };
+    let can_be = matches!(first, "number" | "string" | "date");
+    let Some(other) = values.iter().find(|value| !can_be || value.type_name() != first) else {
+        return Ok(());
+    };
+    let name = args.name;
+    let message = match can_be {
+        true => format!("`{name}` can't compare a {first} with {}", other.described()),
+        false => format!("`{name}` can't put {} in order", other.described()),
+    };
+    let help = "what is compared has to be all numbers, all strings or all dates";
+    Err(Box::new(Fault::new(Kind::Type, message).with_help(help)))
+}
+
+/// Where the least or the most of some values is, the first if there are several. `NaN` is
+/// neither.
+fn furthest(args: Args, way: BinaryOp, values: &[Value]) -> Outcome<Option<usize>> {
+    check_order(args, values)?;
+    let mut best = None;
+    for (at, value) in values.iter().enumerate() {
+        let is_past = match best {
+            None => true,
+            Some(best) => match ops::order(way, *value, values[best])? {
+                Some(order) => {
+                    order == if way == BinaryOp::Less { Ordering::Less } else { Ordering::Greater }
+                }
+                None => is_nan(values[best]) && !is_nan(*value),
+            },
+        };
+        if is_past {
+            best = Some(at);
+        }
+    }
+    Ok(best)
+}
+
+fn furthest_by(machine: &mut Machine, list: Gc<List>, args: Args, way: BinaryOp) -> Outcome {
+    let items = copy(machine, list);
+    let keys = keys_of(machine, items, args)?.snapshot();
+    Ok(furthest(args, way, &keys)?.and_then(|at| items.get(at)).unwrap_or(Value::Null))
+}
+
+fn group_by(machine: &mut Machine, list: Gc<List>, args: Args) -> Outcome {
+    let items = copy(machine, list);
+    let keys = keys_of(machine, items, args)?;
+    let groups = machine.heap.add(Map::default());
+    for (at, key) in keys.snapshot().into_iter().enumerate() {
+        let item = items.get(at).unwrap_or(Value::Null);
+        let name = Key::new(key).ok_or_else(|| {
+            let message = format!("`list.groupBy()` can't use {} as a map key", key.described());
+            Box::new(Fault::new(Kind::Type, message).with_help(super::KEY_HELP))
+        })?;
+        match groups.get(name) {
+            Some(Value::List(group)) => group.push(item),
+            _ => {
+                let group = machine.heap.list(vec![item]);
+                groups.set(&mut machine.heap, name, group);
+            }
+        }
+    }
+    machine.heap.count(items.len() * size_of::<Value>());
+    Ok(Value::Map(groups))
+}
+
+/// Makes a map of pairs, as `map.entries()` answers them.
+fn to_map(machine: &mut Machine, list: Gc<List>, _: Args) -> Outcome {
+    let map = machine.heap.add(Map::default());
+    for item in list.snapshot() {
+        let pair = match item {
+            Value::List(pair) if pair.len() == 2 => pair,
+            other => {
+                let got = match other {
+                    Value::List(list) => format!("a list of {}", list.len()),
+                    _ => other.described(),
+                };
+                let message = format!("`list.toMap()` needs lists of a key and a value, got {got}");
+                return Err(fault(Kind::Type, message));
+            }
+        };
+        let (key, value) = (pair.get(0).unwrap_or(Value::Null), pair.get(1).unwrap_or(Value::Null));
+        let key = Key::new(key).ok_or_else(|| {
+            let message = format!("`list.toMap()` can't use {} as a map key", key.described());
+            Box::new(Fault::new(Kind::Type, message).with_help(super::KEY_HELP))
+        })?;
+        map.set(&mut machine.heap, key, value);
+    }
+    Ok(Value::Map(map))
+}
 
 fn length(list: Gc<List>) -> Value {
     Value::Integer(list.len() as i64)

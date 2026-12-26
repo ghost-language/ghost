@@ -733,7 +733,7 @@ fn a_server_goes_on_while_a_request_waits() {
     ghost.stop_serving_when(move || is_over.load(Ordering::Relaxed));
     let program = format!(
         "import \"ghost:http\";
-        import {{ wait }} from \"ghost:os\";
+        import {{ wait }} from \"ghost:timer\";
         const [asked, answer] = [new Promise(), new Promise()];
         http.handle(\"/first\", async (request) => {{
             console.log(\"one\");
@@ -772,7 +772,7 @@ fn a_server_goes_on_while_a_request_waits() {
 fn functions_pause_and_go_on() {
     let output = Output::default();
     let mut ghost = Interpreter::new(output.clone());
-    let program = "import { wait } from \"ghost:os\";
+    let program = "import { wait } from \"ghost:timer\";
         function each(items) { for (let item in items) { yield [item]; } }
         function pairs(items) { for (let [item] in each(items)) { yield item; yield item * 2; } }
         async function add(n) {

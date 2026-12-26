@@ -4,7 +4,7 @@ Some things take time: a file from the network, a door that opens, a player who 
 answer. An `async` function can wait for them while the rest of the program goes on.
 
 ```ghost
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function cook(dish) {
     console.log(`cooking ${dish}`);
@@ -26,7 +26,7 @@ promise, which stands for what the function will return, and whoever called it g
 `await` waits for a promise and gives what came of it.
 
 ```ghost
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function cook(dish) {
     await wait(20);
@@ -43,7 +43,7 @@ console.log(await soup);                // hot soup
 function can be `async`: a method, a static one, and a short function.
 
 ```ghost
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 class Shop {
     static async open() {
@@ -83,7 +83,7 @@ Each `await` waits for one thing before the next begins. To do things side by si
 them all, and then wait for all of them:
 
 ```ghost
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function load(name, time) {
     await wait(time);
@@ -104,7 +104,7 @@ same keys.
 `Promise.race()` answers what is done first:
 
 ```ghost
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function answer() { await wait(5); return "yes"; }
 async function timeout() { await wait(500); return "too late"; }
@@ -117,12 +117,74 @@ Only one piece of a program runs at any time, and others get their turn only whe
 
 `os.sleep()` is something else: it stops the whole program, and everything that waits.
 
+## Timers
+
+`ghost:timer` also calls functions, once with `after` or again and again with `every`:
+
+```ghost
+import "ghost:timer";
+
+let left = 3;
+const counting = timer.every(10, () => {
+    console.log(left);
+    left -= 1;
+    if (left == 0) { counting.stop(); }
+});
+
+await counting;
+console.log("go");
+// 3
+// 2
+// 1
+// go
+```
+
+If the function is `async`, the next call waits for this one to end, so there is never more than
+one at a time.
+
+`timer.now()` is how long the program has been running, for measuring how long something takes.
+
+## Stopping
+
+Every promise has a `stop()`. It ends what the promise is of: a timer, a scene in a game, a file
+that is loading.
+
+```ghost
+import { wait } from "ghost:timer";
+
+async function walk(who) {
+    console.log(who, "walks to the door");
+    await wait(60000);
+    console.log(who, "is there");
+}
+
+async function scene() {
+    await walk("Ada");
+    await walk("Ben");
+}
+
+const playing = scene();
+playing.stop();
+await playing;
+console.log("the next level");
+// Ada walks to the door
+// the next level
+```
+
+- **A function stays where it waits** and never goes on. One that is running gets as far as its
+  next `await`.
+- **What it waits for is stopped as well,** so that the scene and the walk in it end together.
+  Something that anything else waits for, too, goes on, and so does what `new Promise()` made.
+- **Whoever waits for it goes on,** with `null` as the answer.
+
+`stop()` answers whether there was anything to stop, and `isDone` whether a promise is settled.
+
 ## When something fails
 
 What an `async` function fails with comes out of the `await`, and `catch` works as always:
 
 ```ghost
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function load(name) {
     await wait(5);
@@ -146,7 +208,7 @@ lost.
 that is pressed:
 
 ```ghost
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 const pressed = new Promise();
 
@@ -182,10 +244,10 @@ A handler can be `async`. While one request waits, the server answers others.
 
 ```ghost
 import "ghost:http";
-import "ghost:os";
+import "ghost:timer";
 
 http.handle("/slow", async (request) => {
-    await os.wait(1000);
+    await timer.wait(1000);
     console.log("That took a while.");
 });
 ```

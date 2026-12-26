@@ -1,10 +1,10 @@
 //! `table()`: rows and columns with lines between them.
 
 use super::look::{LETTERS, letters};
-use super::options::Options;
 use super::{ACROSS, Args, BORDERS, Border, LINES, ROUNDED, check_size};
 use crate::color::Style;
 use crate::fault::{Fault, Kind, Part};
+use crate::library::options::Options;
 use crate::machine::Machine;
 use crate::styled::{self, Glyph, Line, Side};
 use crate::value::{Key, Map, Outcome, Value};

@@ -359,11 +359,13 @@ the version's release notes.
   character, or `. , ' " ; :`.
 - **Numbers:** integer and floating-point literals, with an optional
   fractional part and an optional scientific-notation suffix (`1e10`,
-  `1.5e-3`). No hex, octal, binary, or underscore-grouped literals (`0x1F`,
-  `1_000_000` are not supported).
+  `1.5e-3`). Whole numbers can also be written in binary, `0b1101`, and in hexadecimal,
+  `0xff`, and a `_` can stand between any two digits, `1_000_000` (only in Rust; issue
+  #106). There is no octal, and `toNumber()` reads none of these.
 - **Strings:** single- or double-quoted, with backslash escapes for `\n \t \r
-  \\ \" \'`; any other escaped character is passed through literally
-  (backslash included). Strings may span multiple lines literally.
+  \\ \" \'`, and `\u{1f47b}` for a character by its number in hexadecimal (only in Rust,
+  where any other `\u` is reported); any other escaped character is passed through literally
+  (backslash included), so that `"\d+"` is a pattern as it stands. Strings may span multiple lines literally.
 - **Template literals:** backtick-delimited, JS-style, with `${expr}`
   interpolation (see §8.10). Interpolations nest (`` `${ `${x}` }` ``); the
   scanner tracks brace depth per open interpolation so a `}` belonging to a
@@ -392,6 +394,9 @@ the version's release notes.
 | `string` | `object.String` | `"..."`, `'...'`, backtick template literals |
 | `list` | `object.List` | `[1, 2, 3]` |
 | `map` | `object.Map` | `{key: value, ...}` |
+| `set` | only in Rust | `new Set([1, 2, 3])` |
+| `bytes` | only in Rust | `new Bytes([137, 80])`, `text.toBytes()`, `file.readBytes()` |
+| `pattern` | only in Rust | `new Pattern("[a-z]+")` |
 | `null` | `object.Null` | `null` |
 | `function` | `object.Function` | `function(...) {...}`, `function name(...) {...}`, a class method |
 | `class` | `object.Class` | `class Name {...}` |
@@ -498,7 +503,7 @@ apart a value of another sort is a type error. There is no chained assignment
 | Assignment | `=` | Also declares. Valid targets: a bare identifier, an index expression (`list[0] =`, `map["k"] =`), or a property expression (`instance.field =`, `map.key =`). |
 | Compound assignment | `+= -= *= /=` | **No `%=`.** Desugars to `target = target OP value`. |
 | Increment/decrement | `++ --` | Postfix only (`x++`, not `++x`); operates on a variable, an index, or a property holding a number, mutating the target and evaluating to its value *before* the change — `list[i++]` reads index `i` and then advances it, `while (j++ < n)` tests the old `j`, matching C/JS postfix semantics. |
-| Indexing | `a[b]` | Lists (integer index), maps (a string, number, boolean, date, class, trait, interface, enum or case of an enum), strings (integer index, returns a one-character string). Out-of-range list/string indices and missing map keys all answer `null` rather than erroring — contrast with `list.slice()`, which errors (see §13.6). |
+| Indexing | `a[b]` | Lists (integer index), maps (a string, number, boolean, date, class, trait, interface, enum or instance, which is a key as itself, whatever its fields are), strings (integer index, returns a one-character string), bytes (integer index, answers a number from 0 to 255). Out-of-range list/string indices and missing map keys all answer `null` rather than erroring — contrast with `list.slice()`, which errors (see §13.6). |
 | Member access | `a.b`, `a.b()` | Property read/assignment vs. method call, disambiguated by whether `(` follows. |
 
 **List broadcasting** (`object.Broadcast`, `object/broadcast.go`) is the same
@@ -535,6 +540,8 @@ depending on the pair of types involved:
 | Either side `null` | `true` only if *both* sides are `null`; otherwise `false`. This is the one cross-type comparison that is allowed and does not error. |
 | Both `list` | **Deep structural equality**, to any depth (`object.ValuesEqual`/`ListsEqual`). |
 | Both `map` | **Deep structural equality**, to any depth, same keys each with an equal value (`object.ValuesEqual`/`MapsEqual` — §13.2, done). |
+| Both `set` | The same things are in both, in whatever order. |
+| Both `bytes` or both `pattern` | The same bytes, or written the same. |
 | Both `instance` | **Identity** — two separate instances with identical fields are not `==`. |
 | Both `date` | Instant equality, independent of either operand's attached time zone (§9.5). |
 | Both `duration` | **Structural equality** — all six components equal (§9.2). Ordering (`< <= > >=`) stays unsupported, the same reasoning as `list`. |
@@ -564,8 +571,9 @@ asked, including a `map`'s values and a `list` nested inside either.
   the same as anywhere else an expression is allowed.
 - **`for (key, value in iterable) { }`** and **`for (value in iterable) { }`**
   — iterates a `list` (key = integer index) or a `map` (key = the map key, in
-  insertion order — §13.5, done). Iterating anything else is a type error
-  with the help text *"`for ... in` walks a list or a map."*
+  insertion order — §13.5, done). In Rust also a `set` and `bytes` (key = the
+  place). A `set` and `bytes` are walked as they were when the loop began.
+  Iterating anything else is a type error, whose help says what can be.
 - **`switch (value) { case a { } case b, c { } default { } }`** — this is a
   **match-expression**, not a C-style switch: there is no fallthrough, no
   `break` is needed or accepted between cases, and a `case` may list several
@@ -604,6 +612,7 @@ function sum(...numbers) { // rest parameter
 sum(...[1, 2, 3]);          // spread at a call site
 [0, ...[1, 2], 3];          // spread in a list literal
 { ...defaults, volume: 3 }; // spread in a map literal
+{ [kind]: 3 };              // the value of `kind` is the key
 
 let double = n => n * 2; // a short function
 let area = (w, h = w) => w * h;
@@ -636,7 +645,8 @@ button.onClick = () => this.open = true;
   inside a list literal (`[...a, ...b, 1]`). `expr` has to evaluate to a
   list; spreading anything else is a type error. In a map literal,
   `{ ...a, b: 1 }`, it has to be a map, and of two entries with one key the later
-  counts (only in Rust). Written anywhere else (`x = ...list`), `...` is a syntax
+  counts (only in Rust). A key in brackets, `{ [kind]: 1 }`, is worked out: `kind` alone is
+  the word (only in Rust). A pattern has no such keys. Written anywhere else (`x = ...list`), `...` is a syntax
   error rather than a value.
 - **Types** (only in Rust) stand after a `:`, after a parameter, after the brackets for
   what the function gives back, and after a field (§8.8). Each is optional, and what has
@@ -1084,7 +1094,7 @@ Only in Rust. `docs/waiting.md` and `docs/generators.md` are the pages,
 `conformance/cases/waiting.cases` and `yielding.cases` have the cases.
 
 ```ghost
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function cook(dish) {
     await wait(20);
@@ -1111,6 +1121,14 @@ const [soup, tea] = await Promise.all([cook("soup"), cook("tea")]);
   `Promise.all(promises)` answers a list, or a map with the same keys, once all are done, and
   fails with the first that fails. `Promise.race(promises)` comes to whatever the first one
   does. Both take values that are no promises. There is no `then`.
+- **Stopping.** `promise.stop()` settles a promise with `null` and answers whether it was open.
+  The function it is of stays where it waits; one that is running ends at the next `await` of a
+  promise, and what it fails with before that is a fault of the program. What it waits for is
+  stopped in turn, unless something else waits for that as well, it is running, or the program
+  or a class of its own made it with `new Promise()`. `Promise.all()` and `Promise.race()` pass it
+  on to what they were given in the same way. A timer that is stopped no longer keeps the program
+  going, and what a thread is working on is not heard of any more. `isDone` is whether a promise is
+  settled.
 - **Failing.** What an `async` function fails with is raised at each `await` of its promise.
   The trace has the calls that waited, as "awaited at". If nobody has waited for it, the failure
   is reported and ends the program: at once if the answer of the call was thrown away, and
@@ -1147,7 +1165,8 @@ can use without one.
 
 ### 9.1 What's Global
 
-Two names, and `Error` (§8.11) in Rust, are reachable with no `import` at all — everything else in the
+Two names, and in Rust the classes `Error` (§8.11), `Promise`, `Generator`
+(§8.12), `Set`, `Bytes` and `Pattern` (§9.2), are reachable with no `import` at all — everything else in the
 standard library is import-only (§8.9), a deliberate change from earlier
 0.x releases where the whole standard library sat in global scope. `console`
 and `type` stay global because they are used constantly enough, and small
@@ -1221,21 +1240,24 @@ only through `math`.
 
 | Method | Arity | Behavior |
 |---|---|---|
-| `find(pattern)` | 1 | The receiver is the subject searched; `pattern` (the argument) is compiled as a regular expression — `subject.find(pattern)`, matching JS/PHP/Python (§13.7, done). Returns the first match's full text, or `""` if none. |
+| `find(pattern)` | 1 | The receiver is the subject searched; `pattern` (the argument) is a `Pattern`, or a string that is compiled as a regular expression — `subject.find(pattern)`, matching JS/PHP/Python (§13.7, done). Returns the first match's full text, or `""` if none. |
 | `findAll(pattern)` | 1 | As `find`, but returns a `list` of every match's full text, in order — not, as before §13.7's fix, only the first match's own capture groups. |
 | `matches(pattern)` | 1 | As `find`, returning a `boolean`. |
+| `groups(pattern)` | 1 | What each group matched in the first match: a `list`, or a `map` if the groups have names. A group that took no part is `null`. `null` if there is no match, so that `?? [...]` and `if` work. |
+| `allGroups(pattern)` | 1 | A `list` of the same for every match. |
 | `format(...args)` | any | `fmt.Sprintf`-style formatting using the receiver as the format string and each argument's `String()`. |
 | `endsWith(suffix)` | 1 | |
 | `startsWith(prefix)` | 1 | |
 | `length()` | 0 | Rune count, not byte count. |
-| `replace(from, to)` | 2 | Replaces every occurrence (`strings.ReplaceAll`), not just the first. |
-| `split(separator)` | 1 | |
+| `replace(from, to)` | 2 | Replaces every occurrence, not just the first. `from` is a string, taken as it is, or a `Pattern`. `to` is a string, in which nothing has a meaning (`$1` stays `$1`), or a function that gets the match and then each group, and whose answer is shown as a template literal would. |
+| `split(separator)` | 1 | `separator` is a string or a `Pattern`. |
+| `toBytes()` | 0 | The `Bytes` of the text in UTF-8. |
 | `toLowerCase()` / `toUpperCase()` | 0 | |
 | `toString()` | 0 | Returns the receiver unchanged. |
 | `toNumber()` | 0 | Parses as an integer first, then a float; a `Value` error (with help text) if neither parses. |
 | `trim()` / `trimStart()` / `trimEnd()` | 0 | Whitespace trim. |
 | `contains(substring)` | 1 | Substring search; named to match `list.contains()` rather than adding a second `includes` spelling. |
-| `indexOf(substring)` / `lastIndexOf(substring)` | 1 | First/last match position, as a rune index (not byte offset); `-1` if not found. |
+| `indexOf(substring)` / `lastIndexOf(substring)` | 1 | First/last match position (`indexOf` also takes a `Pattern`), as a rune index (not byte offset); `-1` if not found. |
 | `repeat(n)` | 1 | `n` copies concatenated; a `Value` error if `n` is negative. |
 | `padStart(length, pad = " ")` / `padEnd(length, pad = " ")` | 1–2 | Grows to `length` runes by repeating `pad` on the named side, truncated to fit; a receiver already at or past `length`, or an empty `pad`, comes back unchanged. |
 | `charAt(index)` | 1 | The single-rune string at a rune position; `""` for a position out of range — a *position* read is lenient, per §13.6 (`at` was not added as a second name for the same thing). |
@@ -1284,6 +1306,17 @@ different operations, not spelling variants, so both were added.
 | `unshift(value)` | 1 | Mutates in place; front-insert, returns the new length — the front-insert counterpart to `push`. |
 | `insertAt(index, value)` / `removeAt(index)` | 2 / 1 | Mutate in place. `insertAt` returns the new length like `push`; an out-of-range `index` clamps to the nearest end rather than erroring. `removeAt` returns the removed element, or `null` for an out-of-range index — the same leniency `pop()`/`shift()` give an empty list. |
 
+| `count(fn)` | 1 | For how many elements `fn(element, index)` is truthy. |
+| `sum()` | 0 | The numbers added up; `0` for an empty list. Anything but a number is a type error. |
+| `min()` / `max()` | 0 | The least or most of an all-number, all-string or all-date list, `null` for an empty one. A `NaN` is passed over unless there is nothing else. |
+| `minBy(fn)` / `maxBy(fn)` | 1 | The element for which `fn(element, index)` is least or most; the first of several. |
+| `sortBy(fn)` | 1 | New list in the order of what `fn` answers, which it is asked once for each element. Stable. |
+| `groupBy(fn)` | 1 | A `map` from what `fn` answers to a `list` of the elements it answered that for, in the order they came. |
+| `partition(fn)` | 1 | `[those that fit, the others]`. |
+| `take(count)` / `drop(count)` | 1 | The first `count`, or all but these. Lenient: a count, not a range, so more than there are is all of them and less than one none. |
+| `zip(other)` | 1 | Lists of two, as long as the shorter list. |
+| `toMap()` | 0 | A `map` of lists of a key and a value, the way back from `entries()`. |
+
 There is no generic `splice` — `insertAt`/`removeAt` cover the same ground
 as two single-purpose methods, matching the existing `push`/`pop`/`shift`
 style rather than one call that both removes and inserts.
@@ -1301,7 +1334,43 @@ style rather than one call that both removes and inserts.
 | `remove(key)` | 1 | Mutates in place; answers the value that was stored under `key`, or `null` if the key was not present — the same leniency `pop()`/`shift()` give an empty list. Named to match `list.removeAt()` rather than adding `delete` as a second spelling (§12). Removing a key drops it from insertion order entirely, leaving no gap. |
 | `entries()` | 0 | New `list` of `[key, value]` two-element lists, one per entry, in insertion order — for symmetry with `keys()`/`values()`. |
 
+| `isEmpty()` | 0 | `length() == 0`. |
+
 No `forEach` (use `for ... in`).
+
+**`set`**, only in Rust. `new Set()`, `new Set(list)` or `new Set(set)`, which copies. It holds
+what can be a map key, each once, in the order they were first added.
+
+| Method | Arity | Behavior |
+|---|---|---|
+| `add(item)` / `remove(item)` | 1 | Mutate in place, and answer whether that changed anything. |
+| `contains(item)` | 1 | Named as on a list and a string. What can't be in a set is not in it: `false`, not an error. |
+| `length()` / `isEmpty()` | 0 | |
+| `union(set)` / `intersection(set)` / `difference(set)` | 1 | New set, in the receiver's order. They take a set only. |
+| `isSubsetOf(set)` | 1 | |
+| `toList()` / `toString()` | 0 | |
+
+**`bytes`**, only in Rust. `new Bytes()`, `new Bytes(size)` with zeros, `new Bytes(list)` or
+`new Bytes(bytes)`, which copies. Reading an index outside answers `null`; assigning to one past
+the end makes room, with zeros in between, as in a list. What is assigned has to be a whole
+number from 0 to 255: nothing is cut to fit.
+
+| Method | Arity | Behavior |
+|---|---|---|
+| `push(byte)` | 1 | Mutates in place; returns the new length. |
+| `append(more)` | 1 | Mutates in place, with bytes, a list, or the UTF-8 of a string; returns the receiver. |
+| `concat(more)` | 1 | The same as new bytes. |
+| `slice(start[, end])` | 1–2 | A copy; an `Index` error out of range, as in a list. |
+| `contains(part)` / `indexOf(part)` | 1 | A byte, or several in a row as bytes, a list or a string. |
+| `read(index, form)` / `write(index, form, number)` | 2 / 3 | Numbers of several bytes. `form` is `int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, `float32` or `float64`, least byte first, or with `be` at the end most byte first. Reading outside is an `Index` error, writing past the end makes room; a number that does not fit its form is a `Value` error. There is no `uint64`, half of whose numbers a whole number of Ghost can't hold. |
+| `toText()` | 0 | A `Value` error, which says where, if they are not UTF-8. |
+| `toList()` / `toString()` / `length()` / `isEmpty()` | 0 | |
+
+**`pattern`**, only in Rust. `new Pattern(text)` compiles a regular expression, or is a `Value`
+error. It has `toString()` only: the string is the receiver of everything that searches (§13.7).
+
+`Set`, `Bytes` and `Pattern` are classes for `new`, `is` and as types, but can't be extended.
+A class of the program may have the same name, and then means itself.
 
 **`date`** — `toString()` only (ISO-8601/RFC3339, in the date's own attached
 time zone — `Z` for the UTC default, an explicit offset otherwise; §9.5).
@@ -1587,12 +1656,25 @@ Import: `import "ghost:os"` or `import { sleep, exit } from "ghost:os"`
 |---|---|---|
 | `args()` | 0 | The process's own command-line arguments (excluding the binary name). |
 | `exit(code[, message])` | 1–2 | Prints `message` if given, then terminates the process immediately (`os.Exit` — no deferred cleanup runs). Arguments are validated *before* anything is printed, so a miscall does not partially execute. |
-| `sleep(milliseconds)` | 1 | Stops the whole program, and everything that waits; negative durations are a `Value` error. |
-| `wait(milliseconds)` | 1 | Answers a promise that is settled after that time, while everything else goes on (§8.12). Only in Rust. |
+| `sleep(milliseconds)` | 1 | Stops the whole program, and everything that waits; negative durations are a `Value` error. `ghost:timer` has what lets everything else go on. |
 | `name` *(property)* | — | The OS name (`runtime.GOOS`: `"linux"`, `"darwin"`, `"windows"`, ...). |
 
 `args()` and `name` correctly follow the property-vs-method rule in §7: one
 does real work (builds a list from argv), the other answers a stored value.
+
+#### `timer`, only in Rust
+
+All times are in milliseconds, with a fraction if need be. A negative one, `NaN` or one too large is a
+`Value` error. `conformance/cases/stopping.cases` has the cases.
+
+| Method | Arity | Behavior |
+|---|---|---|
+| `wait(milliseconds)` | 1 | A promise that is settled with `null` after that time (§8.12). |
+| `after(milliseconds, act)` | 2 | Calls `act` once, and comes to what that answers. A call that is a statement of its own is reported as soon as it fails, as one of an `async` function is. |
+| `every(milliseconds, act)` | 2 | Calls `act` after each such time, until it is stopped or `act` fails, which is reported at once if nothing waits for the promise by then. It waits for what `act` answers. A call that is late moves those after it only if the next is due already, and none is made up for. Zero is a `Value` error. |
+| `now()` | 0 | How long the program has been running, by a clock that never jumps, whatever a host says of the time. |
+
+`act` is given nothing, and one that needs an argument is an `Argument` error of the call.
 
 ### 9.8 `file`
 
@@ -1604,8 +1686,9 @@ ever added under it to justify the more generic name.
 | Method | Arity | Behavior |
 |---|---|---|
 | `read(path)` | 1 | Reads a whole file as a string. |
-| `write(path, content)` | 2 | Overwrites an **existing** file's contents, keeping its permissions; errors (with help text) if the file does not already exist — pointed deliberately at `file.append` for creating one. |
-| `append(path, content)` | 2 | Creates the file if needed (mode `0644`); appends `content` plus a trailing newline. |
+| `readBytes(path)` | 1 | Reads a whole file as `Bytes`. |
+| `write(path, content)` | 2 | Writes a string or `Bytes` in place of a file's contents, keeping its permissions, and creates the file if there is none. In Go the file had to exist, which every program had to work around. |
+| `append(path, content)` | 2 | Creates the file if needed (mode `0644`); appends `content` plus a trailing newline. `Bytes` are appended without one. |
 | `exists(path)` | 1 | `boolean` — whether anything (file or directory) is at `path`. |
 | `isDirectory(path)` | 1 | `boolean` — a `System` error, not `false`, if `path` does not exist at all (distinct from `exists`, which answers the existence question itself). |
 | `size(path)` | 1 | The file's size in bytes, as a `number`. |
@@ -1651,13 +1734,41 @@ Import: `import "ghost:json"` or `import { decode, encode } from "ghost:json"`
 | Method | Arity | Behavior |
 |---|---|---|
 | `decode(text)` | 1 | Parses JSON into a `list` or `map`. A syntactically valid JSON document whose top level is a bare scalar (number/string/boolean/null) is rejected with help text suggesting the caller wrap it in `[ ]`. |
-| `encode(value)` | 1 | Serializes a `list` or `map` (recursively) to a JSON string. Map keys are converted via their `String()`, and a case of an enum is written as its value; any other top-level argument type is an `Argument` error. |
+| `encode(value[, options])` | 1–2 | Serializes a `list` or `map` (recursively) to a JSON string. Option: `indent` (`0`), how many spaces each level begins with; without it everything is on one line. Map keys are converted via their `String()`, and a case of an enum is written as its value. A `set` is written as a list; `Bytes`, and a map with an instance as a key, are type errors; any other top-level argument type is an `Argument` error. |
 
-No pretty-printing option (indentation), no streaming, and — because a
-`Date` has no JSON representation of its own — encoding a `Date` inside a
-structure falls through `object.ObjectToAnyValue`'s unhandled-type case to
-Go's `nil`/`null` silently (worth confirming as intended, since it is easy
-to lose a date value with no error raised).
+A date is written as its text. There is no streaming.
+
+#### Beside it, only in Rust
+
+Each is named after what it reads, and has `encode` and `decode` as `json` has. An option that
+there is not is an `Argument` error, and text that can't be read a `Value` error that says where.
+
+**`ghost:toml`** (TOML 1.0, and times without seconds as in 1.1)
+
+| Method | Arity | Behavior |
+|---|---|---|
+| `decode(text)` | 1 | A `map`. A day, with or without a time, is a `date`, in UTC if it names no zone; a time alone a `string`. A whole number that does not fit 64 bits is an error. |
+| `encode(map)` | 1 | Keys first, then a `[table]` for each map and `[[table]]` for each map in a list with nothing else in it. `null`, bytes, and what contains itself are errors. |
+
+**`ghost:csv`** (RFC 4180, and any end of a line)
+
+| Method | Arity | Behavior |
+|---|---|---|
+| `decode(text[, options])` | 1–2 | A `list` of a `map` for each row, whose keys are the first row; all values are strings. Options: `hasHeader` (`true`), without which each row is a `list`, and `separator` (`","`). Empty lines are skipped. Two columns with one name, and a row with more or fewer values than the first, are errors. |
+| `encode(rows[, options])` | 1–2 | Of maps, whose keys are the first line, or of lists. Lines end with `\n`. Option: `separator`. A `null` or missing value is empty. |
+
+**`ghost:url`** (RFC 3986)
+
+| Method | Arity | Behavior |
+|---|---|---|
+| `encode(text)` / `decode(text)` | 1 | One part of an address, with everything escaped but letters, digits and `-._~`. |
+| `parse(address)` | 1 | A `map` with `path` and `query`, and with `scheme`, `user`, `password`, `host`, `port` and `fragment` if they are there. `query` is a map, in which a name that is there several times has a list. `path` and `fragment` stay as written. |
+| `build(parts)` | 1 | The way back. |
+| `join(base, address)` | 2 | What a relative address means at `base`. |
+
+**`ghost:base64`**: `encode(content)`, `encodeForURL(content)` (with `-` and `_`, and no `=`), and
+`decode(text)`, which reads both and answers `Bytes`. **`ghost:hex`**: `encode(content)` and
+`decode(text)`. `content` is a string or `Bytes`.
 
 ### 9.11 `http`
 

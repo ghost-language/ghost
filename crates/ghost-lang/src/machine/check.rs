@@ -26,7 +26,7 @@ use crate::class::{Class, Member as ClassMember};
 use crate::compiler::{self, Declaration, Findings, Stars, Unknown, Whole};
 use crate::explain::explain_all;
 use crate::fault::{Clue, Fault, Kind};
-use crate::host::HostClass;
+use crate::host::{HostClass, Own};
 use crate::interpreter::broken;
 use crate::library::arguments::{check_count, too_few};
 use crate::map::Key;
@@ -39,7 +39,9 @@ use crate::tree::{
     Block, Expr, ExprId, ExprKind, Function, Import, Member, MemberKind, Name, Place, Stmt, Target,
     Tree,
 };
-use crate::value::{Gc, Globals, Map, Member as ModuleMember, Module, Native, Outcome, Value};
+use crate::value::{
+    Gc, Globals, Map, Member as ModuleMember, Module, Native, Outcome, Pattern, Value,
+};
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -745,6 +747,9 @@ struct Code<'a> {
     /// One of each, to ask about all of them.
     string: Value,
     list: Value,
+    set: Value,
+    bytes: Value,
+    pattern: Value,
     /// What each file is to one that imports it whole, as far as that is known.
     maps: Vec<Value>,
     /// Whether a guess will do, and how many more there may be.
@@ -811,8 +816,20 @@ impl<'a> Code<'a> {
             maps.push(Value::Map(map));
         }
         let (string, list) = (heap.string(""), heap.list(Vec::new()));
+        let (set, bytes) = (heap.set([]), heap.bytes(Vec::new()));
+        let pattern = Value::Pattern(heap.add(Pattern::empty()));
         let (added, is_asking) = (added(&made), checker.is_asking);
-        Code { files, elsewhere, added, string, list, maps, is_asking, fuel: Cell::new(FUEL) }
+        let fuel = Cell::new(FUEL);
+        Code { files, elsewhere, added, string, list, set, bytes, pattern, maps, is_asking, fuel }
+    }
+
+    /// One of the values that a class of the library's makes.
+    fn like(&self, own: Own) -> Known<'a> {
+        Known::Like(match own {
+            Own::Set => self.set,
+            Own::Bytes => self.bytes,
+            Own::Pattern => self.pattern,
+        })
     }
 
     /// Whether a class that extends this one may have a member of its own.
@@ -954,6 +971,7 @@ impl<'a> Declared<'a> {
             ExprKind::Maybe(inner) => next(*inner),
             ExprKind::New { class, .. } => match next(*class)? {
                 Known::Class(class) => Some(Known::Instance(class)),
+                Known::Host(class) => class.own.map(|own| code.like(own)),
                 _ => None,
             },
             ExprKind::Property { object, name } => match next(*object)? {
@@ -1094,7 +1112,9 @@ impl<'a> Declared<'a> {
             Value::Class(class) => Some(Known::Class(class)),
             Value::Module(module) => Some(Known::Module(module)),
             Value::Native(native) => Some(Known::Native(native)),
-            Value::Maker(class) if code.is_asking => Some(Known::Host(class)),
+            Value::Maker(class) if code.is_asking || class.own.is_some() => {
+                Some(Known::Host(class))
+            }
             _ => None,
         }
     }
@@ -1187,6 +1207,7 @@ impl<'a> Declared<'a> {
                 check_count(native.name, native.arity, arguments.len())
             }
             (Known::Class(class), _) => Err(not_callable(Value::Class(class))),
+            (Known::Host(class), _) => Err(not_callable(Value::Maker(class))),
             (Known::Module(module), _) => Err(not_callable(Value::Module(module))),
             (Known::Like(value), _) => Err(not_callable(value)),
             _ => Ok(()),
@@ -1220,6 +1241,12 @@ impl<'a> Declared<'a> {
                     _ => Ok(()),
                 })
             }
+            Some(Known::Host(class)) => match (class.arity(), given) {
+                (Some(arity), Some(arguments)) => {
+                    check_count(&format!("new {}()", class.name), arity, arguments.len())
+                }
+                _ => Ok(()),
+            },
             Some(Known::Module(module)) => Err(not_a_class(Value::Module(module))),
             Some(Known::Native(native)) => Err(not_a_class(Value::Native(native))),
             Some(Known::Like(value)) => Err(not_a_class(value)),

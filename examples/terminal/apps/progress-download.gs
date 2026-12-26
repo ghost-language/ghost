@@ -1,7 +1,7 @@
 // A file comes in, and the bar follows. There is no network here, so it is only played.
 import { App, meter, run, style } from "ghost:terminal";
 import "ghost:math";
-import "ghost:os";
+import "ghost:timer";
 import "ghost:random";
 
 const help = style({ color: "#626262" });
@@ -12,10 +12,10 @@ class Download extends App {
 
     async start() {
         while (this.loaded < size) {
-            await os.wait(40);
+            await timer.wait(40);
             this.loaded = math.min(size, this.loaded + random.integer(0, 2000000));
         }
-        await os.wait(750);
+        await timer.wait(750);
         this.quit();
     }
 

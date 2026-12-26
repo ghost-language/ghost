@@ -5,6 +5,8 @@ class Promise {
 
     resolve(value = null) { return resolve(this, value); }
     reject(error) { return reject(this, error); }
+    stop() { return stop(this); }
+    get isDone() { return isDone(this); }
     toString() { return text(this); }
 
     static all(promises) {
@@ -21,7 +23,9 @@ class Promise {
                 all.reject(error);
             }
         };
-        for (let key, promise in promises) { wait(key, promise); }
+        const parts = [];
+        for (let key, promise in promises) { parts.push(wait(key, promise)); }
+        need(all, parts);
         return all;
     }
 
@@ -31,7 +35,9 @@ class Promise {
         const wait = async (promise) => {
             try { first.resolve(await promise); } catch (error) { first.reject(error); }
         };
-        for (let promise in promises) { wait(promise); }
+        const parts = [];
+        for (let promise in promises) { parts.push(wait(promise)); }
+        need(first, parts);
         return first;
     }
 }

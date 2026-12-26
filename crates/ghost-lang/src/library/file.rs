@@ -13,6 +13,13 @@ use std::path::{Path, PathBuf};
 
 pub(super) const METHODS: super::Functions = &[
     ("read", "file.read()", Arity(1, 1), read),
+    ("readBytes", "file.readBytes()", Arity(1, 1), |machine, args| {
+        let (_, bytes) = read_all(machine, args)?;
+        if bytes.len() > MAX_TEXT {
+            return Err(super::bytes::too_long());
+        }
+        Ok(machine.heap.bytes(bytes))
+    }),
     ("write", "file.write()", Arity(2, 2), write),
     ("append", "file.append()", Arity(2, 2), append),
     ("exists", "file.exists()", Arity(1, 1), |machine, args| {
@@ -73,7 +80,8 @@ fn unopened(args: Args, what: &str, path: &Path, why: io::Error) -> Box<Fault> {
     failed(args, "open", path, &why)
 }
 
-fn read(machine: &mut Machine, args: Args) -> Outcome {
+/// What is in a file, or a little more than there may be.
+fn read_all(machine: &mut Machine, args: Args) -> Outcome<(PathBuf, Vec<u8>)> {
     let path = machine.path(args, 0)?;
     let file = File::open(&path).map_err(|why| unopened(args, "read", &path, why))?;
     let mut bytes = Vec::new();
@@ -82,38 +90,40 @@ fn read(machine: &mut Machine, args: Args) -> Outcome {
     bytes.reserve(length as usize + 1);
     let mut start = file.take(MAX_TEXT as u64 + 1);
     start.read_to_end(&mut bytes).map_err(|why| failed(args, "read", &path, &why))?;
+    Ok((path, bytes))
+}
+
+fn read(machine: &mut Machine, args: Args) -> Outcome {
+    let (path, bytes) = read_all(machine, args)?;
     let text = String::from_utf8(bytes).map_err(|why| {
         let (name, path) = (args.name, path.display());
         let at = why.utf8_error().valid_up_to();
         let message = format!("`{name}` failed: read {path}: it is not text from byte {at} on");
-        let help = "Ghost reads text files, in UTF-8";
+        let help = "`file.readBytes()` reads a file that is not text in UTF-8";
         Box::new(Fault::new(Kind::System, message).with_help(help))
     })?;
     machine.text(text)
 }
 
-/// `file.write(path, text)`: replaces what is in a file that exists.
+/// `file.write(path, content)`: replaces what is in a file, making it if need be.
 fn write(machine: &mut Machine, args: Args) -> Outcome {
-    let (path, text) = (machine.path(args, 0)?, machine.string(args, 1)?);
-    fs::metadata(&path).map_err(|why| {
-        let help = "`file.write` replaces the contents of a file that already exists; \
-                    use `file.append` to create one";
-        Box::new(failed(args, "stat", &path, &why).with_help(help))
-    })?;
-    let file = OpenOptions::new().write(true).truncate(true).open(&path);
+    let (path, content) = (machine.path(args, 0)?, machine.content(args, 1)?);
+    let file = OpenOptions::new().write(true).truncate(true).create(true).open(&path);
     let mut file = file.map_err(|why| unopened(args, "open", &path, why))?;
-    let written = file.write_all(text.as_bytes());
+    let written = file.write_all(&content);
     written.map_err(|why| failed(args, "write", &path, &why)).map(|()| Value::Null)
 }
 
-/// `file.append(path, text)`: adds a line to a file, making it if need be.
+/// `file.append(path, content)`: adds a line or some bytes to a file, making it if need be.
 fn append(machine: &mut Machine, args: Args) -> Outcome {
-    let (path, text) = (machine.path(args, 0)?, machine.string(args, 1)?);
+    // In one go, so that lines from two programs do not mix.
+    let (path, mut content) = (machine.path(args, 0)?, machine.content(args, 1)?);
+    if let Value::String(_) = machine.argument(args, 1) {
+        content.push(b'\n');
+    }
     let file = OpenOptions::new().append(true).create(true).open(&path);
     let mut file = file.map_err(|why| unopened(args, "open", &path, why))?;
-    // In one go, so that lines from two programs do not mix.
-    let line = [text.as_bytes(), b"\n"].concat();
-    let written = file.write_all(&line);
+    let written = file.write_all(&content);
     written.map_err(|why| failed(args, "write", &path, &why)).map(|()| Value::Null)
 }
 

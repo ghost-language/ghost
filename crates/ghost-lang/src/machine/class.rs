@@ -242,11 +242,13 @@ impl Machine {
             }
             return placed(fault, source, name.span);
         }
-        let got = match found {
-            Value::Maker(_) => "a class that is not written in Ghost".into(),
-            _ => found.described(),
+        let message = match found {
+            Value::Maker(_) => format!("can't {way} `{text}`, which is not written in Ghost"),
+            _ => {
+                let got = found.described();
+                format!("can't {way} `{text}`, which is {got}, not {article} {wanted}")
+            }
         };
-        let message = format!("can't {way} `{text}`, which is {got}, not {article} {wanted}");
         let mut fault = Fault::new(Kind::Type, message);
         let instead = match found {
             Value::Class(_) => Some(format!("class … extends {text}")),
@@ -850,7 +852,8 @@ impl Machine {
             Value::Class(class) => class.body,
             Value::Trait(body) => body,
             Value::Maker(class) => {
-                return Ok(matches!(value, Value::Object(object) if object.class == class));
+                let is_object = matches!(value, Value::Object(object) if object.class == class);
+                return Ok(is_object || class.makes(&value));
             }
             other => {
                 let message = format!(

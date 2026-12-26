@@ -1,0 +1,380 @@
+# Timers, and promises that are stopped (SPEC 8.12, 9.7).
+
+=== something-again-and-again
+import "ghost:timer";
+let count = 0;
+const ticking = timer.every(5, () => {
+    count += 1;
+    if (count == 3) { console.log(ticking.stop(), ticking.stop()); }
+});
+console.log(ticking, ticking.isDone);
+console.log(await ticking, count, ticking, ticking.isDone);
+await timer.wait(12);
+console.log(count);
+--- out
+Promise (waiting) false
+true false
+null 3 Promise (done) true
+3
+
+=== something-later
+import "ghost:timer";
+timer.after(8, () => console.log("last"));
+timer.after(1, () => console.log("first"));
+timer.after(100000, () => console.log("never")).stop();
+console.log(await timer.after(0.5, () => "an answer"), await timer.after(0, async () => { await timer.wait(1); return 2; }));
+--- out
+first
+an answer 2
+last
+
+=== one-call-ends-before-the-next-begins
+import "ghost:timer";
+let inside = 0;
+let most = 0;
+let calls = 0;
+const slow = timer.every(1, async () => {
+    inside += 1;
+    most = if (inside > most) { inside } else { most };
+    await timer.wait(4);
+    inside -= 1;
+    calls += 1;
+    if (calls == 3) { slow.stop(); }
+});
+await slow;
+console.log(most, calls);
+--- out
+1 3
+
+=== how-long-something-took
+import "ghost:timer";
+const start = timer.now();
+await timer.wait(20);
+const took = timer.now() - start;
+console.log(type(start), took >= 20, took < 2000);
+--- out
+number true true
+
+=== what-fails-again-and-again-is-reported
+import "ghost:timer";
+let score = 1;
+function tick() { score.size.of; }
+timer.every(1, tick);
+await timer.wait(10000);
+console.log("never");
+--- err
+property error: a number has no property `size`
+ --> main.gs:3:24
+  |
+3 | function tick() { score.size.of; }
+  |                        ^
+  |
+  = `score` is the number 1
+  = in tick()
+  = in every()
+  = help: nothing waits for `every()`; with `await` it can be caught
+
+=== what-fails-again-and-again-is-reported-though-somebody-has-it
+import "ghost:timer";
+const blinking = timer.every(1, () => { throw new Error("no light"); });
+await timer.wait(10000);
+console.log("never", blinking);
+--- err
+error: no light
+ --> main.gs:2:41
+  |
+2 | const blinking = timer.every(1, () => { throw new Error("no light"); });
+  |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in an anonymous function
+  = in every()
+  = help: nothing waits for `every()`; with `await` it can be caught
+
+=== what-fails-again-and-again-can-be-caught
+import "ghost:timer";
+try { await timer.every(1, () => { throw new Error("no light"); }); } catch (error) { console.log(error.message); }
+--- out
+no light
+
+=== what-fails-later-can-be-caught
+import "ghost:timer";
+try { await timer.after(1, () => { throw new Error("too late"); }); } catch (error) { console.log(error.message); }
+--- out
+too late
+
+=== timers-want-a-time-and-a-function
+import "ghost:timer";
+function attempt(act) { try { act(); } catch (error) { console.log(error.message); } }
+attempt(() => timer.every("a", () => 1));
+attempt(() => timer.every(0, () => 1));
+attempt(() => timer.every(-1, () => 1));
+attempt(() => timer.every(5, 1));
+attempt(() => timer.after(5));
+attempt(() => timer.after(0 / 0, () => 1));
+attempt(() => timer.after(1.0e300, () => 1));
+attempt(() => timer.after(1, null));
+attempt(() => timer.now(1));
+attempt(() => timer.stop());
+timer.after(1, (a) => 1);
+--- out
+`timer.every()` expects argument 1 to be a number, got a string
+`timer.every()` expects a time greater than zero, got 0
+`timer.every()` expects a time of zero or more, got -1
+`timer.every()` expects argument 2 to be a function, got a number
+`timer.after()` expects 2 arguments, got 1
+can't divide by zero
+`timer.after()` expects a time of zero or more, got 1e+300
+`timer.after()` expects argument 2 to be a function, got null
+`timer.now()` expects 0 arguments, got 1
+module `timer` has no method `stop`
+--- err
+argument error: the function given to `timer.after()` expects at least 1 argument, got 0
+  --> main.gs:13:7
+   |
+13 | timer.after(1, (a) => 1);
+   |       ^^^^^
+
+=== wait-was-in-another-module
+import { wait } from "ghost:os";
+--- err
+import error: module `os` does not define `wait`
+ --> main.gs:1:1
+  |
+1 | import { wait } from "ghost:os";
+  | ^^^^^^
+  |
+  = help: `ghost:timer` has it: `await timer.wait(milliseconds)`
+
+=== wait-was-in-another-module-as-a-method
+import "ghost:os";
+os.wait(5);
+--- err
+property error: module `os` has no method `wait`
+ --> main.gs:2:4
+  |
+2 | os.wait(5);
+  |    ^^^^
+  |
+  = help: `ghost:timer` has it: `await timer.wait(milliseconds)`
+
+=== a-scene-is-skipped
+import { wait } from "ghost:timer";
+async function walk(who) { console.log(who, "walks"); await wait(100000); console.log("never"); }
+async function scene() {
+    await walk("Ada");
+    console.log("never");
+}
+async function game(playing) {
+    await playing;
+    console.log("the next level");
+}
+const playing = scene();
+game(playing);
+console.log(playing.stop());
+--- out
+Ada walks
+true
+the next level
+
+=== all-that-it-waits-for-is-stopped
+import { wait } from "ghost:timer";
+async function part(name) { await wait(100000); console.log("never", name); }
+const parts = { a: part("a"), b: part("b"), c: wait(100000) };
+async function scene() { await Promise.all(parts); console.log("never"); }
+const playing = scene();
+playing.stop();
+console.log(playing, parts);
+const race = Promise.race([part("a"), wait(100000)]);
+race.stop();
+console.log(await race, await Promise.all([]).stop(), await Promise.race([1]).stop());
+--- out
+Promise (done) {a: Promise (done), b: Promise (done), c: Promise (done)}
+null false false
+
+=== what-something-else-waits-for-goes-on
+import { wait } from "ghost:timer";
+async function load() { await wait(5); return "a map"; }
+const map = load();
+async function show(name) { console.log(name, await map); }
+const first = show("first");
+const second = show("second");
+first.stop();
+console.log(map);
+await second;
+console.log(first);
+const other = load();
+const third = (async () => { console.log("never", await other); })();
+third.stop();
+console.log(other);
+--- out
+Promise (waiting)
+second a map
+Promise (done)
+Promise (done)
+
+=== what-the-program-settles-is-left-alone
+const opened = new Promise();
+async function enter() { await opened; console.log("never"); }
+for (let i in 0..3) { enter().stop(); }
+console.log(opened);
+const waits = (async () => console.log("in", await opened))();
+console.log(opened.resolve("wide"));
+await waits;
+const own = new Promise();
+console.log(own.stop(), own.resolve(1), own.reject(new Error("a")), await own);
+--- out
+Promise (waiting)
+true
+in wide
+true false false null
+
+=== a-function-that-is-stopped-while-it-runs
+import { wait } from "ghost:timer";
+let playing = null;
+async function never() { console.log("begins"); await wait(100000); console.log("never"); }
+async function scene() {
+    await wait(1);
+    playing.stop();
+    console.log("goes on until it waits");
+    const done = await 5;
+    console.log(done);
+    await never();
+    console.log("never");
+}
+playing = scene();
+console.log(await playing);
+--- out
+goes on until it waits
+5
+begins
+null
+
+=== a-function-that-ends-after-it-was-stopped
+import { wait } from "ghost:timer";
+let playing = null;
+async function scene() { await wait(1); playing.stop(); return 5; }
+playing = scene();
+console.log(await playing);
+--- out
+null
+
+=== what-fails-after-it-was-stopped-is-reported
+import { wait } from "ghost:timer";
+let playing = null;
+async function scene() {
+    await wait(1);
+    playing.stop();
+    null.size;
+}
+playing = scene();
+await playing;
+await wait(50);
+console.log("never");
+--- err
+property error: null has no property `size`
+ --> main.gs:6:9
+  |
+6 |     null.size;
+  |         ^
+
+=== whoever-stops-is-not-stopped
+import { wait } from "ghost:timer";
+let outer = null;
+async function inner() {
+    await wait(1);
+    outer.stop();
+    await wait(1);
+    console.log("the end of the inner one");
+}
+outer = (async () => { await inner(); console.log("never"); })();
+await outer;
+console.log("the outer one is over");
+--- out
+the outer one is over
+the end of the inner one
+
+=== something-that-goes-on-is-stopped-first
+import { wait } from "ghost:timer";
+const door = new Promise();
+async function enter(name) { await door; console.log(name); }
+const first = enter("first");
+let second = null;
+async function guard() { await door; console.log("stops", second.stop()); }
+guard();
+second = enter("second");
+const last = enter("last");
+door.resolve();
+await wait(1);
+console.log(first, second, last);
+--- out
+first
+stops true
+last
+Promise (done) Promise (done) Promise (done)
+
+=== a-stopped-generator-of-promises
+import { wait } from "ghost:timer";
+function each() { for (let i in 0..3) { yield wait(100000); } }
+async function scene() { for (let one in each()) { await one; } console.log("never"); }
+console.log(scene().stop());
+--- out
+true
+
+=== many-that-are-stopped
+import { wait } from "ghost:timer";
+let left = 0;
+async function deep(depth) { if (depth == 0) { await wait(100000); } else { await deep(depth - 1); } left += 1; }
+for (let i in 0..200) { const one = deep(50); one.stop(); }
+await wait(1);
+console.log(left);
+--- out
+0
+
+=== a-promise-of-a-class-of-its-own
+class Door extends Promise { constructor() { super(); } open() { return this.resolve("open"); } }
+const door = new Door();
+console.log(door.stop(), door.open(), door.isDone);
+class Broken extends Promise { constructor() {} }
+new Broken().stop();
+--- out
+true false true
+--- err
+value error: this promise was never made ready
+ --> main.gs:5:14
+  |
+5 | new Broken().stop();
+  |              ^^^^
+  |
+  = help: write `super();` in the constructor of its class
+
+=== stopping-an-app
+import { App, run, simulate, ask } from "ghost:terminal";
+import "ghost:timer";
+class Clock extends App {
+    time = 0;
+    ticking = null;
+    start() { this.ticking = this.every(1, () => { this.time += 1; if (this.time == 3) { this.ticking.stop(); } }); }
+    view() { return `${this.time}`; }
+}
+const played = simulate(async () => {
+    const running = run(new Clock());
+    await timer.wait(30);
+    console.log("stops", running.stop());
+    return await running;
+});
+await timer.wait(20);
+console.log(played.text, played.isRunning);
+await timer.wait(40);
+console.log(played.isRunning, played.answer);
+const asked = simulate(async () => {
+    const question = ask("Your name?");
+    timer.after(5, () => question.stop());
+    return await question ?? "nobody";
+});
+await timer.wait(20);
+console.log(asked.isRunning, asked.answer);
+--- out
+3 true
+stops true
+false null
+false nobody

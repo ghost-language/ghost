@@ -2,7 +2,7 @@
 import { App, Spinner, meter, run, style } from "ghost:terminal";
 import "ghost:terminal";
 import "ghost:math";
-import "ghost:os";
+import "ghost:timer";
 import "ghost:random";
 import { packages } from "../data/packages";
 
@@ -20,7 +20,7 @@ class Installer extends App {
 
     async start() {
         for (let one in all) {
-            await os.wait(random.integer(50, 249));
+            await timer.wait(random.integer(50, 249));
             console.log(`${done("✓")} ${one}`);
             this.count += 1;
         }

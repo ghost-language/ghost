@@ -11,6 +11,7 @@
 #![allow(unsafe_code)]
 
 use crate::bytecode::Chunk;
+pub(crate) use crate::bytes::Bytes;
 use crate::class::{Body, CASE_NAME, Class};
 use crate::date::{Date, Duration};
 use crate::fault::Fault;
@@ -20,6 +21,7 @@ use crate::host::{Answer, Call, HostClass, HostObject};
 use crate::items::Items;
 use crate::library::Args;
 use crate::library::error::Raised;
+pub(crate) use crate::library::pattern::Pattern;
 use crate::library::terminal::look::Look;
 use crate::machine::Machine;
 use crate::machine::reload::Renewal;
@@ -63,9 +65,13 @@ pub(crate) enum Value {
     Instance(Gc<Instance>),
     Date(Gc<Date>),
     Duration(Gc<Duration>),
-    /// A class that the host adds.
+    /// A set, which is a map with only keys.
+    Set(Gc<Map>),
+    Bytes(Gc<Bytes>),
+    Pattern(Gc<Pattern>),
+    /// A class that is written in Rust, by the host or in the library.
     Maker(Gc<HostClass>),
-    /// An instance of one.
+    /// An instance of one of the host's.
     Object(Gc<HostObject>),
     /// A variable shared with a closure. No program ever sees one.
     Cell(Gc<Cell<Value>>),
@@ -139,6 +145,9 @@ impl Value {
             Value::Instance(_) => "instance",
             Value::Date(_) => "date",
             Value::Duration(_) => "duration",
+            Value::Set(_) => "set",
+            Value::Bytes(_) => "bytes",
+            Value::Pattern(_) => "pattern",
             Value::Object(object) => object.class.type_name(),
         }
     }
@@ -154,7 +163,7 @@ impl Value {
             Value::Module(_) => "a module".into(),
             Value::Object(object) => object.class.article.into(),
             _ => match self.type_name() {
-                "null" => "null".into(),
+                name @ ("null" | "bytes") => name.into(),
                 name @ ("interface" | "enum") => format!("an {name}"),
                 name => format!("a {name}"),
             },
@@ -199,9 +208,16 @@ impl Kinds {
                 Value::Raised(_) => 19,
                 Value::Promise(_) => 20,
                 Value::Generator(_) => 21,
+                Value::Set(_) => 22,
+                Value::Bytes(_) => 23,
+                Value::Pattern(_) => 24,
             },
         )
     }
+
+    pub const SET: Kinds = Kinds(1 << 22);
+    pub const BYTES: Kinds = Kinds(1 << 23);
+    pub const PATTERN: Kinds = Kinds(1 << 24);
 
     /// Those that a type in a program means by a name, unless that is one of a class.
     pub fn named(name: Symbol) -> Option<Kinds> {
@@ -238,6 +254,17 @@ impl Heap {
     /// A string that is there as long as the interpreter.
     pub fn permanent_string(&mut self, text: impl Into<Box<str>>) -> Value {
         Value::String(self.add_permanent(Str::new(text)))
+    }
+
+    pub fn bytes(&mut self, bytes: Vec<u8>) -> Value {
+        Value::Bytes(self.add(Bytes::new(bytes)))
+    }
+
+    /// A set of some values, all of which can be in one.
+    pub fn set(&mut self, items: impl IntoIterator<Item = Key>) -> Value {
+        let set = self.add(Map::default());
+        items.into_iter().for_each(|item| set.set(self, item, Value::Null));
+        Value::Set(set)
     }
 
     pub fn list(&mut self, items: Vec<Value>) -> Value {
@@ -496,6 +523,12 @@ impl Map {
     /// The first pair at or after a place, which moves past it.
     pub fn next(&self, place: &mut usize) -> Option<(Value, Value)> {
         self.entries().next(place)
+    }
+
+    /// The keys as they are now.
+    pub fn keys(&self) -> Vec<Value> {
+        let mut place = 0;
+        std::iter::from_fn(|| self.next(&mut place)).map(|pair| pair.0).collect()
     }
 
     /// The pairs as they are now.

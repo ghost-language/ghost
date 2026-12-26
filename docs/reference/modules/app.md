@@ -67,7 +67,7 @@ Called for Ctrl-C. An app that doesn't write it ends the program.
 
 Ends the app. The answer is what `run()` gives back.
 
-### `every(milliseconds: number, work: function)`
+### `every(milliseconds: number, work: function): Promise`
 
 Calls a function again and again, until the app ends.
 

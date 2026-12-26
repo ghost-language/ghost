@@ -4,10 +4,10 @@
 //! that listens for keys, the screen, and when it is time to draw again.
 
 use super::super::{Args, Functions};
-use super::options::{Options, joined, listed};
 use crate::color;
 use crate::fault::{Fault, Kind, Part};
 use crate::keyboard::{self, Input, Keyboard, Mouse};
+use crate::library::options::{Options, joined, listed};
 use crate::machine::Machine;
 use crate::machine::wait::{Arrival, Promise};
 use crate::screen::{Manner, Screen};
@@ -147,9 +147,11 @@ pub(super) const FUNCTIONS: Functions = &[
         let places = places.into_iter().map(|number| Value::Integer(number - 1)).collect();
         Ok(machine.heap.list(places))
     }),
-    ("wait", "app.every()", Arity(1, 1), super::super::os::wait),
-    ("cutShort", "app.quit()", Arity(1, 1), |machine, args| {
-        machine.cut_short(machine.argument(args, 0));
+    ("wait", "app.every()", Arity(1, 1), super::super::timer::wait),
+    // Has something called when a promise that an app settles is stopped.
+    ("whenStopped", "run()", Arity(2, 2), |machine, args| {
+        let promise = machine.promise_in(machine.argument(args, 0));
+        machine.need(promise.expect("it is one"), machine.argument(args, 1));
         Ok(Value::Null)
     }),
     ("isOpen", "run()", Arity(0, 0), |machine, _| {

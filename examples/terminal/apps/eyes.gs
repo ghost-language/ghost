@@ -2,7 +2,7 @@
 import { App, run, style } from "ghost:terminal";
 import "ghost:terminal";
 import "ghost:math";
-import "ghost:os";
+import "ghost:timer";
 import "ghost:random";
 
 const white = style({ color: "#f0f0f0" });
@@ -16,10 +16,10 @@ class Eyes extends App {
     async start() {
         while (this.isRunning) {
             // Once in a while they blink twice.
-            await os.wait(if (random.integer(0, 9) == 0) { 300; } else { random.integer(1000, 4000); });
+            await timer.wait(if (random.integer(0, 9) == 0) { 300; } else { random.integer(1000, 4000); });
             for (let frame in 1..frames) {
                 this.frame = frame % frames;
-                await os.wait(50);
+                await timer.wait(50);
             }
         }
     }

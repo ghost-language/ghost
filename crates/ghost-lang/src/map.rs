@@ -22,10 +22,16 @@ impl Key {
                 None => (!number.is_nan()).then_some(Key(value)),
             },
             Value::Date(_) => Some(Key(value)),
-            Value::Instance(instance) if instance.class.is_enum() => Some(Key(value)),
-            Value::Class(_) | Value::Trait(_) | Value::Maker(_) => Some(Key(value)),
+            Value::Instance(_) | Value::Class(_) | Value::Trait(_) | Value::Maker(_) => {
+                Some(Key(value))
+            }
             _ => None,
         }
+    }
+
+    /// The value that it is.
+    pub fn value(self) -> Value {
+        self.0
     }
 
     fn is(self, value: Value) -> bool {
@@ -50,7 +56,7 @@ impl Key {
             Value::Decimal(value) => value.to_bits(),
             Value::Bool(value) => value.into(),
             Value::Date(date) => date.nanoseconds() as u64,
-            Value::Instance(case) => case.address() as u64,
+            Value::Instance(instance) => instance.address() as u64,
             Value::Class(class) => class.address() as u64,
             Value::Trait(body) => body.address() as u64,
             Value::Maker(class) => class.address() as u64,

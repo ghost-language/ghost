@@ -1,0 +1,260 @@
+# `Set`, and what can be in one.
+
+=== a-set-has-each-thing-once
+const tags = new Set(["new", "sale", "new"]);
+console.log(tags, tags.length(), tags.isEmpty(), type(tags));
+console.log(tags.add("red"), tags.add("red"), tags.length());
+console.log(tags.contains("red"), tags.contains("blue"));
+console.log(tags.remove("red"), tags.remove("red"), tags.contains("red"));
+console.log(new Set(), new Set().isEmpty(), new Set().length());
+--- out
+Set ["new", "sale"] 2 false set
+true false 3
+true false
+true false false
+Set [] true 0
+
+=== a-set-keeps-the-order-things-came-in
+const letters = new Set("hello world".split(""));
+console.log(letters.toList().join(""));
+letters.remove("h");
+letters.add("h");
+console.log(letters.toList().join(""));
+--- out
+helo wrd
+elo wrdh
+
+=== a-loop-over-a-set-has-each-thing-and-its-place
+const tags = new Set(["a", "b"]);
+for (let tag in tags) { console.log(tag); tags.add(tag + "!"); }
+for (let index, tag in tags) { console.log(index, tag); }
+--- out
+a
+b
+0 a
+1 b
+2 a!
+3 b!
+
+=== sets-are-put-together-and-compared
+const even = new Set([2, 4, 6]);
+const small = new Set([1, 2, 3]);
+console.log(even.union(small), even.intersection(small), even.difference(small));
+console.log(new Set([2, 4]).isSubsetOf(even), small.isSubsetOf(even), new Set().isSubsetOf(even));
+console.log(even == new Set([6, 4, 2]), even == small, even != small);
+console.log(even, small);
+--- out
+Set [2, 4, 6, 1, 3] Set [2] Set [4, 6]
+true false true
+true false true
+Set [2, 4, 6] Set [1, 2, 3]
+
+=== a-set-spreads-into-a-list
+function join(a, b) { return a + b; }
+const tags = new Set(["a", "b"]);
+console.log([...tags, "c"], join(...tags));
+--- out
+["a", "b", "c"] ab
+
+=== a-copy-of-a-set-is-another-one
+const one = new Set([1]);
+const two = new Set(one);
+two.add(2);
+console.log(one, two);
+--- out
+Set [1] Set [1, 2]
+
+=== a-set-holds-what-can-be-the-key-of-a-map
+import "ghost:date";
+class Enemy { name = "Bat"; }
+enum Suit { Hearts, Spades }
+const bat = new Enemy();
+const all = new Set([1, 1.0, "1", true, bat, bat, Enemy, Suit.Hearts, date.of(2024, 1, 1)]);
+console.log(all.length(), all);
+console.log(all.contains(bat), all.contains(new Enemy()), all.contains(Suit.Spades));
+console.log(all.contains([1]), all.contains(null), all.remove([1]));
+--- out
+7 Set [1, "1", true, class instance Enemy, class Enemy, Suit.Hearts, 2024-01-01T00:00:00Z]
+true false false
+false false false
+
+=== an-instance-is-the-key-of-a-map
+class Enemy { constructor(name) { this.name = name; } }
+const bat = new Enemy("Bat");
+const rat = new Enemy("Rat");
+const hits = { [bat]: 1 };
+hits[bat] += 1;
+hits[rat] = 5;
+console.log(hits[bat], hits.has(rat), hits.has(new Enemy("Rat")), hits.length());
+for (let enemy, count in hits) { console.log(enemy.name, count); }
+--- out
+2 true false 2
+Bat 2
+Rat 5
+
+=== a-set-is-a-type
+function count(tags: Set, more: Set?): number { return tags.length() + (more?.length() ?? 0); }
+console.log(count(new Set([1]), null), new Set() is Set, [] is Set, Set, type(Set));
+class Cart { tags: Set = new Set(); }
+console.log(new Cart().tags);
+count([1], null);
+--- out
+1 true false class Set class
+Set []
+--- err
+type error: `count()` expects `tags` to be a `Set`, got a list
+ --> main.gs:5:1
+  |
+5 | count([1], null);
+  | ^^^^^
+  |
+  = `tags` is declared at main.gs:1:22
+
+=== a-class-of-the-program-may-have-its-name
+class Set { size = 3; }
+function sizeOf(set: Set) { return set.size; }
+console.log(sizeOf(new Set()), new Set() is Set);
+--- out
+3 true
+
+=== a-set-with-what-a-class-says-of-itself
+class Point { constructor(x) { this.x = x; } toString() { return `(${this.x})`; } }
+console.log(new Set([new Point(1), new Point(2)]), `${new Set(["a"])}`, [new Set([1])]);
+--- out
+Set [(1), (2)] Set ["a"] [Set [1]]
+
+=== a-large-set
+const seen = new Set();
+for (let number in 0..<5000) { seen.add(number % 1000 * 3); }
+console.log(seen.length(), seen.contains(2997), seen.contains(2998));
+for (let number in 0..<999) { seen.remove(number * 3); }
+console.log(seen);
+--- out
+1000 true false
+Set [2997]
+
+=== what-can-not-be-in-a-set
+function attempt(act) { try { act(); } catch (error) { console.log(error.message); } }
+attempt(() => new Set([[1]]));
+attempt(() => new Set([1, null]));
+attempt(() => new Set().add({}));
+attempt(() => new Set().add(0.0 / 0.5 * (1.0e308 * 10 - 1.0e308 * 10)));
+attempt(() => new Set("abc"));
+attempt(() => new Set([1]).union([2]));
+attempt(() => new Set([1]) == [1]);
+attempt(() => new Set([1])[0]);
+Set([1]);
+--- out
+`new Set()` can't put a list in a set
+`new Set()` can't put null in a set
+`set.add()` can't put a map in a set
+`set.add()` can't put NaN in a set
+`new Set()` expects argument 1 to be a list or a set, got a string
+`set.union()` expects argument 1 to be a set, got a list
+can't compare a set with a list
+can't index a set
+--- err
+type error: can't call a class, which is not a function
+  --> main.gs:10:1
+   |
+10 | Set([1]);
+   | ^^^
+   |
+   = help: make one with `new Set()`
+
+=== a-method-that-a-set-has-by-another-name
+const tags = new Set();
+tags.has(1);
+tags.includes(1);
+tags.push(1);
+tags.delete(1);
+tags.size();
+[1].includes(1);
+"a".toUpper();
+({ a: 1 }).contains("a");
+new Bytes().size;
+new Pattern("a").find("a");
+new Pattern("a").test("a");
+--- args check main.gs
+--- out
+10 problems in 1 file
+--- err
+property error: a set has no method `has`
+ --> main.gs:2:6
+  |
+2 | tags.has(1);
+  |      ^^^
+  |
+  = help: did you mean `contains()`?
+property error: a set has no method `includes`
+ --> main.gs:3:6
+  |
+3 | tags.includes(1);
+  |      ^^^^^^^^
+  |
+  = help: did you mean `contains()`?
+property error: a set has no method `push`
+ --> main.gs:4:6
+  |
+4 | tags.push(1);
+  |      ^^^^
+  |
+  = help: did you mean `add()`?
+property error: a set has no method `delete`
+ --> main.gs:5:6
+  |
+5 | tags.delete(1);
+  |      ^^^^^^
+  |
+  = help: did you mean `remove()`?
+property error: a set has no method `size`
+ --> main.gs:6:6
+  |
+6 | tags.size();
+  |      ^^^^
+  |
+  = help: did you mean `length()`?
+property error: a list has no method `includes`
+ --> main.gs:7:5
+  |
+7 | [1].includes(1);
+  |     ^^^^^^^^
+  |
+  = help: did you mean `contains()`?
+property error: a string has no method `toUpper`
+ --> main.gs:8:5
+  |
+8 | "a".toUpper();
+  |     ^^^^^^^
+  |
+  = help: did you mean `toUpperCase()`?
+property error: bytes have no property `size`
+  --> main.gs:10:13
+   |
+10 | new Bytes().size;
+   |             ^^^^
+   |
+   = help: did you mean `length()`?
+property error: a pattern has no method `find`
+  --> main.gs:11:18
+   |
+11 | new Pattern("a").find("a");
+   |                  ^^^^
+   |
+   = help: strings do that: `text.find(pattern)`
+property error: a pattern has no method `test`
+  --> main.gs:12:18
+   |
+12 | new Pattern("a").test("a");
+   |                  ^^^^
+   |
+   = help: strings do that: `text.matches(pattern)`
+
+=== sets-in-json
+import "ghost:json";
+console.log(json.encode({ tags: new Set(["a", "b"]), none: new Set() }), json.encode(new Set([1])));
+class Enemy {}
+try { json.encode({ [new Enemy()]: 1 }); } catch (error) { console.log(error.message); }
+--- out
+{"tags":["a","b"],"none":[]} [1]
+`json.encode()` can't encode a map with an instance of `Enemy` as a key

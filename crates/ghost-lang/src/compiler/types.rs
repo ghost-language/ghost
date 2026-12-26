@@ -1,7 +1,7 @@
 //! The types of parameters, of fields and of what functions give back.
 
 use super::Compiler;
-use crate::bytecode::{Check, Met, Nature, Op, Reg, Subject, TypePlan};
+use crate::bytecode::{Check, Met, Nature, Op, Reg, Subject, TypePlan, Wanted};
 use crate::fault::{Fault, Kind};
 use crate::names::Symbol;
 use crate::source::Span;
@@ -20,6 +20,9 @@ fn meant(name: &str) -> Option<&'static str> {
         "Function" | "func" | "fn" | "callable" | "closure" => "function",
         "void" | "undefined" | "nil" | "None" | "none" => "null",
         "Date" | "datetime" => "date",
+        "set" => "Set",
+        "byte" | "bytes" | "buffer" | "Buffer" => "Bytes",
+        "pattern" | "regex" | "RegExp" | "Regex" => "Pattern",
         _ => return None,
     })
 }
@@ -33,6 +36,12 @@ impl Compiler<'_> {
             if let Some(kind) = Kinds::named(name.symbol) {
                 kinds = kinds.and(kind);
             } else if let Some(wanted) = self.wanted(name.symbol) {
+                if let Wanted::Known(Value::Maker(class)) = wanted
+                    && let Some(own) = class.own
+                {
+                    kinds = kinds.and(own.kinds());
+                    continue;
+                }
                 classes.push((name.symbol, wanted));
             } else {
                 self.no_such_type(*name);

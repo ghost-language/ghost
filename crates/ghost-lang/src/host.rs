@@ -63,12 +63,14 @@
 //! a method that lets go of it. [`Class::weight`] tells the collector about memory
 //! that it cannot see, so that it comes round sooner.
 
+use crate::bytes::MAX_BYTES;
 use crate::display;
 use crate::fault::{Fault, Kind, Part};
 use crate::heap::{Gc, Marker, Trace};
 use crate::library::arguments::check_count;
 use crate::library::{self, Args, Scheme};
 use crate::machine::Machine;
+use crate::machine::wait::Promise;
 use crate::names::Symbols;
 use crate::ops::MAX_ITEMS;
 use crate::suggest;
@@ -104,6 +106,8 @@ pub enum Value {
     Decimal(f64),
     /// A string.
     String(String),
+    /// The bytes in a `Bytes`.
+    Bytes(Vec<u8>),
     /// A list.
     List(Vec<Value>),
     /// The pairs of a map, in their order.
@@ -147,6 +151,7 @@ from! {
     f64 => |value| Value::Decimal(value);
     &str => |value| Value::String(value.into());
     String => |value| Value::String(value);
+    Vec<u8> => |value| Value::Bytes(value);
     Vec<Value> => |value| Value::List(value);
     Kept => |value| Value::Kept(value);
 }
@@ -502,6 +507,26 @@ pub(crate) struct HostClass {
     properties: Symbols<HostMethod>,
     text: Option<About<String>>,
     weight: Option<About<usize>>,
+    /// The values that it makes, if it is one of the library's. Those are no [`HostObject`]s.
+    pub own: Option<Own>,
+}
+
+/// The values that are made with `new` by a class of the library's.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Own {
+    Set,
+    Bytes,
+    Pattern,
+}
+
+impl Own {
+    pub fn kinds(self) -> value::Kinds {
+        match self {
+            Own::Set => value::Kinds::SET,
+            Own::Bytes => value::Kinds::BYTES,
+            Own::Pattern => value::Kinds::PATTERN,
+        }
+    }
 }
 
 struct HostMethod {
@@ -511,6 +536,24 @@ struct HostMethod {
 }
 
 impl HostClass {
+    pub fn of_library(name: &'static str, own: Own, make: Gc<Native>) -> HostClass {
+        HostClass {
+            name,
+            article: "",
+            make: Some(make),
+            methods: Symbols::default(),
+            properties: Symbols::default(),
+            text: None,
+            weight: None,
+            own: Some(own),
+        }
+    }
+
+    /// Whether a value is one of those that it makes, and no object of a host's.
+    pub fn makes(&self, value: &value::Value) -> bool {
+        self.own.is_some_and(|own| own.kinds().has(value::Kinds::of(value)))
+    }
+
     /// How many arguments `new` takes, if there can be one.
     pub fn arity(&self) -> Option<Arity> {
         self.make.map(|make| make.arity)
@@ -645,6 +688,10 @@ impl Machine {
             Value::Integer(value) => value::Value::Integer(value),
             Value::Decimal(value) => value::Value::Decimal(value),
             Value::String(text) => return self.text(text),
+            Value::Bytes(bytes) if bytes.len() > MAX_BYTES => {
+                return Err(library::bytes::too_long());
+            }
+            Value::Bytes(bytes) => self.heap.bytes(bytes),
             Value::List(items) => {
                 if items.len() > MAX_ITEMS {
                     return Err(library::too_long());
@@ -688,6 +735,7 @@ impl Machine {
             value::Value::Integer(value) => Value::Integer(value),
             value::Value::Decimal(value) => Value::Decimal(value),
             value::Value::String(text) => Value::String((*text).to_owned()),
+            value::Value::Bytes(bytes) => Value::Bytes(bytes.read().clone()),
             value::Value::List(list) => {
                 let items = list.snapshot().into_iter();
                 Value::List(
@@ -755,7 +803,7 @@ impl Machine {
             (self.names.intern(short), HostMethod { name, arity: Arity(0, 0), run })
         });
         let properties = properties.collect();
-        let class = HostClass { name, article, make, methods, properties, text, weight };
+        let class = HostClass { name, article, make, methods, properties, text, weight, own: None };
         let class = self.heap.add_permanent(class);
         let before = self.host.classes.insert(of, class);
         assert!(before.is_none(), "`{name}` is a second class for one type");
@@ -791,14 +839,24 @@ impl Machine {
 
     /// Settles a promise that the host keeps.
     pub fn settle_kept(&mut self, kept: &Kept, outcome: Answer) -> Outcome<bool> {
-        let value = self.host.kept(kept)?;
-        let Some(promise) = self.promise_in(value) else {
-            let message =
-                format!("{} was to be settled, and only a promise can be", value.described());
-            return Err(Box::new(Fault::new(Kind::Internal, message)));
-        };
+        let promise = self.kept_promise(kept, "settled")?;
         let outcome = outcome.and_then(|value| self.take_in(value, 0));
         Ok(self.settle_with(promise, outcome))
+    }
+
+    /// Stops one, and all that it was waiting for.
+    pub fn stop_kept(&mut self, kept: &Kept) -> Outcome<bool> {
+        let promise = self.kept_promise(kept, "stopped")?;
+        Ok(self.stop(promise))
+    }
+
+    fn kept_promise(&self, kept: &Kept, done: &str) -> Outcome<Gc<Promise>> {
+        let value = self.host.kept(kept)?;
+        self.promise_in(value).ok_or_else(|| {
+            let message =
+                format!("{} was to be {done}, and only a promise can be", value.described());
+            Box::new(Fault::new(Kind::Internal, message))
+        })
     }
 
     /// What a promise that the host keeps has come to, if it is settled.

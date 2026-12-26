@@ -37,8 +37,8 @@ block that it is made in, between `{` and `}`, and in all blocks inside of that.
 
 | | |
 | --- | --- |
-| `12`, `0.5`, `1_000_000` | numbers |
-| `"text"`, `'text'` | strings |
+| `12`, `0.5`, `1_000_000`, `0xff`, `0b1101` | numbers |
+| `"text"`, `'text'`, `"\u{e9}"` | strings, the last with a character by its number |
 | `` `with ${values}` `` | a string with values in it |
 | `true`, `false` | booleans |
 | `null` | nothing |
@@ -76,6 +76,14 @@ Values can be taken out of both by their place or name:
 let [first, second] = ["rope", "lamp"];
 let { name, health } = { name: "Ada", health: 3 };
 console.log(second, name); // lamp Ada
+```
+
+A `Set` has everything in it once, and knows at once whether something is in it:
+
+```ghost
+let visited = new Set(["hall"]);
+visited.add("attic");
+console.log(visited.contains("hall"), visited.length()); // true 2
 ```
 
 ## Deciding
@@ -120,7 +128,7 @@ switch (direction) {
 
 ## Repeating
 
-`for` goes through a list, a map, a string or a range. `1..3` has its end in it, and `0..<3` doesn't:
+`for` goes through a list, a map, a set, a string or a range. `1..3` has its end in it, and `0..<3` doesn't:
 
 ```ghost
 for (let step in 1..3) { console.log(step); }
@@ -237,6 +245,38 @@ try {
     console.log("That was no JSON.");
 }
 // That was no JSON.
+```
+
+## Waiting
+
+An `async` function can wait while the rest of the program goes on. A call of it answers a promise.
+
+```ghost
+import "ghost:timer";
+
+async function cook(dish) {
+    await timer.wait(20);
+    return `hot ${dish}`;
+}
+
+console.log(await cook("soup")); // hot soup
+console.log(await Promise.all([cook("tea"), cook("rice")])); // ["hot tea", "hot rice"]
+
+const blinking = timer.every(500, () => console.log("blink"));
+blinking.stop(); // every promise has this
+```
+
+A function with a `yield` gives its values one at a time, as they are asked for:
+
+```ghost
+function countdown(count) {
+    while (count > 0) {
+        yield count;
+        count -= 1;
+    }
+}
+
+console.log([...countdown(3)]); // [3, 2, 1]
 ```
 
 ## A program from before 1.0

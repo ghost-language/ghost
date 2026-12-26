@@ -177,3 +177,89 @@ name error: there is no variable called `first`
   |
 1 | first;
   | ^^^^^
+
+=== a-character-by-its-number
+console.log("\u{e9}", '\u{1F47B}', `\u{41}${"\u{42}"}\u{43}`, "\u{0}".length(), "\\u{41}", "\u{0000e9}");
+console.log(["\u{1b}[1m", "\u{feff}"], "a.b".replace(new Pattern("\u{2e}"), "-"), "\d\q");
+--- out
+é 👻 ABC 1 \u{41} é
+["[1m", "﻿"] --- \d\q
+
+=== a-number-that-is-no-character
+let a = "\u00e9";
+let b = "C:\users";
+let c = "\u{d800} \u{110000} \u{1234567}";
+let d = "\u{} \u{e9 \u{xy}";
+let e = `\u12`;
+let f = "\u";
+--- err
+syntax error: `\u00e9` needs braces
+ --> main.gs:1:10
+  |
+1 | let a = "\u00e9";
+  |          ^^^^^^
+  |
+  = help: write `\u{00e9}`
+syntax error: a `\u` needs the number of a character
+ --> main.gs:2:12
+  |
+2 | let b = "C:\users";
+  |            ^^
+  |
+  = help: write `\u{e9}` for a character by its number, or `\\` for a `\`
+syntax error: there is no character `\u{d800}`
+ --> main.gs:3:10
+  |
+3 | let c = "\u{d800} \u{110000} \u{1234567}";
+  |          ^^^^^^^^
+  |
+  = help: it is half of one; a whole one is written as in `\u{1f47b}`
+syntax error: there is no character `\u{110000}`
+ --> main.gs:3:19
+  |
+3 | let c = "\u{d800} \u{110000} \u{1234567}";
+  |                   ^^^^^^^^^^
+  |
+  = help: the last one is `\u{10ffff}`
+syntax error: there is no character `\u{1234567}`
+ --> main.gs:3:30
+  |
+3 | let c = "\u{d800} \u{110000} \u{1234567}";
+  |                              ^^^^^^^^^^^
+  |
+  = help: the last one is `\u{10ffff}`
+syntax error: a `\u` needs the number of a character
+ --> main.gs:4:10
+  |
+4 | let d = "\u{} \u{e9 \u{xy}";
+  |          ^^^^
+  |
+  = help: write `\u{e9}` for a character by its number, or `\\` for a `\`
+syntax error: a `\u` needs the number of a character
+ --> main.gs:4:15
+  |
+4 | let d = "\u{} \u{e9 \u{xy}";
+  |               ^^^^^
+  |
+  = help: write `\u{e9}` for a character by its number, or `\\` for a `\`
+syntax error: a `\u` needs the number of a character
+ --> main.gs:4:21
+  |
+4 | let d = "\u{} \u{e9 \u{xy}";
+  |                     ^^^
+  |
+  = help: write `\u{e9}` for a character by its number, or `\\` for a `\`
+syntax error: a `\u` needs the number of a character
+ --> main.gs:5:10
+  |
+5 | let e = `\u12`;
+  |          ^^^^
+  |
+  = help: write `\u{e9}` for a character by its number, or `\\` for a `\`
+syntax error: a `\u` needs the number of a character
+ --> main.gs:6:10
+  |
+6 | let f = "\u";
+  |          ^^
+  |
+  = help: write `\u{e9}` for a character by its number, or `\\` for a `\`

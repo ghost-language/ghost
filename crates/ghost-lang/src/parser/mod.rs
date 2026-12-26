@@ -69,6 +69,8 @@ pub(crate) struct Notes {
     pub blocks: Vec<u32>,
     /// Where each `?` is that belongs to a type.
     pub nullable: Vec<u32>,
+    /// Where a text of a program from before 1.0 has a `\u` that begins no escape.
+    pub escapes: Vec<u32>,
 }
 
 /// Reads a source, and notes how it is written.
@@ -87,7 +89,9 @@ pub(crate) fn parse_older(
     source: SourceId,
     names: &mut Names,
 ) -> Result<(Tree, Notes), Vec<Fault>> {
-    read(Parser { older: true, ..Parser::new(Scanner::new(sources, source, names)) })
+    let mut scanner = Scanner::new(sources, source, names);
+    scanner.older = Some(Vec::new());
+    read(Parser { older: true, ..Parser::new(scanner) })
 }
 
 fn read(mut parser: Parser<'_>) -> Result<(Tree, Notes), Vec<Fault>> {
@@ -106,7 +110,11 @@ fn read(mut parser: Parser<'_>) -> Result<(Tree, Notes), Vec<Fault>> {
             "something could not be read and nobody said so"
         );
         let source = parser.scanner.source();
-        let Parser { expressions, exports, stars, notes, .. } = parser;
+        let Parser { scanner, expressions, exports, stars, mut notes, .. } = parser;
+        notes.escapes = scanner.older.unwrap_or_default();
+        notes.escapes.sort_unstable();
+        // What was looked at twice.
+        notes.escapes.dedup();
         Ok((Tree { source, body, exports, stars, expressions }, notes))
     } else {
         Err(faults)
