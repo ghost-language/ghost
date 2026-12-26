@@ -416,6 +416,8 @@ impl Surveyor<'_> {
                 runs_text
             }
             ExprKind::Template { values, .. } => self.all(values),
+            // An element, which is no call of anything.
+            ExprKind::Call { arguments, .. } => self.all(arguments),
             ExprKind::List(items) | ExprKind::Children { parts: items, .. } => self.all(items),
             ExprKind::Map(entries) => {
                 let mut assigns = false;
@@ -576,7 +578,8 @@ impl Surveyor<'_> {
                 }
                 true
             }
-            ExprKind::Missing
+            ExprKind::Element(_)
+            | ExprKind::Missing
             | ExprKind::Null
             | ExprKind::Bool(_)
             | ExprKind::Integer(_)
@@ -586,7 +589,6 @@ impl Surveyor<'_> {
             | ExprKind::Continue
             | ExprKind::Maybe(_)
             | ExprKind::Binary(..)
-            | ExprKind::Call { .. }
             | ExprKind::Method { .. }
             | ExprKind::Property { .. }
             | ExprKind::Index { .. } => false,

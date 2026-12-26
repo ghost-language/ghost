@@ -45,6 +45,10 @@ impl Tree {
     /// to follow it in a loop, since a chain has no limit to its length.
     pub(crate) fn first_part(&self, id: ExprId) -> Option<ExprId> {
         match self[id].kind {
+            // An element is not a call of anything.
+            ExprKind::Call { callee, .. } if matches!(self[callee].kind, ExprKind::Element(_)) => {
+                None
+            }
             ExprKind::Binary(_, first, _)
             | ExprKind::Call { callee: first, .. }
             | ExprKind::Method { object: first, .. }
@@ -260,9 +264,11 @@ pub enum ExprKind {
     Children {
         /// Texts, tags and other values.
         parts: Vec<ExprId>,
-        /// How many of them belong together, again and again: a text and what touches it.
-        runs: Vec<u32>,
+        /// How many of them touch each other, again and again, no line ending in between.
+        lines: Vec<u32>,
     },
+    /// The name of an element of HTML, which is only found as what a tag calls: `<p>`.
+    Element(Symbol),
     /// `-a` or `!a`
     Unary(UnaryOp, ExprId),
     /// `a + b`
@@ -577,7 +583,7 @@ impl Type {
             parts.push(match Kinds::named(name.symbol) {
                 Some(Kinds::NULL) => text.into(),
                 Some(_) => format!("a {text}"),
-                None if text == "Bytes" => format!("`{text}`"),
+                None if matches!(text, "Bytes" | "Html") => format!("`{text}`"),
                 None => format!("{article} `{text}`"),
             });
         }

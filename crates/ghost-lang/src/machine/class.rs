@@ -669,7 +669,7 @@ impl Machine {
     }
 
     /// Makes a method into a function that keeps hold of what it was read from.
-    pub(super) fn bind(&mut self, method: Gc<Function>, receiver: Value) -> Value {
+    pub(crate) fn bind(&mut self, method: Gc<Function>, receiver: Value) -> Value {
         let bound = Function { receiver, ..(*method).clone() };
         Value::Function(self.heap.add(bound))
     }

@@ -2806,6 +2806,52 @@ console.log(await Promise.race([answer(), timeout()])); // yes
 yes
 
 === waiting-page-7
+import "ghost:timer";
+
+let left = 3;
+const counting = timer.every(10, () => {
+    console.log(left);
+    left -= 1;
+    if (left == 0) { counting.stop(); }
+});
+
+await counting;
+console.log("go");
+// 3
+// 2
+// 1
+// go
+--- out
+3
+2
+1
+go
+
+=== waiting-page-8
+import { wait } from "ghost:timer";
+
+async function walk(who) {
+    console.log(who, "walks to the door");
+    await wait(60000);
+    console.log(who, "is there");
+}
+
+async function scene() {
+    await walk("Ada");
+    await walk("Ben");
+}
+
+const playing = scene();
+playing.stop();
+await playing;
+console.log("the next level");
+// Ada walks to the door
+// the next level
+--- out
+Ada walks to the door
+the next level
+
+=== waiting-page-9
 import { wait } from "ghost:timer";
 
 async function load(name) {
@@ -2821,7 +2867,7 @@ try {
 --- out
 there is no map
 
-=== waiting-page-8
+=== waiting-page-10
 import { wait } from "ghost:timer";
 
 const pressed = new Promise();
@@ -2840,7 +2886,7 @@ console.log(await pressed);
 press a key
 space
 
-=== waiting-page-9
+=== waiting-page-11
 async function price(item: string): number {
     return item.length();
 }
@@ -2849,14 +2895,264 @@ console.log(await price("tea")); // 3
 --- out
 3
 
-=== waiting-page-10
-import "ghost:http";
+=== waiting-page-12
+import { Route } from "ghost:http";
 import "ghost:timer";
 
-http.handle("/slow", async (request) => {
+Route.get("/slow", async (request) => {
     await timer.wait(1000);
-    console.log("That took a while.");
+    return "That took a while.";
 });
+
+=== tour-page-1
+let names = ["Ada", "Grace", "Linus"];
+
+for (let name in names) {
+    console.log(`Hello, ${name}!`);
+}
+// Hello, Ada!
+// Hello, Grace!
+// Hello, Linus!
+--- out
+Hello, Ada!
+Hello, Grace!
+Hello, Linus!
+
+=== tour-page-2
+const GRAVITY = 900;
+let score = 0;
+
+score = 10;
+score += 5;
+score++;
+console.log(score); // 16
+--- out
+16
+
+=== tour-page-3
+let coins = 12;
+console.log(`You have ${coins} coins, and ${100 - coins} to go.`); // You have 12 coins, and 88 to go.
+--- out
+You have 12 coins, and 88 to go.
+
+=== tour-page-4
+let bag = ["rope", "lamp"];
+bag.push("key");
+console.log(bag[0], bag.length()); // rope 3
+
+let hero = { name: "Ada", health: 3 };
+hero.health -= 1;
+console.log(hero.name, hero["health"]); // Ada 2
+--- out
+rope 3
+Ada 2
+
+=== tour-page-5
+let [first, second] = ["rope", "lamp"];
+let { name, health } = { name: "Ada", health: 3 };
+console.log(second, name); // lamp Ada
+--- out
+lamp Ada
+
+=== tour-page-6
+let visited = new Set(["hall"]);
+visited.add("attic");
+console.log(visited.contains("hall"), visited.length()); // true 2
+--- out
+true 2
+
+=== tour-page-7
+let health = 1;
+
+if (health <= 0) {
+    console.log("Game over");
+} else if (health == 1) {
+    console.log("Careful!");
+} else {
+    console.log("All good");
+}
+// Careful!
+--- out
+Careful!
+
+=== tour-page-8
+let saved = null;
+let name = saved ?? "Nobody";
+let lives = 1;
+console.log(name, lives == 1 ? "life" : "lives"); // Nobody life
+--- out
+Nobody life
+
+=== tour-page-9
+let direction = "left";
+
+switch (direction) {
+    case "left", "right" { console.log("along"); }
+    case "up" { console.log("up"); }
+    default { console.log("nowhere"); }
+}
+// along
+--- out
+along
+
+=== tour-page-10
+for (let step in 1..3) { console.log(step); }
+// 1
+// 2
+// 3
+
+for (let index, name in ["rope", "lamp"]) { console.log(index, name); }
+// 0 rope
+// 1 lamp
+--- out
+1
+2
+3
+0 rope
+1 lamp
+
+=== tour-page-11
+let number = 100;
+while (true) {
+    number = number / 2;
+    if (number < 10) { break; }
+}
+console.log(number); // 6.25
+--- out
+6.25
+
+=== tour-page-12
+function damage(power, armor = 0) {
+    return power - armor;
+}
+
+console.log(damage(10), damage(10, 3)); // 10 7
+--- out
+10 7
+
+=== tour-page-13
+let scores = [3, 9, 5];
+console.log(scores.map(score => score * 10)); // [30, 90, 50]
+console.log(scores.filter(score => score > 4)); // [9, 5]
+--- out
+[30, 90, 50]
+[9, 5]
+
+=== tour-page-14
+function counter() {
+    let count = 0;
+    return () => { count++; return count; };
+}
+
+let next = counter();
+next();
+console.log(next()); // 2
+--- out
+2
+
+=== tour-page-15
+import { Box, Row } from "ghost:terminal";
+
+function Lives({ count }) {
+    return (
+        <Row gap={1}>
+            {count} lives
+        </Row>
+    );
+}
+
+console.log(<Box title="Ada"><Lives count={3} /></Box>);
+// ╭─ Ada ───╮
+// │ 3 lives │
+// ╰─────────╯
+--- out
+╭─ Ada ───╮
+│ 3 lives │
+╰─────────╯
+
+=== tour-page-16
+const name = "<Ada>";
+
+console.log(<p class="greeting">Hello {name}</p>); // <p class="greeting">Hello &lt;Ada&gt;</p>
+--- out
+<p class="greeting">Hello &lt;Ada&gt;</p>
+
+=== tour-page-17
+class Enemy {
+    health = 3;
+
+    constructor(name) {
+        this.name = name;
+    }
+
+    hit() {
+        this.health--;
+        return this.health <= 0;
+    }
+}
+
+let slime = new Enemy("Slime");
+slime.hit();
+console.log(slime.name, slime.health); // Slime 2
+--- out
+Slime 2
+
+=== tour-page-18
+import "ghost:math";
+import { integer as dice } from "ghost:random";
+
+console.log(math.round(2.6)); // 3
+console.log(dice(1, 6) <= 6); // true
+--- out
+3
+true
+
+=== tour-page-19
+export class Player {
+    health = 3;
+}
+
+
+=== tour-page-20
+import "ghost:json";
+
+try {
+    json.decode("{ broken");
+} catch (error) {
+    console.log("That was no JSON.");
+}
+// That was no JSON.
+--- out
+That was no JSON.
+
+=== tour-page-21
+import "ghost:timer";
+
+async function cook(dish) {
+    await timer.wait(20);
+    return `hot ${dish}`;
+}
+
+console.log(await cook("soup")); // hot soup
+console.log(await Promise.all([cook("tea"), cook("rice")])); // ["hot tea", "hot rice"]
+
+const blinking = timer.every(500, () => console.log("blink"));
+blinking.stop(); // every promise has this
+--- out
+hot soup
+["hot tea", "hot rice"]
+
+=== tour-page-22
+function countdown(count) {
+    while (count > 0) {
+        yield count;
+        count -= 1;
+    }
+}
+
+console.log([...countdown(3)]); // [3, 2, 1]
+--- out
+[3, 2, 1]
 
 === generators-page-1
 function countdown(count) {
@@ -4026,3 +4322,199 @@ main.test.gs
   ✓ "héllo" has 5 letters
 
 3 passed
+
+=== html-page-1
+const player = { name: "Ada", lives: 3 };
+
+console.log(<p class="player">{player.name} has {player.lives} lives.</p>);
+// <p class="player">Ada has 3 lives.</p>
+--- out
+<p class="player">Ada has 3 lives.</p>
+
+=== html-page-2
+const name = "<script>alert(1)</script>";
+
+console.log(<b title={name}>{name}</b>);
+// <b title="&lt;script&gt;alert(1)&lt;/script&gt;">&lt;script&gt;alert(1)&lt;/script&gt;</b>
+--- out
+<b title="&lt;script&gt;alert(1)&lt;/script&gt;">&lt;script&gt;alert(1)&lt;/script&gt;</b>
+
+=== html-page-3
+console.log(<p>{new Html("<i>fine</i>")}</p>); // <p><i>fine</i></p>
+--- out
+<p><i>fine</i></p>
+
+=== html-page-4
+function Page({ title, children }) {
+    return (
+        <html lang="en">
+            <head><title>{title}</title></head>
+            <body>{children}</body>
+        </html>
+    );
+}
+
+function Towers({ towers }) {
+    return (
+        <Page title="Towers">
+            {if (towers.isEmpty()) { <p>There are none.</p> }}
+            <ul>{towers.map(tower => <li>{tower}</li>)}</ul>
+        </Page>
+    );
+}
+
+console.log(<Towers towers={["Arrow", "Frost"]} />);
+// <!DOCTYPE html>
+// <html lang="en"><head><title>Towers</title></head>
+// <body><ul><li>Arrow</li>
+// <li>Frost</li></ul></body></html>
+--- out
+<!DOCTYPE html>
+<html lang="en"><head><title>Towers</title></head>
+<body><ul><li>Arrow</li>
+<li>Frost</li></ul></body></html>
+
+=== html-page-5
+const towers = [{ name: "Arrow" }];
+
+console.log(<script>const towers = {towers};</script>);
+// <script>const towers = [{"name":"Arrow"}];</script>
+--- out
+<script>const towers = [{"name":"Arrow"}];</script>
+
+=== web-page-1
+import { Route, listen } from "ghost:http";
+
+Route.get("/", () => "Hello!");
+Route.get("/towers/{id}", (request, id) => (<h1>Tower {id}</h1>));
+
+const server = listen(3000);
+console.log(`Look at ${server.url}`);
+--- args check main.gs
+--- out
+no problems in 1 file
+
+=== web-page-2
+import { Route, simulate } from "ghost:http";
+
+Route.get("/games/{game}/towers/{id}", (request, game, id) => `Tower ${id} of ${game}`);
+Route.get("/files/{...path}", (request, path) => path);
+
+console.log((await simulate("GET", "/games/siege/towers/7")).text()); // Tower 7 of siege
+console.log((await simulate("GET", "/files/a/b.txt")).text()); // a/b.txt
+--- out
+Tower 7 of siege
+a/b.txt
+
+=== web-page-3
+// routes/web.gs
+import { Route } from "ghost:http";
+import { Home } from "../controllers/home";
+import { Towers } from "../controllers/towers";
+
+Route.get("/", Home.index);
+Route.resource("/towers", Towers);
+Route.files("/assets", "public");
+--- args check main.gs
+--- out
+2 problems in 1 file
+--- err
+import error: no module found at `../controllers/home.gs`
+ --> main.gs:3:1
+  |
+3 | import { Home } from "../controllers/home";
+  | ^^^^^^
+  |
+  = help: modules are looked for next to the file importing them
+import error: no module found at `../controllers/towers.gs`
+ --> main.gs:4:1
+  |
+4 | import { Towers } from "../controllers/towers";
+  | ^^^^^^
+  |
+  = help: modules are looked for next to the file importing them
+
+=== web-page-4
+import { Response, redirect } from "ghost:http";
+
+const response = new Response("Made", { status: 201 })
+    .header("X-Tower", 7)
+    .cookie("theme", "dark", { maxAge: 31_536_000 });
+
+console.log(response.status, response.headers["set-cookie"]);
+// 201 ["theme=dark; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"]
+
+console.log(redirect("/towers").header("location")); // /towers
+--- out
+201 ["theme=dark; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"]
+/towers
+
+=== web-page-5
+import { Route, redirect, simulate } from "ghost:http";
+
+Route.post("/towers", (request) => {
+    const { name, level = "1" } = request.form();
+    return `${name}, level ${level}`;
+});
+
+Route.get("/towers", (request) => {
+    const { page = "1" } = request.query;
+    return `Page ${page}, in ${request.header("accept-language") ?? "any language"}`;
+});
+
+console.log((await simulate("POST", "/towers", { form: { name: "Frost" } })).text()); // Frost, level 1
+console.log((await simulate("GET", "/towers?page=2")).text()); // Page 2, in any language
+--- out
+Frost, level 1
+Page 2, in any language
+
+=== web-page-6
+import { Route, abort, simulate } from "ghost:http";
+
+function signedIn(request, next) {
+    if (request.header("authorization") != "Bearer secret") { abort(401); }
+    request.context.user = "Ada";
+    return next();
+}
+
+async function timed(request, next) {
+    const response = await next();
+    return response.header("X-Server", "Ghost");
+}
+
+Route.middleware(timed);
+
+Route.group({ prefix: "/admin", middleware: signedIn }, () => {
+    Route.get("/", (request) => `Hello ${request.context.user}`);
+});
+
+const refused = await simulate("GET", "/admin");
+console.log(refused.status, refused.header("x-server")); // 401 Ghost
+
+const answer = await simulate("GET", "/admin", { headers: { Authorization: "Bearer secret" } });
+console.log(answer.text()); // Hello Ada
+--- out
+401 Ghost
+Hello Ada
+
+=== web-page-7
+import { Route, abort, simulate } from "ghost:http";
+
+Route.get("/towers/{id}", () => abort(404, "There is no such tower."));
+Route.error((request, error) => (<h1>{error.message}</h1>));
+
+const answer = await simulate("GET", "/towers/9");
+console.log(answer.status, answer.text()); // 404 <h1>There is no such tower.</h1>
+--- out
+404 <h1>There is no such tower.</h1>
+
+=== web-page-8
+import { fetch } from "ghost:http";
+
+const response = await fetch("https://api.github.com/repos/ghost-language/ghost");
+if (response.isOk()) {
+    console.log(response.json().description);
+}
+--- args check main.gs
+--- out
+no problems in 1 file

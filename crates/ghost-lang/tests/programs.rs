@@ -653,8 +653,11 @@ fn a_host_can_end_a_server() {
         let get = |path: &str| format!("GET /{path} HTTP/1.1\r\nHost: x\r\n\r\n");
         let requests = get("page") + &get("wrong") + &get("page") + "HEAD /page HTTP/1.0\r\n\r\n";
         let answers = ask(port, &requests);
+        // It is told while this one waits, which gets its answer all the same.
+        let slow = thread::spawn(move || ask(port, "GET /slow HTTP/1.1\r\nHost: x\r\n\r\n"));
+        thread::sleep(Duration::from_millis(100));
         done.store(true, Ordering::Relaxed);
-        answers
+        (answers, slow.join().unwrap())
     });
 
     let (output, reports) = (Output::default(), Output::default());
@@ -662,25 +665,29 @@ fn a_host_can_end_a_server() {
     ghost.set_reports(reports.clone(), Profile::Plain);
     ghost.stop_serving_when(move || is_over.load(Ordering::Relaxed));
     let program = format!(
-        "import \"ghost:http\";
+        "import {{ Route, listen }} from \"ghost:http\";
+        import {{ wait }} from \"ghost:timer\";
         let count = 0;
-        http.handle(\"/page\", function(request) {{ count++; console.log(\"<p>\", count); }});
-        http.handle(\"/wrong\", function(request) {{ console.log(\"lost\"); missing(); }});
-        http.listen({port}, function() {{ console.log(\"ready\"); }});
-        console.log(\"after\", count);"
+        Route.get(\"/page\", () => {{ count++; return `<p> ${{count}}\\n`; }});
+        Route.get(\"/wrong\", () => missing());
+        Route.get(\"/slow\", async () => {{ await wait(300); return \"slow\"; }});
+        listen({port});
+        console.log(\"ready\");"
     );
     ghost.run("main.gs", &program).unwrap();
-    assert_eq!(output.0.take(), b"ready\nafter 3\n");
+    assert_eq!(ghost.exit_status(), Some(0));
+    assert_eq!(output.0.take(), b"ready\n");
     let reports = String::from_utf8(reports.0.take()).unwrap();
     assert!(reports.starts_with("name error: there is no variable called `missing`"), "{reports}");
 
-    let answers = client.join().unwrap();
+    let (answers, slow) = client.join().unwrap();
     let statuses: Vec<_> = answers.lines().filter(|line| line.starts_with("HTTP/")).collect();
     let fine = "HTTP/1.1 200 OK";
     assert_eq!(statuses, [fine, "HTTP/1.1 500 Internal Server Error", fine, "HTTP/1.0 200 OK"]);
     assert!(answers.contains("\r\n\r\n<p> 1\nHTTP/1.1 500"), "{answers}");
     assert!(answers.contains("\r\n\r\n<p> 2\nHTTP/1.0 200"), "{answers}");
     assert!(answers.ends_with("\r\n\r\n"), "{answers}");
+    assert!(slow.ends_with("\r\n\r\nslow"), "{slow}");
     // Someone else can have the port now.
     listen(port);
 }
@@ -688,15 +695,16 @@ fn a_host_can_end_a_server() {
 #[test]
 #[cfg_attr(miri, ignore = "there is no network")]
 fn a_server_stops_with_its_program() {
-    let serve = |handler: &str, ready: &str| {
+    let serve = |answer: &str, after: &str| {
         let port = free_port();
-        let client = (!handler.is_empty())
+        let client = (!answer.is_empty())
             .then(|| thread::spawn(move || ask(port, "GET / HTTP/1.1\r\nHost: x\r\n\r\n")));
         let mut ghost = Interpreter::new(Output::default());
         let program = format!(
-            "import \"ghost:http\";\nimport \"ghost:os\";
-            http.handle(\"/\", function(request) {{ {handler} }});
-            http.listen({port}, function() {{ {ready} }});"
+            "import {{ Route, listen }} from \"ghost:http\";\nimport \"ghost:os\";
+            Route.get(\"/\", () => {{ {answer} }});
+            listen({port});
+            {after}"
         );
         let outcome = ghost.run("main.gs", &program);
         let answer = client.map(|client| client.join().unwrap());
@@ -727,41 +735,35 @@ fn a_server_goes_on_while_a_request_waits() {
         answers
     });
 
-    let (output, reports) = (Output::default(), Output::default());
-    let mut ghost = Interpreter::new(output.clone());
+    let reports = Output::default();
+    let mut ghost = Interpreter::new(Output::default());
     ghost.set_reports(reports.clone(), Profile::Plain);
     ghost.stop_serving_when(move || is_over.load(Ordering::Relaxed));
     let program = format!(
-        "import \"ghost:http\";
+        "import {{ Route, listen }} from \"ghost:http\";
         import {{ wait }} from \"ghost:timer\";
         const [asked, answer] = [new Promise(), new Promise()];
-        http.handle(\"/first\", async (request) => {{
-            console.log(\"one\");
-            asked.resolve();
-            console.log(await answer);
-        }});
-        http.handle(\"/second\", async (request) => {{
-            console.log(\"two\");
+        Route.get(\"/first\", async () => {{ asked.resolve(); return await answer; }});
+        Route.get(\"/second\", async () => {{
             await asked;
             answer.resolve(\"from two\");
             await wait(1);
-            console.log(\"three\");
+            return \"two\";
         }});
         async function save() {{ await wait(1); null.size; }}
-        http.handle(\"/fails\", async (request) => {{ await wait(1); missing(); }});
-        http.handle(\"/third\", async (request) => {{
-            save();
-            await wait(20);
-            console.log(\"saved\");
-        }});
-        http.listen({port}, () => {{ console.log(\"ready\"); }});
-        console.log(\"after\");"
+        Route.get(\"/fails\", async () => {{ await wait(1); missing(); }});
+        Route.get(\"/third\", async () => {{ save(); await wait(20); return \"saved\"; }});
+        listen({port});"
     );
     ghost.run("main.gs", &program).unwrap();
     let answers = client.join().unwrap();
-    let want = [(true, "one\nfrom two\n"), (true, "two\nthree\n"), (false, ""), (true, "saved\n")];
+    let want = [
+        (true, "from two"),
+        (true, "two"),
+        (false, "500 Internal Server Error\n"),
+        (true, "saved"),
+    ];
     assert_eq!(answers, want.map(|(is_fine, body)| (is_fine, body.to_owned())));
-    assert_eq!(output.0.take(), b"ready\nafter\n");
     let reports = String::from_utf8(reports.0.take()).unwrap();
     for message in ["there is no variable called `missing`", "null has no property `size`"] {
         assert!(reports.contains(message), "{reports}");

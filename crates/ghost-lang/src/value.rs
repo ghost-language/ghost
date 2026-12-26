@@ -69,6 +69,8 @@ pub(crate) enum Value {
     Set(Gc<Map>),
     Bytes(Gc<Bytes>),
     Pattern(Gc<Pattern>),
+    /// What tags of HTML make: text in which nothing is escaped any more.
+    Html(Gc<Str>),
     /// A class that is written in Rust, by the host or in the library.
     Maker(Gc<HostClass>),
     /// An instance of one of the host's.
@@ -148,6 +150,7 @@ impl Value {
             Value::Set(_) => "set",
             Value::Bytes(_) => "bytes",
             Value::Pattern(_) => "pattern",
+            Value::Html(_) => "html",
             Value::Object(object) => object.class.type_name(),
         }
     }
@@ -164,6 +167,7 @@ impl Value {
             Value::Object(object) => object.class.article.into(),
             _ => match self.type_name() {
                 name @ ("null" | "bytes") => name.into(),
+                "html" => "HTML".into(),
                 name @ ("interface" | "enum") => format!("an {name}"),
                 name => format!("a {name}"),
             },
@@ -211,6 +215,7 @@ impl Kinds {
                 Value::Set(_) => 22,
                 Value::Bytes(_) => 23,
                 Value::Pattern(_) => 24,
+                Value::Html(_) => 25,
             },
         )
     }
@@ -218,6 +223,7 @@ impl Kinds {
     pub const SET: Kinds = Kinds(1 << 22);
     pub const BYTES: Kinds = Kinds(1 << 23);
     pub const PATTERN: Kinds = Kinds(1 << 24);
+    pub const HTML: Kinds = Kinds(1 << 25);
 
     /// Those that a type in a program means by a name, unless that is one of a class.
     pub fn named(name: Symbol) -> Option<Kinds> {
@@ -254,6 +260,10 @@ impl Heap {
     /// A string that is there as long as the interpreter.
     pub fn permanent_string(&mut self, text: impl Into<Box<str>>) -> Value {
         Value::String(self.add_permanent(Str::new(text)))
+    }
+
+    pub fn html(&mut self, text: String) -> Value {
+        Value::Html(self.add(Str::new(text)))
     }
 
     pub fn bytes(&mut self, bytes: Vec<u8>) -> Value {

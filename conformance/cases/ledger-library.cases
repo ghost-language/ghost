@@ -1,26 +1,27 @@
 Bugs S1 to S26 of RUST.md section 4.4.
 
 === an-error-in-a-handler-is-reported [S1]
-import "ghost:http";
-http.handle("/", function(request) { nope(); });
-http.listen({{port}}, function() { });
+import { Route, listen } from "ghost:http";
+Route.get("/", (request) => nope());
+listen({{port}});
 --- request GET /
 --- out
 GET / -> 500
---- fault name error at 2:38
+500 Internal Server Error
+--- fault name error at 2:29
 --- exit 0
 
 === handlers-take-turns [S2]
-import "ghost:http";
+import { Route, listen } from "ghost:http";
 import "ghost:os";
 let n = 0;
-http.handle("/", function(request) {
+Route.get("/", (request) => {
 	let seen = n;
 	os.sleep(20);
 	n = seen + 1;
-	console.log(n);
+	return n.toString();
 });
-http.listen({{port}}, function() { });
+listen({{port}});
 --- note One request at a time cannot show the race; it does show that state lasts between requests.
 --- request GET /
 --- request GET /
@@ -33,10 +34,11 @@ GET / -> 200
 GET / -> 200
 3
 
-=== ready-is-not-called-when-the-port-is-taken [S3]
-import "ghost:http";
-http.listen({{busy-port}}, function() { console.log("ready"); });
---- fault system error at 2:6
+=== a-port-that-is-taken-is-reported [S3]
+import { listen } from "ghost:http";
+listen({{busy-port}});
+console.log("ready");
+--- fault system error at 2:1
 
 === decoded-keys-keep-their-order [S4]
 import "ghost:json";
@@ -163,14 +165,11 @@ ada
 prompt> lovelace
 null
 
-=== a-request-prints-in-order [S19]
-import "ghost:http";
-http.handle("/", function(request) { console.log(request); });
-http.listen({{port}}, function() { });
---- request GET /
+=== headers-keep-their-order [S19]
+import { Request } from "ghost:http";
+console.log(new Request("GET", "/", { headers: { Zeta: 1, Alpha: 2 } }).headers);
 --- out
-GET / -> 200
-{method: "GET", host: "ghost.test", contentLength: 0, protocol: "HTTP/1.1", protocolMajor: 1, protocolMinor: 1, body: ""}
+{zeta: "1", alpha: "2"}
 
 === nan-is-not-lost-in-statistics [S10]
 import "ghost:math";

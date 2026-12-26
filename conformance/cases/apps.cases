@@ -159,8 +159,6 @@ error: no b
   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
   = in Broken.key()
-  = in run()
-  = in Simulation.send()
   = in Simulation.press(), awaited at main.gs:8:1
 
 === an-app-without-a-terminal
@@ -243,8 +241,6 @@ value error: this app is running already
   |
   = in run(), awaited at main.gs:3:22
   = in Hello.key()
-  = in run()
-  = in Simulation.send()
   = in Simulation.press(), awaited at main.gs:6:1
   = help: make another with `new`, or wait until this one has ended
 

@@ -22,6 +22,7 @@ fn meant(name: &str) -> Option<&'static str> {
         "Date" | "datetime" => "date",
         "set" => "Set",
         "byte" | "bytes" | "buffer" | "Buffer" => "Bytes",
+        "html" | "HTML" => "Html",
         "pattern" | "regex" | "RegExp" | "Regex" => "Pattern",
         _ => return None,
     })

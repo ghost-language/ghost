@@ -13,9 +13,10 @@ pub(crate) mod error;
 mod file;
 mod ghost;
 mod hex;
+mod html;
 #[cfg(feature = "http")]
 pub(crate) mod http;
-mod json;
+pub(crate) mod json;
 mod list;
 mod map;
 mod math;
@@ -96,6 +97,9 @@ pub(crate) fn moved(module: &str, name: &str) -> Option<&'static str> {
     match (module, name) {
         ("math", "randomInt") => Some("`ghost:random` has it: `random.integer(low, high)`"),
         ("math", "randomSeed") => Some("`ghost:random` has it: `random.seed(number)`"),
+        ("http", "handle") => {
+            Some("write `Route.get(path, (request) => …)`, which gives back what to answer")
+        }
         ("os", "wait") => Some("`ghost:timer` has it: `await timer.wait(milliseconds)`"),
         _ => None,
     }
@@ -263,7 +267,7 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let file = module("file", &[file::METHODS], &[], heap, names);
     let ghost = module("ghost", &[ghost::METHODS], ghost::PROPERTIES, heap, names);
     #[cfg(feature = "http")]
-    let http = module("http", &[http::METHODS], &[], heap, names);
+    let http = module("http", &[], &[], heap, names);
     let json = module("json", &[json::METHODS], &[], heap, names);
     let os = module("os", &[os::METHODS], os::PROPERTIES, heap, names);
     let path = module("path", &[path::METHODS], &[], heap, names);
@@ -282,6 +286,7 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
         class(Own::Set, set::MAKE),
         class(Own::Bytes, bytes::MAKE),
         class(Own::Pattern, pattern::MAKE),
+        class(Own::Html, html::MAKE),
     ];
     let others = [
         ("base64", base64),
@@ -321,7 +326,12 @@ fn module(
         (short, Member::Method(heap.add_permanent(Native { name, arity, run: Run::Own(run) })))
     });
     let properties = properties.iter().map(|&(name, get)| (name, Member::Property(get)));
-    let parts = if name == "terminal" { terminal::PARTS } else { &[] };
+    let parts = match name {
+        "terminal" => terminal::PARTS,
+        #[cfg(feature = "http")]
+        "http" => http::PARTS,
+        _ => &[],
+    };
     let parts = parts.iter().map(|&(name, get)| (name, Member::Part(get)));
     let members = methods.chain(parts).chain(properties);
     let members = members.map(|(name, member)| (names.intern(name), member)).collect();

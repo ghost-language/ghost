@@ -29,6 +29,18 @@ pub(super) const METHODS: super::Functions = &[
     ("parse", "url.parse()", Arity(1, 1), parse),
 ];
 
+/// Writes a text so that nothing in it has a meaning in an address.
+#[cfg(feature = "http")]
+pub(crate) fn encode(out: &mut String, text: &str) {
+    encoded(out, text, |_| false);
+}
+
+/// Where an address leads that is written on the page of another.
+#[cfg(feature = "http")]
+pub(crate) fn join(base: &str, address: &str) -> String {
+    joined(&Address::new(base), &Address::new(address))
+}
+
 /// Writes a text so that nothing in it has a meaning in an address, but for what `is_kept`.
 fn encoded(out: &mut String, text: &str, is_kept: impl Fn(u8) -> bool) {
     for byte in text.bytes() {
@@ -317,36 +329,46 @@ fn build(machine: &mut Machine, args: Args) -> Outcome {
         let Value::Map(query) = query else {
             return Err(options.refuse("query", "a map", query, false));
         };
-        let mut mark = '?';
-        for (name, value) in query.snapshot() {
-            let values = match value {
-                Value::List(values) => values.snapshot(),
-                value => vec![value],
-            };
-            for value in values {
-                let text = match value {
-                    Value::Null => continue,
-                    Value::String(text) => text.to_string(),
-                    Value::Bool(_) | Value::Integer(_) | Value::Decimal(_) | Value::Date(_) => {
-                        display::text(value)
-                    }
-                    other => {
-                        let wanted = "text, a number, a boolean, a date or a list of these";
-                        let name = format!("query.{}", display::text(name));
-                        return Err(options.refuse(&name, wanted, other, false));
-                    }
-                };
-                out.push(mark);
-                encoded(&mut out, &display::text(name), |_| false);
-                out.push('=');
-                encoded(&mut out, &text, |_| false);
-                mark = '&';
-            }
-        }
+        write_query(&mut out, &options, query, '?')?;
     }
     if let Some(fragment) = fragment {
         out.push('#');
         written(&mut out, &fragment, b"/?:@!$&'()*+,;=");
     }
     machine.text(out)
+}
+
+/// Writes the names and values in a map after an address. `mark` comes before the first.
+pub(super) fn write_query(
+    out: &mut String,
+    options: &Options,
+    query: Gc<Map>,
+    mut mark: char,
+) -> Outcome<()> {
+    for (name, value) in query.snapshot() {
+        let values = match value {
+            Value::List(values) => values.snapshot(),
+            value => vec![value],
+        };
+        for value in values {
+            let text = match value {
+                Value::Null => continue,
+                Value::String(text) => text.to_string(),
+                Value::Bool(_) | Value::Integer(_) | Value::Decimal(_) | Value::Date(_) => {
+                    display::text(value)
+                }
+                other => {
+                    let wanted = "text, a number, a boolean, a date or a list of these";
+                    let name = format!("query.{}", display::text(name));
+                    return Err(options.refuse(&name, wanted, other, false));
+                }
+            };
+            out.push(mark);
+            encoded(out, &display::text(name), |_| false);
+            out.push('=');
+            encoded(out, &text, |_| false);
+            mark = '&';
+        }
+    }
+    Ok(())
 }

@@ -6,6 +6,7 @@
 //! first free register, which is then taken.
 
 use super::class::Declaration;
+use super::element::is_element;
 use super::{Compiler, attributes};
 use crate::bytecode::{Op, Reg, TagPlan};
 use crate::fault::Kind;
@@ -407,20 +408,34 @@ impl Compiler<'_> {
                 self.items(items, list, span);
                 self.settle(list, to, mark)
             }
-            ExprKind::Children { parts, runs } => {
+            ExprKind::Children { parts, lines } => {
                 let list = self.temporary();
                 self.emit(Op::List(list, list, 0), span);
-                let mut parts = parts.iter();
-                for &count in runs {
-                    let inner = self.mark();
-                    for part in parts.by_ref().take(count as usize) {
-                        let register = self.temporary();
-                        self.value(*part, Some(register));
+                let mut parts = &parts[..];
+                for &count in lines {
+                    let (line, rest) = parts.split_at(count as usize);
+                    parts = rest;
+                    // Two tags beside each other are two things, unless there is text as well.
+                    // One in braces is text, too: `{" "}{name}`.
+                    let is_text = |part: &ExprId| {
+                        matches!(tree[*part].kind, ExprKind::String(_) | ExprKind::Template { .. })
+                    };
+                    let together = if line.iter().any(is_text) { line.len() } else { 1 };
+                    for run in line.chunks(together) {
+                        let inner = self.mark();
+                        for part in run {
+                            let register = self.temporary();
+                            self.value(*part, Some(register));
+                        }
+                        self.emit(Op::Children(list, inner as Reg, run.len() as Reg), span);
+                        self.release(inner);
                     }
-                    self.emit(Op::Children(list, inner as Reg, count as Reg), span);
-                    self.release(inner);
                 }
                 self.settle(list, to, mark)
+            }
+            ExprKind::Call { .. } if is_element(tree, id) => {
+                let made = self.element(id);
+                self.settle(made, to, mark)
             }
             ExprKind::Map(entries) => {
                 let map = self.temporary();
@@ -557,6 +572,7 @@ impl Compiler<'_> {
             }
             ExprKind::Name(_)
             | ExprKind::Missing
+            | ExprKind::Element(_)
             | ExprKind::Spread(_)
             | ExprKind::Maybe(_)
             | ExprKind::Step { .. }

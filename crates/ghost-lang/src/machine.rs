@@ -14,6 +14,7 @@ pub(crate) mod check;
 mod class;
 mod collect;
 mod execute;
+mod html;
 pub(crate) mod import;
 mod inspect;
 pub(crate) mod reload;
@@ -810,6 +811,12 @@ impl Machine {
                     if !matches!(get!(callee), Value::Function(f) if plan.is_known(&f.chunk)) {
                         attempt!(self.check_tag(callee, plan));
                     }
+                }
+                Op::Page(first, index) => {
+                    frame!().pc = pc;
+                    let function = frame!().function;
+                    attempt!(self.make_page(first, &function.chunk.pages[index as usize]));
+                    rebase!();
                 }
                 Op::Spread(to, from) => {
                     frame!().pc = pc;

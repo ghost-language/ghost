@@ -29,6 +29,7 @@ pub mod format;
 mod heap;
 mod highlight;
 pub mod host;
+mod html;
 mod interpreter;
 mod items;
 mod keyboard;

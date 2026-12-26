@@ -99,15 +99,17 @@ console.log(type(random.integer(math.smallestInteger, math.largestInteger)));
 number
 
 === one-path-registered-twice [C7]
-import "ghost:http";
-http.handle("/", function(request) { });
-http.handle("/", function(request) { });
---- fault value error at 3:6
+import { Route, simulate } from "ghost:http";
+Route.get("/", () => "one");
+Route.get("/", () => "two");
+console.log((await simulate("GET", "/")).text());
+--- out
+two
 
 === an-empty-path-to-serve [C7]
-import "ghost:http";
-http.handle("", function(request) { });
---- fault value error at 2:6
+import { Route } from "ghost:http";
+Route.get("", () => null);
+--- fault value error at 2:7
 
 === the-largest-prime-that-fits [C8]
 import "ghost:math";

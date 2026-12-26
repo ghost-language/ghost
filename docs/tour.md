@@ -203,7 +203,16 @@ console.log(<Box title="Ada"><Lives count={3} /></Box>);
 // ╰─────────╯
 ```
 
-The page about [tags](tags.md) has the rest.
+With a small letter a tag is an element of a web page, and whatever is put into one is escaped:
+
+```ghost
+const name = "<Ada>";
+
+console.log(<p class="greeting">Hello {name}</p>); // <p class="greeting">Hello &lt;Ada&gt;</p>
+```
+
+The page about [tags](tags.md) has the rest, [Pages of HTML](html.md) has the elements, and [On the web](web.md) shows
+how a server answers with them.
 
 ## Classes
 
@@ -248,7 +257,7 @@ export class Player {
 }
 ```
 
-A file beside this one then says `import { Player } from "./player.gs";`.
+A file beside this one then says `import { Player } from "./player";`.
 
 A module's name is taken by the import, so a variable called `math` would hide the module. That is the same with
 classes, and why a game's fonts are better called `title` or `small` than `font`.

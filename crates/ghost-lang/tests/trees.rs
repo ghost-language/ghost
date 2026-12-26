@@ -169,7 +169,8 @@ impl Printer<'_> {
                 let tag = if *is_tag { "<>" } else { "" };
                 format!("{}{tag}({})", self.expression(*callee), self.all(arguments))
             }
-            ExprKind::Children { parts, runs } => {
+            ExprKind::Element(name) => format!("<{}>", self.text(*name)),
+            ExprKind::Children { parts, lines: runs } => {
                 let mut parts = parts.iter().map(|part| self.expression(*part));
                 let run = |&count: &u32| parts.by_ref().take(count as usize).collect::<Vec<_>>();
                 let runs: Vec<_> = runs.iter().map(run).map(|run| run.join(" ~ ")).collect();
@@ -650,7 +651,8 @@ fn a_tag_is_read_as_a_call() {
         ("a(<B></B>)", "a(B<>({}))"),
         ("a(<B>{/* c */}</B>)", "a(B<>({}))"),
         ("a(<B>c {d}!{e}</B>)", "a(B<>({children: [\"c \" ~ d ~ \"!\" ~ e]}))"),
-        ("a(<B>{d}{e}<C /><C /></B>)", "a(B<>({children: [d, e, C<>({}), C<>({})]}))"),
+        ("a(<B>{d}{e}<C /><C /></B>)", "a(B<>({children: [d ~ e ~ C<>({}) ~ C<>({})]}))"),
+        ("a(<b><C.d /></b>)", "a(<b><>({children: [C.d<>({})]}))"),
         ("a(<B>\n{d}\n  c\n\n d {e}\n</B>)", "a(B<>({children: [d, \"c d \" ~ e]}))"),
         ("a(<>c<D /></>)", "a([\"c\" ~ D<>({})])"),
         // A tag is a value like any other.

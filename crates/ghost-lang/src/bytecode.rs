@@ -132,6 +132,9 @@ pub(crate) enum Op {
     /// elements of a list are children by themselves, and several that belong together are
     /// one text or a list of their own.
     Children(Reg, Reg, u16),
+    /// Makes a page of one of the chunk's plans and the values from a register on, which
+    /// gets it.
+    Page(Reg, u32),
     /// Adds the elements of the second list to the first, or what is in the second
     /// map to the first.
     Spread(Reg, Reg),
@@ -284,6 +287,7 @@ pub(crate) struct Chunk {
     pub classes: Vec<ClassPlan>,
     pub imports: Vec<ImportPlan>,
     pub tags: Vec<TagPlan>,
+    pub pages: Vec<PagePlan>,
     /// The functions written inside this one.
     pub functions: Vec<Rc<Chunk>>,
     /// What it is called, if it has a name.
@@ -485,6 +489,45 @@ pub(crate) struct TagPlan {
     pub names: Vec<(Symbol, Span)>,
     /// The last function that was found to take all of them.
     pub known: RefCell<Weak<Chunk>>,
+}
+
+/// A piece of a page: elements of HTML with what is in them.
+pub(crate) struct PagePlan {
+    pub pieces: Vec<Piece>,
+    /// What comes after the last of them.
+    pub after: Box<str>,
+    /// About how long it will be.
+    pub size: usize,
+}
+
+/// A value in a page, and the text before it.
+pub(crate) struct Piece {
+    pub before: Box<str>,
+    pub put: Put,
+    /// Where the value is, counted from the first.
+    pub value: Reg,
+    /// The element that it is in.
+    pub of: Symbol,
+    pub span: Span,
+}
+
+/// How a value is put into a page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Put {
+    /// As text between tags. If it is alone on its line, the items of a list are as well.
+    Child {
+        is_alone: bool,
+    },
+    /// As an attribute, or not at all.
+    Attribute(Symbol),
+    /// All attributes of an element, in a map.
+    Attributes,
+    /// What the same map has as `children`.
+    Children,
+    /// As JavaScript would write it.
+    Script,
+    ScriptInAttribute,
+    Style,
 }
 
 /// What an import asks for.
@@ -715,6 +758,7 @@ impl Op {
             | Op::Begin(a)
             | Op::Generate(a)
             | Op::Yield(a)
+            | Op::Page(a, _)
             | Op::Function(a, _) => registers[0].0 = a,
             Op::Constant(a, index) => {
                 registers[0].0 = a;

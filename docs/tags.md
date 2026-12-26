@@ -175,4 +175,5 @@ console.log(screen);
 // › Quit
 ```
 
-The tags of the terminal are in [In the terminal](terminal.md).
+The tags of the terminal are in [In the terminal](terminal.md). Those with a small letter make web pages:
+[Pages of HTML](html.md).
