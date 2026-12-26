@@ -80,13 +80,6 @@ jobs:
     - name: Test
       run: cargo test --locked
 
-    # Colour on a Windows console, and Ctrl-C, are written against an operating
-    # system rather than the standard library.
-    - name: Check the Windows build
-      run: |
-        rustup target add x86_64-pc-windows-gnu
-        cargo clippy --locked -p ghost-cli --target x86_64-pc-windows-gnu -- -D warnings
-
     - name: Run the suite
       run: |
         cargo build --locked --release -p ghost-cli
@@ -115,6 +108,12 @@ jobs:
 
     - name: Check out code
       uses: actions/checkout@v4
+
+    # Colour on a Windows console, and Ctrl-C, are written against an operating
+    # system rather than the standard library.
+    - name: Lint
+      if: runner.os == 'Windows'
+      run: cargo clippy --locked -p ghost-cli -- -D warnings
 
     - name: Test
       run: cargo test --locked
