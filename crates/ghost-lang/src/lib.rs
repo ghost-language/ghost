@@ -15,6 +15,7 @@
 mod bindings;
 mod broadcast;
 mod bytecode;
+mod bytes;
 mod class;
 pub mod color;
 mod compiler;

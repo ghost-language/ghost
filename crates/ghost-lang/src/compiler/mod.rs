@@ -396,6 +396,7 @@ impl Compiler<'_> {
             Value::Native(native) => (3, native.address() as u64),
             Value::Module(module) => (3, module.address() as u64),
             Value::Class(class) => (3, class.address() as u64),
+            Value::Maker(class) => (3, class.address() as u64),
             _ => unreachable!("only these are kept as constants"),
         };
         let building = self.building();

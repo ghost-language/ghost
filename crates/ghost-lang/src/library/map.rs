@@ -20,6 +20,7 @@ pub(super) const METHODS: Listed<Gc<Map>> = &[
     ("has", "map.has()", ONE, |machine, map, args| {
         Ok(Value::Bool(map.get(machine.key(args, 0)?).is_some()))
     }),
+    ("isEmpty", "map.isEmpty()", NONE, |_, map, _| Ok(Value::Bool(map.len() == 0))),
     ("keys", "map.keys()", NONE, |machine, map, _| {
         let keys = map.snapshot().into_iter().map(|pair| pair.0).collect();
         Ok(machine.heap.list(keys))

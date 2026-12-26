@@ -48,6 +48,7 @@ impl<'a> Declared<'a> {
             symbol if Kinds::named(symbol).is_some() => return None,
             symbol => match self.named(code, machine, symbol, name.span, steps)? {
                 Known::Class(class) => Known::Kind(class),
+                Known::Host(class) => code.like(class.own?),
                 _ => return None,
             },
         })
@@ -124,7 +125,8 @@ impl<'a> Declared<'a> {
             Known::Kind(class) => of_class(class, true),
             Known::This(inside) if inside.is_static => plain(Value::Class(inside.class)),
             Known::This(inside) => of_class(inside.class, true),
-            Known::Host(_) | Known::Object(_) | Known::Written(..) => return None,
+            Known::Host(class) => plain(Value::Maker(class)),
+            Known::Object(_) | Known::Written(..) => return None,
         })
     }
 
@@ -140,10 +142,15 @@ impl<'a> Declared<'a> {
                 }
                 continue;
             }
+            let named = self.named(code, machine, name.symbol, name.span, MAX_STEPS);
+            if let Some(Known::Host(class)) = named {
+                match class.own {
+                    Some(own) if thing.class.is_some() || !own.kinds().has(thing.kinds) => continue,
+                    _ => return false,
+                }
+            }
             let Some((class, may_extend)) = thing.class else { continue };
-            let Some(Known::Class(other)) =
-                self.named(code, machine, name.symbol, name.span, MAX_STEPS)
-            else {
+            let Some(Known::Class(other)) = named else {
                 // Traits and interfaces are not followed as far.
                 match self.globals.known(name.symbol) {
                     Some(Value::Trait(body)) if !may_extend && !class.kinds.contains(&body) => {

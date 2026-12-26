@@ -501,7 +501,7 @@ t(() => truncate("x", "y"));
 --- out
 argument error: `box()` has no option `colour`
 argument error: `box()` has no option `size`
-type error: a list can't be used as a map key
+argument error: `box()` has no option `1`
 value error: `box()` expects `padding` to be a whole number, a list of two as in `[1, 2]`, or a map as in `{ left: 2 }`, got -1
 value error: `box()` expects `padding` to be a whole number, a list of two as in `[1, 2]`, or a map as in `{ left: 2 }`, got a list
 argument error: `box()` expects `padding` to be a whole number, a list of two as in `[1, 2]`, or a map as in `{ left: 2 }`, got "a"

@@ -406,7 +406,7 @@ impl Parser<'_> {
             return self.add(ExprKind::Unary(UnaryOp::Not, operand), token.span);
         }
         if self.at(TokenKind::Number)
-            && self.current.span.of(self.scanner.text()) == SMALLEST
+            && self.current.span.of(self.scanner.text()).replace('_', "") == SMALLEST
             && infix_level(self.next.kind) <= Level::Prefix
         {
             return self.add(ExprKind::Integer(i64::MIN), self.current.span);
@@ -478,8 +478,16 @@ impl Parser<'_> {
 
     fn number(&mut self) -> ExprId {
         let span = self.current.span;
-        let digits = span.of(self.scanner.text());
-        let (value, out_of_range) = if digits.contains(['.', 'e', 'E']) {
+        let written = span.of(self.scanner.text());
+        if let Err(help) = check_number(written) {
+            self.report(span, format!("`{written}` is not a valid number")).help =
+                Some(help.into());
+            return self.missing();
+        }
+        let digits = &*written.replace('_', "");
+        let (value, out_of_range) = if let Some((_, digits, base)) = with_base(digits) {
+            (i64::from_str_radix(digits, base).ok().map(ExprKind::Integer), true)
+        } else if digits.contains(['.', 'e', 'E']) {
             match digits.parse::<f64>() {
                 Ok(value) if value.is_finite() => (Some(ExprKind::Decimal(value)), false),
                 Ok(_) => (None, true),
@@ -491,7 +499,7 @@ impl Parser<'_> {
         if let Some(value) = value {
             return self.add(value, span);
         }
-        self.report(span, format!("`{digits}` is not a valid number")).help =
+        self.report(span, format!("`{written}` is not a valid number")).help =
             out_of_range.then(|| {
                 format!(
                     "this is outside the range Ghost can hold; the largest whole number is {}",
@@ -697,10 +705,17 @@ impl Parser<'_> {
             return MapKey::Name(self.name());
         }
         let key = self.expression(Level::Lowest);
-        match *self.kind(key) {
+        match self.kind(key) {
             ExprKind::Name(symbol) => {
+                let symbol = *symbol;
                 MapKey::Name(Name { symbol, span: self.expressions[key.0 as usize].span })
             }
+            // `{ [kind]: 1 }` has the value of `kind` for a key. It reads like a list, which
+            // can't be one.
+            ExprKind::List(items) if let [item] = items[..] => match self.kind(item) {
+                ExprKind::Spread(_) => MapKey::Value(key),
+                _ => MapKey::Value(item),
+            },
             _ => MapKey::Value(key),
         }
     }
@@ -788,5 +803,35 @@ impl Parser<'_> {
             Vec::new()
         };
         self.add(ExprKind::New { class, arguments }, span)
+    }
+}
+
+/// What a number begins with that is written in another base, its digits, and the base.
+fn with_base(number: &str) -> Option<(&str, &str, u32)> {
+    let (prefix, digits) = number.split_at_checked(2)?;
+    match prefix {
+        "0b" | "0B" => Some((prefix, digits, 2)),
+        "0x" | "0X" => Some((prefix, digits, 16)),
+        _ => None,
+    }
+}
+
+/// Whether all in a number is where it may be, or what would help if not.
+fn check_number(number: &str) -> Result<(), &'static str> {
+    let (_, digits, base) = with_base(number).unwrap_or(("", number, 10));
+    if base != 10 && !digits.chars().all(|c| c.is_digit(base) || c == '_') || digits.is_empty() {
+        return Err(match base {
+            2 => "after `0b` come the digits 0 and 1, as in `0b1101`",
+            _ => "after `0x` come the digits 0 to 9 and a to f, as in `0xff`",
+        });
+    }
+    let is_digit = |byte: Option<&u8>| byte.is_some_and(|byte| char::from(*byte).is_digit(base));
+    let bytes = digits.as_bytes();
+    let is_between = |at: usize| {
+        is_digit(at.checked_sub(1).and_then(|at| bytes.get(at))) && is_digit(bytes.get(at + 1))
+    };
+    match digits.match_indices('_').all(|(at, _)| is_between(at)) {
+        true => Ok(()),
+        false => Err("a `_` can only stand between two digits, as in `1_000`"),
     }
 }

@@ -39,7 +39,11 @@ abstract class App {
 
     every(milliseconds, work) {
         const entry = entryOf(this);
-        if (entry != null) { repeat(entry, milliseconds, work); }
+        if (entry == null) { return null; }
+        const timer = repeat(entry, milliseconds, work);
+        entry.timers = entry.timers.filter((other) => !other.isDone);
+        entry.timers.push(timer);
+        return timer;
     }
 }
 
@@ -50,7 +54,7 @@ function entryOf(app) {
 function end(entry) {
     shown = shown.filter((other) => other.app != entry.app);
     if (shown.length() == 0 and !isPlayed()) { close(entry.keeps); }
-    for (let timer in entry.timers.values()) { cutShort(timer); }
+    for (let timer in entry.timers) { timer.stop(); }
 }
 
 function fail(app, error) {
@@ -61,12 +65,8 @@ function fail(app, error) {
 }
 
 async function repeat(entry, milliseconds, work) {
-    entry.count += 1;
-    const number = entry.count;
     while (true) {
-        entry.timers[number] = wait(milliseconds);
-        await entry.timers[number];
-        if (!entry.app.isRunning) { return; }
+        await wait(milliseconds);
         try {
             await work();
         } catch (error) {
@@ -115,8 +115,9 @@ async function listen(mine) {
 }
 
 function begin(app) {
-    const entry = { app: app, done: new Promise(), keeps: true, timers: {}, count: 0 };
+    const entry = { app: app, done: new Promise(), keeps: true, timers: [] };
     shown.push(entry);
+    whenStopped(entry.done, () => app.quit());
     return entry;
 }
 

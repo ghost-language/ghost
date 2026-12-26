@@ -2373,6 +2373,20 @@ console.log({ ...defaults, ...chosen, name: "Ada" }); // {volume: 8, music: true
 {volume: 8, music: true, name: "Ada"}
 
 === short-forms-page-12
+let kills = { orc: 2 };
+
+function hit(kind) {
+    kills = { ...kills, [kind]: (kills.get(kind) ?? 0) + 1 };
+}
+
+hit("orc");
+hit("wolf");
+
+console.log(kills); // {orc: 3, wolf: 1}
+--- out
+{orc: 3, wolf: 1}
+
+=== short-forms-page-13
 let player = { name: "Ada", score: 40 };
 
 let { name, score } = player;
@@ -2382,7 +2396,7 @@ console.log(name, score, first, second); // Ada 40 3 5
 --- out
 Ada 40 3 5
 
-=== short-forms-page-13
+=== short-forms-page-14
 let settings = { volume: 8 };
 
 let { volume: loudness, theme = "dark" } = settings;
@@ -2391,7 +2405,7 @@ console.log(loudness, theme); // 8 dark
 --- out
 8 dark
 
-=== short-forms-page-14
+=== short-forms-page-15
 function button({ text, width = 80, color = "blue" }) {
     return `${text}: ${width} wide, ${color}`;
 }
@@ -2402,7 +2416,7 @@ console.log(button({ width: 120, text: "Quit" })); // Quit: 120 wide, blue
 Play: 80 wide, blue
 Quit: 120 wide, blue
 
-=== short-forms-page-15
+=== short-forms-page-16
 let players = [{ name: "Ada", score: 40 }, { name: "Bo", score: 12 }];
 
 console.log(players.map(({ name }) => name)); // ["Ada", "Bo"]
@@ -2417,7 +2431,14 @@ for (let { name, score } in players) {
 Ada 40
 Bo 12
 
-=== short-forms-page-16
+=== short-forms-page-17
+console.log(1_000_000);    // 1000000
+console.log(0xff, 0b1101); // 255 13
+--- out
+1000000
+255 13
+
+=== short-forms-page-18
 let names = ["Ada", "Bo"];
 
 for (let i in 0..<names.length()) {
@@ -2682,7 +2703,7 @@ field secret [] true
 method hit [] false
 
 === waiting-page-1
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function cook(dish) {
     console.log(`cooking ${dish}`);
@@ -2698,7 +2719,7 @@ cooking soup
 hot soup
 
 === waiting-page-2
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function cook(dish) {
     await wait(20);
@@ -2714,7 +2735,7 @@ setting the table Promise (waiting)
 hot soup
 
 === waiting-page-3
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 class Shop {
     static async open() {
@@ -2747,7 +2768,7 @@ try {
 can't add a promise and a number
 
 === waiting-page-5
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function load(name, time) {
     await wait(time);
@@ -2765,7 +2786,7 @@ loaded map
 ["MAP", "MUSIC"]
 
 === waiting-page-6
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function answer() { await wait(5); return "yes"; }
 async function timeout() { await wait(500); return "too late"; }
@@ -2775,7 +2796,7 @@ console.log(await Promise.race([answer(), timeout()])); // yes
 yes
 
 === waiting-page-7
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function load(name) {
     await wait(5);
@@ -2791,7 +2812,7 @@ try {
 there is no map
 
 === waiting-page-8
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 const pressed = new Promise();
 
@@ -2820,10 +2841,10 @@ console.log(await price("tea")); // 3
 
 === waiting-page-10
 import "ghost:http";
-import "ghost:os";
+import "ghost:timer";
 
 http.handle("/slow", async (request) => {
-    await os.wait(1000);
+    await timer.wait(1000);
     console.log("That took a while.");
 });
 
@@ -3374,7 +3395,7 @@ console.log(sum);
 
 === apps-page-5
 import { spin } from "ghost:terminal";
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function save() {
     await wait(20);

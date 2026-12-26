@@ -36,7 +36,7 @@ assert!(!ghost.declares("miss"));
 ```
 
 A `Value` is a copy of what the program has: `Null`, `Bool`, `Integer`, `Decimal`, `String`,
-`List` or `Map`. `into()` makes one from the Rust type. What can't be copied, such as a
+`Bytes`, `List` or `Map`. `into()` makes one from the Rust type. What can't be copied, such as a
 function, comes as a `Kept`: Ghost holds on to it until you drop it, and `call_kept` calls it.
 
 ## Modules
@@ -176,7 +176,7 @@ use std::time::Duration;
 
 let mut ghost = Interpreter::new(std::io::stdout());
 let program = r#"
-    import { wait } from "ghost:os";
+    import { wait } from "ghost:timer";
     let line = "";
     async function scene() {
         line = "Who is there?";
@@ -253,7 +253,9 @@ ghost.run("main.gs", "import \"lumen:world\";\nassert await world.load(10) == 45
 When the program calls an `async` function for the host, as `call` does, the answer is a
 `Kept` with a promise. `outcome` says what came of it, or `None` while that is not known. A host
 that has no use for it drops it, and `turn` then answers what the function has failed with, if it
-does.
+does. `stop` ends the function where it waits, as [`stop()`](waiting.md#stopping) does in a
+program. A promise that the host has made itself may be stopped by the program, and `settle` then
+answers false.
 
 ## Checking programs
 

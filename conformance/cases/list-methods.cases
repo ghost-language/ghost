@@ -467,3 +467,80 @@ argument error: `list.insertAt()` expects 2 arguments, got 1
   |
 1 | [1].insertAt(0);
   |     ^^^^^^^^
+
+=== what-programs-ask-of-lists
+const people = [
+    { name: "Ada", age: 36, team: "red" },
+    { name: "Bob", age: 20, team: "blue" },
+    { name: "Cy", age: 36, team: "red" },
+];
+const names = (list) => list.map((person) => person.name);
+console.log(names(people.sortBy((person) => person.age)), names(people.sortBy((person) => person.name).reverse()));
+console.log(people.groupBy((person) => person.team).entries().map(([team, list]) => [team, names(list)]));
+console.log(people.count((person) => person.age > 30), people.map((person) => person.age).sum());
+console.log(people.maxBy((person) => person.age).name, people.minBy((person) => person.age).name);
+console.log(people.partition((person) => person.age > 30).map(names));
+--- out
+["Bob", "Ada", "Cy"] ["Cy", "Bob", "Ada"]
+[["red", ["Ada", "Cy"]], ["blue", ["Bob"]]]
+2 92
+Ada Bob
+[["Ada", "Cy"], ["Bob"]]
+
+=== the-least-and-the-most
+console.log([3, 1, 2].min(), [3, 1, 2].max(), ["b", "a"].min(), [1, 2.5].max(), [].min(), [].max());
+console.log([].minBy((it) => it), [].sum(), [1, 2.5].sum(), [1, 2, 3].sum());
+const nothing = 1.0e308 * 10 - 1.0e308 * 10;
+console.log([nothing, 2, 1].max(), [nothing, 2, 1].min());
+--- out
+1 3 a 2.5 null null
+null 0 3.5 6
+2 1
+
+=== parts-of-lists
+const list = [1, 2, 3];
+console.log(list.take(2), list.take(9), list.take(-1), list.drop(2), list.drop(9), list.drop(-1), list);
+console.log(list.zip(["a", "b"]), list.zip([]), [["a", 1], ["b", 2], ["a", 3]].toMap(), { a: 1 }.entries().toMap());
+console.log({}.isEmpty(), { a: 1 }.isEmpty());
+--- out
+[1, 2] [1, 2, 3] [] [3] [] [1, 2, 3] [1, 2, 3]
+[[1, "a"], [2, "b"]] [] {a: 3, b: 2} {a: 1}
+true false
+
+=== sorting-by-something-keeps-the-order-of-equals
+const words = ["pear", "fig", "apple", "kiwi", "date", "plum"];
+console.log(words.sortBy((word) => word.length()), words);
+import "ghost:date";
+const days = [date.of(2024, 5, 1), date.of(2023, 1, 1)];
+console.log(days.sortBy((day) => day).map((day) => date.year(day)), date.year(days.max()));
+--- out
+["fig", "pear", "kiwi", "date", "plum", "apple"] ["pear", "fig", "apple", "kiwi", "date", "plum"]
+[2023, 2024] 2024
+
+=== what-new-list-methods-can-not-do
+function attempt(act) { try { act(); } catch (error) { console.log(error.message); } }
+attempt(() => [1, "a"].sum());
+attempt(() => [1, "a"].max());
+attempt(() => [[1], [2]].min());
+attempt(() => [1, 2].sortBy((it) => null));
+attempt(() => [1, 2].sortBy(5));
+attempt(() => [1, 2].groupBy((it) => [it]));
+attempt(() => [1].toMap());
+attempt(() => [[1]].toMap());
+attempt(() => [[[], 1]].toMap());
+attempt(() => [1].zip(2));
+attempt(() => [1].take("a"));
+attempt(() => [1].count((it) => { throw new Error("inside"); }));
+--- out
+`list.sum()` adds up numbers, got a string
+`list.max()` can't compare a number with a string
+`list.min()` can't put a list in order
+`list.sortBy()` can't put null in order
+`list.sortBy()` expects argument 1 to be a function, got a number
+`list.groupBy()` can't use a list as a map key
+`list.toMap()` needs lists of a key and a value, got a number
+`list.toMap()` needs lists of a key and a value, got a list of 1
+`list.toMap()` can't use a list as a map key
+`list.zip()` expects argument 1 to be a list, got a number
+`list.take()` expects argument 1 to be a number, got a string
+inside

@@ -469,7 +469,9 @@ fn reserved_words_are_names_where_nothing_else_fits() {
     check(&[
         ("a.default.if(b)", "a.default.if(b)"),
         ("a.class = 1", "a.class := 1"),
-        ("m = {from: 1, in: 2, true: 3, [1]: 4}", "m := {from: 1, in: 2, <true>: 3, <[1]>: 4}"),
+        ("m = {from: 1, in: 2, true: 3, [1]: 4}", "m := {from: 1, in: 2, <true>: 3, <1>: 4}"),
+        ("m = {[a]: 1, a: 2, [[a]]: 3}", "m := {<a>: 1, a: 2, <[a]>: 3}"),
+        ("m = {[a, b]: 1, [a][0]: 2}", "m := {<[a, b]>: 1, <[a][0]>: 2}"),
     ]);
 }
 

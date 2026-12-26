@@ -3,7 +3,8 @@
 //! Neither direction is recursive. Text from outside a program decides how deep
 //! it goes, and a host may run Ghost on a small stack.
 
-use super::Args;
+use super::options::Options;
+use super::{Args, place_in};
 use crate::class::CASE_VALUE;
 use crate::display;
 use crate::fault::{Fault, Kind};
@@ -15,7 +16,7 @@ use std::fmt::Write;
 
 pub(super) const METHODS: super::Functions = &[
     ("decode", "json.decode()", Arity(1, 1), decode),
-    ("encode", "json.encode()", Arity(1, 1), encode),
+    ("encode", "json.encode()", Arity(1, 2), encode),
 ];
 
 /// How deeply lists and objects may be nested.
@@ -26,12 +27,7 @@ fn decode(machine: &mut Machine, args: Args) -> Outcome {
     let text = machine.string(args, 0)?;
     let mut reader = Reader { text: &text, at: 0, machine, keys: HashMap::new() };
     let value = reader.document().map_err(|wrong| {
-        // A line as an editor counts them, and a character of it.
-        let before = &text[..wrong.at];
-        let line = before.matches('\n').count() + 1;
-        let column = before.rsplit('\n').next().unwrap_or(before).chars().count() + 1;
-        let what = wrong.what;
-        let place = format!("at line {line}, column {column}");
+        let (what, place) = (wrong.what, place_in(&text, wrong.at));
         fault(Kind::Value, format!("`{}` can't read this as JSON: {what}, {place}", args.name))
     })?;
     if matches!(value, Value::List(_) | Value::Map(_)) {
@@ -325,24 +321,31 @@ impl Reader<'_> {
     }
 }
 
-/// `json.encode(value)`, of a list or a map.
+/// `json.encode(value, options)`, of a list, a map or a set.
 fn encode(machine: &mut Machine, args: Args) -> Outcome {
     let value = machine.argument(args, 0);
-    if !matches!(value, Value::List(_) | Value::Map(_)) {
+    if !matches!(value, Value::List(_) | Value::Map(_) | Value::Set(_)) {
         return Err(args.refuse(0, "a list or a map", value));
     }
-    let mut writer = Writer { name: args.name, out: String::new(), open: Vec::new() };
+    let options = Options::new(machine, args, 1, &["indent"])?;
+    let indent = options.number(machine, "indent", 0)?.unwrap_or(0);
+    let mut writer = Writer { name: args.name, out: String::new(), open: Vec::new(), indent };
     writer.value(value)?;
     while let Some(part) = writer.open.last_mut() {
         let (next, first) = part.next();
         let Some((key, value)) = next else {
-            writer.out.push(part.end());
+            let end = part.end();
             writer.open.pop();
+            if !first {
+                writer.next_line();
+            }
+            writer.out.push(end);
             continue;
         };
         if !first {
             writer.out.push(',');
         }
+        writer.next_line();
         if let Some((map, key)) = key {
             writer.key(map, key)?;
         }
@@ -358,6 +361,7 @@ fn encode(machine: &mut Machine, args: Args) -> Outcome {
 enum Part {
     List(Gc<List>, usize),
     Map(Gc<Map>, usize),
+    Set(Gc<Map>, usize),
 }
 
 /// The next thing to write, with the map and the key it has there.
@@ -375,17 +379,21 @@ impl Part {
                 let first = *place == 0;
                 (map.next(place).map(|(key, value)| (Some((*map, key)), value)), first)
             }
+            Part::Set(set, place) => {
+                let first = *place == 0;
+                (set.next(place).map(|(item, _)| (None, item)), first)
+            }
         }
     }
 
     fn end(&self) -> char {
-        if matches!(self, Part::List(..)) { ']' } else { '}' }
+        if matches!(self, Part::Map(..)) { '}' } else { ']' }
     }
 
     fn address(&self) -> usize {
         match self {
             Part::List(list, _) => list.address(),
-            Part::Map(map, _) => map.address(),
+            Part::Map(map, _) | Part::Set(map, _) => map.address(),
         }
     }
 }
@@ -394,9 +402,19 @@ struct Writer {
     name: &'static str,
     out: String,
     open: Vec<Part>,
+    /// How many spaces what is inside another value begins with. With none, everything is
+    /// on one line.
+    indent: usize,
 }
 
 impl Writer {
+    fn next_line(&mut self) {
+        if self.indent > 0 {
+            self.out.push('\n');
+            self.out.extend(std::iter::repeat_n(' ', self.indent * self.open.len()));
+        }
+    }
+
     /// Writes a value, or the start of one that has others inside.
     fn value(&mut self, value: Value) -> Outcome<()> {
         match value {
@@ -413,12 +431,20 @@ impl Writer {
                 self.out.push('{');
                 self.go_deeper(Part::Map(map, 0))?;
             }
+            // JSON has no other name for one.
+            Value::Set(set) => {
+                self.out.push('[');
+                self.go_deeper(Part::Set(set, 0))?;
+            }
             Value::Instance(case) if case.class.is_enum() => {
                 return self.value(case.get(CASE_VALUE));
             }
             _ => {
                 let message = format!("`{}` can't encode {}", self.name, value.described());
-                let help = "JSON has lists, maps, strings, numbers, booleans and null";
+                let help = match value {
+                    Value::Bytes(_) => "JSON is text; `bytes.toList()` makes a list of them",
+                    _ => "JSON has lists, maps, strings, numbers, booleans and null",
+                };
                 return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
             }
         }
@@ -445,7 +471,9 @@ impl Writer {
     fn key(&mut self, map: Gc<Map>, key: Value) -> Outcome<()> {
         if let Value::String(text) = key {
             self.string(&text);
-        } else if matches!(key, Value::Class(_) | Value::Trait(_) | Value::Maker(_)) {
+        } else if matches!(key, Value::Class(_) | Value::Trait(_) | Value::Maker(_))
+            || matches!(key, Value::Instance(instance) if !instance.class.is_enum())
+        {
             let message =
                 format!("`{}` can't encode a map with {} as a key", self.name, key.described());
             let help = "a JSON object has only strings for keys";
@@ -477,7 +505,7 @@ impl Writer {
             }
             self.string(&text);
         }
-        self.out.push(':');
+        self.out.push_str(if self.indent > 0 { ": " } else { ":" });
         Ok(())
     }
 

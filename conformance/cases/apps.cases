@@ -39,7 +39,7 @@ console.log(screen.answer, screen.width, screen.height);
 
 === an-app-waits-for-its-start-and-its-keys
 import { App, simulate } from "ghost:terminal";
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 class Loader extends App {
     state = "loading";
     async start() { await wait(5); this.state = "ready"; }
@@ -62,7 +62,7 @@ saved s
 
 === an-app-does-something-every-so-often
 import { App, simulate } from "ghost:terminal";
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 class Clock extends App {
     ticks = 0;
     start() { this.every(2, () => { this.ticks += 1; if (this.ticks == 3) { this.quit("done"); } }); }
@@ -482,7 +482,7 @@ console.log(none, none.answer);
 
 === a-spinner-while-something-goes-on
 import { simulate, spin } from "ghost:terminal";
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 async function save() { await wait(5); return "saved"; }
 console.log(await spin("Saving", save), await spin("Saving", save()), await spin("Nothing", 3));
 try { await spin("Failing", async () => { await wait(1); throw new Error("no room"); }); } catch (error) { console.log(error.message); }

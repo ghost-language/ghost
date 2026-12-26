@@ -411,7 +411,7 @@ fn a_call_that_waits_ends_as_it_began() {
     const LONG: u64 = 1_000_000;
     let text = |add: &str, field: &str| {
         format!(
-            "import {{ wait }} from \"ghost:os\";
+            "import {{ wait }} from \"ghost:timer\";
              class Player {{ {field} points = 1; worth() {{ return this.points * {add}; }} }}
              const player = new Player();
              let log = [];
@@ -462,14 +462,14 @@ fn a_generator_ends_as_it_began() {
 #[test]
 fn a_function_can_begin_to_wait_and_a_variable_waits_for_what_it_is_given() {
     let mut program = main_file(
-        "import { wait } from \"ghost:os\";
+        "import { wait } from \"ghost:timer\";
          function load() { return 1; }
          let level = load();
          const twice = [level, level];",
     );
     program.change(
         "main.gs",
-        "import { wait } from \"ghost:os\";
+        "import { wait } from \"ghost:timer\";
          async function load() { await wait(5); return 2; }
          let level = await load();
          const twice = [level, level];",
@@ -478,7 +478,7 @@ fn a_function_can_begin_to_wait_and_a_variable_waits_for_what_it_is_given() {
     program.is("twice", "[2, 2]");
     let failed = program.fail(
         "main.gs",
-        "import { wait } from \"ghost:os\";
+        "import { wait } from \"ghost:timer\";
          async function load() { await wait(5); return 2; }
          let level = await new Promise();
          const twice = [level, level];",
@@ -491,7 +491,7 @@ fn a_function_can_begin_to_wait_and_a_variable_waits_for_what_it_is_given() {
 
 #[test]
 fn a_program_that_waits_outside_of_its_functions_is_left_alone() {
-    let text = "import { wait } from \"ghost:os\";
+    let text = "import { wait } from \"ghost:timer\";
          let x = 1;
          await wait(10);
          let y = x;";

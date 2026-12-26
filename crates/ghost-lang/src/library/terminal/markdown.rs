@@ -1,9 +1,9 @@
 //! `markdown()`: the common part of Markdown, for reading in a terminal.
 
-use super::options::Options;
 use super::table::Table;
 use super::{Args, LINES, ROUNDED, colored};
 use crate::color::{Color, Style};
+use crate::library::options::Options;
 use crate::machine::Machine;
 use crate::styled::{self, Line, Side};
 use crate::value::Outcome;

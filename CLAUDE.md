@@ -17,7 +17,7 @@ Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
 what Go gets wrong. `crates/ghost-lang` is the Rust implementation: so far the
 scanner, parser, compiler, bytecode machine, error reports, colour, classes,
 imports, the methods of values, every module, `try` and `catch`, and a collector.
-`let`, `const`, `;`, `export`, `try`, `async`, `yield`, `enum`, `x => …`, `?.`, `??`, `..<`, `...` in a
+`let`, `const`, `;`, `export`, `try`, `async`, `yield`, `enum`, `x => …`, `?.`, `??`, `..<`, `...` and `[key]:` in a
 map, defaults in patterns and most of what classes can do are only in Rust:
 Go stays as it was, and the two no longer read the same programs.
 `crates/ghost-cli` is the `ghost` command, its prompt and line editor.
@@ -134,10 +134,18 @@ that waits, and of the calls it is in) and `Generator`. What programs see are th
 `library/promise.gs` and `generator.gs`, whose first field holds the real one. `Op::Begin` makes
 the promise of a call, `Op::Await` answers at once or sets the call aside, and `Op::Settle` ends
 it. `Waits` has what can go on, the timers and the jobs of threads, and only `go_through` lets
-anything go on. Code in Rust that calls a function waits for its answer with `wait_here`, or says
+anything go on. `Machine::stop` is `promise.stop()`: what a promise `needs` says what ends with
+it, so whatever makes a promise that something works for says so with `need`. Code in Rust that calls a function waits for its answer with `wait_here`, or says
 that nobody does with `drop_answer`. `Interpreter::begin` and `turn` are for hosts with frames.
-SPEC §8.12 has the rules, and `conformance/cases/waiting.cases`, `yielding.cases`,
+SPEC §8.12 has the rules, and `conformance/cases/waiting.cases`, `stopping.cases`, `yielding.cases`,
 `docs/waiting.md` and `docs/generators.md` go with it.
+
+`Set`, `Bytes` and `Pattern` are `Value`s of their own, whose classes are the `Maker`s in
+`library/set.rs`, `bytes.rs` and `pattern.rs`: `HostClass::of_library`, with an `Own` that says
+which. A set is a `Map` with keys only. What other languages call a method is in `known_as`
+(`library/mod.rs`), for "did you mean". `conformance/cases/sets.cases`, `bytes.cases` and
+`patterns-of-text.cases` go with them. `formats.cases` goes with `base64`, `hex`, `url`, `csv` and
+`toml`. A map of options, wherever a function takes one, is read by `library/options.rs`.
 
 `ghost:terminal` is `library/terminal.rs` and the folder beside it. Everything it draws is a
 string: `styled.rs` reads one into lines of `Glyph`s, each with its `Style` and width, and

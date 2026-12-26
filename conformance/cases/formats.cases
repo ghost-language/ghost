@@ -1,0 +1,571 @@
+Text that other programs read: `base64`, `hex`, `url`, `csv` and `toml` (SPEC §9).
+
+=== base64-there-and-back
+import "ghost:base64";
+for (let text in ["", "f", "fo", "foo", "foob", "fooba", "foobar", "héllo 👻"]) {
+    const written = base64.encode(text);
+    console.log(written, base64.encodeForURL(text), base64.decode(written).toText() == text);
+}
+console.log(base64.encode(new Bytes([255, 254, 253, 251])), base64.encodeForURL(new Bytes([255, 254, 253, 251])));
+console.log(base64.decode("//79+w=="), base64.decode("__79-w"), base64.decode("Zm9v\r\nYmFy").toText());
+--- out
+  true
+Zg== Zg true
+Zm8= Zm8 true
+Zm9v Zm9v true
+Zm9vYg== Zm9vYg true
+Zm9vYmE= Zm9vYmE true
+Zm9vYmFy Zm9vYmFy true
+aMOpbGxvIPCfkbs= aMOpbGxvIPCfkbs true
+//79+w== __79-w
+Bytes [ff fe fd fb] Bytes [ff fe fd fb] foobar
+
+=== base64-that-is-none
+import "ghost:base64";
+function attempt(act) { try { act(); } catch (error) { console.log(error.message); } }
+attempt(() => base64.decode("Zm9v!"));
+attempt(() => base64.decode("Zm9vY"));
+attempt(() => base64.decode("Zm=9v"));
+attempt(() => base64.encode(5));
+attempt(() => base64.decode(new Bytes(1)));
+--- out
+`base64.decode()` can't read `!` at 4, which is no base64
+`base64.decode()` can't read this: its end is missing
+`base64.decode()` can't read `=` at 2, which is no base64
+`base64.encode()` expects argument 1 to be a string or bytes, got a number
+`base64.decode()` expects argument 1 to be a string, got bytes
+
+=== hex-there-and-back
+import "ghost:hex";
+console.log(hex.encode("Hi!"), hex.encode(new Bytes([0, 15, 255])), hex.encode(""));
+console.log(hex.decode("00ff"), hex.decode("DEADbeef"), hex.decode(""));
+--- out
+486921 000fff 
+Bytes [00 ff] Bytes [de ad be ef] Bytes []
+
+=== hex-that-is-none
+import "ghost:hex";
+function attempt(act) { try { act(); } catch (error) { console.log(error.message); } }
+attempt(() => hex.decode("0xff"));
+attempt(() => hex.decode("fff"));
+attempt(() => hex.encode([1]));
+--- out
+`hex.decode()` can't read `x` at 1, which is no digit
+`hex.decode()` can't read 3 digits: every byte takes two of them
+`hex.encode()` expects argument 1 to be a string or bytes, got a list
+
+=== text-in-an-address
+import "ghost:url";
+const text = "50% & más/menos = ok? +1";
+console.log(url.encode(text));
+console.log(url.decode(url.encode(text)) == text, url.decode("a+b%20c%c3%A9"), url.encode("a-z_0.9~"));
+--- out
+50%25%20%26%20m%C3%A1s%2Fmenos%20%3D%20ok%3F%20%2B1
+true a+b cé a-z_0.9~
+
+=== an-address-is-taken-apart
+import "ghost:url";
+for (let address in [
+    "https://ghostlang.org",
+    "HTTPS://Ada:s%40cret@GhostLang.org:8080/docs/tour%20one?page=2&tag=a&tag=b&tag=c&q=a+b%26c&empty=&bare#lists",
+    "/docs?page=1", "docs/tour", "?a=1", "#top", "", "mailto:ada@example.com", "http://[::1]:80/", "http://[::1]",
+    "file:///home/ada", "//cdn.example.com/x.js", "https://example.com:/a:b",
+]) {
+    console.log(url.parse(address));
+}
+const { host, port, query } = url.parse("http://localhost:3000/?q=ghost");
+console.log(host, port + 1, query.q, url.parse("/a").host);
+--- out
+{scheme: "https", host: "ghostlang.org", path: "", query: {}}
+{scheme: "https", user: "Ada", password: "s@cret", host: "ghostlang.org", port: 8080, path: "/docs/tour%20one", query: {page: "2", tag: ["a", "b", "c"], q: "a b&c", empty: "", bare: ""}, fragment: "lists"}
+{path: "/docs", query: {page: "1"}}
+{path: "docs/tour", query: {}}
+{path: "", query: {a: "1"}}
+{path: "", query: {}, fragment: "top"}
+{path: "", query: {}}
+{scheme: "mailto", path: "ada@example.com", query: {}}
+{scheme: "http", host: "[::1]", port: 80, path: "/", query: {}}
+{scheme: "http", host: "[::1]", path: "", query: {}}
+{scheme: "file", host: "", path: "/home/ada", query: {}}
+{host: "cdn.example.com", path: "/x.js", query: {}}
+{scheme: "https", host: "example.com", path: "/a:b", query: {}}
+localhost 3001 ghost null
+
+=== an-address-is-put-together
+import "ghost:url";
+console.log(url.build({ scheme: "https", host: "ghostlang.org", path: "/docs/a b", query: { page: 2, tag: ["a", "b&c"], isNew: true, none: null } }));
+console.log(url.build({ path: "docs", query: { "a b": "ü" }, fragment: "top" }), url.build({ host: "a.org", path: "x" }));
+console.log(url.build({ scheme: "http", user: "Ada", password: "a@b", host: "a.org", port: 80 }), url.build({}) == "");
+console.log(url.build({ path: "/50%/100%25 a?b#c", query: {} }));
+for (let address in ["https://Ada:s%40cret@ghostlang.org:8080/a%2Fb/c%20d?a=1&a=2&b=x%20y#e%20f", "/a?b=1", "mailto:ada@example.com"]) {
+    console.log(url.build(url.parse(address)) == address);
+}
+--- out
+https://ghostlang.org/docs/a%20b?page=2&tag=a&tag=b%26c&isNew=true
+docs?a%20b=%C3%BC#top //a.org/x
+http://Ada:a%40b@a.org:80 true
+/50%25/100%25%20a%3Fb%23c
+true
+true
+true
+
+=== an-address-from-another-page
+import "ghost:url";
+const base = "http://a/b/c/d;p?q";
+for (let address in [
+    "g:h", "g", "./g", "g/", "/g", "//g", "?y", "g?y", "#s", "g#s", "g?y#s", ";x", "g;x", "g;x?y#s", "", ".", "./",
+    "..", "../", "../g", "../..", "../../", "../../g", "../../../g", "../../../../g", "/./g", "/../g", "g.", ".g", "g..",
+    "..g", "./../g", "./g/.", "g/./h", "g/../h", "g;x=1/./y", "g;x=1/../y",
+]) {
+    console.log(address, url.join(base, address));
+}
+console.log(url.join("https://ghostlang.org", "docs"), url.join("a/b", "../../c"), url.join("a/b", "c"));
+--- out
+g:h g:h
+g http://a/b/c/g
+./g http://a/b/c/g
+g/ http://a/b/c/g/
+/g http://a/g
+//g http://g
+?y http://a/b/c/d;p?y
+g?y http://a/b/c/g?y
+#s http://a/b/c/d;p?q#s
+g#s http://a/b/c/g#s
+g?y#s http://a/b/c/g?y#s
+;x http://a/b/c/;x
+g;x http://a/b/c/g;x
+g;x?y#s http://a/b/c/g;x?y#s
+ http://a/b/c/d;p?q
+. http://a/b/c/
+./ http://a/b/c/
+.. http://a/b/
+../ http://a/b/
+../g http://a/b/g
+../.. http://a/
+../../ http://a/
+../../g http://a/g
+../../../g http://a/g
+../../../../g http://a/g
+/./g http://a/g
+/../g http://a/g
+g. http://a/b/c/g.
+.g http://a/b/c/.g
+g.. http://a/b/c/g..
+..g http://a/b/c/..g
+./../g http://a/b/g
+./g/. http://a/b/c/g/
+g/./h http://a/b/c/g/h
+g/../h http://a/b/c/h
+g;x=1/./y http://a/b/c/g;x=1/y
+g;x=1/../y http://a/b/c/y
+https://ghostlang.org/docs ../c a/c
+
+=== what-is-wrong-with-an-address
+import "ghost:url";
+function attempt(act) { try { act(); } catch (error) { console.log(error.message); } }
+attempt(() => url.decode("100%"));
+attempt(() => url.decode("%zz"));
+attempt(() => url.decode("%ff"));
+attempt(() => url.parse("http://a:99999"));
+attempt(() => url.parse("http://a:http"));
+attempt(() => url.parse("/?a=%"));
+attempt(() => url.build({ hots: "a" }));
+attempt(() => url.build({ host: "a/b" }));
+attempt(() => url.build({ host: 5 }));
+attempt(() => url.build({ host: "a", port: "80" }));
+attempt(() => url.build({ host: "a", port: 80000 }));
+attempt(() => url.build({ scheme: "https://" }));
+attempt(() => url.build({ query: "a=1" }));
+attempt(() => url.build({ query: { a: {} } }));
+attempt(() => url.build("a"));
+--- out
+`url.decode()` expects two digits after a `%`, got `%`
+`url.decode()` expects two digits after a `%`, got `%zz`
+`url.decode()` can't read this: it stands for no text
+`url.parse()` can't read `99999` as a port
+`url.parse()` can't read `http` as a port
+`url.parse()` expects two digits after a `%`, got `%`
+`url.build()` has no option `hots`
+`url.build()` can't use `a/b` as a host
+`url.build()` expects `host` to be a string, got 5
+`url.build()` expects `port` to be a number up to 65535, got "80"
+`url.build()` expects `port` to be a number up to 65535, got 80000
+`url.build()` can't use `https://` as a scheme
+`url.build()` expects `query` to be a map, got "a=1"
+`url.build()` expects `query.a` to be text, a number, a boolean, a date or a list of these, got a map
+`url.build()` expects argument 1 to be a map, got a string
+
+=== a-table-has-a-map-for-each-row
+import "ghost:csv";
+const text = "name,health,note\nSlime,3,\"small, green\"\nOgre,40,\"says \"\"hi\"\"\"\n";
+const enemies = csv.decode(text);
+console.log(enemies);
+console.log(enemies.map((it) => it.health.toNumber()).sum());
+console.log(csv.encode(enemies) == text);
+--- out
+[{name: "Slime", health: "3", note: "small, green"}, {name: "Ogre", health: "40", note: "says \"hi\""}]
+43
+true
+
+=== a-table-has-a-list-for-each-row
+import "ghost:csv";
+console.log(csv.decode("1;2\n3;4", { separator: ";", hasHeader: false }), csv.decode("a\tb\n1\t2", { separator: "\t" }));
+console.log(csv.encode([[1, "a;b"], [2.5, null]], { separator: ";" }));
+--- out
+[["1", "2"], ["3", "4"]] [{a: "1", b: "2"}]
+1;"a;b"
+2.5;
+
+
+=== tables-as-other-programs-write-them
+import "ghost:csv";
+console.log(csv.decode("\u{feff}a,b\r\n1,\"x\r\ny\"\r\n\r\n2,\r\n"));
+console.log(csv.decode(""), csv.decode("a,b"), csv.decode("a\n\"\"\n"), csv.decode("a,b\r1,2"), csv.decode("ü,é\n1,2\n\n"));
+console.log(csv.decode(" a , b \n 1 , \"2\" ", { hasHeader: false }));
+--- out
+[{a: "1", b: "x\r\ny"}, {a: "2", b: ""}]
+[] [] [{a: ""}] [{a: "1", b: "2"}] [{ü: "1", é: "2"}]
+[[" a ", " b "], [" 1 ", " \"2\" "]]
+
+=== tables-are-written
+import "ghost:csv";
+import "ghost:date";
+enum Kind { Bat = "bat", Ogre = "ogre" }
+console.log(csv.encode([
+    { name: "Ada", isHere: true, born: date.of(1815, 12, 10) },
+    { name: " two\nlines ", kind: Kind.Ogre },
+    {},
+]));
+console.log(csv.encode([]) == "", csv.encode([[""], [null], []]), csv.decode(csv.encode([[""], ["a"]]), { hasHeader: false }));
+--- out
+name,isHere,born,kind
+Ada,true,1815-12-10T00:00:00Z,
+" two
+lines ",,,ogre
+,,,
+
+true ""
+""
+""
+ [[""], ["a"]]
+
+=== the-mark-that-some-programs-begin-a-file-with
+import "ghost:csv";
+import "ghost:toml";
+console.log(csv.decode("\u{feff}a,b\r\n1,2\r\n"), toml.decode("\u{feff}a = 1"));
+--- out
+[{a: "1", b: "2"}] {a: 1}
+
+=== what-is-wrong-with-a-table
+import "ghost:csv";
+function attempt(act) { try { act(); } catch (error) { console.log(error.message); } }
+attempt(() => csv.decode("a,b\n1,2\n3"));
+attempt(() => csv.decode("a,b\n1,2,3"));
+attempt(() => csv.decode("a,a\n1,2"));
+attempt(() => csv.decode("a\n\"b"));
+attempt(() => csv.decode("a\n\"b\"c"));
+attempt(() => csv.decode("a", { separator: ", " }));
+attempt(() => csv.decode("a", { separator: 1 }));
+attempt(() => csv.decode("a", { header: false }));
+attempt(() => csv.decode("a", { hasHeader: 1 }));
+attempt(() => csv.encode({}));
+attempt(() => csv.encode([1]));
+attempt(() => csv.encode([[1], { a: 1 }]));
+attempt(() => csv.encode([[[1]]]));
+--- out
+`csv.decode()` can't read a row with 1 value where the first has 2, at line 3, column 1
+`csv.decode()` can't read a row with 3 values where the first has 2, at line 2, column 1
+`csv.decode()` can't tell two columns apart: `a`
+`csv.decode()` can't find the `"` that ends the one at line 2, column 1
+`csv.decode()` expects a value to end after its `"`, at line 2, column 4
+`csv.decode()` expects `separator` to be one character, such as `;`, got ", "
+`csv.decode()` expects `separator` to be one character, such as `;`, got 1
+`csv.decode()` has no option `header`
+`csv.decode()` expects `hasHeader` to be a boolean, got 1
+`csv.encode()` expects argument 1 to be a list, got a map
+`csv.encode()` expects every row to be a map or a list, got a number
+`csv.encode()` can't put maps and lists in one table
+`csv.encode()` can't put a list in a table
+
+=== settings-are-read
+import "ghost:toml";
+const settings = toml.decode(`
+# A game
+title = "Tower" # the name
+version = 1.5
+lives = 1_000
+"sound on" = true
+
+[window]
+size = [800, 600]
+position = { x = 1, y.z = 2 }
+
+[window.colors]
+sky = '#aaf'
+
+[[enemies]]
+name = "Slime"
+
+[[enemies]]
+name = "Ogre"
+  [[enemies.drops]]
+  item = "club"
+  [enemies.home]
+  kind = "cave"
+
+[a.b.c]
+d.e = 1
+d.f = 2
+[a]
+g = 3
+`);
+for (let key, value in settings) { console.log(key, value); }
+--- out
+title Tower
+version 1.5
+lives 1000
+sound on true
+window {size: [800, 600], position: {x: 1, y: {z: 2}}, colors: {sky: "#aaf"}}
+enemies [{name: "Slime"}, {name: "Ogre", drops: [{item: "club"}], home: {kind: "cave"}}]
+a {b: {c: {d: {e: 1, f: 2}}}, g: 3}
+
+=== text-in-settings
+import "ghost:toml";
+const text = [
+    `a = "tab\\t quote\\" back\\\\ \\u00e9 \\U0001f47b"`,
+    `b = 'C:\\new\\'`,
+    `c = """`, `one`, `two \\`, `     three ""quotes"" """`,
+    `d = '''`, `it's \\n`, `'''`,
+    `e = """a"""""`,
+    `f = ''''x'''''`,
+    `g = ""`, `h = ''`, `'quoted.key' = 1`, `1.2 = 3`,
+].join("\n");
+for (let key, value in toml.decode(text)) { console.log(key, "|", value, "|"); }
+--- out
+a | tab	 quote" back\ é 👻 |
+b | C:\new\ |
+c | one
+two three ""quotes""  |
+d | it's \n
+ |
+e | a"" |
+f | 'x'' |
+g |  |
+h |  |
+quoted.key | 1 |
+1 | {"2": 3} |
+
+=== numbers-in-settings
+import "ghost:toml";
+console.log(toml.decode(`
+a = [+1, -2, 0, 0xff, 0o17, 0b101, 1_0, 0xdead_beef, -0]
+b = [1.0, -0.5, 1e3, 1.5E-2, 6.02e+23, inf, -inf, nan, 1_0.2_5]
+c = [
+    1, # one
+    2,
+
+]
+d = [ [ ], [[1], ["a", true]] ]
+`));
+--- out
+{a: [1, -2, 0, 255, 15, 5, 10, 3735928559, 0], b: [1, -0.5, 1000, 0.015, 6.02e+23, Infinity, -Infinity, NaN, 10.25], c: [1, 2], d: [[], [[1], ["a", true]]]}
+
+=== dates-in-settings
+import "ghost:toml";
+import "ghost:date";
+const { days } = toml.decode("days = [2024-05-01, 2024-05-01T10:30:00Z, 2024-05-01 10:30:00.5+02:00, 2024-05-01t10:30:00, 07:32:00]");
+console.log(days);
+console.log(type(days[0]), type(days[4]), date.toUnix(days[0]));
+--- out
+[2024-05-01T00:00:00Z, 2024-05-01T10:30:00Z, 2024-05-01T10:30:00+02:00, 2024-05-01T10:30:00Z, "07:32:00"]
+date string 1714521600
+
+=== settings-that-are-wrong
+import "ghost:toml";
+for (let text in [
+    "a", "a =", "a = b", "a = 1 b = 2", "a = 1\na = 2", "[a]\n[a]", "a = 1\n[a]", "a = 1\na.b = 2", "[a.b]\n[a]\nb = 1",
+    "a = {b = 1}\na.c = 2", "a = {b = 1}\n[a.c]", "a = [1]\n[[a]]", "[[a]]\n[a]", "a.b = 1\n[a]", "[a", "[[a]", "[]", "= 1",
+    "a = \"x", "a = \"x\ny\"", "a = 'x\ny'", "a = \"\\q\"", "a = \"\\ud800\"", "a = [1 2]", "a = [1", "a = {b = 1,}", "a = {b = 1\n}",
+    "a = 01", "a = 1__0", "a = 1_", "a = _1", "a = 1.", "a = .5", "a = 0x", "a = 0_b11", "a = 1_e5", "a = 0b12", "a = 0x_f", "a = -0xf", "a = 99999999999999999999", "a = 1e999",
+    "a = 2024-13-01", "a = 25:00:00", "a = 2024", "a = True", "a = \"\u{1}\"", "# \u{1}", "a = 1 # ok\r\nb = 2", "a.b.c = 1\n[a.b]\nd = 1",
+]) {
+    try { console.log(toml.decode(text)); } catch (error) { console.log(error.message); }
+}
+--- out
+`toml.decode()` can't read this as TOML: expected `=`, got the end of the text, at line 1, column 2
+`toml.decode()` can't read this as TOML: expected a value, got the end of the text, at line 1, column 4
+`toml.decode()` can't read this as TOML: `b` is no value; a text needs quotes, at line 1, column 5
+`toml.decode()` can't read this as TOML: expected the end of the line, got `b`, at line 1, column 7
+`toml.decode()` can't read this as TOML: `a` is there already, at line 2, column 1
+`toml.decode()` can't read this as TOML: `a` is there already, at line 2, column 2
+`toml.decode()` can't read this as TOML: `a` is there already, at line 2, column 2
+`toml.decode()` can't read this as TOML: `a` is there already, at line 2, column 1
+`toml.decode()` can't read this as TOML: `b` is there already, at line 3, column 1
+`toml.decode()` can't read this as TOML: `a` is there already, at line 2, column 1
+`toml.decode()` can't read this as TOML: `a` is there already, at line 2, column 2
+`toml.decode()` can't read this as TOML: `a` is there already, at line 2, column 3
+`toml.decode()` can't read this as TOML: `a` is there already, at line 2, column 2
+`toml.decode()` can't read this as TOML: `a` is there already, at line 2, column 2
+`toml.decode()` can't read this as TOML: expected `]`, got the end of the text, at line 1, column 3
+`toml.decode()` can't read this as TOML: expected `]]`, got `]`, at line 1, column 4
+`toml.decode()` can't read this as TOML: expected a name, got `]`, at line 1, column 2
+`toml.decode()` can't read this as TOML: expected a name, got `=`, at line 1, column 1
+`toml.decode()` can't read this as TOML: this text has no end, at line 1, column 5
+`toml.decode()` can't read this as TOML: this text does not end on its line; `"""` begins one with several, at line 1, column 5
+`toml.decode()` can't read this as TOML: this text does not end on its line; `"""` begins one with several, at line 1, column 5
+`toml.decode()` can't read this as TOML: this is not an escape that TOML has, at line 1, column 6
+`toml.decode()` can't read this as TOML: this is not an escape that TOML has, at line 1, column 6
+`toml.decode()` can't read this as TOML: expected `,` or `]`, got `2`, at line 1, column 8
+`toml.decode()` can't read this as TOML: expected `,` or `]`, got the end of the text, at line 1, column 7
+`toml.decode()` can't read this as TOML: expected a name, got `}`, at line 1, column 12
+`toml.decode()` can't read this as TOML: expected `,` or `}`, got the end of the line, at line 1, column 11
+`toml.decode()` can't read this as TOML: `01` is no value, at line 1, column 5
+`toml.decode()` can't read this as TOML: `1__0` is no value, at line 1, column 5
+`toml.decode()` can't read this as TOML: `1_` is no value, at line 1, column 5
+`toml.decode()` can't read this as TOML: `_1` is no value, at line 1, column 5
+`toml.decode()` can't read this as TOML: `1.` is no value, at line 1, column 5
+`toml.decode()` can't read this as TOML: `.5` is no value, at line 1, column 5
+`toml.decode()` can't read this as TOML: `0x` is no value, at line 1, column 5
+`toml.decode()` can't read this as TOML: `0_b11` is no value, at line 1, column 5
+`toml.decode()` can't read this as TOML: `1_e5` is no value, at line 1, column 5
+`toml.decode()` can't read this as TOML: `0b12` is no value, at line 1, column 5
+`toml.decode()` can't read this as TOML: `0x_f` is no value, at line 1, column 5
+`toml.decode()` can't read this as TOML: `-0xf` is no value, at line 1, column 5
+`toml.decode()` can't read this as TOML: 99999999999999999999 is too large for a number, at line 1, column 5
+`toml.decode()` can't read this as TOML: 1e999 is too large for a number, at line 1, column 5
+`toml.decode()` can't read this as TOML: `2024-13-01` is no value, at line 1, column 5
+`toml.decode()` can't read this as TOML: `25:00:00` is no value, at line 1, column 5
+{a: 2024}
+`toml.decode()` can't read this as TOML: `True` is no value; a text needs quotes, at line 1, column 5
+`toml.decode()` can't read this as TOML: a control character in a text has to be escaped, at line 1, column 6
+`toml.decode()` can't read this as TOML: a comment can't have control characters, at line 1, column 3
+{a: 1, b: 2}
+`toml.decode()` can't read this as TOML: `b` is there already, at line 2, column 2
+
+=== settings-are-written
+import "ghost:toml";
+import "ghost:date";
+enum Mode { Easy = "easy" }
+const settings = {
+    title: "Tower \"1\"", notes: "one\ntwo\n", lives: 3, speed: 1.5, "sound on": true, mode: Mode.Easy, tags: new Set(["a", "b"]),
+    born: date.of(2024, 5, 1), sizes: [[1, 2], [3]], mixed: [1, { a: 1, b: {} }], none: [],
+    window: { width: 800, colors: { sky: "blue" } },
+    deep: { er: { x: 1 } },
+    empty: {},
+    enemies: [{ name: "Slime", home: { kind: "cave" } }, { name: "Ogre", drops: [{ item: "club" }] }, {}],
+    limits: [1.0e308 * 10],
+};
+const text = toml.encode(settings);
+console.log(text);
+const again = toml.decode(text);
+console.log(again.enemies == settings.enemies, again.window == settings.window, again.deep == settings.deep);
+console.log(again.notes == settings.notes, again.title == settings.title, again.mixed == settings.mixed, again.mode, again.tags);
+console.log(toml.encode(again) == toml.encode(toml.decode(toml.encode(again))), toml.encode({}) == "");
+--- out
+title = "Tower \"1\""
+notes = """
+one
+two
+"""
+lives = 3
+speed = 1.5
+"sound on" = true
+mode = "easy"
+tags = ["a", "b"]
+born = 2024-05-01T00:00:00Z
+sizes = [[1, 2], [3]]
+mixed = [1, { a = 1, b = {} }]
+none = []
+limits = [inf]
+
+[window]
+width = 800
+
+[window.colors]
+sky = "blue"
+
+[deep.er]
+x = 1
+
+[empty]
+
+[[enemies]]
+name = "Slime"
+
+[enemies.home]
+kind = "cave"
+
+[[enemies]]
+name = "Ogre"
+
+[[enemies.drops]]
+item = "club"
+
+[[enemies]]
+
+true true true
+true true true easy ["a", "b"]
+true true
+
+=== settings-that-can-not-be-written
+import "ghost:toml";
+function attempt(act) { try { act(); } catch (error) { console.log(error.message); } }
+attempt(() => toml.encode([1]));
+attempt(() => toml.encode({ a: null }));
+attempt(() => toml.encode({ a: new Bytes(1) }));
+const round = {}; round.self = round;
+attempt(() => toml.encode(round));
+const list = [1]; list.push(list);
+attempt(() => toml.encode({ list: list }));
+const maps = [{}]; maps[0].all = maps;
+attempt(() => toml.encode({ maps: maps }));
+class A {}
+attempt(() => toml.encode({ [new A()]: 1 }));
+let deep = {}; for (let i in 0..200) { deep = { a: deep }; }
+attempt(() => toml.encode(deep));
+attempt(() => toml.decode("a = " + "[".repeat(500)));
+attempt(() => toml.decode("a." .repeat(500) + "b = 1"));
+--- out
+`toml.encode()` expects argument 1 to be a map, got a list
+`toml.encode()` can't encode null
+`toml.encode()` can't encode bytes
+`toml.encode()` can't encode a value that contains itself
+`toml.encode()` can't encode a value that contains itself
+`toml.encode()` can't encode a value that contains itself
+`toml.encode()` can't encode a map with an instance of `A` as a key
+`toml.encode()` can't encode values nested more than 100 deep
+`toml.decode()` can't read this as TOML: it is nested more than 100 deep, at line 1, column 106
+`toml.decode()` can't read this as TOML: a key can't have more than 100 names, at line 1, column 201
+
+=== json-for-people
+import "ghost:json";
+const save = { level: 3, items: ["rope", { name: "key", uses: [] }], place: {}, tags: new Set([1]) };
+console.log(json.encode(save, { indent: 2 }));
+console.log(json.encode([], { indent: 4 }), json.encode([1], { indent: 1 }), json.encode([1], { indent: 0 }), json.encode([1], {}));
+console.log(json.decode(json.encode(save, { indent: 3 })).items == save.items);
+json.encode(save, { indent: -1 });
+--- out
+{
+  "level": 3,
+  "items": [
+    "rope",
+    {
+      "name": "key",
+      "uses": []
+    }
+  ],
+  "place": {},
+  "tags": [
+    1
+  ]
+}
+[] [
+ 1
+] [1] [1]
+true
+--- err
+value error: `json.encode()` expects `indent` to be a whole number from 0 to 10000, got -1
+ --> main.gs:6:6
+  |
+6 | json.encode(save, { indent: -1 });
+  |      ^^^^^^

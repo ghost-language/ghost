@@ -301,7 +301,7 @@ fn day_after(Civil { mut year, mut month, day, .. }: Civil, count: i64) -> (i64,
 
 /// Reads `2024-01-15`, or that and a time: `T09:30`, `T09:30:00` or
 /// `T09:30:00.5`, and then `Z`, an offset such as `+02:00`, or nothing for UTC.
-fn parse(text: &str) -> Option<Date> {
+pub(super) fn parse(text: &str) -> Option<Date> {
     let mut rest = Reader(text.as_bytes());
     let year = rest.digits(4)?;
     rest.mark(b'-')?;

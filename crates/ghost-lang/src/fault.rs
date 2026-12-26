@@ -339,6 +339,7 @@ impl Fault {
                 None => ("instance", instance.class.body.name.to_string()),
             },
             Value::Class(class) => (kind, class.body.name.to_string()),
+            Value::Maker(class) => (kind, class.name.to_owned()),
             Value::Trait(body) => (kind, body.name.to_string()),
             Value::Module(module) => ("module", module.name.to_string()),
             _ => (kind, display::brief(value)),

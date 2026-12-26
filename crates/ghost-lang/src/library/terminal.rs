@@ -7,9 +7,9 @@ mod chart;
 pub(crate) mod live;
 pub(crate) mod look;
 mod markdown;
-mod options;
 mod table;
 
+use super::options::{LARGEST, Options};
 use super::{Args, Functions, Properties};
 use crate::class::Class;
 use crate::color::{self, COLORS, Color, Palette, Profile, Style};
@@ -23,7 +23,6 @@ use crate::styled::{self, Line, Side};
 use crate::suggest::nearest;
 use crate::value::{Arity, Gc, Map, Native, Outcome, Run, Value};
 use look::{BORDERS, Border, LINES, ROUNDED};
-use options::{LARGEST, Options};
 use std::collections::{HashSet, VecDeque};
 use std::time::Instant;
 
@@ -279,7 +278,7 @@ fn check_size(args: Args, lines: usize, width: usize) -> Outcome<()> {
 }
 
 /// The colour with a name.
-fn color_of(args: Args, part: Part, value: Value) -> Outcome<Color> {
+pub(super) fn color_of(args: Args, part: Part, value: Value) -> Outcome<Color> {
     let text = match value {
         Value::String(text) => text,
         Value::Integer(number @ 0..=255) => return Ok(Color::Numbered(number as u8)),

@@ -1,7 +1,7 @@
 // Results come in from somewhere else while the app runs, and the last five are seen.
 import { App, Spinner, run, style } from "ghost:terminal";
 import "ghost:math";
-import "ghost:os";
+import "ghost:timer";
 import "ghost:random";
 
 const food = [
@@ -19,7 +19,7 @@ class Meals extends App {
     async start() {
         while (this.isRunning) {
             const pause = random.integer(100, 899);
-            await os.wait(pause);
+            await timer.wait(pause);
             this.eaten.push({ what: food[random.integer(0, food.length() - 1)], time: pause });
         }
     }

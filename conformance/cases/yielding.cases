@@ -160,7 +160,7 @@ type error: can't index a generator
   |
   = `f()` is a generator
   = in act(), called at main.gs:3:11
-  = help: indexing works on lists, maps, and strings
+  = help: indexing works on lists, maps, strings and bytes
 type error: can't add a generator and a number
  --> main.gs:2:42
   |

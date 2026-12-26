@@ -45,6 +45,21 @@ pub(crate) const PROMISE_FUNCTIONS: super::Functions = &[
             }
         }
     }),
+    ("stop", "promise.stop()", Arity(1, 1), |machine, args| {
+        let was_open = machine.stop(made(machine, args)?);
+        machine.tidy(args)?;
+        Ok(Value::Bool(was_open))
+    }),
+    ("isDone", "promise.isDone", Arity(1, 1), |machine, args| {
+        let promise = machine.promise_in(machine.argument(args, 0));
+        Ok(Value::Bool(promise.is_some_and(|promise| promise.is_settled())))
+    }),
+    // What `Promise.all()` and `Promise.race()` stop when they are stopped.
+    ("need", "Promise.all()", Arity(2, 2), |machine, args| {
+        let promise = made(machine, args)?;
+        machine.need(promise, machine.argument(args, 1));
+        Ok(Value::Null)
+    }),
     ("text", "promise.toString()", Arity(1, 1), |machine, args| {
         let state = machine.promise_in(machine.argument(args, 0)).map(|promise| {
             match &*promise.state.borrow() {
@@ -99,12 +114,17 @@ fn prepare(machine: &mut Machine, args: Args) -> Outcome {
     Ok(Value::Null)
 }
 
-/// The promise that a program is about to settle, which has to be one of its own.
-fn open(machine: &mut Machine, args: Args) -> Outcome<Gc<Promise>> {
-    let promise = machine.promise_in(machine.argument(args, 0)).ok_or_else(|| {
+/// The promise that a method was called on.
+fn made(machine: &Machine, args: Args) -> Outcome<Gc<Promise>> {
+    machine.promise_in(machine.argument(args, 0)).ok_or_else(|| {
         let help = "write `super();` in the constructor of its class";
         Box::new(Fault::new(Kind::Value, "this promise was never made ready").with_help(help))
-    })?;
+    })
+}
+
+/// The promise that a program is about to settle, which has to be one of its own.
+fn open(machine: &mut Machine, args: Args) -> Outcome<Gc<Promise>> {
+    let promise = made(machine, args)?;
     if !promise.is_open {
         let whose = match promise.maker {
             Some(_) => "it belongs to an `async` function, which settles it when it ends",

@@ -41,6 +41,7 @@ help: at the edges of a class, or where a mistake is hard to find.
 | `number`, `string`, `boolean` | the values that `type()` calls that |
 | `list`, `map`, `function` | the same |
 | `date`, `duration` | what `ghost:date` makes |
+| `Set`, `Bytes`, `Pattern` | what `new Set()` and the others make |
 | `Enemy` | an instance of the class `Enemy`, or of one that extends it |
 | `Drawable` | an instance of a class that uses the trait, or implements the interface |
 | `State` | a case of the enum `State` |

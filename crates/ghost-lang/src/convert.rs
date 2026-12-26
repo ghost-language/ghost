@@ -65,6 +65,7 @@ pub fn convert(
 
     let mut edits: Vec<(u32, &str)> = notes.semicolons.iter().map(|at| (*at, ";")).collect();
     edits.extend(notes.imported.iter().flat_map(|names| [(names.start, "{ "), (names.end, " }")]));
+    edits.extend(notes.escapes.iter().map(|at| (*at, "\\")));
     // What it takes out it adds as nothing, and goes on after it.
     edits.extend(notes.functions.iter().map(|word| (word.start, "")));
     if offers_everything && tree.exports.is_empty() && tree.stars.is_empty() {

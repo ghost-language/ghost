@@ -28,7 +28,7 @@ impl Machine {
     pub fn write(&mut self, args: Args, out: &mut String, value: Value) -> Outcome<()> {
         match value {
             Value::String(text) => out.push_str(&text),
-            Value::Instance(_) | Value::List(_) | Value::Map(_) => {
+            Value::Instance(_) | Value::List(_) | Value::Map(_) | Value::Set(_) => {
                 return self.write_own(args, out, value);
             }
             _ => write(out, value),
@@ -52,6 +52,9 @@ impl Machine {
         Ok(text)
     }
 }
+
+/// How many of the bytes in a `Bytes` are shown.
+const MOST_BYTES: usize = 32;
 
 /// The longest a value in a report is, in characters.
 const BRIEF: usize = 40;
@@ -164,6 +167,36 @@ impl Writer<'_> {
             }
             Value::Duration(duration) => {
                 write!(self.out, "{}", *duration).expect("writing to a string does not fail");
+            }
+            Value::Pattern(pattern) => self.out.push_str(&pattern.text),
+            Value::Bytes(bytes) => {
+                self.out.push_str("Bytes [");
+                let bytes = bytes.read();
+                for (index, byte) in bytes.iter().take(MOST_BYTES).enumerate() {
+                    let space = if index > 0 { " " } else { "" };
+                    write!(self.out, "{space}{byte:02x}").expect("a string takes anything");
+                }
+                if bytes.len() > MOST_BYTES {
+                    let more = bytes.len() - MOST_BYTES;
+                    write!(self.out, " … and {more} more").expect("a string takes anything");
+                }
+                self.out.push(']');
+            }
+            Value::Set(set) => {
+                if !self.enter(value, set.address()) {
+                    self.out.push_str("Set [...]");
+                    return Ok(());
+                }
+                self.out.push_str("Set [");
+                for (index, item) in set.keys().into_iter().enumerate() {
+                    if self.out.len() >= self.most {
+                        break;
+                    }
+                    self.separate(index);
+                    self.nested(item)?;
+                }
+                self.out.push(']');
+                self.open.pop();
             }
             Value::Instance(instance) => {
                 if let Some((machine, args)) = &mut self.own

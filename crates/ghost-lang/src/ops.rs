@@ -267,7 +267,7 @@ pub(crate) fn equal(operator: BinaryOp, left: Value, right: Value) -> Outcome<bo
 }
 
 /// Whether two values are equal, for any two values: by content for lists, maps,
-/// strings, dates and durations, by identity for the rest.
+/// sets, bytes, strings, dates and durations, by identity for the rest.
 pub(crate) fn same(left: Value, right: Value) -> bool {
     match (left, right) {
         (Value::List(_), Value::List(_)) | (Value::Map(_), Value::Map(_)) => {
@@ -303,6 +303,12 @@ fn same_alone(left: Value, right: Value) -> Option<bool> {
         (Value::Instance(a), Value::Instance(b)) => a == b,
         (Value::Date(a), Value::Date(b)) => *a == *b,
         (Value::Duration(a), Value::Duration(b)) => *a == *b,
+        (Value::Set(a), Value::Set(b)) => {
+            let is_in = |item| Key::new(item).is_some_and(|item| b.find(item).is_some());
+            a == b || a.len() == b.len() && a.keys().into_iter().all(is_in)
+        }
+        (Value::Bytes(a), Value::Bytes(b)) => a == b || *a == *b,
+        (Value::Pattern(a), Value::Pattern(b)) => a.text == b.text,
         (Value::List(_), Value::List(_)) | (Value::Map(_), Value::Map(_)) => return None,
         _ => decimals(left, right).is_some_and(|(a, b)| a == b),
     })

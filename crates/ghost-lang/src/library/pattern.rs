@@ -3,39 +3,106 @@
 //! The `regex` crate matches in the same way and with the same promise about
 //! time. What it reads differently is translated first.
 
+use super::Functions;
 use super::arguments::Args;
 use crate::fault::{Fault, Kind};
+use crate::heap::{Marker, Trace};
 use crate::machine::Machine;
-use crate::value::Outcome;
-use regex::{Error, Regex};
+use crate::value::{Arity, Key, Map, Outcome, Value};
+use regex::{Captures, Error, Regex};
 use std::collections::HashMap;
 use std::rc::Rc;
 
 /// The patterns used so far. A program usually has a few, and uses them often.
 pub(crate) type Patterns = HashMap<Box<str>, Rc<Regex>>;
 
+/// What `new Pattern()` makes.
+pub(crate) struct Pattern {
+    pub text: Box<str>,
+    regex: Rc<Regex>,
+}
+
+impl Pattern {
+    /// One that finds nothing but the place where it starts.
+    pub fn empty() -> Pattern {
+        let regex = Rc::new(Regex::new("").expect("there is nothing wrong in it"));
+        Pattern { text: "".into(), regex }
+    }
+}
+
+impl Trace for Pattern {
+    const IS_LEAF: bool = true;
+
+    fn extra(&self) -> usize {
+        // What the engine has made of it is much larger, and shared.
+        self.text.len()
+    }
+
+    fn trace(&self, _: usize, _: &mut Marker) -> Option<usize> {
+        None
+    }
+}
+
+pub(super) const MAKE: Functions = &[("Pattern", "new Pattern()", Arity(1, 1), |machine, args| {
+    if let made @ Value::Pattern(_) = machine.argument(args, 0) {
+        return Ok(made);
+    }
+    let text = (&**machine.string(args, 0)?).into();
+    let regex = machine.pattern(args, 0)?;
+    Ok(Value::Pattern(machine.heap.add(Pattern { text, regex })))
+})];
+
 /// How many to keep before starting again.
 const MAX_KEPT: usize = 256;
 
 impl Machine {
-    /// A string that has to be a pattern.
+    /// A pattern, or a string that has to be one.
     pub fn pattern(&mut self, args: Args, index: usize) -> Outcome<Rc<Regex>> {
-        let text = self.string(args, index)?;
+        let text = match self.argument(args, index) {
+            Value::Pattern(pattern) => return Ok(pattern.regex.clone()),
+            Value::String(text) => text,
+            other => return Err(args.refuse(index, "a string or a pattern", other)),
+        };
         if let Some(pattern) = self.patterns.get(&**text) {
             return Ok(pattern.clone());
         }
         let pattern = Rc::new(Regex::new(&translate(&text)).map_err(|error| {
             let (name, reason) = (args.name, reason(&error));
             let message = format!("`{name}` can't use `{}` as a pattern: {reason}", &**text);
-            let help = "the argument to a pattern method is the pattern; call it on the string you \
-                        want to search";
-            Box::new(Fault::new(Kind::Value, message).with_help(help))
+            let fault = Fault::new(Kind::Value, message);
+            Box::new(match args.name {
+                "new Pattern()" => fault,
+                _ => fault.with_help(
+                    "the argument to a pattern method is the pattern; call it on the string you \
+                     want to search",
+                ),
+            })
         })?);
         if self.patterns.len() >= MAX_KEPT {
             self.patterns.clear();
         }
         self.patterns.insert((&**text).into(), pattern.clone());
         Ok(pattern)
+    }
+
+    /// What each group of a pattern matched: a map if they have names, or else a list.
+    pub(super) fn groups(&mut self, regex: &Regex, found: &Captures) -> Value {
+        let mut text = |group: Option<regex::Match>| match group {
+            Some(group) => self.heap.string(group.as_str()),
+            None => Value::Null,
+        };
+        let names: Vec<&str> = regex.capture_names().flatten().collect();
+        if names.is_empty() {
+            let groups = found.iter().skip(1).map(text).collect();
+            return self.heap.list(groups);
+        }
+        let groups: Vec<Value> = names.iter().map(|name| text(found.name(name))).collect();
+        let map = self.heap.add(Map::default());
+        for (name, group) in names.into_iter().zip(groups) {
+            let name = Key::new(self.heap.string(name)).expect("it is a string");
+            map.set(&mut self.heap, name, group);
+        }
+        Value::Map(map)
     }
 }
 

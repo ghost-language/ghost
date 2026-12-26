@@ -55,6 +55,8 @@ fn what_1_0_took_out_is_written_the_new_way() {
         ),
         ("import a, b, from 'x'", "import { a, b, } from 'x';"),
         ("import * from 'x'", "import * from 'x';"),
+        (r#"f("C:\users", `\u ${"\u00e9"}`)"#, r#"f("C:\\users", `\\u ${"\\u00e9"}`);"#),
+        (r#"f("\u{e9} \\u \d")"#, r#"f("\u{e9} \\u \d");"#),
         ("function f() { let g = function() { }; }", "function f() { let g = function() { }; }"),
     ]);
 }

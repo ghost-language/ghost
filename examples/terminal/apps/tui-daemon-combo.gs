@@ -2,6 +2,7 @@
 import { App, Spinner, run, style } from "ghost:terminal";
 import "ghost:math";
 import "ghost:os";
+import "ghost:timer";
 import "ghost:random";
 
 const help = style({ color: 241 });
@@ -10,7 +11,7 @@ const pictures = "🍦 🧋 🍡 🤠 👾 😭 🦊 🐯 🦆 🥨 🎏 🍔 �
 // Works for a while, and answers what came of it.
 async function work() {
     const time = random.integer(100, 998);
-    await os.wait(time);
+    await timer.wait(time);
     return `${pictures[random.integer(0, pictures.length() - 1)]} Job finished in ${time}ms`;
 }
 

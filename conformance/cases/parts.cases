@@ -291,10 +291,10 @@ true false 0 0:00
 
 === a-timer-is-an-app
 import { simulate, Timer } from "ghost:terminal";
-import "ghost:os";
+import "ghost:timer";
 const screen = simulate(new Timer(80));
 console.log(screen.text);
-await os.wait(500);
+await timer.wait(500);
 console.log(screen.isRunning, screen.answer);
 const other = simulate(new Timer(60000));
 await other.press("escape");

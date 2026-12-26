@@ -156,6 +156,8 @@ fn values_come_back_as_they_went() {
         assert_eq!(answer, text.trim_matches('"'), "{text}");
     }
     assert_eq!(answer("let f = () => 1; world.echo(f) == f"), "true");
+    assert_eq!(answer("world.echo(new Bytes([1, 255]))"), "Bytes [01 ff]");
+    assert_eq!(answer("let s = new Set([1]); world.echo(s) == s"), "true");
     assert_eq!(answer("class A {} let a = new A(); world.echo([a])[0] == a"), "true");
     assert_eq!(answer("let b = new Ball(1); world.echo({b: b}).b == b"), "true");
     assert_eq!(
@@ -212,8 +214,7 @@ fn reports_name_what_the_host_added() {
         ("new Wall()", "type error: `Wall` can't be made with `new`"),
         (
             "class Big extends Ball {}",
-            "type error: can't extend `Ball`, which is a class that is not written in Ghost, \
-             not a class",
+            "type error: can't extend `Ball`, which is not written in Ghost",
         ),
         ("new Ball(1) + 1", "type error: can't add a ball and a number"),
         (
@@ -439,21 +440,24 @@ fn classes_of_a_host_are_types() {
 fn a_host_gives_a_program_its_turns() {
     const FRAME: Duration = Duration::from_millis(10);
     let mut ghost = Interpreter::new(std::io::sink());
-    let program = "import { wait } from \"ghost:os\";
+    let program = "import { wait } from \"ghost:timer\";
+        import \"ghost:os\";
         const seen = [];
         function look() { return seen.toString(); }
         async function every(name, time) { while (true) { await wait(time); seen.push(name); } }
         async function once(name) { await wait(25); seen.push(name); return name; }
         async function fails() { await wait(5); null.size; }
         every(\"a\", 10);
-        once(\"b\");";
+        once(\"b\");
+        os.sleep(30);";
     ghost.begin("main.gs", program).unwrap();
     let look = |ghost: &mut Interpreter| match ghost.call("look", &[]).unwrap() {
         Value::String(text) => text.replace("\"", ""),
         other => panic!("{other:?}"),
     };
     assert_eq!(look(&mut ghost), "[]");
-    // However long the host takes, only the time it tells of counts.
+    // However long the program takes to begin, and the host after that, only the time that
+    // the host tells of counts.
     std::thread::sleep(Duration::from_millis(30));
     assert!(ghost.turn(Duration::ZERO).unwrap());
     assert_eq!(look(&mut ghost), "[]");
@@ -479,6 +483,14 @@ fn a_host_gives_a_program_its_turns() {
     ghost.turn(FRAME).unwrap();
     let fault = ghost.outcome(&promise).unwrap().unwrap_err();
     assert_eq!(fault.message, "null has no property `size`");
+
+    // A host can skip it, too.
+    let Value::Kept(promise) = ghost.call("once", &["d".into()]).unwrap() else { panic!() };
+    assert_eq!(ghost.stop(&promise), Ok(true));
+    assert_eq!(ghost.stop(&promise), Ok(false));
+    ghost.turn(FRAME * 3).unwrap();
+    assert_eq!(ghost.outcome(&promise), Some(Ok(Value::Null)));
+    assert!(!look(&mut ghost).contains('d'));
 
     // Another program begins without what the last one waited for.
     ghost.begin("main.gs", "let x = 1;").unwrap();

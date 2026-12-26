@@ -115,7 +115,7 @@ leaves its bar on the last line until the program ends.
 
 ```ghost
 import { spin } from "ghost:terminal";
-import { wait } from "ghost:os";
+import { wait } from "ghost:timer";
 
 async function save() {
     await wait(20);
@@ -188,7 +188,7 @@ And these it has already:
 | Method | What it does |
 |---|---|
 | `quit(answer)` | Ends the app |
-| `every(milliseconds, work)` | Calls a function again and again until the app ends |
+| `every(milliseconds, work)` | Calls a function again and again until the app ends, or until `stop()` of what it answers |
 | `window(options)` | Changes what `run()` was told, such as `{ fullScreen: true }` |
 | `suspend()` | Gives the terminal back to the shell until somebody writes `fg` |
 | `isRunning` | Whether it runs |

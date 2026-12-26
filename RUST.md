@@ -61,7 +61,7 @@ and §6 are chosen for frame time over simplicity.
 | **D6** | **What replaces `ghost.extend()`?** It loads Go plugins, which Rust cannot. It also fails in any binary built with the release configuration (T1). | Drop it from 1.0. Native extension happens through the embedding API. Revisit with WebAssembly modules, which are portable and sandboxed; a Rust dynamic-library version would inherit the same toolchain-matching problem. |
 | **D7** | **Module exports and resolution** (SPEC §13.16, §13.19, open decision 10). | Look next to the importing file first, and then where the path leads from the program's own folder, which is how larger programs write their imports. Nothing else is searched. Only what a file marks with `export` can be imported, as in TypeScript. `export { a } from "path"` and `export * from "path"` pass on what another file offers. There is no `export default`: a thing has one name, and the file says what it is. |
 | **D8** | **How is memory reclaimed?** Go's collector handles cycles; plain `Rc` leaks them, and every named function forms one with its scope. | **An incremental tracing collector.** With 100,000 live objects its worst pause was 0.4 ms, against 2 to 13 ms for reference counting with a cycle collector, and it ran the benchmarks up to 1.5 times as fast. It uses more memory: up to 38 MB where counting used 20. |
-| **D9** | **Can a string hold bytes that are not UTF-8?** Go's can: `file.read` on a binary file and writing it back is lossless today. Rust's `String` cannot. | No. `file.read` raises a `System` error naming the offset. Binary data gets its own type later (issue #106 asks for binary support). This is a real, small loss of function. |
+| **D9** | **Can a string hold bytes that are not UTF-8?** Go's can: `file.read` on a binary file and writing it back is lossless today. Rust's `String` cannot. | No. `file.read` raises a `System` error naming the offset. Binary data gets its own type later. This is a real, small loss of function. |
 | **D10** | **Which platforms ship?** Go builds nine, including 32-bit x86 and ARM Linux. | Keep all nine as a target, but make only 64-bit Linux, macOS and Windows block a release. |
 | **D11** | **Tree-walking or bytecode?** Go walks the syntax tree. | Compile to bytecode and run it on a virtual machine, from the first version. Then add machine code for the functions that are worth it, as an optional part, before Lumen is ported. See *Compiler and machine* and *Machine code* in §6. |
 | **D12** | **What about names only known at run time?** A compiler places variables ahead of time. Two features add names later: `ghost.execute` can declare a variable in the function that called it, and `import *` works inside a function. | `ghost.execute` still reads and changes the variables its caller can use, but names it creates last only for that call, except at the top level of a file or the REPL. `import *` moves to the top level only. No bundled Ghost or Lumen example is affected. |
@@ -77,6 +77,7 @@ and §6 are chosen for frame time over simplicity.
 | **D22** | **How does a program add to what a class or function does?** PHP has magic methods for it, other languages decorators. | With functions and classes, and by reading what a class declares while a program runs (`ghost:reflect`). Nothing catches names that do not exist: that would hide misspellings, which are reported now. Decorators were planned and dropped: a call says the same in plain sight. To be looked at again only if Lumen's editor has to have marks on fields. |
 | **D23** | **Macros?** | No. Functions, classes and types cover what they would be for, and a program that rewrites itself is harder to read. |
 | **D24** | **Is Ghost typed?** | As PHP is: a type can be written for a parameter, a field and what a function gives back, and holds while the program runs. Code without types works as it does now. See *Types* in §6. |
+| **D25** | **Is markup part of the language?** Layouts are calls inside calls, with their options at the end. | Yes, as tags like those of JSX: each is a call of a function with one map. State stays in objects, so nothing like hooks comes with it. It is tried on real programs first, and can still be dropped there. It has to be done before `1.0.0`, because `row()` and `column()` make way for it. See *Tags* in §6. |
 
 ## 3. What parity means
 
@@ -416,7 +417,9 @@ the cause and removed it (see *Performance*).
 | `a?.b`, `a?.b()`, `a?.[b]`, `a?.()` *(done)* | `null` if `a` is `null` |
 | `a ?? b` *(done)* | `b` if `a` is `null` |
 | `{...map, key: value}` *(done)* | Spreads a map in a map |
+| `{ [kind]: value }` *(done)* | The value of `kind` is the key, where `kind` alone is the word |
 | `0..<n` *(done)* | A range that stops before its end |
+| `1_000`, `0xff`, `0b1101` *(done)* | Numbers that are easier to read (issue #106) |
 | `function f({ a, b = 1 })` *(done)* | Takes a map or an instance apart in the parameters |
 | `enum State { Idle, Running }` *(done)* | A few named values. A misspelled one is a fault. |
 | `case is Type` *(done)* | Chooses a `switch` case by type |
@@ -579,14 +582,17 @@ What was decided on the way:
   where the stack ends just then, so calls stay as fast as they were.
 - **A failure is lost once nobody can get at its promise any more,** which the collector finds
   out. A call whose answer is thrown away, such as `save();`, is known at once.
-- **`os.wait` is in milliseconds, as `os.sleep` is.** Lumen can offer a `wait` in seconds.
+- **`timer.wait` is in milliseconds, as `os.sleep` is.** Lumen can offer a `wait` in seconds.
 - **`Interpreter::begin` and `turn` are what a game uses.** Every timer finds the clock at its
   own time, so a program does the same whether frames are short or long.
 - **`Call::work` runs a job on a thread,** and `Call::promise` is for what happens at some
   time. Neither lets another thread near a value of the program.
 
-Ending something that waits, such as a scene that is skipped, is not there yet. It should be
-decided with the first modules that have something to end.
+- **Everything that waits is ended with `stop()`,** a method of every promise, and what it waits
+  for ends with it. So a timer, a scene, a download and a program that was started need no words of
+  their own. Whoever waits for something that is stopped goes on with `null`: a scene that is
+  skipped leads on to the next level, and is no failure. Nothing can catch it, as with a generator
+  that is not asked again.
 
 ### A library for any program
 
@@ -595,12 +601,13 @@ What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`
 
 | Step | Module | What for |
 |---|---|---|
-| **1. Foundations** | `bytes`, a type | Files, networks and pictures are not text (D9, issue #106) |
-| | `pattern` | Regular expressions kept as values, with what each group matched |
-| | `Set`, and `sortBy`, `groupBy`, `sum` and others on lists | What every program ends up writing |
-| | `encoding` | Base64, hex, addresses, CSV and TOML, beside `json` |
-| | `timer` | `wait`, `every`, `after` |
+| **1. Foundations** | `Bytes` *(done)* | Files, networks and pictures are not text (D9) |
+| | `Pattern` *(done)* | Regular expressions kept as values, with what each group matched |
+| | `Set`, and `sortBy`, `groupBy`, `sum` and others on lists *(done)* | What every program ends up writing |
+| | `base64`, `hex`, `url`, `csv`, `toml` *(done)* | Beside `json`, and like it with `encode` and `decode` each |
+| | `timer` *(done)* | `wait`, `every`, `after`, and `now` to measure with |
 | **2. Servers and the web** | `http` | `fetch`; a server with status, headers, cookies, routes, queries and files |
+| | `html` | Pages made of *Tags*, below, with everything escaped that is put in |
 | | `socket` | Web sockets, and plain TCP and UDP |
 | | `crypto` | Hashes, signatures, passwords, unguessable numbers |
 | | `database` | SQLite first, one set of functions for any other later |
@@ -610,6 +617,11 @@ What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`
 | | `test`, `log` | For `ghost test`, and for programs that run for months |
 | **4. Desktop and games** | From Lumen and Rune | Windows, drawing, sound, input |
 
+- **What is made with `new` has a capital and needs no import,** as `Promise` and `Error`
+  have: `Set`, `Bytes`, `Pattern`. They are written in Rust, so they are fast and can't be
+  extended. A program's own class of the same name wins.
+- **Any instance can be the key of a map,** as itself. Sets needed it: what has been hit
+  or visited is mostly an instance.
 - **Every module is audited like `math` and `date` were:** complete for its job,
   named by the rules in SPEC §7, words in pairs (D15).
 - **Big parts are optional when building,** so that a game does not carry a
@@ -731,6 +743,184 @@ How apps work:
   the system. The prompt of `ghost-cli` still has its own, and should move onto these.
 
 It needs classes and `await`, so it is the first module after them.
+
+### Tags
+
+Markup as part of the language, as JSX is in React, for whatever is made of pieces inside
+pieces: what a terminal shows, web pages, and later the windows of desktop programs. Not
+begun. What stands here is a proposal until its first step, which tries it on real programs.
+
+```ghost
+import { Column, Row, bars, style } from "ghost:terminal";
+
+const Panel = style({ border: "rounded", padding: [0, 1] });
+const Title = style({ color: "pink", bold: true });
+
+function Kills({ kills, width = 24 }) {
+    return (
+        <Panel title="Kills">{bars(kills, { width })}</Panel>
+    );
+}
+
+console.log(
+    <Row gap={2} align="center">
+        <Panel>
+            <Title>{player.name}</Title>
+            {if (player.isHurt) { "Needs rest"; }}
+        </Panel>
+        <Kills kills={kills} />
+    </Row>
+);
+```
+
+**Why.** What nests deeply reads better if its options come first and each end says what it
+ends. In `row([ … ], { gap: 2 })` the gap is far from the word it belongs to. Everybody who
+has written a web page can read tags, and so can every agent. One way of writing then serves the
+terminal, the web and the desktop.
+
+**A tag is a call.** `<Panel title="Kills">a{b}</Panel>` is
+`Panel({ title: "Kills", children: ["a", b] })`. That is the whole of it: there is no element, no
+tree and no library behind it that the language would have to know.
+
+- **What comes out is up to the function.** In the terminal it is text, as everything there
+  is. On a page it is `Html`. For a window it would be whatever that library draws.
+- **Whoever can write a function can write a tag.** Its attributes are taken apart in its
+  parameters, with their defaults, as any map is. Nothing has to be declared or registered.
+- **What `style()` gives is both:** `title("Ada")` and `<Title>Ada</Title>`.
+- **What keeps something is not a tag.** A list knows which item is chosen, and so has to be the same
+  one in every picture. It is made once, in a field of the `App`, and put in place as a value:
+  `<Column>{this.list}</Column>`. A tag with the name of a class is reported, with that as the
+  help. React needs hooks because it has no such place. Ghost
+  has classes.
+
+**What can be written.**
+
+| Written | Means |
+|---|---|
+| `<Row>…</Row>`, `<Rule />` | A name with a capital is the function in scope. `<ui.Row>` is one of a module |
+| `<p>…</p>` | A small letter is an element of HTML, as in JSX. Needs `ghost:html`, below |
+| `gap={2}`, `title="Kills"`, `isOpen` | A value, a text, and `true` |
+| `{...look}` | All that a map has. The later one counts, as in a map |
+| `class`, `for`, `data-id` | Any word is an attribute, as any word is a key |
+| `{value}` | Any expression. `null` is nothing, and the items of a list are children by themselves |
+| `{if (a) { <b>x</b>; }}` | `if` gives a value already, and `null` without `else`. `and` does not choose, as everywhere |
+| `{items.map(item => <Item item={item} />)}` | One for each |
+| `<>…</>` | A few without a tag around them, which is a list |
+| `{// a remark}` | Nothing. The `}` is on the next line |
+| `Fish & chips`, `don't` | Text is text: no quotes, no escapes but `{"{"}` for a brace |
+
+Text over several lines is joined by a space, and what only sets lines in is left out, as in JSX.
+
+**A tag that is given back stands in brackets:** `return ( <Row>…</Row> );`, so that it begins on a line
+of its own, set in like everything in it, and one can see where it ends. That goes for `return` always
+and for `=>` if the tag takes up several lines; `item => <li>{item}</li>` is fine. React leaves it to habit
+for `return`. Here it is a rule, with a report that shows the brackets.
+
+**What it means for the rest of the language.**
+
+- **There is one kind of file,** `.gs`, and no `.gsx`. TypeScript needs `.tsx` because `<T>x` was
+  something else there before. Here nothing has to be told apart, and a second ending would mean
+  renaming a file for its first tag, and two rules for what an import looks for.
+- **No program changes.** `<` can't begin an expression today, so wherever it does it is a tag.
+  Types have no `<…>` (*Types*), which is what makes this hard in TypeScript.
+- **`ghost check` knows more than about calls.** Where the function is known and takes its
+  attributes apart, a misspelled one is a fault with a suggestion, and so is a missing one if
+  the function would only find `null`.
+- **Reports** name the tag that was never closed and where it began, not the end of the file.
+- **`ghost fmt`** treats a tag as it does brackets: what is in it is set in by a level, and where a
+  line ends stays the author's.
+
+**What has to be built.**
+
+| Where | What |
+|---|---|
+| `scanner.rs` | The token before a `<` settles whether it begins a tag. Text between tags is read as text, on the stack that templates already use. `format.rs`, `highlight.rs` and `reload.rs` read tokens without a parser, so it can't be left to that |
+| `parser/`, `tree.rs` | `ExprKind::Tag` with its name, attributes and children |
+| `compiler/`, `bytecode.rs` | A map, a list and `Op::Tag`, a call that also knows styles, classes and children |
+| `bindings.rs`, `explain.rs`, `convert.rs`, `machine/reload.rs`, `machine/inspect.rs`, `machine/check/` | One more kind of expression each |
+| `format.rs`, `highlight.rs`, the prompt | Tags and the text in them |
+| Outside this repository | The colours of the documentation site and of editors |
+
+**The terminal** gets `Row`, `Column`, `Box` and `Overlay` as tags, and `row()`, `column()`, `box()` and
+`overlay()` go: one thing has one spelling (D15). The attributes of `Box` are the options of `style()`, so a
+look is given on the spot, `<Box border="rounded" padding={1}>`, or kept under a name. What makes something
+of a value stays a function: `table(rows)`, `bars(…)`, `markdown(…)`, `wrap(…)`. An `App` that is a child
+draws itself, without `.view()`.
+
+**Web pages** are the best reason for tags, because HTML is made of nothing else. `ghost:html` comes with
+the new `http`:
+
+```ghost
+Route.get("/towers", () => (
+    <Page title="Towers">
+        <ul class="towers">
+            {Tower.all().map(tower => <li>{tower.name}</li>)}
+        </ul>
+    </Page>
+));
+```
+
+- **What is put in is escaped,** so a name with `<script>` in it is only a strange name. `Html` is a type
+  of its own, and only that goes in as it is. `raw(text)` makes one of a text that the program vouches for.
+- **A tag that HTML does not have is a fault,** but for those with a `-`, which a page can make itself.
+- **What never changes is one piece of text** when it is compiled, so a page costs about what a
+  template does.
+- **It takes the place of a template language** such as Blade: a layout is a function with
+  `children`, and there is nothing to learn that the rest of Ghost does not have.
+
+**Desktop programs** (*Rune*) are what tags pay off most for, and Rune works the same way
+already. A view is a plain function that gives back elements, what a program knows is in one
+place, a handler changes it, and there are no hooks. It runs panels written in JSX itself. So an `App`
+for a window can be what an `App` for the terminal is:
+
+```ghost
+import { App, Button, Column, Text, run } from "ghost:window";
+
+class Counter extends App {
+    count = 0;
+
+    view() {
+        return (
+            <Column gap={12} align="center">
+                <Text size={28}>{this.count}</Text>
+                <Button onClick={() => this.count++}>Add one</Button>
+            </Column>
+        );
+    }
+}
+
+await run(new Counter(), { title: "Counter", width: 320, height: 200 });
+```
+
+Rune finds the focus, the scrolling and the motion of a piece again by a `key`, which the rows of a list
+need. To the language that is an attribute like any other: only `ghost:window` knows it. These modules
+belong to the desktop program and not to `ghost`, as Rune itself does.
+
+**Lumen** draws by calls, many thousand in a frame, and stays that way. Menus and what is shown above a
+game could use tags.
+
+**What it costs.** A call with a map for its attributes and a list for its children takes 0.15 to 0.2 µs
+today, so a picture of a thousand tags takes 0.2 ms. A function whose parameters take the attributes apart
+does not need the map, and can be called without one later, if that is ever worth it.
+
+**Left out:** elements as values, hooks, contexts, and tags for classes. Each can be added once
+something needs it.
+
+**To be settled by trying,** in the first step:
+
+1. **What stands beside and what below?** In the terminal `Hello <Bold>Ada</Bold>!` should be one line, and
+   two boxes in a panel two. Either each line of the source is a line, or a text and what touches it are.
+2. **Do attributes have types?** `{ title: string }` in a pattern gives `title` another name. A type
+   after the pattern only says that all of it is a map.
+3. **Is a click for the terminal too?** `onClick` needs to know where each piece ended up.
+   `Glyph` could say which piece it is from.
+
+| Step | Work | Done when |
+|---|---|---|
+| **1. Try it** | The language part, and `Row`, `Column` and `Box`, without documents. `examples/gloss.gs` and five of the apps are written both ways and put side by side. The counter above and a list that can be edited run on Rune without a window, as pictures, so that tags are not made for the terminal alone. | The three questions have answers. **This is where it can still be dropped**: if the programs don't read better, it is. |
+| **2. The language** | Reports, `fmt`, `check`, the prompt, changing a program while it runs. SPEC, cases and a page. | Every rule has a case. Damaged programs with tags neither panic nor hang. Programs without tags are as fast as before. |
+| **3. The terminal** | The four tags, apps as children, all examples and pages. `ghost check` names the tag for each function that is gone. | Every example draws what it drew before. |
+| **4. The web** | `ghost:html`, together with the new `http`. | A page with a thousand rows costs at most half as much again as the same template. Nothing that is put in gets out unescaped, tried with damaged input. |
 
 ### Classes
 
@@ -1226,11 +1416,11 @@ Whatever runs for every tile or particle in every frame is Rust, and whatever
 decides what happens in the game is Ghost. Physics with joints and stacking is
 not planned for 1.0: it is a large subject, and few 2D games need it.
 
-**Desktop apps** are an idea, not part of 1.0. They would be a third program next
-to `ghost` and Lumen, with its own way to package an app into one file. Rune has
+**Desktop apps** come after 1.0, and *Tags* are designed with them in mind. They are a third
+program next to `ghost` and Lumen, with its own way to package an app into one file. Rune has
 a crate for being driven from another language, which is sent only what changed
 in the tree of elements, and it runs JavaScript interfaces in much this way
-already. A Ghost class with a `render()` method can say the same.
+already. A Ghost class with a `view()` method can say the same, as an `App` in the terminal does.
 
 Both ask for things from the host API that Lumen today does not, and Phase 5
 should allow for them:
@@ -1344,7 +1534,8 @@ Each phase ends on a check that either passes or does not.
 | **4d. The rest of the language** *(done)* | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` *(done)* and `test` *(done)*. | The same. |
 | **4d½. Types** *(done)* | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** *(done)* | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
-| **4f. The library** *(begun: `ghost:terminal` is done but for its flags)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
+| **4f. The library** *(begun: `ghost:terminal` is done but for its flags, and `Set`, `Bytes`, `Pattern` the methods of lists, the formats beside `json` and timers are)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
+| **4g. Tags** | *Tags* in §6. Its steps 1 to 3 come after step 1 of the library and before step 2, since `http` gives back pages that are made of them. Step 4 is part of that. | As each of its steps says. |
 | **5. Embedding** *(done, but for trying a sound card and a gamepad)* | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
 | **7. Lumen** *(everything that the Go build has; not tilemaps, particles and collision, which are new)* | The rest of the engine, in its own repository: audio, fonts, tilemaps, particles, collision, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |

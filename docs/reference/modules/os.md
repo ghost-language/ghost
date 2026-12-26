@@ -2,21 +2,10 @@
 
 The computer that the program runs on.
 
-### `wait(milliseconds: number): Promise`
-
-A promise that is settled after a time. Everything else goes on.
-
-```ghost
-import "ghost:os";
-
-console.log("ready"); // ready
-await os.wait(20);
-console.log("go"); // go
-```
-
 ### `sleep(milliseconds: number)`
 
-Stops the whole program for a time. In a game, that stops the picture too: use `wait()` there.
+Stops the whole program for a time. In a game, that stops the picture too: use `wait()` of `ghost:timer`
+there.
 
 ### `args(): list`
 

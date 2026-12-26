@@ -340,6 +340,8 @@ property error: a string has no method `toUpper`
   |
 1 | "abc".toUpper();
   |       ^^^^^^^
+  |
+  = help: did you mean `toUpperCase()`?
 argument error: `string.split()` expects 1 argument, got 0
  --> main.gs:2:7
   |
@@ -369,6 +371,8 @@ property error: a string has no property `size`
   |
 7 | name.size;
   |      ^^^^
+  |
+  = help: did you mean `length()`?
 type error: can't call a string, which is not a function
  --> main.gs:8:1
   |
@@ -733,7 +737,7 @@ function later() { return totl; }
 console.log("a\tb" .size);
 --- args check --json main.gs
 --- out
-{"problems":[{"kind":"name error","message":"there is no variable called `totl`","file":"main.gs","line":2,"column":27,"length":4,"help":"did you mean `total`?","related":{"file":"main.gs","line":1,"column":5,"length":5}},{"kind":"property error","message":"a string has no property `size`","file":"main.gs","line":3,"column":21,"length":4}]}
+{"problems":[{"kind":"name error","message":"there is no variable called `totl`","file":"main.gs","line":2,"column":27,"length":4,"help":"did you mean `total`?","related":{"file":"main.gs","line":1,"column":5,"length":5}},{"kind":"property error","message":"a string has no property `size`","file":"main.gs","line":3,"column":21,"length":4,"help":"did you mean `length()`?"}]}
 --- exit 1
 
 === as-json-when-nothing-is-wrong

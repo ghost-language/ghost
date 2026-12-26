@@ -112,7 +112,7 @@ argument error: `string.find()` expects 1 argument, got 0
 === string-find-2
 "text".find({});
 --- err
-argument error: `string.find()` expects argument 1 to be a string, got a map
+argument error: `string.find()` expects argument 1 to be a string or a pattern, got a map
  --> main.gs:1:8
   |
 1 | "text".find({});
@@ -121,7 +121,7 @@ argument error: `string.find()` expects argument 1 to be a string, got a map
 === string-find-3
 "text".find(1.5);
 --- err
-argument error: `string.find()` expects argument 1 to be a string, got a number
+argument error: `string.find()` expects argument 1 to be a string or a pattern, got a number
  --> main.gs:1:8
   |
 1 | "text".find(1.5);
@@ -148,7 +148,7 @@ argument error: `string.findAll()` expects 1 argument, got 0
 === string-findAll-2
 "text".findAll({});
 --- err
-argument error: `string.findAll()` expects argument 1 to be a string, got a map
+argument error: `string.findAll()` expects argument 1 to be a string or a pattern, got a map
  --> main.gs:1:8
   |
 1 | "text".findAll({});
@@ -157,7 +157,7 @@ argument error: `string.findAll()` expects argument 1 to be a string, got a map
 === string-findAll-3
 "text".findAll(1.5);
 --- err
-argument error: `string.findAll()` expects argument 1 to be a string, got a number
+argument error: `string.findAll()` expects argument 1 to be a string or a pattern, got a number
  --> main.gs:1:8
   |
 1 | "text".findAll(1.5);
@@ -184,7 +184,7 @@ argument error: `string.indexOf()` expects 1 argument, got 0
 === string-indexOf-2
 "text".indexOf({});
 --- err
-argument error: `string.indexOf()` expects argument 1 to be a string, got a map
+argument error: `string.indexOf()` expects argument 1 to be a string or a pattern, got a map
  --> main.gs:1:8
   |
 1 | "text".indexOf({});
@@ -193,7 +193,7 @@ argument error: `string.indexOf()` expects argument 1 to be a string, got a map
 === string-indexOf-3
 "text".indexOf(1.5);
 --- err
-argument error: `string.indexOf()` expects argument 1 to be a string, got a number
+argument error: `string.indexOf()` expects argument 1 to be a string or a pattern, got a number
  --> main.gs:1:8
   |
 1 | "text".indexOf(1.5);
@@ -292,7 +292,7 @@ argument error: `string.matches()` expects 1 argument, got 0
 === string-matches-2
 "text".matches({});
 --- err
-argument error: `string.matches()` expects argument 1 to be a string, got a map
+argument error: `string.matches()` expects argument 1 to be a string or a pattern, got a map
  --> main.gs:1:8
   |
 1 | "text".matches({});
@@ -301,7 +301,7 @@ argument error: `string.matches()` expects argument 1 to be a string, got a map
 === string-matches-3
 "text".matches(1.5);
 --- err
-argument error: `string.matches()` expects argument 1 to be a string, got a number
+argument error: `string.matches()` expects argument 1 to be a string or a pattern, got a number
  --> main.gs:1:8
   |
 1 | "text".matches(1.5);
@@ -481,7 +481,7 @@ argument error: `string.split()` expects 1 argument, got 0
 === string-split-2
 "text".split({});
 --- err
-argument error: `string.split()` expects argument 1 to be a string, got a map
+argument error: `string.split()` expects argument 1 to be a string or a pattern, got a map
  --> main.gs:1:8
   |
 1 | "text".split({});
@@ -490,7 +490,7 @@ argument error: `string.split()` expects argument 1 to be a string, got a map
 === string-split-3
 "text".split(1.5);
 --- err
-argument error: `string.split()` expects argument 1 to be a string, got a number
+argument error: `string.split()` expects argument 1 to be a string or a pattern, got a number
  --> main.gs:1:8
   |
 1 | "text".split(1.5);
@@ -1870,7 +1870,7 @@ type error: `map.get()` can't use a map as a map key
 1 | {a: 1}.get({});
   |        ^^^
   |
-  = help: a map key has to be a string, a number, a boolean, a date, a class or a case of an enum
+  = help: a map key has to be a string, a number, a boolean, a date, a class or an instance
 
 === map-get-3
 {a: 1}.get(1, 2, 3, 4);
@@ -1899,7 +1899,7 @@ type error: `map.has()` can't use a map as a map key
 1 | {a: 1}.has({});
   |        ^^^
   |
-  = help: a map key has to be a string, a number, a boolean, a date, a class or a case of an enum
+  = help: a map key has to be a string, a number, a boolean, a date, a class or an instance
 
 === map-has-3
 {a: 1}.has(1, 2, 3, 4);
@@ -1991,7 +1991,7 @@ type error: `map.remove()` can't use a map as a map key
 1 | {a: 1}.remove({});
   |        ^^^^^^
   |
-  = help: a map key has to be a string, a number, a boolean, a date, a class or a case of an enum
+  = help: a map key has to be a string, a number, a boolean, a date, a class or an instance
 
 === map-remove-3
 {a: 1}.remove(1, 2, 3, 4);

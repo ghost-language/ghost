@@ -33,9 +33,9 @@ Whether it begins with a text.
 
 Whether it ends with a text.
 
-### `indexOf(part: string): number`
+### `indexOf(part: string | Pattern): number`
 
-Where a text is for the first time, or -1 if it isn't there.
+Where a text or a pattern is for the first time, or -1 if it isn't there.
 
 ```ghost
 console.log("banana".indexOf("an")); // 1
@@ -60,9 +60,9 @@ The part from `start` up to `end`, without the letter at `end`. Both have to be 
 console.log("sword.png".slice(0, 5)); // sword
 ```
 
-### `split(separator: string): list`
+### `split(separator: string | Pattern): list`
 
-Its parts between a separator. An empty one gives a list of its letters.
+Its parts between a separator, which can be a pattern. An empty one gives a list of its letters.
 
 ```ghost
 console.log("a,b,c".split(",")); // ["a", "b", "c"]
@@ -82,12 +82,16 @@ Without the blanks after it.
 
 ## Changing
 
-### `replace(from: string, to: string): string`
+### `replace(from: string | Pattern, to: string | function): string`
 
-With another text in every place where one was.
+With another text in every place where one was. A function gets what was found, and then what each group
+of a pattern matched, and answers what comes in its place.
 
 ```ghost
 console.log("a-b-c".replace("-", " ")); // a b c
+
+const number = new Pattern("[0-9]+");
+console.log("2 swords, 3 bows".replace(number, (it) => it.toNumber() * 2)); // 4 swords, 6 bows
 ```
 
 ### `toUpperCase(): string`
@@ -128,17 +132,18 @@ console.log("%s has %s coins".format("Ada", 12)); // Ada has 12 coins
 
 ## Patterns
 
-A pattern is a regular expression, such as `[0-9]+` for one digit or more.
+A pattern is a regular expression, such as `[0-9]+` for one digit or more. Each of these takes how it is
+written, or a `Pattern`.
 
-### `matches(pattern: string): boolean`
+### `matches(pattern: string | Pattern): boolean`
 
 Whether a pattern fits somewhere in it.
 
-### `find(pattern: string): string`
+### `find(pattern: string | Pattern): string`
 
 The first part that fits a pattern, or an empty string.
 
-### `findAll(pattern: string): list`
+### `findAll(pattern: string | Pattern): list`
 
 Every part that fits a pattern.
 
@@ -146,7 +151,33 @@ Every part that fits a pattern.
 console.log("3 swords, 12 coins".findAll("[0-9]+")); // ["3", "12"]
 ```
 
+### `groups(pattern: string | Pattern)`
+
+What each group matched in the first part that fits, or `null` if none does. It is a list, or a map if the
+groups have names. A group that took no part is `null`.
+
+```ghost
+const [hours, minutes] = "Open until 18:30".groups("([0-9]+):([0-9]+)");
+console.log(hours, minutes); // 18 30
+```
+
+### `allGroups(pattern: string | Pattern): list`
+
+The same for every part that fits.
+
+```ghost
+for (let { key, value } in "a=1 b=2".allGroups("(?<key>[a-z])=(?<value>[0-9])")) {
+    console.log(key, value);
+}
+// a 1
+// b 2
+```
+
 ## Turning into something else
+
+### `toBytes(): Bytes`
+
+The bytes that it is made of in UTF-8.
 
 ### `toNumber(): number`
 

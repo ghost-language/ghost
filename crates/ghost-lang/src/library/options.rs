@@ -1,6 +1,7 @@
-//! Reading the map that says how something is drawn, as in `{ padding: 1 }`.
+//! Reading the map that says how something is done, as in `{ padding: 1 }`.
 
-use super::{Args, color_of};
+use super::Args;
+use super::terminal::color_of;
 use crate::color::Color;
 use crate::fault::{Fault, Kind, Part};
 use crate::machine::Machine;
@@ -132,8 +133,13 @@ impl Options {
     }
 
     pub fn boolean(&self, machine: &mut Machine, name: &str) -> Outcome<bool> {
+        self.boolean_or(machine, name, false)
+    }
+
+    /// A boolean, or what it is if it is left out.
+    pub fn boolean_or(&self, machine: &mut Machine, name: &str, default: bool) -> Outcome<bool> {
         match self.get(machine, name) {
-            None => Ok(false),
+            None => Ok(default),
             Some(Value::Bool(value)) => Ok(value),
             Some(other) => Err(self.refuse(name, "a boolean", other, false)),
         }

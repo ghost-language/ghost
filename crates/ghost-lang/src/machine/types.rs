@@ -249,8 +249,11 @@ impl Machine {
         if let Some(fault) = self.no_type(function, plan) {
             return Err(fault);
         }
-        let known = plan.classes.iter().find(|known| known.0 == name);
-        Ok(stands_for(function, known.expect("it is one of its names").1))
+        Ok(match plan.classes.iter().find(|known| known.0 == name) {
+            Some(known) => stands_for(function, known.1),
+            // One of the library's, which are kinds of their own.
+            None => self.builtins.get(&name).copied().unwrap_or(Value::Null),
+        })
     }
 
     /// Reports a name in a type that does not stand for one.
