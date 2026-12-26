@@ -244,6 +244,13 @@ impl Server {
 /// `0.0.0.0` everyone who can reach it.
 fn bind(host: &str, port: u16) -> io::Result<Vec<TcpListener>> {
     let both = |old: Ipv4Addr, new: Ipv6Addr| {
+        // A Mac hands out the port of somebody who listens to everyone, and from then on
+        // they hear nothing from this computer.
+        #[cfg(target_vendor = "apple")]
+        if port > 0 && TcpStream::connect_timeout(&(old, port).into(), IDLE).is_ok() {
+            const ADDRESS_IN_USE: i32 = 48;
+            return Err(io::Error::from_raw_os_error(ADDRESS_IN_USE));
+        }
         let first = TcpListener::bind((old, port))?;
         // There may be no IPv6 here, and with port 0 this one has to get the same.
         let second = TcpListener::bind((new, first.local_addr()?.port()));
