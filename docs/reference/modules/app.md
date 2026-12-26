@@ -51,6 +51,14 @@ Called when the mouse did something, if `run()` was told `mouse: true`. The map 
 
 Called when the terminal has another size.
 
+### `release(key: string)`
+
+Called when a key is let go, if `run()` was told so and the terminal can tell.
+
+### `focused(isFocused: boolean)`
+
+Called when the window gets the keyboard or loses it.
+
 ### `interrupt()`
 
 Called for Ctrl-C. An app that doesn't write it ends the program.
@@ -62,6 +70,14 @@ Ends the app. The answer is what `run()` gives back.
 ### `every(milliseconds: number, work: function)`
 
 Calls a function again and again, until the app ends.
+
+### `window(options: map)`
+
+Changes what `run()` was told while the app runs, such as `title` or `fullScreen`.
+
+### `suspend()`
+
+Gives the terminal back to the shell until somebody asks for the program again.
 
 ### `isRunning: boolean`
 

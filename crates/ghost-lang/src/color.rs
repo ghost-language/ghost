@@ -311,6 +311,9 @@ pub struct Style {
     pub background: Option<Color>,
     /// Which of [`Style::BOLD`] and the others it has.
     pub marks: u8,
+    /// Which cursor the terminal has here while an app runs: one more than its number in
+    /// `DECSCUSR`, or nothing if there is none.
+    pub cursor: u8,
 }
 
 impl Style {
@@ -327,6 +330,9 @@ impl Style {
     /// With a line through it.
     pub const STRIKE: u8 = 1 << 5;
 
+    /// What says where the cursor is, which no terminal knows, and none has to.
+    const CURSOR: u8 = 180;
+
     /// The code of each mark in an escape sequence.
     const CODES: [(u8, u8); 6] = [
         (Style::BOLD, 1),
@@ -339,7 +345,7 @@ impl Style {
 
     /// One with only some marks.
     pub const fn marked(marks: u8) -> Style {
-        Style { color: None, background: None, marks }
+        Style { color: None, background: None, marks, cursor: 0 }
     }
 
     /// This one where it says something, and the other everywhere else.
@@ -348,6 +354,7 @@ impl Style {
             color: self.color.or(other.color),
             background: self.background.or(other.background),
             marks: self.marks | other.marks,
+            cursor: if self.cursor > 0 { self.cursor } else { other.cursor },
         }
     }
 
@@ -371,6 +378,9 @@ impl Style {
         if let Some(color) = to.background {
             color.write(&mut codes, palette, true);
         }
+        if to.cursor > 0 {
+            push_code(&mut codes, &(Style::CURSOR + to.cursor).to_string());
+        }
         out.push_str("\x1b[");
         out.push_str(&codes);
         out.push('m');
@@ -393,6 +403,7 @@ impl Style {
                 40..=47 => self.background = Some(Color::Numbered(code - 40)),
                 100..=107 => self.background = Some(Color::Numbered(code - 92)),
                 49 => self.background = None,
+                181..=187 => self.cursor = code - Style::CURSOR,
                 38 | 48 => {
                     let color = match codes.next() {
                         Some(5) => codes.next().map(Color::Numbered),

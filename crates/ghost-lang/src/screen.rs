@@ -3,7 +3,7 @@
 //! What is shown is compared with what was, and only lines that differ are written. All of
 //! it goes out at once, so nobody sees a picture that is half done.
 
-use crate::color::Palette;
+use crate::color::{Color, Palette};
 use crate::styled::{self, Line};
 use std::fmt::Write;
 
@@ -22,12 +22,28 @@ const PASTE_OFF: &str = "\x1b[?2004l";
 const MOUSE_ON: &str = "\x1b[?1003h\x1b[?1006h";
 const MOUSE_OFF: &str = "\x1b[?1006l\x1b[?1003l";
 
-/// How much of the terminal a program takes.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// Tells whether the window of the terminal has the keyboard.
+const FOCUS_ON: &str = "\x1b[?1004h";
+const FOCUS_OFF: &str = "\x1b[?1004l";
+/// Tells keys apart that are the same otherwise, and when they are let go.
+const KEYS_ON: &str = "\x1b[>7u";
+const KEYS_OFF: &str = "\x1b[<u";
+
+/// How much of the terminal a program takes, and what it does with the rest.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Manner {
     /// All of it, and not only some lines below what is there.
     pub is_full: bool,
     pub has_mouse: bool,
+    /// Whether it wants to know when keys are let go.
+    pub has_releases: bool,
+    /// What the window is called.
+    pub title: Option<String>,
+    /// The colours of the terminal itself: of its letters, and behind them.
+    pub colors: [Option<Color>; 2],
+    /// How far something has got, which some terminals show at the window: a state that has a
+    /// number, and how much of a hundred.
+    pub progress: Option<(u8, u8)>,
     /// It only shows something, so the terminal has to be right if it ends at any time.
     pub is_passive: bool,
 }
@@ -40,37 +56,131 @@ pub(crate) struct Screen {
     lines: Vec<Line>,
     /// Which line the cursor is in.
     row: usize,
+    /// Where the cursor is shown, if it is, and which.
+    cursor: Option<(usize, usize, u8)>,
 }
 
 impl Screen {
     /// Takes over the terminal. What has to be written for it is put in `out`.
     pub fn new(manner: Manner, palette: Palette, out: &mut String) -> Screen {
-        if manner.is_full {
+        let (size, lines) = ((0, 0), Vec::new());
+        let screen = Screen { manner, palette, size, lines, row: 0, cursor: None };
+        screen.enter(out);
+        screen
+    }
+
+    fn enter(&self, out: &mut String) {
+        if self.manner.is_full {
             out.push_str(OTHER_SCREEN);
         }
-        if !manner.is_passive {
+        if !self.manner.is_passive {
             out.push_str(HIDE_CURSOR);
             out.push_str(PASTE_ON);
+            out.push_str(FOCUS_ON);
         }
-        if manner.has_mouse {
-            out.push_str(MOUSE_ON);
+        self.tell(&Manner::default(), out);
+    }
+
+    /// Writes what is different from another manner, but for how much of the terminal it takes.
+    fn tell(&self, before: &Manner, out: &mut String) {
+        let now = &self.manner;
+        if now.has_mouse != before.has_mouse {
+            out.push_str(if now.has_mouse { MOUSE_ON } else { MOUSE_OFF });
         }
-        Screen { manner, palette, size: (0, 0), lines: Vec::new(), row: 0 }
+        if now.has_releases != before.has_releases {
+            out.push_str(if now.has_releases { KEYS_ON } else { KEYS_OFF });
+        }
+        if now.title != before.title {
+            // The terminal remembers the one it had.
+            if before.title.is_none() {
+                out.push_str("\x1b[22;2t");
+            }
+            match &now.title {
+                Some(title) => {
+                    let title: String = title.chars().filter(|c| !c.is_control()).collect();
+                    let _ = write!(out, "\x1b]2;{title}\x07");
+                }
+                None => out.push_str("\x1b[23;2t"),
+            }
+        }
+        for (index, (now, before)) in now.colors.iter().zip(before.colors).enumerate() {
+            if *now != before {
+                let _ = match now {
+                    Some(color) => {
+                        let (red, green, blue) = color.parts();
+                        write!(out, "\x1b]{};#{red:02x}{green:02x}{blue:02x}\x07", 10 + index)
+                    }
+                    None => write!(out, "\x1b]{}\x07", 110 + index),
+                };
+            }
+        }
+        if now.progress != before.progress {
+            let (state, share) = now.progress.unwrap_or((0, 0));
+            let _ = write!(out, "\x1b]9;4;{state};{share}\x07");
+        }
+    }
+
+    /// Goes on in another manner. All of it is shown anew if it moves to another screen.
+    pub fn change(&mut self, manner: Manner, out: &mut String) {
+        let before = std::mem::replace(&mut self.manner, manner);
+        if before.is_full != self.manner.is_full {
+            if self.manner.is_full {
+                // What it had shown does not stay behind.
+                self.go_to(0, out);
+                out.push_str("\x1b[J");
+                out.push_str(OTHER_SCREEN);
+            } else {
+                out.push_str(OWN_SCREEN);
+            }
+            self.forget(out);
+        }
+        self.tell(&before, out);
+    }
+
+    pub fn manner(&self) -> &Manner {
+        &self.manner
+    }
+
+    /// Whatever was shown is not there any more.
+    fn forget(&mut self, out: &mut String) {
+        if self.cursor.is_some() {
+            out.push_str(HIDE_CURSOR);
+        }
+        (self.size, self.row, self.cursor) = ((0, 0), 0, None);
+        self.lines.clear();
+    }
+
+    /// Takes the terminal again after `leave`.
+    pub fn return_to(&mut self, out: &mut String) {
+        self.forget(out);
+        self.enter(out);
     }
 
     /// Shows other lines. What there is no room for is left out.
     pub fn show(&mut self, mut lines: Vec<Line>, size: (usize, usize), out: &mut String) {
         let (width, height) = size;
         lines.truncate(height.max(1));
-        for line in &mut lines {
+        let mut cursor = None;
+        for (row, line) in lines.iter_mut().enumerate() {
             styled::truncate(line, width);
+            let mut column = 0;
+            for glyph in line.iter_mut() {
+                if glyph.style.cursor > 0 {
+                    cursor = cursor.or(Some((row, column, glyph.style.cursor)));
+                    glyph.style.cursor = 0;
+                }
+                column += usize::from(glyph.width);
+            }
             styled::trim_end(line);
         }
         let is_new = self.size != size;
-        if !is_new && lines == self.lines {
+        if !is_new && lines == self.lines && cursor == self.cursor {
             return;
         }
         out.push_str(HOLD);
+        if self.cursor.is_some() {
+            out.push_str(HIDE_CURSOR);
+        }
         if is_new {
             self.clear(width, out);
             self.size = size;
@@ -92,6 +202,22 @@ impl Screen {
             self.go_to(lines.len().saturating_sub(1), out);
         }
         self.lines = lines;
+        if let Some((row, column, shape)) = cursor {
+            self.go_to(row, out);
+            if column > 0 {
+                let _ = write!(out, "\x1b[{column}C");
+            }
+            if self.cursor.map_or(1, |(_, _, shape)| shape) != shape {
+                let _ = write!(out, "\x1b[{} q", shape - 1);
+            }
+            out.push_str(SHOW_CURSOR);
+        }
+        // How it looks stays as it was told while it is hidden.
+        let shape = self.cursor.map_or(1, |(_, _, shape)| shape);
+        if cursor.is_none() && shape != 1 {
+            out.push_str("\x1b[0 q");
+        }
+        self.cursor = cursor;
         out.push_str(SHOW);
     }
 
@@ -124,7 +250,19 @@ impl Screen {
         if self.manner.is_full {
             return;
         }
-        let (lines, size) = (std::mem::take(&mut self.lines), self.size);
+        let (mut lines, size) = (std::mem::take(&mut self.lines), self.size);
+        if let Some((row, column, shape)) = self.cursor {
+            // It goes where it was, which the lines have to say again.
+            let missing = (column + 1).saturating_sub(styled::width(&lines[row]));
+            lines[row].extend(styled::blank(missing, Default::default()));
+            let mut at = 0;
+            for glyph in &mut lines[row] {
+                if at == column && glyph.width > 0 {
+                    glyph.style.cursor = shape;
+                }
+                at += usize::from(glyph.width);
+            }
+        }
         out.push_str(HOLD);
         self.go_to(0, out);
         out.push_str("\x1b[J");
@@ -137,12 +275,18 @@ impl Screen {
 
     /// Gives the terminal back. The last lines stay where they are, unless they were on a
     /// screen of their own or are not wanted.
-    pub fn leave(mut self, stays: bool, out: &mut String) {
-        if self.manner.has_mouse {
-            out.push_str(MOUSE_OFF);
-        }
-        if !self.manner.is_passive {
+    pub fn leave(&mut self, stays: bool, out: &mut String) {
+        let quiet = Manner { is_full: self.manner.is_full, ..Manner::default() };
+        let is_passive = self.manner.is_passive;
+        let manner = std::mem::replace(&mut self.manner, quiet);
+        self.tell(&manner, out);
+        self.manner = manner;
+        if !is_passive {
+            out.push_str(FOCUS_OFF);
             out.push_str(PASTE_OFF);
+        }
+        if self.cursor.is_some_and(|(_, _, shape)| shape != 1) {
+            out.push_str("\x1b[0 q");
         }
         if self.manner.is_full {
             out.push_str(OWN_SCREEN);
@@ -285,6 +429,43 @@ mod tests {
         terminal.write(&out);
         terminal.write("$");
         assert_eq!(terminal.seen(), "$ run/$//");
+    }
+
+    /// All that `change` says is undone by `leave`, and nothing is said twice.
+    #[test]
+    fn what_a_terminal_was_told_is_taken_back() {
+        let mut screen = Screen::new(Manner::default(), Palette::Full, &mut String::new());
+        let manner = Manner {
+            has_mouse: true,
+            title: Some("A\x07\x1bB".into()),
+            colors: [None, Some(Color::Mixed(1, 2, 3))],
+            progress: Some((1, 50)),
+            ..Manner::default()
+        };
+        let mut out = String::new();
+        screen.change(manner.clone(), &mut out);
+        assert!(out.contains("\x1b]2;AB\x07") && out.contains("\x1b]11;#010203\x07"), "{out:?}");
+        let mut again = String::new();
+        screen.change(manner, &mut again);
+        assert_eq!(again, "");
+        let mut out = String::new();
+        screen.leave(true, &mut out);
+        for end in [MOUSE_OFF, "\x1b[23;2t", "\x1b]111\x07", "\x1b]9;4;0;0\x07"] {
+            assert!(out.contains(end), "{end:?} is not in {out:?}");
+        }
+    }
+
+    #[test]
+    fn the_cursor_is_where_a_letter_has_it() {
+        let mut screen = Screen::new(Manner::default(), Palette::Full, &mut String::new());
+        let mut lines = styled::read("ab\ncd");
+        lines[0][1].style.cursor = 6;
+        let mut out = String::new();
+        screen.show(lines, (8, 5), &mut out);
+        assert!(out.contains(SHOW_CURSOR) && out.contains("\x1b[5 q"), "{out:?}");
+        let mut out = String::new();
+        screen.show(styled::read("ab\ncd"), (8, 5), &mut out);
+        assert!(out.contains(HIDE_CURSOR), "{out:?}");
     }
 
     #[test]

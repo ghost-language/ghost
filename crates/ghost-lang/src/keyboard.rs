@@ -7,6 +7,12 @@
 pub(crate) enum Input {
     /// A key. One that writes something is called what it writes.
     Key(String),
+    /// A key that is no longer held down. Only some terminals tell this.
+    Released(String),
+    /// Whether the window has the keyboard now.
+    Focus(bool),
+    /// Whether what is behind the letters is dark, which a terminal says if it is asked.
+    Dark(bool),
     /// Text that was put in all at once.
     Paste(String),
     Mouse(Mouse),
@@ -168,6 +174,7 @@ fn escape(bytes: &[u8]) -> Found {
     match bytes.get(1) {
         None => Found::Part,
         Some(b'[') => sequence(bytes),
+        Some(b']') if bytes.get(2).is_none_or(u8::is_ascii_digit) => answer(bytes),
         Some(b'O') => match bytes.get(2) {
             None => Found::Part,
             Some(kind) => Found::Input(3, named(*kind, &[]).map(|name| Input::Key(name.into()))),
@@ -180,6 +187,36 @@ fn escape(bytes: &[u8]) -> Found {
             Found::Part => Found::Part,
         },
     }
+}
+
+/// What a terminal answers when it was asked for something, and nobody waits for that any more.
+fn answer(bytes: &[u8]) -> Found {
+    let end = bytes.iter().skip(2).position(|byte| matches!(byte, 0x07 | 0x1b));
+    match end {
+        Some(end) => {
+            let input = background(&bytes[2..end + 2]).map(Input::Dark);
+            match (bytes[end + 2], bytes.get(end + 3)) {
+                (0x1b, None) => Found::Part,
+                (0x1b, Some(b'\\')) => Found::Input(end + 4, input),
+                (0x1b, Some(_)) => Found::Input(end + 2, input),
+                _ => Found::Input(end + 3, input),
+            }
+        }
+        None if bytes.len() < LONGEST => Found::Part,
+        None => key(2, "alt+]"),
+    }
+}
+
+/// Reads `11;rgb:1e1e/1e1e/2e2e`: whether that colour is dark.
+fn background(text: &[u8]) -> Option<bool> {
+    let text = std::str::from_utf8(text).ok()?;
+    let mut parts = text.strip_prefix("11;rgb:")?.split('/').map(|part| {
+        let most = 16_u32.checked_pow(u32::try_from(part.len()).ok()?)?.checked_sub(1)?;
+        Some(f64::from(u32::from_str_radix(part, 16).ok()?) / f64::from(most.max(1)))
+    });
+    let mut next = || parts.next().flatten();
+    let (red, green, blue) = (next()?, next()?, next()?);
+    Some(red * 0.3 + green * 0.59 + blue * 0.11 < 0.5)
 }
 
 fn with_alt(name: &str) -> String {
@@ -212,19 +249,42 @@ fn sequence(bytes: &[u8]) -> Found {
     if let Some(mouse) = inside.strip_prefix(b"<") {
         return Found::Input(length, mouse_at(&mouse[..end]).map(Input::Mouse));
     }
-    let numbers = numbers(&inside[..end]);
+    if let (0, focus @ (b'I' | b'O')) = (end, inside[end]) {
+        return Found::Input(length, Some(Input::Focus(focus == b'I')));
+    }
+    // A number can have others after it: what the key is with shift, and what was done to it.
+    let part = |index: usize, inner: usize| {
+        let part = inside[..end].split(|byte| *byte == b';').nth(index)?;
+        let number = part.split(|byte| *byte == b':').nth(inner)?;
+        std::str::from_utf8(number).ok()?.parse::<u32>().ok()
+    };
+    let is_released = part(1, 1) == Some(3);
+    let others = part(1, 0).unwrap_or(1).max(1);
+    let numbers: Vec<u32> = numbers(&inside[..end]);
+    if inside[end] == b'u' && (others - 1) & !0b1100_0000 == 1 {
+        // With shift alone it is what it writes.
+        let own = part(0, 0).and_then(char::from_u32);
+        let own = own.map(|own| own.to_uppercase().next().unwrap_or(own) as u32);
+        let shifted = part(0, 1).or(own.filter(|own| Some(*own) != part(0, 0)));
+        if let Some(name) = shifted.and_then(from_code) {
+            let input = if is_released { Input::Released(name) } else { Input::Key(name) };
+            return Found::Input(length, Some(input));
+        }
+    }
     let name = match inside[end] {
         // What some terminals send for a character that is pressed with others.
         b'u' => numbers.first().and_then(|number| from_code(*number)),
         kind => named(kind, &numbers).map(String::from),
     };
-    let name = name.map(|name| with_others(&name, numbers.get(1).copied().unwrap_or(1)));
-    Found::Input(length, name.map(Input::Key))
+    let name = name.map(|name| with_others(&name, others));
+    Found::Input(length, name.map(if is_released { Input::Released } else { Input::Key }))
 }
 
 fn numbers(text: &[u8]) -> Vec<u32> {
     let numbers = text.split(|byte| *byte == b';');
-    let number = |digits: &[u8]| std::str::from_utf8(digits).ok()?.parse().ok();
+    let number = |digits: &[u8]| {
+        std::str::from_utf8(digits.split(|byte| *byte == b':').next()?).ok()?.parse().ok()
+    };
     numbers.map(|digits| number(digits).unwrap_or(1)).collect()
 }
 
@@ -403,6 +463,22 @@ mod tests {
         assert_eq!(at("\x1b[<65;2;2M"), ("scroll", Some("down"), 1, 1));
         // With Ctrl held down.
         assert_eq!(at("\x1b[<16;2;2M"), ("press", Some("left"), 1, 1));
+    }
+
+    #[test]
+    fn terminals_say_more_if_they_are_asked() {
+        for (bytes, want) in [
+            // Pressed, held, let go, and with a letter that shift makes of it.
+            ("\x1b[97;1:1u\x1b[97;1:2u\x1b[97;1:3u", "a a Released(\"a\")"),
+            ("\x1b[97:65;2u\x1b[1;1:3A", "A Released(\"up\")"),
+            ("\x1b[I\x1b[O", "Focus(true) Focus(false)"),
+            ("\x1b]11;rgb:1818/1818/1818\x07", "Dark(true)"),
+            ("\x1b]11;rgb:ff/ff/ee\x1b\\", "Dark(false)"),
+            // What nobody asked for is nothing.
+            ("a\x1b]52;c;abc\x07b\x1b]11;what\x07c", "a b c"),
+        ] {
+            assert_eq!(keys(bytes), want, "{bytes:?}");
+        }
     }
 
     #[test]

@@ -1,0 +1,67 @@
+// Two fields that say at once what is wrong with them.
+import { App, TextField, run, style } from "ghost:terminal";
+
+const label = style({ color: "#ff985a" });
+const next = style({ color: "#8c8c9e" });
+const right = style({ color: "#12c78f" });
+const wrong = style({ color: "#ff388b" });
+const banned = ["very", "bad", "words", "that", "should", "not", "appear", "in", "book", "titles"];
+
+function isbnProblem(text) {
+    const digits = text.split("-").join("");
+    if (digits.length() != 13) { return "ISBN is of wrong length"; }
+    if (!digits.split("").every((digit) => "0123456789".contains(digit))) { return "ISBN contains invalid characters"; }
+    if (!digits.startsWith("978") and !digits.startsWith("979")) { return "ISBN has invalid GS1 prefix"; }
+    let sum = 0;
+    for (let place, digit in digits.split("")) {
+        sum += digit.toNumber() * if (place % 2 == 0) { 1; } else { 3; };
+    }
+    return if (sum % 10 == 0) { null; } else { "ISBN has invalid check digit"; };
+}
+
+function titleProblem(text) {
+    if (text.trim() == "") { return "Book title is empty"; }
+    const word = banned.find((word) => text.contains(word));
+    return if (word == null) { null; } else { `Book title contains banned word "${word}"`; };
+}
+
+class BookForm extends App {
+    isbn = new TextField({ placeholder: "978-X-XXX-XXXXX-X", limit: 17, width: 30 });
+    title = new TextField({ placeholder: "Title", limit: 100, isFocused: false });
+
+    get canFind() { return isbnProblem(this.isbn.text) == null and titleProblem(this.title.text) == null; }
+
+    key(key) {
+        switch (key) {
+            case "escape" { this.quit(); }
+            case "enter" { if (this.canFind) { this.quit([this.isbn.text, this.title.text]); } }
+            case "up", "down", "tab" {
+                this.isbn.isFocused = !this.isbn.isFocused;
+                this.title.isFocused = !this.title.isFocused;
+            }
+            default { if (this.isbn.isFocused) { this.isbn.key(key); } else { this.title.key(key); } }
+        }
+    }
+
+    view() {
+        const said = (field, problem, praise) => {
+            if (field.text == "") { return ""; }
+            return if (problem == null) { right(praise); } else { wrong(problem); };
+        };
+        return [
+            "Search book:",
+            "",
+            label("ISBN"),
+            this.isbn.view(),
+            said(this.isbn, isbnProblem(this.isbn.text), "Valid ISBN"),
+            "",
+            label("Title"),
+            this.title.view(),
+            said(this.title, titleProblem(this.title.text), "Valid title"),
+            "",
+            if (this.canFind) { next("Find ->"); } else { ""; },
+        ].join("\n");
+    }
+}
+
+await run(new BookForm());

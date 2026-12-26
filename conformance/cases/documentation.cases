@@ -2947,14 +2947,100 @@ console.log(good("12 passed"), bad(" 1 failed "));
 12 passed  1 failed 
 
 === terminal-page-3
-import { gradient } from "ghost:terminal";
+import { blend, gradient } from "ghost:terminal";
 
 console.log(gradient("G H O S T", ["pink", "purple", "teal"]));
 // G H O S T
+console.log(blend(["#ff7eb6", "#7d56f4"], 4));
+// ["#ff7eb6", "#d277cd", "#a76ae2", "#7d56f4"]
 --- out
 G H O S T
+["#ff7eb6", "#d277cd", "#a76ae2", "#7d56f4"]
 
 === terminal-page-4
+import { isDark, style } from "ghost:terminal";
+
+const quiet = style({ color: if (isDark) { "#a0aec0"; } else { "#4a5568"; } });
+console.log(quiet("Nothing has changed."));
+// Nothing has changed.
+--- out
+Nothing has changed.
+
+=== terminal-page-5
+import { style } from "ghost:terminal";
+
+const card = style({ border: "rounded", padding: [1, 3], width: 24, align: "center" });
+
+console.log(card("Are you sure?"));
+// ╭──────────────────────╮
+// │                      │
+// │    Are you sure?     │
+// │                      │
+// ╰──────────────────────╯
+--- out
+╭──────────────────────╮
+│                      │
+│    Are you sure?     │
+│                      │
+╰──────────────────────╯
+
+=== terminal-page-6
+import { row, style } from "ghost:terminal";
+
+const button = { padding: [0, 3], color: "white", background: "gray" };
+const chosen = { ...button, background: "magenta", underline: true };
+
+console.log(row([style(chosen)("Yes"), style(button)("Maybe")], { gap: 2 }));
+//    Yes        Maybe
+--- out
+   Yes        Maybe   
+
+=== terminal-page-7
+import { borders, row, style } from "ghost:terminal";
+
+const heading = style({ border: { bottom: "─" } });
+const note = style({ border: { left: "┃" }, padding: { left: 1 } });
+const closed = style({ border: { ...borders.rounded, bottomLeft: "┴", bottomRight: "┴" }, padding: [0, 1] });
+const open = style({ border: { ...borders.rounded, bottom: " ", bottomLeft: "┘", bottomRight: "└" }, padding: [0, 1] });
+
+console.log(heading("Fruits to try"));
+// Fruits to try
+// ─────────────
+console.log(note("Yuzu\nCitron"));
+// ┃ Yuzu
+// ┃ Citron
+console.log(row([open("One"), closed("Two"), closed("Three")]));
+// ╭─────╮╭─────╮╭───────╮
+// │ One ││ Two ││ Three │
+// ┘     └┴─────┴┴───────┴
+--- out
+Fruits to try
+─────────────
+┃ Yuzu  
+┃ Citron
+╭─────╮╭─────╮╭───────╮
+│ One ││ Two ││ Three │
+┘     └┴─────┴┴───────┴
+
+=== terminal-page-8
+import { box, overlay, style } from "ghost:terminal";
+
+const sea = style({ width: 30, height: 5, fill: "~ " })("");
+
+console.log(overlay(sea, box("Land!")));
+// ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
+// ~ ~ ~ ~ ~ ╭───────╮ ~ ~ ~ ~ ~
+// ~ ~ ~ ~ ~ │ Land! │ ~ ~ ~ ~ ~
+// ~ ~ ~ ~ ~ ╰───────╯ ~ ~ ~ ~ ~
+// ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
+--- out
+~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ 
+~ ~ ~ ~ ~ ╭───────╮ ~ ~ ~ ~ ~ 
+~ ~ ~ ~ ~ │ Land! │ ~ ~ ~ ~ ~ 
+~ ~ ~ ~ ~ ╰───────╯ ~ ~ ~ ~ ~ 
+~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ 
+
+=== terminal-page-9
 import { box } from "ghost:terminal";
 
 console.log(box("Ghost 1.0 is out!", { title: "News", padding: 1, border: "double" }));
@@ -2970,7 +3056,7 @@ console.log(box("Ghost 1.0 is out!", { title: "News", padding: 1, border: "doubl
 ║                     ║
 ╚═════════════════════╝
 
-=== terminal-page-5
+=== terminal-page-10
 import { box, column, row } from "ghost:terminal";
 
 const isLate = false;
@@ -2993,7 +3079,7 @@ console.log(column([
 │ hits │ │ misses │ │ accuracy │
 ╰──────╯ ╰────────╯ ╰──────────╯
 
-=== terminal-page-6
+=== terminal-page-11
 import { table } from "ghost:terminal";
 
 const towers = [
@@ -3029,7 +3115,35 @@ Arrow    100
 Frost    250
 Bank     400
 
-=== terminal-page-7
+=== terminal-page-12
+import { table } from "ghost:terminal";
+
+const stock = [["Yuzu", 12], ["Citron", 0], ["Pomelo", 3]];
+
+console.log(table(stock, {
+    columns: ["Fruit", "Left"],
+    style: (value, column, row) => {
+        if (row == null) { return { color: "pink", align: "center" }; }
+        if (column == "Left" and value == 0) { return { color: "red", bold: true }; }
+    },
+}));
+// ╭────────┬──────╮
+// │ Fruit  │ Left │
+// ├────────┼──────┤
+// │ Yuzu   │   12 │
+// │ Citron │    0 │
+// │ Pomelo │    3 │
+// ╰────────┴──────╯
+--- out
+╭────────┬──────╮
+│ Fruit  │ Left │
+├────────┼──────┤
+│ Yuzu   │   12 │
+│ Citron │    0 │
+│ Pomelo │    3 │
+╰────────┴──────╯
+
+=== terminal-page-13
 import { bullets, tree } from "ghost:terminal";
 
 console.log(bullets(["flour", "eggs", ["two large ones", "or three small ones"], "milk"]));
@@ -3067,8 +3181,55 @@ my-game
 │   ╰ frost.gs
 ╰ size: 2 MB
 
-=== terminal-page-8
-import { bars, sparkline } from "ghost:terminal";
+=== terminal-page-14
+import { bullets } from "ghost:terminal";
+
+const isDone = { Yuzu: true, Citron: false, Pomelo: true };
+
+console.log(bullets(isDone.keys(), { marker: (name) => isDone[name] ? "✓" : " " }));
+// ✓ Yuzu
+//   Citron
+// ✓ Pomelo
+--- out
+✓ Yuzu
+  Citron
+✓ Pomelo
+
+=== terminal-page-15
+import { tree } from "ghost:terminal";
+
+const marks = { item: "├── ", last: "└── ", down: "│   ", gap: "    " };
+
+console.log(tree({ src: ["main.gs", { towers: ["arrow.gs"] }] }, { marks: marks }));
+// src
+// ├── main.gs
+// └── towers
+//     └── arrow.gs
+--- out
+src
+├── main.gs
+└── towers
+    └── arrow.gs
+
+=== terminal-page-16
+import { pixels } from "ghost:terminal";
+
+const [o, x] = [null, "red"];
+
+console.log(pixels([
+    [o, x, o, x, o],
+    [x, x, x, x, x],
+    [x, x, x, x, x],
+    [o, x, x, x, o],
+    [o, o, x, o, o],
+]));
+--- out
+░▒░▒░
+░▒▒▒░
+  ░  
+
+=== terminal-page-17
+import { bars, meter, sparkline } from "ghost:terminal";
 
 console.log(bars({ tea: 12, coffee: 30, water: 7.5 }, { width: 30, color: "teal" }));
 // tea    ███████▋ 12
@@ -3077,13 +3238,17 @@ console.log(bars({ tea: 12, coffee: 30, water: 7.5 }, { width: 30, color: "teal"
 
 console.log("This week:", sparkline([3, 5, 4, 8, 12, 9, 2]));
 // This week: ▂▃▂▅█▆▁
+
+console.log(meter(0.4, { width: 25 }));
+// ████████░░░░░░░░░░░░░ 40%
 --- out
 tea    ███████▋ 12
 coffee ███████████████████ 30
 water  ████▊ 7.5
 This week: ▂▃▂▅█▆▁
+████████░░░░░░░░░░░░░ 40%
 
-=== terminal-page-9
+=== terminal-page-18
 import { code, markdown } from "ghost:terminal";
 
 console.log(markdown("# Help\n\nType a **command**:\n\n- `run` starts it\n- `quit` ends it"));
@@ -3105,7 +3270,7 @@ Type a command:
 • quit ends it
 let answer = 42;
 
-=== terminal-page-10
+=== terminal-page-19
 import { measure, strip, style, truncate, wrap } from "ghost:terminal";
 
 const bold = style({ bold: true });
@@ -3126,7 +3291,7 @@ The quick
 brown fox
 true
 
-=== terminal-page-11
+=== terminal-page-20
 import "ghost:terminal";
 
 console.log("=".repeat(terminal.width / 2));
@@ -3257,6 +3422,26 @@ console.log(screen);
 ╰──────────╯
 
 === apps-page-7
+import { App, run } from "ghost:terminal";
+
+class Build extends App {
+    private share = 0;
+
+    start() {
+        this.every(100, () => {
+            this.share += 0.05;
+            this.window({ title: `Building ${(this.share * 100).round()}%`, progress: this.share.clamp(0, 1) });
+            if (this.share >= 1) { this.quit(); }
+        });
+    }
+
+    view() { return "Building"; }
+}
+
+async function build() { await run(new Build(), { title: "Building" }); }
+
+
+=== apps-page-8
 import { App, column, simulate, TextField } from "ghost:terminal";
 
 class Notes extends App {
@@ -3288,7 +3473,7 @@ buy milk
 call Bo
 > a note
 
-=== apps-page-8
+=== apps-page-9
 import { App, confirm, simulate } from "ghost:terminal";
 
 class Editor extends App {
@@ -3310,7 +3495,7 @@ console.log(screen.isRunning);
 --- out
 false
 
-=== apps-page-9
+=== apps-page-10
 import { ask, confirm, simulate } from "ghost:terminal";
 import { test } from "ghost:test";
 
@@ -3326,6 +3511,193 @@ test("somebody registers", async () => {
     await screen.press("y");
     assert screen.answer == "Bo";
 });
+
+
+=== parts-page-1
+import { App, column, keyHelp, List, simulate } from "ghost:terminal";
+
+class Menu extends App {
+    private list = new List(["Play", "Options", "Quit"]);
+
+    key(key) {
+        if (key == "enter") { this.quit(this.list.item); } else { this.list.key(key); }
+    }
+
+    view() {
+        const help = keyHelp({ "↑/↓": "move", enter: "choose" });
+        return column([this.list.view(), help], { gap: 1 });
+    }
+}
+
+const screen = simulate(new Menu());
+await screen.press("down");
+console.log(screen);
+//   Play
+// › Options
+//   Quit
+//
+// ↑/↓ move • enter choose
+await screen.press("enter");
+console.log(screen.answer);
+// Options
+--- out
+  Play
+› Options
+  Quit
+
+↑/↓ move • enter choose
+Options
+
+=== parts-page-2
+import { List } from "ghost:terminal";
+
+const list = new List(["Yuzu", "Citron", "Kumquat", "Pomelo"], { height: 3, many: true });
+list.key("down");
+list.key(" ");
+list.key("down");
+list.key("down");
+console.log(list.view());
+//   ◉ Citron
+//   ◯ Kumquat
+// › ◯ Pomelo
+//   1 more
+console.log(list.chosen);
+// ["Citron"]
+--- out
+  ◉ Citron
+  ◯ Kumquat
+› ◯ Pomelo
+  1 more
+["Citron"]
+
+=== parts-page-3
+import { Table } from "ghost:terminal";
+
+const towns = new Table([
+    { town: "Tokyo", people: 37 },
+    { town: "Delhi", people: 32 },
+    { town: "Cairo", people: 22 },
+], { height: 2 });
+towns.key("down");
+console.log(towns.view());
+//   ╭───────┬────────╮
+//   │ town  │ people │
+//   ├───────┼────────┤
+//   │ Tokyo │     37 │
+// › │ Delhi │     32 │
+//   ╰───────┴────────╯
+//   1 more
+console.log(towns.item.town);
+// Delhi
+--- out
+  ╭───────┬────────╮
+  │ town  │ people │
+  ├───────┼────────┤
+  │ Tokyo │     37 │
+› │ Delhi │     32 │
+  ╰───────┴────────╯
+  1 more
+Delhi
+
+=== parts-page-4
+import { TextField } from "ghost:terminal";
+
+const town = new TextField({ suggestions: ["Tokyo", "Toledo"] });
+town.key("t");
+town.key("o");
+town.key("l");
+console.log(town.view());
+// toledo
+town.key("tab");
+console.log(town.text);
+// Toledo
+--- out
+toledo
+Toledo
+
+=== parts-page-5
+import { column, Pages } from "ghost:terminal";
+
+const pages = new Pages(["Yuzu", "Citron", "Kumquat", "Pomelo", "Lime"], { size: 2 });
+pages.key("right");
+console.log(column([...pages.items, pages.view()]));
+// Kumquat
+// Pomelo
+// ○ ● ○
+--- out
+Kumquat
+Pomelo
+○ ● ○
+
+=== parts-page-6
+import { Tabs } from "ghost:terminal";
+
+const tabs = new Tabs(["Maps", "Towers"], { width: 24 });
+tabs.key("right");
+console.log(tabs.view());
+//  ╭──────╮╭────────╮
+//  │ Maps ││ Towers │
+// ─┴──────┴┘        └─────
+console.log(tabs.name);
+// Towers
+--- out
+ ╭──────╮╭────────╮
+ │ Maps ││ Towers │
+─┴──────┴┘        └─────
+Towers
+
+=== parts-page-7
+import { Tabs } from "ghost:terminal";
+
+const tabs = new Tabs(["Maps", "Towers"], { width: 24 });
+console.log(tabs.view("Two maps so far"));
+//  ╭──────╮╭────────╮
+//  │ Maps ││ Towers │
+// ╭┘      └┴────────┴────╮
+// │ Two maps so far      │
+// ╰──────────────────────╯
+--- out
+ ╭──────╮╭────────╮
+ │ Maps ││ Towers │
+╭┘      └┴────────┴────╮
+│ Two maps so far      │
+╰──────────────────────╯
+
+=== parts-page-8
+import { FilePicker, run } from "ghost:terminal";
+
+async function pickMap() {
+    return await run(new FilePicker({ folder: "maps", endings: [".json"] }));
+}
+
+
+=== parts-page-9
+import { App, meter, Motion, run } from "ghost:terminal";
+
+class Loading extends App {
+    private share = new Motion(0, { time: 600, ease: "spring" });
+
+    key(key) {
+        if (key == "q") { this.quit(); } else { this.share.to(this.share.goal + 0.1); }
+    }
+
+    view() {
+        return meter(this.share.value.clamp(0, 1), { width: 40, color: ["pink", "purple"] });
+    }
+}
+
+
+=== parts-page-10
+import { keyHelp } from "ghost:terminal";
+
+console.log(keyHelp({ "↑/↓": "move", "ctrl+s": "save", q: "quit" }, { full: true }));
+// ↑/↓     move
+// ctrl+s  save
+// q       quit
+--- out
+↑/↓     move
+ctrl+s  save
+q       quit
 
 === formatting-page-1
 let total = 0;

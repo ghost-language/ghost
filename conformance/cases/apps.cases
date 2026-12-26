@@ -175,7 +175,7 @@ system error: an app can't run without a terminal
   | ^^^^^
   |
   = in run(), awaited at main.gs:3:1
-  = help: run the program in a terminal, without sending its input or output elsewhere; a test can use `simulate()`
+  = help: run the program in a terminal, without sending its output elsewhere; a test can use `simulate()`
 
 === an-app-has-to-say-what-it-looks-like
 import { App } from "ghost:terminal";
@@ -585,3 +585,36 @@ property error: module `terminal` has no method `asc`
   |          ^^^
   |
   = help: did you mean `terminal.ask()`?
+
+=== an-app-changes-its-window
+import { App, simulate } from "ghost:terminal";
+class Windowed extends App {
+    said = [];
+    key(key) {
+        const options = [{ title: "A" }, { fullScreen: true }, { progress: 0.5 }, { progress: true }, { color: null },
+            { title: 1 }, { progress: 2 }, { progress: "half" }, { color: "redd" }, { keep: true }, { tittle: "A" }];
+        for (let one in options) {
+            try {
+                this.window(one);
+                this.said.push("ok");
+            } catch (error) { this.said.push(`${error.kind}: ${error.message}`); }
+        }
+        this.suspend();
+    }
+    view() { return this.said.join("\n"); }
+}
+const screen = simulate(new Windowed());
+await screen.press("a");
+console.log(screen);
+--- out
+ok
+ok
+ok
+ok
+ok
+argument error: `app.window()` expects `title` to be a string, got 1
+value error: `app.window()` expects `progress` to be a number from 0 to 1, got 2
+argument error: `app.window()` expects `progress` to be a number, got "half"
+value error: there is no color "redd"
+argument error: `app.window()` has no option `keep`
+argument error: `app.window()` has no option `tittle`

@@ -311,7 +311,16 @@ impl Reader {
         let rows: Vec<_> = rows.collect();
         let next = start + 2 + rows.len();
         let names = Some(row(lines[start]));
-        let table = Table { names, rows, sides, border: ROUNDED, line: LINES, has_lines: false };
+        let table = Table {
+            is_filled: false,
+            names,
+            rows,
+            sides,
+            border: ROUNDED,
+            line: LINES,
+            has_lines: false,
+            looks: Vec::new(),
+        };
         Ok((table.draw(self.args, self.width)?, next))
     }
 

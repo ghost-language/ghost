@@ -21,8 +21,7 @@ It is an `App` too, so it has everything that one has.
 
 ### `new TextField(options: map = {})`
 
-A field. Options are `text`, `placeholder`, which is shown as long as nothing is written, and `secret`, which
-shows dots.
+A field. Options are `text`, `placeholder`, `secret`, `width`, `limit`, `suggestions` and `isFocused`.
 
 ### `text: string`
 
@@ -39,6 +38,22 @@ What is shown as long as nothing is written.
 ### `secret: boolean`
 
 Whether it shows dots instead of the text.
+
+### `width: number?`
+
+How many columns it takes, or `null` for as many as it needs. A longer text moves with the cursor.
+
+### `limit: number?`
+
+How many characters can be written, or `null` if that is open.
+
+### `suggestions: list`
+
+What may be meant. The first that begins like the text is shown behind it, and tab takes it.
+
+### `isFocused: boolean`
+
+Whether it has the keys, and so shows a cursor.
 
 ### `change(text: string)`
 
