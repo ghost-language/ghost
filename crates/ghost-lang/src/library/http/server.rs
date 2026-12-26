@@ -243,23 +243,44 @@ impl Server {
 /// Listens at an address. `localhost` is this computer alone, by both of its addresses, and
 /// `0.0.0.0` everyone who can reach it.
 fn bind(host: &str, port: u16) -> io::Result<Vec<TcpListener>> {
-    let both = |old: Ipv4Addr, new: Ipv6Addr| {
-        // A Mac hands out the port of somebody who listens to everyone, and from then on
-        // they hear nothing from this computer.
-        #[cfg(target_vendor = "apple")]
-        if port > 0 && TcpStream::connect_timeout(&(old, port).into(), IDLE).is_ok() {
-            const ADDRESS_IN_USE: i32 = 48;
-            return Err(io::Error::from_raw_os_error(ADDRESS_IN_USE));
-        }
-        let first = TcpListener::bind((old, port))?;
-        // There may be no IPv6 here, and with port 0 this one has to get the same.
-        let second = TcpListener::bind((new, first.local_addr()?.port()));
-        Ok(std::iter::once(first).chain(second).collect())
-    };
     match host {
-        "localhost" => both(Ipv4Addr::LOCALHOST, Ipv6Addr::LOCALHOST),
+        "localhost" => {
+            if port > 0 && is_taken(port) {
+                return Err(taken());
+            }
+            loop {
+                let first = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
+                // With port 0 both have to get the same one.
+                let same = first.local_addr()?.port();
+                match TcpListener::bind((Ipv6Addr::LOCALHOST, same)) {
+                    Ok(second) => return Ok(vec![first, second]),
+                    Err(why) if why.kind() != io::ErrorKind::AddrInUse => return Ok(vec![first]),
+                    // Whoever asks for `localhost` would get the other one's answers.
+                    Err(why) if port > 0 => return Err(why),
+                    Err(_) => {}
+                }
+            }
+        }
         "0.0.0.0" => Ok(vec![TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))?]),
         _ => Ok(vec![TcpListener::bind((host.trim_matches(['[', ']']), port))?]),
+    }
+}
+
+/// Whether somebody answers at a port of this computer. Windows and macOS let a program have
+/// one at `localhost` that another has for everyone, who then hears nothing from here.
+fn is_taken(port: u16) -> bool {
+    // Windows tries for two seconds where nobody answers.
+    const MOMENT: Duration = Duration::from_millis(50);
+    let answers = |ip: IpAddr| TcpStream::connect_timeout(&(ip, port).into(), MOMENT).is_ok();
+    cfg!(any(windows, target_vendor = "apple"))
+        && (answers(Ipv4Addr::LOCALHOST.into()) || answers(Ipv6Addr::LOCALHOST.into()))
+}
+
+fn taken() -> io::Error {
+    // Said by its number, it has the words of the system.
+    match cfg!(target_vendor = "apple") {
+        true => io::Error::from_raw_os_error(48),
+        false => io::ErrorKind::AddrInUse.into(),
     }
 }
 
