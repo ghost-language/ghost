@@ -18,7 +18,8 @@ listen(3000);
 Begins to answer requests, and goes on until the program is stopped. Port `0` is any that is free, and
 `server.port` says which.
 
-Options: `host`, which is `"localhost"`, and `maxBody`, how many bytes a request may bring.
+Options: `host`, which is `"localhost"`, `maxBody`, how many bytes a request may bring, and `compress: false` to
+send every answer as it is.
 
 ### `stream(work: function, options?: map): Response`
 

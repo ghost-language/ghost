@@ -151,7 +151,7 @@ a fault. `routes.rs` finds a route, `message.rs` reads what others send, `server
 `Arrival::Request` in `machine/wait.rs`, which hands it to `serve()` in `http.gs`, and `send()` gives the answer back.
 Answers in pieces are in `streams.gs`, which is one file with `http.gs`, and `streams.rs`: a `Source` makes one, a `Reader`
 reads one, and `flow.rs` is what stands between a thread that brings bytes and a program that wants lines or events.
-A `Ticket` settles a promise from another thread.
+A `Ticket` settles a promise from another thread. `gzip.rs` packs and unpacks, and `body.rs` reads what a server sends.
 Whatever reads bytes of others has a test with damaged ones (`message::tests::damage`). `simulate()` tries routes without a
 network. `conformance/cases/serving.cases`, `streaming.cases`, `docs/web.md`, SPEC §9.11, `examples/web` and
 `examples/live` go with it.
