@@ -115,6 +115,50 @@ install MACHINE=aarch64 GHOST_HOME="$before/.ghost"
 case "$said" in *"does not run on this computer"*) ;; *) wrong "a program that does not run" ;; esac
 [ "$("$before/.ghost/bin/ghost")" = linux_arm64 ] || wrong "keeping the one that runs"
 
+# In a terminal it draws, and gives the terminal back however it ends.
+cat >"$folder/terminal.py" <<'TERMINAL'
+import os, pty, sys
+program, screen = pty.fork()
+if program == 0:
+    os.execvp("sh", ["sh", "-c", 'exec "$SHELL_TO_TRY" <install.sh'])
+while True:
+    try:
+        said = os.read(screen, 4096)
+    except OSError:  # Linux says so when the program has gone.
+        break
+    if not said:
+        break
+    sys.stdout.buffer.write(said)
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(program, 0)[1]))
+TERMINAL
+draws() {
+	what=$1
+	shift
+	number=$((number + 1))
+	home="$folder/home $number"
+	status=0
+	said=$(env -u CI -u NO_COLOR FILES="$folder/files" PATH="$folder/fake:$PATH" HOME="$home" SYSTEM=Linux \
+		MACHINE=x86_64 TERM=xterm-256color LC_ALL=en_US.UTF-8 "$@" python3 "$folder/terminal.py" 2>&1) || status=$?
+	case "$said" in *"$what"*) ;; *) wrong "drawing $what" ;; esac
+	case "$said" in *"[?25l"*"[?25h"*) ;; *) wrong "giving back the cursor after $what" ;; esac
+	set -- "$home"/.ghost/.install.*
+	[ ! -e "$1" ] || wrong "drawing $what leaves something behind"
+}
+echo 'echo "linux_amd64"' >"$folder/made/ghost"
+tar -czf "$folder/files/ghost_1.2.3_linux_amd64.tar.gz" -C "$folder/made" ghost
+sums
+for shell in sh bash; do
+	draws "Installed in ~/.ghost/bin" SHELL_TO_TRY=$shell
+	[ "$status" = 0 ] || wrong "drawing with $shell"
+	[ "$("$home/.ghost/bin/ghost")" = linux_amd64 ] || wrong "installing while it draws with $shell"
+	case "$said" in *"▄▄█████▄"*"100%"*"start the prompt"*) ;; *) wrong "all of the picture with $shell" ;; esac
+done
+draws "could not download version 9.9.9" SHELL_TO_TRY=sh GHOST_VERSION=9.9.9
+[ "$status" = 1 ] || wrong "drawing a failure"
+echo more >>"$folder/files/ghost_1.2.3_linux_amd64.tar.gz"
+draws "its checksum is wrong" SHELL_TO_TRY=sh
+[ "$status" = 1 ] || wrong "drawing a damaged archive"
+
 # Half of the script does nothing at all.
 lines=$(($(wc -l <install.sh) - 1))
 said=$(head -n "$lines" install.sh | HOME="$folder/half" sh 2>&1) || true
