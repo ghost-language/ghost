@@ -1,7 +1,7 @@
 //! What requests and answers are made of when they are sent (RFC 9110 and 9112).
 
 use crate::ops::MAX_TEXT;
-use std::io::{self, BufRead, Read};
+use std::io::{self, BufRead, ErrorKind, Read};
 
 /// The most bytes a message may have before its body.
 pub(super) const MAX_HEAD: usize = 1 << 20;
@@ -98,42 +98,60 @@ pub(super) fn length(headers: &Headers) -> Result<Option<u64>, Trouble> {
 
 /// Reads a body that comes in pieces, each after a line with its length.
 pub(super) fn read_pieces(reader: &mut impl BufRead, most: usize) -> Result<Vec<u8>, Trouble> {
-    // A line that is too long is not one of these.
-    let read_line = |reader: &mut _, mut room| {
-        read_line(reader, &mut room).map_err(|trouble| match trouble {
-            Trouble::Refused(_) => BAD,
-            lost => lost,
-        })
-    };
     let mut body = Vec::new();
     loop {
-        let line = read_line(reader, 4096)?;
-        let length = line.split(';').next().unwrap_or_default().trim();
-        if length.is_empty() || !length.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return Err(BAD);
-        }
-        let length = usize::from_str_radix(length, 16).unwrap_or(usize::MAX);
+        let length = piece_length(reader)?;
         if length > most.min(MAX_TEXT) - body.len() {
             return Err(Trouble::Refused(413));
         }
         if length == 0 {
-            break;
+            return Ok(body);
         }
         let end = body.len() + length;
         reader.by_ref().take(length as u64).read_to_end(&mut body)?;
-        if body.len() != end || !read_line(reader, 0)?.is_empty() {
-            return Err(BAD);
+        if body.len() != end {
+            return Err(Trouble::Lost(ErrorKind::UnexpectedEof.into()));
+        }
+        end_piece(reader)?;
+    }
+}
+
+/// How long the next piece of a body is. After the last, which has no length, comes nothing.
+pub(super) fn piece_length(reader: &mut impl BufRead) -> Result<usize, Trouble> {
+    let line = short_line(reader, 4096)?;
+    let length = line.split(';').next().unwrap_or_default().trim();
+    if length.is_empty() || !length.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(BAD);
+    }
+    let length = usize::from_str_radix(length, 16).unwrap_or(usize::MAX);
+    if length == 0 {
+        // More headers may follow, which nothing here has a use for.
+        let mut left = MAX_HEAD;
+        loop {
+            let line = short_line(reader, left)?;
+            if line.is_empty() {
+                break;
+            }
+            left -= line.len();
         }
     }
-    // More headers may follow, which nothing here has a use for.
-    let mut left = MAX_HEAD;
-    loop {
-        let line = read_line(reader, left)?;
-        if line.is_empty() {
-            return Ok(body);
-        }
-        left -= line.len();
+    Ok(length)
+}
+
+/// Reads what ends a piece.
+pub(super) fn end_piece(reader: &mut impl BufRead) -> Result<(), Trouble> {
+    if short_line(reader, 0)?.is_empty() { Ok(()) } else { Err(BAD) }
+}
+
+/// A line of those around pieces. One that is too long is none.
+fn short_line(reader: &mut impl BufRead, mut room: usize) -> Result<String, Trouble> {
+    if reader.fill_buf()?.is_empty() {
+        return Err(Trouble::Lost(ErrorKind::UnexpectedEof.into()));
     }
+    read_line(reader, &mut room).map_err(|trouble| match trouble {
+        Trouble::Refused(_) => BAD,
+        lost => lost,
+    })
 }
 
 /// A text with every `%20` made a space, and so on. What is no escape stays as it is.

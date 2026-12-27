@@ -1,4 +1,5 @@
-// What `ghost:http` has that is written in Ghost. What it calls besides is in `http.rs`.
+// What `ghost:http` has that is written in Ghost, after `streams.gs`. What it calls besides is in
+// `http.rs`.
 
 class HttpError extends Error {
     readonly status;
@@ -101,11 +102,18 @@ class Upload {
 
 class Response extends Message {
     readonly status;
+    private own = null;
+    private whole = null;
 
     constructor(body = null, options: map = {}) {
         const { status, headers } = readAnswer(options);
+        if (body is Generator) { body = new Pieces(body); }
         const [type, content] = if (body is WholeFile) {
             [typeOf(body.path), body.path];
+        } else if (body is Source) {
+            [body.type, body];
+        } else if (body is Reader) {
+            [null, body];
         } else {
             contentOf(body);
         };
@@ -129,6 +137,49 @@ class Response extends Message {
         this.headers["set-cookie"] = others.concat([line]);
 
         return this;
+    }
+
+    async read() { return await this.reader.take("read"); }
+    async readBytes() { return await this.reader.take("readBytes"); }
+    async readLine() { return await this.reader.take("readLine"); }
+    async readEvent() { return await this.reader.take("readEvent"); }
+
+    async eachLine(work: function) {
+        let line = await this.readLine();
+        while (line != null) {
+            await work(line);
+            line = await this.readLine();
+        }
+    }
+
+    async eachEvent(work: function) {
+        let event = await this.readEvent();
+        while (event != null) {
+            await work(event);
+            event = await this.readEvent();
+        }
+    }
+
+    async finish() {
+        const reader = sourceOf(this);
+        if (!(reader is Reader)) { return this; }
+        // Everybody who asks gets the same.
+        this.whole = this.whole ?? reader.take("finish");
+
+        return answered(this.status, this.headers, await this.whole);
+    }
+
+    stop() {
+        const reader = sourceOf(this);
+        if (reader is Reader) { reader.leave(); }
+    }
+
+    private get reader() {
+        const reader = sourceOf(this);
+        if (reader is Reader) { return reader; }
+        this.own = this.own ?? readable(this.bytes());
+
+        return this.own;
     }
 
     static file(path: string) {
@@ -211,10 +262,17 @@ class Route {
 // Whatever goes wrong is an answer to those around it.
 async function through(layers, place, request, last) {
     try {
-        if (place == layers.length()) { return responseOf(await last(request)); }
         const next = (changed = request) => through(layers, place + 1, changed, last);
+        const answer = await if (place == layers.length()) {
+            last(request);
+        } else {
+            layers[place](request, next);
+        };
+        const response = responseOf(answer);
+        const source = sourceOf(response);
+        if (source is Source) { await source.prepare(response); }
 
-        return responseOf(await layers[place](request, next));
+        return response;
     } catch (error) {
         return await failed(request, error);
     }
@@ -294,11 +352,57 @@ function Failed({ status, message }) {
 async function serve(number, method, url, options) {
     const request = new Request(method, url, options);
     const response = await through(everywhere, 0, request, routed);
-    send(number, response, response.status, response.headers);
+    const source = sourceOf(response);
+    const { status, headers } = response;
+    if (source == null) { return send(number, response, status, headers); }
+
+    const made = if (source is Reader) { new Relay(source); } else { source; };
+    if (request.method == "HEAD") {
+        made.leave();
+
+        return sendHead(number, status, headers);
+    }
+    const start = (type) => {
+        setType(response, type);
+
+        return new Wire(number, begin(number, status, headers, made.areEvents));
+    };
+    await pour(made, start, async (error) => {
+        const refused = await failed(request, error);
+        send(number, refused, refused.status, refused.headers);
+    });
 }
 
 async function simulate(method: string, url: string, options: map = {}) {
-    return await through(everywhere, 0, new Request(method, url, options), routed);
+    const isWanted = isStream(options);
+    const { stream: _, ...rest } = options;
+    const request = new Request(method, url, rest);
+    const response = await through(everywhere, 0, request, routed);
+    const source = sourceOf(response);
+    if (!(source is Source)) {
+        return if (isWanted) { response; } else { await response.finish(); };
+    }
+
+    const first = new Promise();
+    const begin = (type) => {
+        setType(response, type);
+        const pipe = new Pipe();
+        first.resolve(answered(response.status, response.headers, pipe));
+
+        return pipe;
+    };
+    pour(source, begin, async (error) => first.resolve(await failed(request, error)));
+    const answer = await first;
+
+    return if (isWanted) { answer; } else { await answer.finish(); };
+}
+
+// An answer whose headers say what it is, if anything does.
+function answered(status, headers, body) {
+    const response = new Response(body, { status, headers });
+    if (!headers.has("content-type")) { response.header("content-type", null); }
+
+    return response;
 }
 
 class Server {
@@ -323,15 +427,12 @@ function listen(port: number, options: map = {}) {
 }
 
 async function fetch(url: string, options: map = {}) {
-    const [status, headers, body] = await ask(url, options);
-    const response = new Response(body, { status, headers });
-    // It is for the other side to say what this is.
-    if (!headers.has("content-type")) { response.header("content-type", null); }
+    const [status, headers, body, flow] = await ask(url, options);
 
-    return response;
+    return answered(status, headers, if (flow == null) { body; } else { new Incoming(flow); });
 }
 
 const parts = {
     serve, Route, Request, Response, Upload, HttpError, Server,
-    abort, redirect, listen, fetch, simulate,
+    abort, redirect, listen, fetch, simulate, stream, events, Stream, EventStream,
 };

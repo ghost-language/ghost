@@ -1089,7 +1089,9 @@ classes have every member, and `conformance/cases/serving.cases` the cases.
 |---|---|
 | `Route` | `get`, `post`, `put`, `patch`, `delete`, `options` `(path, answer)`, `group(options, routes)`, `resource(path, controller)`, `files(path, folder)`, `middleware(...functions)`, `error(answer)`, all static |
 | `listen(port[, options])` | Opens a server and answers at once with a `Server`: `host`, `port`, `url`, `stop()`. Options: `host` (`"localhost"`), `maxBody` (16 MiB) |
-| `fetch(url[, options])` | A promise of a `Response`. Options: `method`, `headers`, `query`, `body`, `form`, `timeout`, `follow` |
+| `stream(function[, options])`, `Stream` | A `Response` that a function writes while it is sent: `write()`, `isOpen`, `untilClosed()` |
+| `events(function[, options])`, `EventStream` | The same for events that a server sends: `send()`, `isOpen`, `untilClosed()` |
+| `fetch(url[, options])` | A promise of a `Response`. Options: `method`, `headers`, `query`, `body`, `form`, `timeout`, `follow`, `stream` |
 | `simulate(method, url[, options])` | A promise of what the routes answer, without a network |
 | `Request`, `Response`, `Upload` | What is asked, what is answered, and a file in a form |
 | `abort(status[, message])`, `HttpError` | Ends a request with a status |
@@ -1104,6 +1106,23 @@ classes have every member, and `conformance/cases/serving.cases` the cases.
 - **What a function answers** is a `Response`, or what one is made of: a string is text, `Html` or a list with some
   is a page, `Bytes` are bytes, `null` is nothing with a 204, and all else is JSON. An instance is JSON by its method
   `toJson()`, which `json.encode()` asks for as well.
+- **An answer in pieces** is that of a generator, of `stream()` and of `events()`. A piece is a string, `Html`, a
+  list with some, or `Bytes`, `null` is nothing, and a generator may also give a promise of one. The first says what type
+  it all is, unless a header does. If that is a tag it is a page, in which every string is escaped as in a tag. The first
+  of a generator is worked out before the headers are sent, and so is all that the function of
+  `stream()` does before it writes and that of `events()` before it waits: a fault there is answered as any other. One
+  that comes later is reported, and the connection cut, so that nobody takes the part for the whole.
+- **`write()` and `send()`** are promises that are settled once the piece is on its way: `true`, or `false` if nobody is
+  there any more. The function goes on then, so that nothing is left half done. Only if it writes again, and has never
+  asked for `isOpen` or `untilClosed()`, is it stopped as `promise.stop()` does it (§8.12). A server that stops waits for answers in pieces as for others,
+  but ends those of `events()`. Events have a comment between them every 15 seconds in which nothing else is sent.
+- **`HEAD`** of an answer in pieces has its headers without a length, and does not call the function of `stream()`. A client of
+  HTTP/1.0 gets it without marks between the pieces, and its connection is closed at the end.
+- **With `stream: true`** the `Response` of `fetch()` and `simulate()` is there with its headers. `read()` answers text that
+  has come, `readBytes()` bytes, `readLine()` a line and `readEvent()` an event, a map with `event`, `data` and `id`; each
+  is `null` at the end, and a `System` error if the connection was cut. `finish()` waits for all that nobody has read. Before
+  that `text()`, `json()` and `bytes()` are a `Type` error. No more than 1 MiB is kept that nobody has read: the other side
+  waits then. A `Response` that is whole can be read in the same way. One that a route answers is passed on in pieces.
 - **Middleware** gets the request and `next`, and answers itself or with a promise of `next()`. That of every request
   comes first, then that of the groups from the outside in. A fault is an answer to the middleware around it, so
   `next()` never fails.

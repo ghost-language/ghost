@@ -663,8 +663,11 @@ What was decided on the way, beside SPEC §9.11:
 - **`localhost` unless told otherwise.** Go listened to everybody.
 - **The part in Ghost is in `http.gs`:** routes, middleware and what becomes of a fault. Rust has the network and
   whatever reads bytes. It costs 30 µs for a request in all, and 12 MB for the whole program.
-- **Left for later,** and possible without breaking anything: names for routes, sessions, answers in pieces, web
-  sockets, compression and HTTP/2. The first two belong to the framework (D28).
+- **Answers in pieces** (`stream()`, `events()`, generators, and `stream: true` for `fetch()`) go on when their reader leaves,
+  because the function may be in the middle of something. The first `write()` that reaches nobody is `false`, and the
+  second stops a function that never looks. So a loop that forgets about it ends, and none is stopped by surprise.
+- **Left for later,** and possible without breaking anything: names for routes, sessions, web sockets, compression
+  and HTTP/2. The first two belong to the framework (D28).
 
 **Other programs** are `ghost:process`, which SPEC §9.11 has the rules of. What was decided on the way:
 

@@ -1,0 +1,4 @@
+body { max-width: 30rem; margin: 3rem auto; font: 1.1rem/1.6 system-ui, sans-serif; color: #222; }
+ul { min-height: 10rem; padding: 0; list-style: none; }
+li { padding: 0.4rem 0; border-bottom: 1px solid #eee; }
+input { box-sizing: border-box; width: 100%; padding: 0.6rem; font: inherit; border: 1px solid #bbb; border-radius: 6px; }

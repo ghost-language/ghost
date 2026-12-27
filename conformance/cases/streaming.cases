@@ -1,0 +1,511 @@
+Answers in pieces (SPEC §9.11): generators, `stream()`, `events()`, and reading them as they come.
+`simulate()` has no network; the others go through a real one.
+
+=== a-generator-is-an-answer-in-pieces
+import { Route, simulate } from "ghost:http";
+import { wait } from "ghost:timer";
+function page() {
+	yield null;
+	yield (<h1>Rows</h1>);
+	for (let row in 1..3) { yield (<p>{row}</p>); }
+	yield wait(1);
+	yield "<end>";
+	yield new Bytes([33]);
+}
+async function soon(value) { await wait(1); return value; }
+function late() { yield soon(new Bytes([65])); yield soon("b"); }
+function nothing() { if (false) { yield 1; } }
+Route.get("/page", page);
+Route.get("/late", () => late());
+Route.get("/nothing", nothing);
+for (let path in ["/page", "/late", "/nothing"]) {
+	const response = await simulate("GET", path);
+	console.log(response.status, response.headers, response.text());
+}
+--- out
+200 {"content-type": "text/html; charset=utf-8"} <h1>Rows</h1><p>1</p><p>2</p><p>3</p>&lt;end&gt;!
+200 {"content-type": "application/octet-stream"} Ab
+200 {} 
+
+=== text-in-a-page-is-only-text
+import { Route, simulate, stream } from "ghost:http";
+const name = "<script>";
+function page() {
+	yield (<p>Hello</p>);
+	yield name;
+	yield (<><b>{name}</b>{name}</>);
+}
+Route.get("/page", page);
+Route.get("/stream", () => stream(async (out) => {
+	await out.write(<p>Hello</p>);
+	await out.write(name);
+}));
+// Whoever says that this is a page means the text as it is.
+Route.get("/own", () => stream(async (out) => { await out.write("<p>"); }, { headers: { "Content-Type": "text/html" } }));
+Route.get("/text", () => stream(async (out) => { await out.write(name); await out.write(<b>1</b>); }));
+for (let path in ["/page", "/stream", "/own", "/text"]) {
+	const response = await simulate("GET", path);
+	console.log(response.header("content-type"), response.text());
+}
+--- out
+text/html; charset=utf-8 <p>Hello</p>&lt;script&gt;<b>&lt;script&gt;</b>
+&lt;script&gt;
+text/html; charset=utf-8 <p>Hello</p>&lt;script&gt;
+text/html <p>
+text/plain; charset=utf-8 <script><b>1</b>
+
+=== a-generator-gives-only-pieces
+import { Route, simulate } from "ghost:http";
+function numbers() {
+	yield "one";
+	yield 2;
+}
+Route.get("/", numbers);
+Route.error((request, error) => error.message);
+console.log((await simulate("GET", "/")).text());
+--- out
+a number can't be a piece of an answer
+--- err
+type error: a number can't be a piece of an answer
+ --> main.gs:4:2
+  |
+4 |     yield 2;
+  |     ^^^^^
+  |
+  = help: yield text, a tag, `Bytes`, or a promise of one of them
+--- exit 0
+
+=== a-function-writes-an-answer
+import { Route, simulate, stream } from "ghost:http";
+import { wait } from "ghost:timer";
+Route.get("/", () => stream(async (out) => {
+	console.log(out.isOpen, await out.write("a"), await out.write(<b>c</b>), await out.write(null));
+	await wait(1);
+	await out.write(new Bytes([68]));
+}, { status: 201, headers: { "Content-Type": "text/x-letters" } }));
+Route.get("/quick", () => stream((out) => { out.write("not "); out.write("awaited"); }));
+Route.get("/silent", () => stream(() => {}));
+for (let path in ["/", "/quick", "/silent"]) {
+	const response = await simulate("GET", path);
+	console.log(response.status, response.headers, response.text());
+}
+--- out
+true true true true
+201 {"content-type": "text/x-letters"} a<b>c</b>D
+200 {"content-type": "text/plain; charset=utf-8"} not awaited
+200 {} 
+
+=== what-can-be-written
+import { Route, simulate, stream } from "ghost:http";
+Route.get("/", () => stream(async (out) => {
+	await out.write({ a: 1 });
+}));
+console.log((await simulate("GET", "/")).status);
+--- out
+500
+--- err
+argument error: `out.write()` expects argument 1 to be text, a tag or bytes, got a map
+ --> main.gs:3:2
+  |
+3 |     await out.write({ a: 1 });
+  |     ^^^^^
+  |
+  = in Stream.write(), awaited at main.gs:3:2
+  = in an anonymous function
+--- exit 0
+
+=== events-are-sent
+import { Route, events, simulate } from "ghost:http";
+Route.get("/", () => events(async (out) => {
+	await out.send("one\ntwo\r\nthree");
+	await out.send({ a: [1, null] }, { event: "map", id: 7, retry: 500 });
+	await out.send(null, { id: "x" });
+}));
+const response = await simulate("GET", "/");
+console.log(response.headers);
+console.log(response.text());
+const again = await simulate("GET", "/", { stream: true });
+await again.eachEvent((event) => console.log(event));
+console.log(await again.readEvent());
+--- out
+{"content-type": "text/event-stream", "cache-control": "no-cache", "x-accel-buffering": "no"}
+data: one
+data: two
+data: three
+
+event: map
+id: 7
+retry: 500
+data: {"a":[1,null]}
+
+id: x
+data: null
+
+
+{event: "message", data: "one\ntwo\nthree", id: null}
+{event: "map", data: "{\"a\":[1,null]}", id: "7"}
+{event: "message", data: "null", id: "x"}
+null
+
+=== options-of-an-event
+import { Route, events, simulate } from "ghost:http";
+Route.error((request, error) => error.message);
+let options = null;
+Route.get("/", () => events(async (out) => {
+	try { await out.send("", options); } catch (error) { console.log(error.message); }
+}));
+for (let wrong in [{ id: "a\nb" }, { event: 1.5 }, { retry: -1 }, { retry: "soon" }, { name: "x" }]) {
+	options = wrong;
+	await simulate("GET", "/");
+}
+--- out
+`out.send()` expects `id` to be text on one line, got "a\nb"
+`out.send()` expects `event` to be text on one line, got 1.5
+`out.send()` expects `retry` to be a whole number of milliseconds, 0 or more, got -1
+`out.send()` expects `retry` to be a whole number of milliseconds, 0 or more, got "soon"
+`out.send()` has no option `name`
+
+=== before-the-first-piece-a-fault-is-an-answer
+import { Route, abort, events, simulate, stream } from "ghost:http";
+function broken() { abort(410, "generator"); yield 1; }
+Route.get("/generator", broken);
+Route.get("/stream", () => stream(async (out) => { abort(404, "stream"); }));
+Route.get("/events", () => events(async (out) => { abort(403, "events"); }));
+Route.error((request, error) => `sorry: ${error.message}`);
+for (let path in ["/generator", "/stream", "/events"]) {
+	const response = await simulate("GET", path);
+	console.log(response.status, response.text());
+}
+--- out
+410 sorry: generator
+404 sorry: stream
+403 sorry: events
+
+=== a-fault-in-the-middle-cuts-it
+import { Route, listen, fetch, simulate, stream } from "ghost:http";
+Route.get("/", () => stream(async (out) => {
+	await out.write("some");
+	throw new Error("broken");
+}));
+const server = listen(0);
+for (let ask in [simulate, (method, path, options = {}) => fetch(server.url + path, options)]) {
+	const response = await ask("GET", "/", { stream: true });
+	console.log(response.status);
+	try {
+		await response.finish();
+	} catch (error) {
+		console.log(error.kind, error.message);
+	}
+}
+await server.stop();
+--- out
+200
+system error `response.finish()` could not go on: what makes the answer has failed
+200
+system error `response.finish()` could not go on: it hung up in the middle
+--- err
+error: broken
+ --> main.gs:4:2
+  |
+4 |     throw new Error("broken");
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in an anonymous function
+error: broken
+ --> main.gs:4:2
+  |
+4 |     throw new Error("broken");
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in an anonymous function
+--- exit 0
+
+=== reading-in-pieces
+import { Route, listen, fetch, simulate, stream } from "ghost:http";
+Route.get("/", () => stream(async (out) => {
+	await out.write("one\r\ntw");
+	await out.write("o\n\nfour\nfi");
+	await out.write("ve");
+}));
+const server = listen(0);
+for (let ask in [simulate, (method, path, options = {}) => fetch(server.url + path, options)]) {
+	let response = await ask("GET", "/", { stream: true });
+	console.log(await response.readLine(), await response.readLine());
+	const rest = await response.finish();
+	console.log(rest.status, rest.bytes(), response.header("content-type") == rest.header("content-type"));
+	console.log(await response.read(), await response.readLine());
+	response = await ask("GET", "/", { stream: true });
+	await response.eachLine((line) => console.log(line));
+	response = await ask("GET", "/", { stream: true });
+	let text = "";
+	let piece = await response.read();
+	while (piece != null) { text += piece; piece = await response.read(); }
+	console.log(text);
+	console.log((await ask("GET", "/")).text() == text);
+}
+await server.stop();
+--- out
+one two
+200 Bytes [0a 66 6f 75 72 0a 66 69 76 65] true
+null null
+one
+two
+
+four
+five
+one
+two
+
+four
+five
+true
+one two
+200 Bytes [0a 66 6f 75 72 0a 66 69 76 65] true
+null null
+one
+two
+
+four
+five
+one
+two
+
+four
+five
+true
+
+=== characters-are-whole
+import { Route, simulate, stream } from "ghost:http";
+Route.get("/", () => stream(async (out) => {
+	for (let byte in "aé€😀".toBytes()) { await out.write(new Bytes([byte])); }
+}));
+const response = await simulate("GET", "/", { stream: true });
+let piece = await response.read();
+while (piece != null) { console.log(piece); piece = await response.read(); }
+--- out
+a
+é
+€
+😀
+
+=== a-whole-answer-can-be-read-in-pieces
+import { Response } from "ghost:http";
+const response = new Response("one\ntwo");
+console.log(await response.readLine(), await response.read(), await response.read(), response.text());
+console.log(await response.finish() == response);
+response.stop();
+--- out
+one two null one
+two
+true
+
+=== text-of-an-answer-in-pieces
+import { Route, simulate, stream } from "ghost:http";
+Route.get("/", () => stream(async (out) => { await out.write("x"); }));
+const response = await simulate("GET", "/", { stream: true });
+console.log(response.text());
+--- err
+type error: `text()` needs the whole answer, which comes in pieces
+ --> main.gs:4:22
+  |
+4 | console.log(response.text());
+  |                      ^^^^
+  |
+  = help: wait for the rest first: `const whole = await response.finish();`
+
+=== text-of-an-answer-that-is-not-sent-yet
+import { stream } from "ghost:http";
+console.log(stream(() => {}).text());
+--- err
+type error: `text()` can't read an answer that is made while it is sent
+ --> main.gs:2:30
+  |
+2 | console.log(stream(() => {}).text());
+  |                              ^^^^
+
+=== finishing-twice
+import { Route, simulate, stream } from "ghost:http";
+Route.get("/", () => stream(async (out) => { await out.write("x"); }));
+const response = await simulate("GET", "/", { stream: true });
+const [one, two] = await Promise.all([response.finish(), response.finish()]);
+console.log(one.text(), two.text());
+--- out
+x x
+
+=== a-function-is-stopped-when-nobody-reads
+import { Route, events, fetch, listen, simulate, stream } from "ghost:http";
+import { wait } from "ghost:timer";
+let count = 0;
+Route.get("/", () => events(async (out) => {
+	while (true) {
+		count += 1;
+		await out.send(count);
+		await wait(1);
+	}
+}));
+const server = listen(0);
+for (let ask in [simulate, (method, path, options = {}) => fetch(server.url + path, options)]) {
+	const response = await ask("GET", "/", { stream: true });
+	console.log((await response.readEvent()).event);
+	response.stop();
+	console.log(await response.readEvent());
+	// The server looks a few times a second.
+	let last = -1;
+	while (last != count) { last = count; await wait(600); }
+	console.log("stopped");
+}
+await server.stop();
+--- out
+message
+null
+stopped
+message
+null
+stopped
+
+=== a-function-that-looks-is-not-stopped
+import { Route, events, simulate } from "ghost:http";
+import { wait } from "ghost:timer";
+let listener = null;
+let isDone = new Promise();
+Route.get("/", () => events(async (out) => {
+	listener = out;
+	await out.send("hello");
+	while (out.isOpen) { await wait(20); }
+	console.log("cleaned up");
+	isDone.resolve(true);
+}));
+const response = await simulate("GET", "/", { stream: true });
+await response.readEvent();
+response.stop();
+// Whoever else sends to it learns the same.
+for (let _ in 1..3) { console.log(await listener.send("news")); }
+await isDone;
+console.log(listener.isOpen, await listener.send("news"));
+--- out
+cleaned up
+false
+false
+false
+false false
+
+=== cleaning-up-once-nobody-reads
+import { Route, events, fetch, listen, simulate } from "ghost:http";
+let closed = new Promise();
+Route.get("/", () => events(async (out) => {
+	await out.send("hello");
+	await out.untilClosed();
+	console.log("closed", out.isOpen, await out.send("late"));
+	closed.resolve(true);
+}));
+const server = listen(0);
+for (let ask in [simulate, (method, path, options = {}) => fetch(server.url + path, options)]) {
+	const response = await ask("GET", "/", { stream: true });
+	console.log((await response.readEvent()).data);
+	response.stop();
+	await closed;
+	closed = new Promise();
+}
+await server.stop();
+--- out
+hello
+closed false false
+hello
+closed false false
+
+=== a-server-that-stops-ends-events
+import { Route, events, fetch, listen, stream } from "ghost:http";
+import { wait } from "ghost:timer";
+Route.get("/events", () => events(async (out) => {
+	await out.send("hello");
+	await out.untilClosed();
+}));
+Route.get("/stream", () => stream(async (out) => {
+	await out.write("first ");
+	await wait(100);
+	await out.write("last");
+}));
+const server = listen(0);
+const news = await fetch(server.url + "/events", { stream: true });
+const text = await fetch(server.url + "/stream", { stream: true });
+console.log((await news.readEvent()).data);
+const rest = text.finish();
+await server.stop();
+console.log((await rest).text());
+try { await news.readEvent(); } catch (error) { console.log(error.message); }
+--- out
+hello
+first last
+`response.readEvent()` could not go on: it hung up in the middle
+
+=== a-reader-that-is-slow-holds-the-writer-back
+import { Route, fetch, listen, simulate, stream } from "ghost:http";
+import { wait } from "ghost:timer";
+let written = 0;
+Route.get("/", () => stream(async (out) => {
+	while (await out.write("x".repeat(1_000_000))) { written += 1; }
+}));
+const server = listen(0);
+for (let ask in [simulate, (method, path, options = {}) => fetch(server.url + path, options)]) {
+	written = 0;
+	const response = await ask("GET", "/", { stream: true });
+	console.log((await response.read()).length() > 0);
+	await wait(300);
+	console.log(written < 100);
+	response.stop();
+}
+await server.stop();
+--- out
+true
+true
+true
+true
+
+=== passing-an-answer-on
+import { Route, fetch, listen, simulate, stream } from "ghost:http";
+Route.get("/source", () => stream(async (out) => {
+	await out.write("one ");
+	await out.write("two");
+}, { headers: { "X-From": "source" } }));
+const server = listen(0);
+Route.get("/relay", () => fetch(server.url + "/source", { stream: true }));
+const response = await fetch(server.url + "/relay");
+console.log(response.text(), response.header("x-from"));
+console.log((await simulate("GET", "/relay")).text());
+await server.stop();
+--- out
+one two source
+one two
+
+=== middleware-and-pieces
+import { Route, simulate, stream } from "ghost:http";
+Route.middleware(async (request, next) => {
+	const response = await next();
+
+	return response.header("X-Seen", "yes").cookie("a", "b");
+});
+Route.get("/", () => stream(async (out) => { await out.write("x"); }));
+const response = await simulate("GET", "/");
+console.log(response.text(), response.headers);
+--- out
+x {"x-seen": "yes", "set-cookie": ["a=b; Path=/; HttpOnly; SameSite=Lax"], "content-type": "text/plain; charset=utf-8"}
+
+=== what-goes-over-the-network
+import { Route, listen, stream } from "ghost:http";
+Route.get("/", () => stream(async (out) => {
+	await out.write("0123456789abcdef");
+	await out.write("");
+	await out.write("end");
+}));
+listen({{port}});
+--- request GET /
+--- request HEAD /
+--- out
+GET / -> 200
+10
+0123456789abcdef
+3
+end
+0
+
+HEAD / -> 200

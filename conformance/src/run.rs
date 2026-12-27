@@ -183,6 +183,8 @@ fn ask(server: &mut Child, port: &str, request: &str, patience: Duration) -> io:
     stream.read_to_end(&mut answer)?;
     let answer = String::from_utf8_lossy(&answer);
     let (head, body) = answer.split_once("\r\n\r\n").unwrap_or((&answer, ""));
+    // Those around the pieces of an answer, which a file with cases can't have.
+    let body = body.replace("\r\n", "\n");
     let status = head.split_whitespace().nth(1).unwrap_or("no status");
     let end = if body.is_empty() || body.ends_with('\n') { "" } else { "\n" };
     Ok(format!("{method} {path} -> {status}\n{body}{end}"))
