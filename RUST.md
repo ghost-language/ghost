@@ -1,14 +1,18 @@
 # Moving Ghost from Go to Rust
 
-The plan for replacing the Go implementation with a Rust one: what has to
-carry over, what must not, the order to do it in, and the decisions that have
-to be made first.
+How the Go implementation was replaced with a Rust one: the plan, the decisions
+behind it, and what came of them.
+
+**It is done.** Ghost 1.0 is the Rust implementation, and Go is only in the history of
+this repository, last under the tag `v1.0.0-beta.3`. This file stays for its reasons: other files
+name its decisions (D1 and on) and the entries of its bug ledger (§4), each of which has a case in
+`conformance/`. It speaks of the time it was written in. What Ghost does now is in
+[`SPEC.md`](SPEC.md).
 
 Reviewed against `32e1296` (`1.0.0-beta.3`), the documentation at
 ghostlang.org, and Lumen at `30d3d31`. Every entry in §4 marked **run** was
 reproduced against a binary built from that commit; entries marked **read**
-come from the source and have not been reproduced. Nothing here changes the
-Go implementation.
+come from the source and have not been reproduced.
 
 **Contents:** [1 Summary](#1-summary) · [2 Decisions](#2-decisions) ·
 [3 What parity means](#3-what-parity-means) · [4 Bug ledger](#4-bug-ledger-do-not-carry-over) ·
@@ -52,7 +56,7 @@ and §6 are chosen for frame time over simplicity.
 
 | # | Question | Decision |
 |---|---|---|
-| **D1** | **What happens to Go hosts?** SPEC §1 defines Ghost as "the scripting layer inside a larger Go program". | The Rust crate becomes the embedding API, and Lumen is ported to Rust on top of it. The Go module stays on a maintenance branch until Lumen has moved. No C ABI unless another Go host needs one. |
+| **D1** | **What happens to Go hosts?** SPEC §1 defines Ghost as "the scripting layer inside a larger Go program". | The Rust crate becomes the embedding API, and Lumen is ported to Rust on top of it. The Go module leaves with 1.0, since Lumen has moved. No C ABI unless another Go host needs one. |
 | **D1a** | **Could Lumen be built into Ghost instead?** | No. It stays its own program in its own repository, depending on the `ghost-lang` crate. See *Lumen* in §6. |
 | **D2** | **Is 1.0 the Go release or the Rust one?** | Rust. Fixes such as L1 and L3 change what programs mean, so they belong before the stability promise. Go stays at `1.0.0-beta.x` and takes no fixes except security ones. |
 | **D3** | **Correct operator precedence?** `a and b ? x : y` parses as `a and (b ? x : y)`, `%` binds tighter than `*`, and nested ternaries are syntax errors. All are documented, so programs may rely on them. | Yes to all: ternary below `or`, `%` level with `*` and `/`, ternary nests to the right, assignment lowest. |
@@ -1594,7 +1598,7 @@ Each phase ends on a check that either passes or does not.
 | **5. Embedding** *(done, but for trying a sound card and a gamepad)* | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** *(after 1.0, D26)* | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
 | **7. Lumen** *(everything that the Go build has; not tilemaps, particles and collision, which are new)* | The rest of the engine, in its own repository: audio, fonts, tilemaps, particles, collision, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |
-| **8. Hardening** | Differential fuzzing, long-running leak tests, performance. Run Chisel's and Studio's suites. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. Every benchmark meets its target, inside Lumen as well as alone. |
+| **8. Hardening** *(done)* | Differential fuzzing, long-running leak tests, performance. Run Chisel's and Studio's suites. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. Every benchmark meets its target, inside Lumen as well as alone. |
 | **9. Cutover** | See below. | `1.0.0` is tagged from Rust. |
 
 Lumen comes before cutover on purpose: `1.0.0` freezes the host API, and the
@@ -1606,21 +1610,20 @@ represented.
 
 ### Cutover
 
-1. Move Go to a `go` branch and tag its last beta. Existing `go get` versions
+1. *(done)* Take Go out of the repository. Existing `go get` versions
    keep resolving, because they come from tags.
-2. Merge the Rust workspace to `1.0`. Rewrite `CLAUDE.md`, `Makefile`,
-   `README.md` and the sections of `SPEC.md` named in §5.
-3. Replace the workflows with `cargo fmt --check`, `clippy -D warnings`, tests
+2. *(done)* Rewrite `CLAUDE.md`, `Makefile`,
+   `README.md` and `SPEC.md`, which leaves its lists of things to do behind.
+3. *(done)* Replace the workflows with `cargo fmt --check`, `clippy -D warnings`, tests
    on three platforms, and the conformance suite.
-4. Release with the **same archive names and `checksums.txt`**, so that
+4. *(built)* Release with the **same archive names and `checksums.txt`**, so that
    `install.sh` works unchanged. Its archives for Linux have to run on any
    distribution, as Go's do, so build them against musl. Release Lumen's port
    alongside it, with an `install.sh` of the same kind and nothing else: no Homebrew
-   cask and no crate. Keep the check that the tag matches the version. *(Pre-releases
-   from `1.0.0-beta.4` on are Rust, and only for macOS.)*
-5. Publish `ghost-lang`. Swap `go install` for `cargo install` on the site.
-6. Publish release notes built from the *Breaks* column of §4, with a before
-   and after for each.
+   cask and no crate. Keep the check that the tag matches the version.
+5. Publish `ghost-lang`, which until then programs take from this repository. It reads the pages of `docs/`, which
+   a crate has to bring along. Swap `go install` for `cargo install` on the site.
+6. *(done)* Say what changes for older programs, from the *Breaks* column of §4: `docs/upgrading.md`.
 
 ### Risks
 

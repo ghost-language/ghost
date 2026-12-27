@@ -19,7 +19,7 @@ null 3 Promise (done) true
 
 === something-later
 import "ghost:timer";
-timer.after(8, () => console.log("last"));
+timer.after(100, () => console.log("last"));
 timer.after(1, () => console.log("first"));
 timer.after(100000, () => console.log("never")).stop();
 console.log(await timer.after(0.5, () => "an answer"), await timer.after(0, async () => { await timer.wait(1); return 2; }));

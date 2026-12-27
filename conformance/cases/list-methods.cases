@@ -174,13 +174,19 @@ argument error: `list.reduce()` needs an initial value to reduce an empty list
 === list-transformation-errors-3
 [3, [1]].sort();
 --- err
-argument error: `list.sort()` needs a comparator to sort anything but a list of only numbers or only strings
+argument error: `list.sort()` needs a comparator to sort anything but a list of only numbers, only strings or only dates
  --> main.gs:1:10
   |
 1 | [3, [1]].sort();
   |          ^^^^
   |
   = help: pass a function that takes two elements and returns a negative, zero, or positive number
+
+=== dates-sort-by-themselves
+import { of } from "ghost:date";
+console.log([of(2024, 3, 1), of(2023, 12, 31), of(2024, 1, 5)].sort());
+--- out
+[2023-12-31T00:00:00Z, 2024-01-05T00:00:00Z, 2024-03-01T00:00:00Z]
 
 === list-transformation-errors-4
 [1, 2].slice(5);

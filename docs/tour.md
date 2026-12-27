@@ -315,4 +315,5 @@ console.log([...countdown(3)]); // [3, 2, 1]
 
 ## A program from before 1.0
 
-It has neither `let` nor `;`. `ghost convert` followed by its folder adds them.
+It has neither `let` nor `;`. `ghost convert` followed by its folder adds them, and
+[Coming from before 1.0](upgrading.md) has the rest.

@@ -511,9 +511,9 @@ fn sort(machine: &mut Machine, list: Gc<List>, args: Args) -> Outcome {
     }
     let items = items.snapshot();
     let all = |kind: &str| items.iter().all(|item| item.type_name() == kind);
-    if items.len() > 1 && !all("number") && !all("string") {
+    if items.len() > 1 && !["number", "string", "date"].into_iter().any(all) {
         let message = "`list.sort()` needs a comparator to sort anything but a list of only \
-                       numbers or only strings";
+                       numbers, only strings or only dates";
         let help = "pass a function that takes two elements and returns a negative, zero, or \
                     positive number";
         return Err(Box::new(Fault::new(Kind::Argument, message).with_help(help)));
@@ -532,7 +532,7 @@ pub(super) fn sort_numbers(numbers: Vec<Value>, is_descending: bool) -> Vec<Valu
     merge_sort(numbers, is_less).unwrap_or_default()
 }
 
-/// The order of two numbers or two strings, with `NaN` after everything.
+/// The order of two numbers, strings or dates, with `NaN` after everything.
 fn natural_order(a: Value, b: Value) -> Ordering {
     match ops::order(crate::tree::BinaryOp::Less, a, b) {
         Ok(Some(order)) => order,

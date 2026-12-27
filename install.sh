@@ -7,7 +7,7 @@
 # checksums and puts `ghost` in ~/.ghost/bin. Running it again updates Ghost.
 # Another version can be asked for, and another folder:
 #
-#   curl -fsSL … | GHOST_VERSION=1.0.0-beta.3 GHOST_HOME=/opt/ghost sh
+#   curl -fsSL … | GHOST_VERSION=1.0.0 GHOST_HOME=/opt/ghost sh
 #
 # To uninstall, delete the folder.
 set -eu

@@ -570,7 +570,7 @@ let [open, most] = [0, 0];
 Route.get("/", async () => {
 	open++;
 	most = if (open > most) { open; } else { most; };
-	await timer.wait(50);
+	await timer.wait(300);
 	open--;
 	return most;
 });
@@ -590,10 +590,11 @@ over
 === a-server-is-stopped-by-its-program
 import { Route, fetch, listen } from "ghost:http";
 import "ghost:timer";
-Route.get("/slow", async () => { await timer.wait(40); return "whole"; });
+let asked = false;
+Route.get("/slow", async () => { asked = true; await timer.wait(40); return "whole"; });
 const server = listen(0);
 const answer = fetch(server.url + "/slow");
-await timer.wait(20);
+while (!asked) { await timer.wait(1); }
 await server.stop();
 console.log((await answer).text());
 await server.stop();
