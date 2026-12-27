@@ -518,8 +518,24 @@ fn sort(machine: &mut Machine, list: Gc<List>, args: Args) -> Outcome {
                     positive number";
         return Err(Box::new(Fault::new(Kind::Argument, message).with_help(help)));
     }
-    let sorted = merge_sort(items, |a, b| Ok(natural_order(a, b) == Ordering::Less))?;
-    Ok(machine.heap.list(sorted))
+    Ok(machine.heap.list(sort_naturally(items)?))
+}
+
+/// Sorts numbers, strings or dates.
+fn sort_naturally(mut items: Vec<Value>) -> Outcome<Vec<Value>> {
+    if items.iter().all(|item| matches!(item, Value::Integer(_))) {
+        // Nobody can tell two equal ones apart.
+        items.sort_unstable_by_key(
+            |item| if let Value::Integer(number) = item { *number } else { 0 },
+        );
+        return Ok(items);
+    }
+    if items.iter().all(|item| matches!(item, Value::String(_))) {
+        items.sort_by(|a, b| natural_order(*a, *b));
+        return Ok(items);
+    }
+    // Between whole numbers and others the order has gaps, which `sort_by` can't have.
+    merge_sort(items, |a, b| Ok(natural_order(a, b) == Ordering::Less))
 }
 
 /// Sorts numbers either way, with `NaN` last and equal ones in the order they

@@ -335,7 +335,7 @@ impl Machine {
             }
             other => return Err(not_a_class(other)),
         };
-        let instance = Value::Instance(self.heap.add(Instance::new(class)));
+        let instance = Value::Instance(self.heap.instance(class));
         self.set(to, instance);
         self.set(first, instance);
 

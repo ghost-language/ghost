@@ -199,7 +199,7 @@ impl Machine {
             return Value::Instance(instance);
         }
         let class = self.error.expect("it was made at the start");
-        let instance = self.heap.add(Instance::new(class));
+        let instance = self.heap.instance(class);
         self.keep(&instance, *fault, Value::Null);
         Value::Instance(instance)
     }

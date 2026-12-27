@@ -158,6 +158,12 @@ impl<T> Table<T> {
         self.0.get(name.index()).copied().flatten()
     }
 
+    /// The same, for as long as the interpreter is there.
+    #[allow(dead_code)]
+    pub fn find(&self, name: Symbol) -> Option<&Method<T>> {
+        self.0.get(name.index())?.as_ref()
+    }
+
     /// What the methods are called, without their type and brackets.
     pub fn names(&self) -> impl Iterator<Item = &'static str> {
         let methods = self.0.iter().flatten();
@@ -231,9 +237,12 @@ pub(crate) fn to_string(machine: &mut Machine, value: Value, args: Args) -> Outc
         let name = format!("{}.toString()", value.type_name());
         arguments::check_count(&name, Arity(0, 0), args.count)?;
     }
-    let mut text = String::new();
+    let mut text = std::mem::take(&mut machine.scratch);
+    text.clear();
     machine.write(args, &mut text, value)?;
-    machine.text(text)
+    let made = machine.copied(&text);
+    machine.keep_scratch(text);
+    made
 }
 
 /// The scheme of the library itself, as in `ghost:math`.

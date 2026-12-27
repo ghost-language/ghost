@@ -82,7 +82,7 @@ and §6 are chosen for frame time over simplicity.
 | **D23** | **Macros?** | No. Functions, classes and types cover what they would be for, and a program that rewrites itself is harder to read. |
 | **D24** | **Is Ghost typed?** | As PHP is: a type can be written for a parameter, a field and what a function gives back, and holds while the program runs. Code without types works as it does now. See *Types* in §6. |
 | **D25** | **Is markup part of the language?** Layouts are calls inside calls, with their options at the end. | Yes, as tags like those of JSX: each is a call of a function with one map. State stays in objects, so nothing like hooks comes with it. Tried on real programs, and kept. `row()`, `column()`, `box()` and `overlay()` made way for it. See *Tags* in §6. |
-| **D26** | **What has to wait until after 1.0?** | What only adds something and stands on nothing that 1.0 freezes: `socket`, `crypto`, `database`, `archive` and `log`, and machine code. Before it come `http` with `fetch` and `html`, `process`, the style of `ghost fmt` (D27), the flags of command-line programs, Lumen and hardening. Machine code comes first after all if Lumen's games turn out to need it. |
+| **D26** | **What has to wait until after 1.0?** | What only adds something and stands on nothing that 1.0 freezes: `socket`, `crypto`, `database`, `archive` and `log`. Before it come `http` with `fetch` and `html`, `process`, the style of `ghost fmt` (D27), the flags of command-line programs, Lumen and hardening. Machine code came first after all, because Node was several times faster at what games do. |
 | **D27** | **What style does `ghost fmt` write?** *(built)* | Laravel's, with an eye for how code looks: imports go by the length of their line, and functions, classes and `return` have an empty line around them. It came before 1.0, because a new style rewrites every file there is. Importing a file runs it, so files are only sorted if all they do is declare something. `ghost check` tells of what is never used. |
 | **D28** | **Is there a web framework?** | Yes, after Laravel and written in Ghost, as a program of its own next to `ghost`, as Lumen is. It comes after 1.0, because it needs `database` and `crypto`. `ghost:http` stays the small part that it stands on: routes, requests, answers, files and `fetch`. |
 | **D29** | **Are there packages?** | From `1.1` on, before `database`, `crypto` and the framework, which is to be the first of them. They are imported as `"@vendor/package"`, a name that 1.0 keeps free. `ghost install vendor/package` takes one from GitHub, by its tags: nobody has to run a registry. `ghost.toml` says what a program wants, and `ghost.lock` which commit it got and its checksum. A program can give shorter names in its `ghost.toml`, where an alias stands for how a path begins: with `"@tween" = "@kaidesu/tween"` it imports `"@tween"`, and with `"@k" = "@kaidesu"` it imports `"@k/tween"`. They hold in that program only, not in the packages it uses, and reports and `ghost.lock` have the full name. Packages lie in a folder of the program that isn't hidden, since Lumen packs that folder into a game. There is one version of each in a program, or `is` would not know its own classes. Installing runs no code, and a package has only Ghost in it. One that needs a host, such as Lumen, says so. Finding them belongs to `ghost-lang`, so that every host has them. |
@@ -1234,14 +1234,75 @@ steps came one right after another until the round was over. In `scene` that was
 
 ### Machine code
 
-The bytecode machine runs everything. A second step turns functions that run
-often into machine code. It is an optional part of `ghost-lang`, so a host can
-leave it out.
+The bytecode machine runs everything first. What runs often is turned into machine code while
+the program goes on. That is the feature `machine-code` of `ghost-lang`, which is on unless a host
+leaves it out, and it only exists where there is a processor for it: `x86_64` and `aarch64`.
+Everywhere else, and on phones and consoles that forbid generated code, the bytecode machine runs
+all of it, with the same answers.
 
-It was tried on the Phase 0 prototype with Cranelift 0.125. *Plain* means each
-instruction becomes the machine code for it, with nothing assumed about types.
-*Learned* means the types seen so far are assumed and checked. Time in the
-function alone:
+The plan was to begin with *plain* code, which assumes nothing about types, and to go on to
+*learned* code only if games needed it. It went to learned code at once, because the prototype
+had shown where the time goes: plain code still asks each value what it is, so a loop over numbers
+stays several times slower than in Node. What was feared about learned code is that its assumptions
+can fail. So one rule holds all of it together:
+
+> **Machine code never decides anything the interpreter wouldn't.** Where something is not as it
+> was when it was watched, it puts all it knows back into the registers of the call, and the
+> interpreter goes on with that very instruction.
+
+A report, a fault that is caught, and a class that is seen for the first time all take that way.
+There is no second place that knows what `+` means or how a mistake is worded.
+
+How it goes (`machine/code.rs` and the folder beside it):
+
+1. **Counting.** Each chunk counts its calls and the rounds of its loops. After 1200 it is looked
+   into.
+2. **Watching** (`seen.rs`). For 24 more rounds the interpreter notes which kinds of value each
+   instruction gives, and which classes and functions it meets.
+3. **Planning** (`make.rs`, `make/steps.rs`). The function, or one of its loops, is gone through
+   from there. For each register it is known at each point what can be in it, and whether it is in
+   memory or in a register of the processor. Numbers in a loop never touch memory. What is only
+   assumed is checked once, where it comes from.
+4. **Compiling** (`worker.rs`) is done by Cranelift, on a thread of its own, because it takes
+   milliseconds for a long function and a game would stand still. The program goes on in the
+   interpreter and changes over once the code is there.
+5. **Giving up.** Code that has to leave to the interpreter more than a few times is made again with
+   what was learned. After the seventh time it is left as it is.
+
+What keeps it right:
+
+- **A value that could be collected is written to its register** before anything that collects.
+  Collection only happens between instructions, so what allocates needn't care.
+- **What a class, a function or a constant was when the code was made is held** for as long as the
+  code is there, so an address in it can't become another object's.
+- **`Interpreter::reload` makes chunks forget their code** together with their inline caches.
+- **Calls between machine code use the machine's own stack**, up to 320 KB of it. Deeper ones go on in
+  the interpreter, so a program may call itself exactly as deep as before.
+- **If the system refuses to run it**, as a Mac may do with a signed program, it is turned off.
+
+`GHOST_MACHINE_CODE=off` runs a program without, and `eager` makes code of everything the first time
+that it runs, which finds the most mistakes. `make suite-all` runs the suite in all three ways.
+In a build with debug assertions, `GHOST_TELL_WHY=1` tells what is compiled and `GHOST_SHOW_CODE=1`
+shows it.
+
+*A time table is below, under* Compared with others.
+
+Things that were done along the way, and help with or without machine code:
+
+- **Objects come out of a pool** (`heap/pool.rs`): lists of free pieces, one for each size, instead of
+  the system's `malloc`. The fields of an instance are behind it in the same piece.
+- **Callbacks** such as the ones of `map` and `sort` are called without setting up the machine
+  each time.
+- **Strings are hashed by eight bytes at a time**, with a key that each process chooses, so nobody can
+  prepare names that all meet in one place of a map.
+- **`sort()` without a function** looks once whether all are numbers or all strings.
+- **`json.decode()`** guesses that an object has the same names as the last one, which is nearly
+  always right in a list of records.
+
+Worth trying later, and not promised: compiling a game's functions ahead of time in
+`lumen package`, which would also reach platforms that forbid generating code at run time.
+
+What was tried on the Phase 0 prototype, before any of this, with the time in the function alone:
 
 | Program | Bytecode | Plain | Learned |
 |---|---|---|---|
@@ -1249,45 +1310,48 @@ function alone:
 | Tile grid | 6.6 ms | 2.1 ms | 1.4 ms |
 | Entities | 6.5 ms | 2.1 to 2.5 ms | 1.1 to 1.5 ms |
 
-Compiling took 0.2 to 0.9 ms for each function and made the program 4.3 MB
-bigger. For comparison, whole processes on the same machine, best of seven, in
-milliseconds:
+### Compared with others
 
-| Program | Go | Prototype | Lua 5.4 | LuaJIT, interpreting | LuaJIT |
-|---|---|---|---|---|---|
-| `allocation` | 607 | 22.9 | 57.8 | 31.6 | 1.9 |
-| `calls` | 1672 | 51.3 | 42.4 | 34.7 | 8.0 |
-| `collisions` | 345 | 18.2 | 11.9 | 8.9 | 2.2 |
-| `entities` | 229 | 18.3 | 17.3 | 12.0 | 2.9 |
-| `grid` | 263 | 14.6 | 9.1 | 6.9 | 2.9 |
-| `native` | 600 | 28.7 | 23.8 | 16.3 | 8.6 |
-| `particles` | 887 | 60.7 | 82.3 | 55.1 | 25.0 |
-| `text` | 113 | 20.1 | 33.4 | 20.4 | 13.0 |
+Whole processes, in milliseconds, best of five, with PHP 8.3, Node 22 and LuaJIT 2.1 on a 4-core
+Linux virtual machine. `benchmarks/long` has the programs, and `ghost-bench --long` runs them:
 
-So the plan is:
+| Program | Ghost before | Ghost now | Lua 5.4 | LuaJIT | PHP 8 | PHP with its JIT | Node |
+|---|---|---|---|---|---|---|---|
+| `allocation` | 359 | **95** | 756 | 8.5 | 296 | 203 | 39 |
+| `callbacks` | 145 | **76** | 103 | 23 | 120 | 124 | 56 |
+| `calls` | 549 | **162** | 554 | 86 | 386 | 172 | 113 |
+| `closures` | 76 | **32** | 61 | 11 | 80 | 60 | 35 |
+| `collisions` | 340 | **63** | 273 | 19 | 281 | 227 | 49 |
+| `entities` | 399 | **50** | 393 | 36 | 242 | 89 | 45 |
+| `grid` | 225 | **42** | 182 | 32 | 157 | 68 | 46 |
+| `jsons` | 181 | **134** | – | – | 122 | 138 | 104 |
+| `mandel` | 219 | **31** | 245 | 22 | 281 | 111 | 52 |
+| `native` | 354 | **105** | 286 | 93 | 210 | 150 | 144 |
+| `nbody` | 400 | **41** | 389 | 34 | 370 | 107 | 49 |
+| `particles` | 719 | **144** | 1033 | 300 | 483 | 235 | 111 |
+| `sieve` | 344 | **104** | 189 | 68 | 237 | 159 | 159 |
+| `sorting` | 542 | **271** | 440 | 331 | 985 | 768 | 330 |
+| `strings` | 893 | **641** | – | – | 1092 | 1079 | 1947 |
+| `text` | 264 | **158** | 400 | 144 | 99 | 105 | 61 |
+| `words` | 110 | **61** | 55 | 38 | 35 | 48 | 74 |
 
-1. **Bytecode first**, complete and correct (Phases 2 to 5). Phones and consoles
-   that forbid generated code keep running it.
-2. **Plain machine code** in Phase 6, after 1.0 unless Lumen's games need it before (D26). It is most of the gain for
-   the least that can go wrong. The suite runs with it on and with it off.
-3. **Learned types only if real games need them.** They bring assumptions that
-   can fail, and code to recover when they do. Profiles of games on finished
-   Lumen decide.
+Ghost is about three times as fast as it was, and as Lua 5.4. It is ahead of PHP with its JIT nearly
+everywhere but with strings. A program that is over in a few hundredths of a second is done
+before Node has started, which takes 27 ms of each time above, against 4 ms for Ghost. Once
+Node runs, it is still ahead: by two to three times where a program mostly calls small functions
+or works with instances, by four to seven with short strings and with objects that are dropped at once.
+With loops over numbers and lists, sorting and the standard library both are about even, and Ghost is
+ahead on long strings.
 
-Worth trying then, and not promised: compiling a game's functions ahead of time in
-`lumen package`, which would also reach platforms that forbid generating code at
-run time.
+Where the rest is:
 
-What the bytecode does now so that this is an addition and not a rewrite:
+- **`allocation`.** Node and LuaJIT see that an object never leaves the loop, and don't make it at all.
+- **`calls` and `callbacks`.** Both put a small function into the one that calls it. Ghost calls it.
+- **`text` and `words`.** A short string is an object with a count and a hash of its own here, and
+  Node joins two strings by noting that they belong together.
 
-- **Every chunk is verified** before it runs, in release builds too. Generated
-  code can rely on operands being in range just as the machine does.
-- **The slow half of every instruction is a function of its own.** The machine's
-  loop holds only the quick half, and machine code can call the same function.
-- **All state is in the registers and the frame** between two instructions. Code
-  can be entered at the start of a function or a loop, and left at any
-  instruction, with the machine carrying on from there.
-- **A value has a fixed layout**: eight bytes for the kind, eight for the rest.
+The first two are the same piece of work: putting one function into another while planning. That would be
+the next thing to do.
 
 ### Memory
 
@@ -1534,7 +1598,7 @@ if all of these hold:
 | `regex` | `ghost-lang` | 4 more | Never slow on any pattern, as in Go. An engine that is both that and fast is years of work. |
 | `jiff` | `ghost-lang`, optional | 2 more | Time zones and their history. The rules change several times a year. |
 | `rustls` with `ring`, and `webpki-roots` | `ghost-lang`, optional (`https`) | 17 more | `https` for `fetch()`: encryption, and whom to believe. Nobody should write that alone. It makes the program 1.6 MB bigger. `rustls` recommends `aws-lc-rs` instead of `ring`, which is ready for quantum computers and costs 2 MB more: a change of one line, once that matters. |
-| Cranelift | `ghost-lang`, optional | about 30 more | Machine code for two kinds of processor. **To be decided in Phase 6**: *plain* machine code is simple enough to write ourselves, and would save 4.3 MB. Cranelift is then what ours is checked against. |
+| Cranelift | `ghost-lang`, optional | about 30 more | Machine code for two kinds of processor (`machine/code/make.rs`, its `steps.rs` and `worker.rs`). *Plain* code would have been simple enough to write ourselves. Learned code is only fast if somebody decides well what is kept in the processor's few registers, and that is years of work. It makes the program 5 MB bigger, and a host that minds can leave out the feature `machine-code`. |
 | Rune | Lumen | 2 or 3 from outside Rune | Windows, text, sound and the GPU on every platform. |
 | `gilrs` | Lumen | 9 to 20 | Every gamepad numbers its buttons differently, on three systems, and testing that takes the gamepads. To be replaced once Lumen runs and there are some to test with. |
 
@@ -1611,7 +1675,7 @@ Each phase ends on a check that either passes or does not.
 | **4f. The library** *(done)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
 | **4g. Tags** *(done)* | *Tags* in §6. Its steps 1 to 3 come after step 1 of the library and before step 2, since `http` gives back pages that are made of them. Step 4 is part of that. | As each of its steps says. |
 | **5. Embedding** *(done, but for trying a sound card and a gamepad)* | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
-| **6. Machine code** *(after 1.0, D26)* | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
+| **6. Machine code** *(done, D26)* | Machine code for functions and loops that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
 | **7. Lumen** *(everything that the Go build has; not tilemaps, particles and collision, which are new)* | The rest of the engine, in its own repository: audio, fonts, tilemaps, particles, collision, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |
 | **8. Hardening** *(done)* | Differential fuzzing, long-running leak tests, performance. Run Chisel's and Studio's suites. | No unexplained difference. Memory is flat over a long loop that creates closures and instances. Every benchmark meets its target, inside Lumen as well as alone. |
 | **9. Cutover** | See below. | `1.0.0` is tagged from Rust. |
@@ -1650,7 +1714,7 @@ represented.
 | Two implementations drift while the port runs | Go is frozen from Phase 0 |
 | The value representation proves wrong late | The Phase 0 spike and the Phase 2 API sketch |
 | Optimisations change behaviour | Each has a switch that turns it off, and the suite runs both ways |
-| Machine code goes wrong where bytecode is right | It is optional, does without assumptions about types, and has a switch to turn it off. The suite and the random programs run both ways |
+| Machine code goes wrong where bytecode is right | It is optional, leaves everything unusual to the interpreter, and has a switch to turn it off. The suite runs with it, without it, and with code made of everything at once |
 | Chasing speed delays the port | Layouts, caches and registers are designed in from the start; anything else waits for a profile |
 
 ## 9. Parity checklist

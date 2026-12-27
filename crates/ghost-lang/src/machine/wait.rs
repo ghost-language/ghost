@@ -366,7 +366,7 @@ impl Machine {
     /// Makes one that the program can't settle, unless it is open.
     pub fn new_promise(&mut self, is_open: bool) -> (Value, Gc<Promise>) {
         let class = self.promise.expect("it was made at the start");
-        let instance = self.heap.add(Instance::new(class));
+        let instance = self.heap.instance(class);
         (Value::Instance(instance), self.prepare_promise(instance, None, is_open))
     }
 
@@ -563,7 +563,7 @@ impl Machine {
     pub(super) fn begin_waiting(&mut self, own: Reg) {
         let maker = self.frames.last().map(|frame| frame.function);
         let class = self.promise.expect("it was made at the start");
-        let instance = self.heap.add(Instance::new(class));
+        let instance = self.heap.instance(class);
         self.prepare_promise(instance, maker, false);
         self.set(own, Value::Instance(instance));
     }
@@ -584,7 +584,7 @@ impl Machine {
     /// Waits for a value, if it is a promise. What comes of it goes to a register, unless
     /// the function or the program was set aside.
     #[inline(never)]
-    pub(super) fn wait(&mut self, to: Reg, value: Value, floor: usize) -> Outcome<Waited> {
+    pub(super) fn wait(&mut self, to: Reg, value: Value) -> Outcome<Waited> {
         let Some(promise) = self.promise_in(value) else {
             self.set(to, value);
             return Ok(Waited::No);
@@ -615,7 +615,7 @@ impl Machine {
             None => {}
         }
         let is_program = self.own(Nature::Async).is_none();
-        let (first, imports) = if is_program { self.program_calls(floor)? } else { (0, 0) };
+        let (first, imports) = if is_program { self.program_calls(self.floor)? } else { (0, 0) };
         let first = if is_program { first } else { self.frames.len() - 1 };
         promise.is_heard.set(true);
 
@@ -648,7 +648,7 @@ impl Machine {
             self.waits.program = Some(promise);
             return Ok(Waited::Program);
         }
-        self.note_dropped(floor);
+        self.note_dropped();
         self.answer_own();
         Ok(Waited::Function)
     }
@@ -687,9 +687,9 @@ impl Machine {
     }
 
     /// Notes it if whatever called the function on top does nothing with the answer.
-    fn note_dropped(&mut self, floor: usize) {
+    fn note_dropped(&mut self) {
         let count = self.frames.len();
-        if count < floor + 2 {
+        if count < self.floor + 2 {
             return;
         }
         let caller = &self.frames[count - 2];
@@ -703,7 +703,7 @@ impl Machine {
 
     /// Ends the call on top, if it is of an `async` function, by handing a fault to whoever
     /// waits for it. It answers whether it did.
-    pub(super) fn fail_own(&mut self, fault: Box<Fault>, floor: usize) -> Result<(), Box<Fault>> {
+    pub(super) fn fail_own(&mut self, fault: Box<Fault>) -> Result<(), Box<Fault>> {
         let Some(promise) = self.own_promise().filter(|own| !fault.is_final && !own.is_settled())
         else {
             // What fails after it was stopped is nobody else's to hear of.
@@ -714,7 +714,7 @@ impl Machine {
             unreachable!("an error is an instance")
         };
         self.settle(promise, Err(error));
-        self.note_dropped(floor);
+        self.note_dropped();
         self.answer_own();
         self.frames.pop();
         Ok(())
@@ -795,7 +795,7 @@ impl Machine {
     #[inline(never)]
     pub(super) fn begin_generator(&mut self, own: Reg) {
         let class = self.generator.expect("it was made at the start");
-        let instance = self.heap.add(Instance::new(class));
+        let instance = self.heap.instance(class);
         self.set(own, Value::Instance(instance));
         let frame = self.frames.last().expect("something is running");
         let registers = &self.stack[frame.base..frame.base + frame.function.chunk.registers];
@@ -901,7 +901,7 @@ fn place_in(function: Gc<Function>, next: usize) -> *const Op {
 
 impl Frame {
     /// How far into its code the next instruction is.
-    fn next(&self) -> usize {
+    pub(super) fn next(&self) -> usize {
         // SAFETY: `pc` is inside the code of its own function, or just past it.
         unsafe { self.pc.offset_from(self.function.chunk.code.as_ptr()) as usize }
     }
@@ -1184,6 +1184,8 @@ impl Machine {
     pub fn turn(&mut self, time: Duration) -> Outcome<bool> {
         self.frames.clear();
         self.stack_start = super::stack_address();
+        self.code.begins_at(self.stack_start);
+        self.floor = 0;
         // What a failure has cut off is made up for.
         let end = self.waits.clock.now() + time + std::mem::take(&mut self.waits.owed);
         self.look_at_later();

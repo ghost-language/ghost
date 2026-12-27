@@ -81,7 +81,7 @@ pub(crate) fn text(value: Value) -> String {
 
 /// A whole number. Labels are full of them, and this is less work than Rust's own
 /// way, which can also pad and align.
-fn integer(out: &mut String, value: i64) {
+pub(crate) fn integer(out: &mut String, value: i64) {
     let mut digits = [b'0'; 20];
     let mut start = digits.len();
     let mut rest = value.unsigned_abs();

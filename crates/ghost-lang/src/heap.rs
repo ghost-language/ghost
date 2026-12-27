@@ -27,10 +27,14 @@
 //! [`Machine::hold`]: crate::machine::Machine::hold
 #![allow(unsafe_code)]
 
+mod pool;
+
 use crate::bytecode::Chunk;
+use crate::class::Class;
 use crate::machine::reload::Renewal;
 use crate::machine::wait::Promise;
-use crate::value::Value;
+use crate::value::{Instance, Value};
+use pool::Pool;
 use std::cell::Cell;
 use std::ops::Deref;
 use std::ptr::{self, NonNull};
@@ -45,6 +49,7 @@ pub(crate) const STOP: u8 = 1;
 pub(crate) const COLLECT: u8 = 2;
 
 /// A pointer to an object on the heap.
+#[repr(transparent)]
 pub(crate) struct Gc<T>(NonNull<Object<T>>);
 
 impl<T> Clone for Gc<T> {
@@ -89,6 +94,11 @@ pub(crate) trait Trace {
         0
     }
 
+    /// How much memory it has right behind it, in bytes, which was taken with it.
+    fn behind(&self) -> usize {
+        0
+    }
+
     /// Marks the objects this one leads to. A large one marks a part of them,
     /// beginning at `from`, and answers where to go on.
     fn trace(&self, from: usize, marker: &mut Marker) -> Option<usize>;
@@ -114,7 +124,7 @@ struct Header {
 /// What there is to know about a type of object without knowing which it is.
 struct Kind {
     trace: unsafe fn(NonNull<Header>, usize, &mut Marker) -> Option<usize>,
-    free: unsafe fn(NonNull<Header>),
+    free: unsafe fn(NonNull<Header>, &mut Pool),
     renew: unsafe fn(NonNull<Header>, &mut Renewal),
 }
 
@@ -144,6 +154,12 @@ impl Header {
         self.next.set(next.map_addr(|next| next | self.color()));
     }
 }
+
+/// How far the body of an object is from where the pointer to it points, which machine code
+/// has to know.
+#[allow(dead_code)]
+pub(crate) const BODY: usize = std::mem::offset_of!(Object<Value>, body);
+const _: () = assert!(BODY == std::mem::offset_of!(Object<Chunk>, body));
 
 #[repr(C)]
 struct Object<T> {
@@ -180,19 +196,18 @@ impl<T: Trace> Object<T> {
     /// # Safety
     ///
     /// As for `trace`, and nothing may use it again.
-    unsafe fn free(object: NonNull<Header>) {
-        // SAFETY: `Heap::make` boxed it as this type.
-        let object = unsafe { Box::from_raw(object.cast::<Object<T>>().as_ptr()) };
-        if cfg!(feature = "stress") {
-            // Whoever still uses it should not get away with it.
-            let object = Box::into_raw(object);
-            // SAFETY: it is dropped once, and after that it is only bytes. They
-            // are given back as they were taken.
-            unsafe {
-                ptr::drop_in_place(object);
-                ptr::write_bytes(object.cast::<u8>(), 0xa5, size_of::<Object<T>>());
-                drop(Box::from_raw(object.cast::<std::mem::MaybeUninit<Object<T>>>()));
+    unsafe fn free(object: NonNull<Header>, pool: &mut Pool) {
+        let object = object.cast::<Object<T>>();
+        // SAFETY: the heap took this much for it. It is dropped once, and after that it is
+        // only bytes.
+        unsafe {
+            let size = size_of::<Object<T>>() + object.as_ref().body.behind();
+            ptr::drop_in_place(object.as_ptr());
+            if cfg!(feature = "stress") {
+                // Whoever still uses it should not get away with it.
+                object.cast::<u8>().write_bytes(0xa5, size);
             }
+            pool.give(object.cast(), size);
         }
     }
 }
@@ -284,6 +299,7 @@ impl Marker {
             self.mark_all(&plan.met.class.get());
             self.mark_all(&plan.met.known.get());
         }
+        chunk.own_code.trace(self);
         true
     }
 }
@@ -331,6 +347,7 @@ pub(crate) struct Heap {
     unvisited: *mut Header,
     /// Those that are never freed.
     permanent: *mut Header,
+    pool: Pool,
     /// The promises that something has gone wrong with before anybody waited for them.
     /// This does not keep them.
     pub failed: Vec<Gc<Promise>>,
@@ -359,6 +376,7 @@ impl Default for Heap {
             kept: ptr::null_mut(),
             unvisited: ptr::null_mut(),
             permanent: ptr::null_mut(),
+            pool: Pool::default(),
             failed: Vec::new(),
             lost: Vec::new(),
         }
@@ -366,12 +384,19 @@ impl Default for Heap {
 }
 
 impl Heap {
+    /// Where the byte is that says whether to tell it of what is overwritten.
+    #[allow(dead_code)]
+    pub(crate) const MARKING: usize = std::mem::offset_of!(Heap, marking);
+    /// And where it counts what is allocated.
+    #[allow(dead_code)]
+    pub(crate) const ROOM: usize = std::mem::offset_of!(Heap, room);
+
     /// Puts something on the heap. It is there until the program cannot reach it
     /// any more.
     pub fn add<T: Trace>(&mut self, body: T) -> Gc<T> {
         self.count(size_of::<Object<T>>() + body.extra());
         // One that is new is as good as marked.
-        let made = Self::make(body, self.kept, self.marker.white ^ 1);
+        let made = self.make(body, self.kept, self.marker.white ^ 1);
         self.kept = made.0.as_ptr().cast();
         made
     }
@@ -380,16 +405,45 @@ impl Heap {
     /// not lead to anything that is not.
     pub fn add_permanent<T: Trace>(&mut self, body: T) -> Gc<T> {
         const { assert!(T::IS_LEAF) };
-        let made = Self::make(body, self.permanent, PERMANENT);
+        let made = self.make(body, self.permanent, PERMANENT);
         self.permanent = made.0.as_ptr().cast();
         made
     }
 
     #[inline(always)]
-    fn make<T: Trace>(body: T, next: *mut Header, color: Color) -> Gc<T> {
+    fn make<T: Trace>(&mut self, body: T, next: *mut Header, color: Color) -> Gc<T> {
+        const { assert!(align_of::<Object<T>>() <= align_of::<Header>()) };
+        debug_assert!(body.behind() == 0);
         let next = Cell::new(next.map_addr(|next| next | color));
         let object = Object { header: Header { next, kind: &Object::<T>::KIND }, body };
-        Gc(NonNull::from(Box::leak(Box::new(object))))
+        let made = self.pool.take(size_of::<Object<T>>()).cast();
+        // SAFETY: it is new, and large and even enough.
+        unsafe { made.write(object) };
+        Gc(made)
+    }
+
+    /// Makes an instance of a class, whose fields have what every one of them begins with. They
+    /// are right behind it, as a program that makes one is about to use them.
+    #[inline(always)]
+    pub fn instance(&mut self, class: Gc<Class>) -> Gc<Instance> {
+        let template = &*class.template;
+        let behind = size_of_val(template);
+        let size = size_of::<Object<Instance>>() + behind;
+        self.count(size);
+        let made = self.pool.take(size).cast::<Object<Instance>>();
+        let next = Cell::new(self.kept.map_addr(|next| next | (self.marker.white ^ 1)));
+        let header = Header { next, kind: &Object::<Instance>::KIND };
+        // SAFETY: it is new, and there is room for all of this.
+        unsafe {
+            let fields = made.add(1).cast::<Cell<Value>>();
+            const { assert!(align_of::<Object<Instance>>() == align_of::<Value>()) };
+            let from = NonNull::from(template).cast::<Cell<Value>>();
+            fields.copy_from_nonoverlapping(from, template.len());
+            let body = Instance::with(class, fields, template.len());
+            made.write(Object { header, body });
+        }
+        self.kept = made.as_ptr().cast();
+        Gc(made)
     }
 
     /// Notes that something on the heap has grown.
@@ -402,7 +456,7 @@ impl Heap {
     }
 
     #[cold]
-    fn ask(&self) {
+    pub fn ask(&self) {
         self.signal.fetch_or(COLLECT, Ordering::Relaxed);
     }
 
@@ -604,7 +658,7 @@ impl Heap {
             let header = object.as_ref();
             self.unvisited = header.next();
             if header.color() == self.marker.white {
-                (header.kind.free)(object);
+                (header.kind.free)(object, &mut self.pool);
             } else {
                 header.link(self.kept);
                 self.kept = object.as_ptr();
@@ -623,7 +677,7 @@ impl Drop for Heap {
                 // SAFETY: as in `visit_one`, and nothing uses any of them again.
                 unsafe {
                     next = object.as_ref().next();
-                    (object.as_ref().kind.free)(object);
+                    (object.as_ref().kind.free)(object, &mut self.pool);
                 }
             }
         }

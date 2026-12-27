@@ -52,6 +52,14 @@ impl Drop for Items {
 }
 
 impl Items {
+    /// How far these are inside of it, for machine code.
+    #[allow(dead_code)]
+    pub(crate) const FIRST: usize = std::mem::offset_of!(Items, first);
+    #[allow(dead_code)]
+    pub(crate) const LEN: usize = std::mem::offset_of!(Items, len);
+    #[allow(dead_code)]
+    pub(crate) const ROOM: usize = std::mem::offset_of!(Items, room);
+
     /// How much memory it has, in values.
     pub fn capacity(&self) -> usize {
         self.gap + self.room

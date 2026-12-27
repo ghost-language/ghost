@@ -78,7 +78,7 @@ Ghost borrows on purpose, and it is more useful to name the sources than to spea
 
 | | |
 |---|---|
-| Written in | Rust, with few dependencies: `regex`, `jiff` for time zones, `rustls` for `https` |
+| Written in | Rust, with few dependencies: `regex`, `jiff` for time zones, `rustls` for `https`, and Cranelift for machine code |
 | Runs on | macOS, Linux and Windows, on x86 and ARM |
 | Comes as | One program without anything beside it, from the releases on GitHub or `install.sh`; and as the crate `ghost-lang` |
 | Checked by | The programs in `conformance/`, also with a collector that never rests, on Linux, macOS and Windows |

@@ -12,8 +12,24 @@
 
 pub(crate) mod check;
 mod class;
+#[cfg(all(
+    feature = "machine-code",
+    not(miri),
+    target_pointer_width = "64",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+pub(crate) mod code;
+#[cfg(not(all(
+    feature = "machine-code",
+    not(miri),
+    target_pointer_width = "64",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+)))]
+#[path = "machine/code/none.rs"]
+pub(crate) mod code;
 mod collect;
 mod execute;
+mod frames;
 mod html;
 pub(crate) mod import;
 mod inspect;
@@ -47,6 +63,7 @@ use crate::value::{
     Run, Str, Value, whole,
 };
 use class::Called;
+use frames::{Frame, Frames};
 use import::Files;
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -74,13 +91,26 @@ const MAX_CALLBACKS: usize = 200;
 /// near this, but one that is not needs twenty times as much for each call.
 const MAX_STACK: usize = 768 << 10;
 
-/// A call in progress.
-struct Frame {
-    function: Gc<Function>,
-    /// The instruction to carry on with.
-    pc: *const Op,
-    /// Where its registers begin.
-    base: usize,
+/// Why the interpreter has stopped going on.
+enum Flow {
+    /// The call has returned. It is `Unset` if it is the program and it waits.
+    Done(Value),
+    Failed(Box<Fault>),
+    /// It is time to watch the program or to stop doing so.
+    Switch,
+}
+
+/// What has come of looking into code that runs often.
+#[allow(dead_code)]
+enum Heated {
+    /// Nothing.
+    GoOn,
+    /// Machine code did some of the work, and the call on top goes on from where it is.
+    Moved,
+    /// It did all of it, for the call on top.
+    Returned(Value),
+    Failed(Box<Fault>),
+    Switch,
 }
 
 /// Everything a running program needs.
@@ -127,9 +157,15 @@ pub(crate) struct Machine {
     methods: Methods,
     /// The registers of every call in progress.
     pub stack: Vec<Value>,
-    frames: Vec<Frame>,
+    frames: Frames,
+    /// The calls below this many are none of what is running now: a function written in Rust
+    /// has called it.
+    floor: usize,
+    code: code::Engine,
     /// How many functions written in Rust are waiting for one they called.
     callbacks: usize,
+    /// What the next short string is put together in.
+    pub(crate) scratch: String,
     /// Where the machine's own stack was when the program started.
     stack_start: usize,
     /// What those are still using.
@@ -189,8 +225,11 @@ impl Machine {
             exit: None,
             patterns: Patterns::default(),
             stack: Vec::new(),
-            frames: Vec::new(),
+            frames: Frames::default(),
+            floor: 0,
+            code: Default::default(),
             callbacks: 0,
+            scratch: String::new(),
             stack_start: 0,
             held: Vec::new(),
             renewal: None,
@@ -232,6 +271,8 @@ impl Machine {
         self.page = None;
         self.callbacks = 0;
         self.stack_start = stack_address();
+        self.code.begins_at(self.stack_start);
+        self.floor = 0;
         if given.len() >= self.stack.len() {
             self.grow(given.len() + 1);
         }
@@ -242,7 +283,7 @@ impl Machine {
             }
             Value::Function(function) => {
                 self.enter::<false>(function, 0, given.len())?;
-                self.run(0)
+                self.run_new(0)
             }
             Value::Native(native) => {
                 let args = Args { name: native.name, start: 1, count: given.len() };
@@ -268,7 +309,11 @@ impl Machine {
         if start + given.len() > self.stack.len() {
             self.grow(start + given.len());
         }
-        self.stack[start..start + given.len()].copy_from_slice(given);
+        // There are one or two, for which copying all at once is slower.
+        for (place, value) in self.stack[start..].iter_mut().zip(given) {
+            // SAFETY: both are places for a value.
+            unsafe { Value::copy(value, place) };
+        }
         self.check_callbacks(caller)?;
         self.callbacks += 1;
         let answer = match callee {
@@ -283,7 +328,7 @@ impl Machine {
                         self.frames.pop();
                         Err(stopped())
                     }
-                    Ok(()) => self.run(floor),
+                    Ok(()) => self.run_new(floor),
                     Err(fault) => Err(fault),
                 }
             }
@@ -333,7 +378,8 @@ impl Machine {
         if end > self.stack.len() {
             self.grow(end);
         }
-        if count != chunk.parameters || chunk.rest {
+        // More than it names are of no use to it, and are written over.
+        if count < chunk.parameters || chunk.rest {
             self.fit_arguments(chunk, base, count)?;
         }
         if !METHOD && chunk.is_method {
@@ -353,6 +399,7 @@ impl Machine {
     #[cold]
     fn grow(&mut self, length: usize) {
         self.stack.resize(length.next_power_of_two().max(256), Value::Unset);
+        self.code.stack_moved(&mut self.stack);
     }
 
     /// Makes a call's arguments match the parameters: too many are dropped or
@@ -384,18 +431,25 @@ impl Machine {
     /// The same, for a call in which something has failed already, if that is so. The answer
     /// is `Unset` if it is the program and it waits.
     fn run_from(&mut self, floor: usize, mut failed: Option<Box<Fault>>) -> Outcome {
-        loop {
-            let fault = match failed.take() {
-                Some(fault) => fault,
-                None => match self.go_on(floor) {
-                    Ok(answer) => return Ok(answer),
-                    Err(fault) => fault,
-                },
+        let outside = std::mem::replace(&mut self.floor, floor);
+        let outcome = loop {
+            let flow = match failed.take() {
+                Some(fault) => Flow::Failed(fault),
+                None if self.code.is_watching() => self.go_on::<true>(floor),
+                None => self.go_on::<false>(floor),
             };
-            if let Some(answer) = self.unwind(fault, floor)? {
-                return Ok(answer);
+            match flow {
+                Flow::Done(answer) => break Ok(answer),
+                Flow::Switch => {}
+                Flow::Failed(fault) => match self.unwind(fault, floor) {
+                    Ok(None) => {}
+                    Ok(Some(answer)) => break Ok(answer),
+                    Err(fault) => break Err(fault),
+                },
             }
-        }
+        };
+        self.floor = outside;
+        outcome
     }
 
     /// The same, or until something fails.
@@ -403,8 +457,11 @@ impl Machine {
     /// Only what programs do most is written out here. Everything else is a call
     /// to a function that is never inlined, because what this loop keeps in the
     /// processor's registers is what decides how fast it is.
+    ///
+    /// If it `WATCHES`, it lets [`code`] look at each instruction. `floor` is where it stops,
+    /// which is above that of the machine if machine code called what it runs.
     #[inline(never)]
-    fn go_on(&mut self, floor: usize) -> Outcome {
+    fn go_on<const WATCHES: bool>(&mut self, floor: usize) -> Flow {
         // The state of the call on top, kept out of its frame while it runs.
         let mut pc: *const Op;
         let mut base: *mut Value;
@@ -439,6 +496,10 @@ impl Machine {
         load!();
 
         let fault = loop {
+            if WATCHES && self.watch(pc) {
+                frame!().pc = pc;
+                return Flow::Switch;
+            }
             at = pc;
             pc = unsafe { at.add(1) };
 
@@ -478,13 +539,36 @@ impl Machine {
                     }
                 };
             }
+            // Goes on in machine code once the call has begun or gone round a loop often
+            // enough.
+            macro_rules! hot {
+                ($is_start:literal) => {
+                    if frame!().function.chunk.own_code.is_warm() {
+                        frame!().pc = pc;
+                        match self.heated($is_start, WATCHES) {
+                            Heated::GoOn => {}
+                            Heated::Moved => load!(),
+                            Heated::Returned(value) => {
+                                rebase!();
+                                set!(0, value);
+                                finish!();
+                            }
+                            Heated::Failed(fault) => return Flow::Failed(fault),
+                            Heated::Switch => return Flow::Switch,
+                        }
+                    }
+                };
+            }
             macro_rules! jump {
                 ($distance:expr) => {{
                     let distance = $distance;
                     pc = unsafe { pc.offset(distance as isize) };
                     // Whatever runs for long goes backwards.
-                    if distance < 0 && self.is_signalled() && self.attend() {
-                        break Some(stopped());
+                    if distance < 0 {
+                        if self.is_signalled() && self.attend() {
+                            break Some(stopped());
+                        }
+                        hot!(false);
                     }
                 }};
             }
@@ -592,6 +676,7 @@ impl Machine {
                     constants = chunk.constants.as_ptr();
                     sites = chunk.sites.as_ptr();
                     base = unsafe { self.stack.as_mut_ptr().add(start) };
+                    hot!(true);
                 }};
             }
             // Goes on with a method call once it is known what is called.
@@ -627,9 +712,12 @@ impl Machine {
                 () => {{
                     self.frames.pop();
                     if self.frames.len() == floor {
-                        return Ok(get!(0));
+                        return Flow::Done(get!(0));
                     }
                     load!();
+                    if WATCHES {
+                        self.code.returned = true;
+                    }
                 }};
             }
 
@@ -1017,9 +1105,12 @@ impl Machine {
                     let answer = get!(from);
                     self.frames.pop();
                     if self.frames.len() == floor {
-                        return Ok(answer);
+                        return Flow::Done(answer);
                     }
                     load!();
+                    if WATCHES {
+                        self.code.returned = true;
+                    }
                     // The site of whatever wanted it is in between.
                     if let Op::GetProperty(to, _) | Op::GetSuper(to, _) = unsafe { *pc.sub(2) } {
                         set!(to, answer);
@@ -1031,10 +1122,10 @@ impl Machine {
                     let value = get!(from);
                     if let Value::Instance(_) = value {
                         frame!().pc = pc;
-                        match attempt!(self.wait(to, value, floor)) {
+                        match attempt!(self.wait(to, value)) {
                             Waited::No => {}
                             Waited::Function => finish!(),
-                            Waited::Program => return Ok(Value::Unset),
+                            Waited::Program => return Flow::Done(Value::Unset),
                         }
                     } else {
                         set!(to, value);
@@ -1062,7 +1153,7 @@ impl Machine {
                         self.frames.pop();
                     }
                     if self.frames.len() == floor {
-                        return Ok(given.unwrap_or(Value::Null));
+                        return Flow::Done(given.unwrap_or(Value::Null));
                     }
                     load!();
                     // Only a loop goes on with a generator where it is.
@@ -1114,9 +1205,9 @@ impl Machine {
         };
 
         // Only a check of a type leaves it to this to say what was wrong.
-        let Some(fault) = fault else { return Err(self.unfit(at, floor)) };
+        let Some(fault) = fault else { return Flow::Failed(self.unfit(at)) };
         frame!().pc = unsafe { at.add(1) };
-        Err(fault)
+        Flow::Failed(fault)
     }
 
     /// Whether to call `attend`, which has to wait until everything the program
@@ -1181,15 +1272,17 @@ impl Machine {
             Value::String(text) => Some(text),
             _ => None,
         };
-        let mut text = String::new();
+        let mut text = std::mem::take(&mut self.scratch);
+        text.clear();
         for register in first + u16::from(whole.is_some())..first + count {
             self.write(args, &mut text, self.get(register))?;
         }
-        let text = match whole {
+        let made = match whole {
             Some(whole) => self.joined(whole, &text)?,
-            None => self.text(text)?,
+            None => self.copied(&text)?,
         };
-        self.set(to, text);
+        self.set(to, made);
+        self.keep_scratch(text);
         Ok(())
     }
 
@@ -1911,6 +2004,21 @@ impl Machine {
         Key::new(key).and_then(|key| map.get(key))
     }
 
+    /// The same, of text that somebody else keeps.
+    pub(crate) fn copied(&mut self, text: &str) -> Outcome {
+        if text.len() > ops::MAX_TEXT {
+            return Err(library::string::too_long());
+        }
+        Ok(self.heap.string(text))
+    }
+
+    /// Keeps what a string was put together in for the next one, unless it got large.
+    pub(crate) fn keep_scratch(&mut self, text: String) {
+        if text.capacity() <= 4096 {
+            self.scratch = text;
+        }
+    }
+
     /// Two strings, one behind the other, if that is not absurdly long.
     fn joined(&mut self, left: Gc<Str>, right: &str) -> Outcome {
         if left.len() + right.len() > ops::MAX_TEXT {
@@ -1952,7 +2060,7 @@ impl Machine {
                 return Ok(None);
             }
             let base = self.base();
-            fault = match self.fail_own(fault, floor) {
+            fault = match self.fail_own(fault) {
                 Ok(()) => return Ok((self.frames.len() == floor).then_some(self.stack[base])),
                 Err(fault) => fault,
             };

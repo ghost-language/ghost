@@ -339,6 +339,8 @@ pub(crate) struct Chunk {
     pub scope_starts: Vec<(u32, Option<u32>)>,
     /// The last round of collecting that got here.
     pub round: Cell<u32>,
+    /// What is known about running it as machine code.
+    pub own_code: crate::machine::code::Own,
 }
 
 /// What a call of a function answers.

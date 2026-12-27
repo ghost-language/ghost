@@ -14,6 +14,7 @@ Ghost moved from Go to Rust, its decisions (D1 and on), and the bugs that must n
 make            # build and start the prompt
 make test       # the tests of the crates, and the suite
 make check      # formatting, clippy, tests, and the suite with a collector that never rests
+make suite-all  # the suite without machine code, and with machine code of everything
 
 cargo test      # the front end against every case, and the crates' own tests
 cargo run --release -p ghost-conformance -- target/release/ghost [file/case] [--bless]
@@ -99,6 +100,14 @@ called with and does: `machine/check/reference.rs` reads them and says how they 
 something that isn't there, and when an example doesn't do what it says. So a new function needs
 its entry there, and a new page its line in `PAGES`. What `ghost:terminal` has that is written in
 Ghost is a `Member::Part`, and each class among it has a page, as `App` does.
+
+`machine/code.rs` and its folder make machine code of what runs often, with Cranelift: `seen.rs` notes which kinds of
+values came by, `make.rs` and `make/steps.rs` plan the code, `worker.rs` compiles it on a thread, and `help.rs` is what it
+calls in Rust. It never decides anything of its own: where a value is not what was expected, it leaves to the interpreter,
+which has every rule and every report. So a new instruction needs nothing there to work, only to be fast. What
+changes how an object, a frame or a value lies in memory needs a look at `Places`. `code/none.rs` stands in where there is
+none. `GHOST_MACHINE_CODE=off` and `eager` say when it is made, and in a build with debug assertions `GHOST_TELL_WHY=1` tells
+what is made and why it is left. `tests/machine_code.rs` goes with it, and *Machine code* in `RUST.md` has the reasons.
 
 `assert` is a statement: `Compiler::assertion` takes the condition apart, and `Op::Unmet`
 and `Op::Untrue` make the fault when a part does not hold. `difference.rs` finds where two
