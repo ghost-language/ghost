@@ -140,7 +140,6 @@ impl Maker {
                 self.hand_on(wish.number);
                 return Some(Made { kinds, known, chunks });
             }
-            drop(builder);
             self.builder = FunctionBuilderContext::new();
             self.module.clear_context(&mut self.context);
             if !is_made {

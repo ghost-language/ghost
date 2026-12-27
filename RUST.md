@@ -82,7 +82,7 @@ and §6 are chosen for frame time over simplicity.
 | **D23** | **Macros?** | No. Functions, classes and types cover what they would be for, and a program that rewrites itself is harder to read. |
 | **D24** | **Is Ghost typed?** | As PHP is: a type can be written for a parameter, a field and what a function gives back, and holds while the program runs. Code without types works as it does now. See *Types* in §6. |
 | **D25** | **Is markup part of the language?** Layouts are calls inside calls, with their options at the end. | Yes, as tags like those of JSX: each is a call of a function with one map. State stays in objects, so nothing like hooks comes with it. Tried on real programs, and kept. `row()`, `column()`, `box()` and `overlay()` made way for it. See *Tags* in §6. |
-| **D26** | **What has to wait until after 1.0?** | What only adds something and stands on nothing that 1.0 freezes: `socket`, `crypto`, `database`, `archive` and `log`, and machine code. Before it come `http` with `fetch` and `html`, `process`, the style of `ghost fmt` (D27), the flags of command-line programs, Lumen and hardening. Machine code comes first after all if Lumen's games turn out to need it. |
+| **D26** | **What has to wait until after 1.0?** | What only adds something and stands on nothing that 1.0 freezes: `socket`, `crypto`, `database`, `archive` and `log`. Before it come `http` with `fetch` and `html`, `process`, the style of `ghost fmt` (D27), the flags of command-line programs, Lumen and hardening. Machine code came first after all, because Node was several times faster at what games do. |
 | **D27** | **What style does `ghost fmt` write?** *(built)* | Laravel's, with an eye for how code looks: imports go by the length of their line, and functions, classes and `return` have an empty line around them. It came before 1.0, because a new style rewrites every file there is. Importing a file runs it, so files are only sorted if all they do is declare something. `ghost check` tells of what is never used. |
 | **D28** | **Is there a web framework?** | Yes, after Laravel and written in Ghost, as a program of its own next to `ghost`, as Lumen is. It comes after 1.0, because it needs `database` and `crypto`. `ghost:http` stays the small part that it stands on: routes, requests, answers, files and `fetch`. |
 | **D29** | **Are there packages?** | From `1.1` on, before `database`, `crypto` and the framework, which is to be the first of them. They are imported as `"@vendor/package"`, a name that 1.0 keeps free. `ghost install vendor/package` takes one from GitHub, by its tags: nobody has to run a registry. `ghost.toml` says what a program wants, and `ghost.lock` which commit it got and its checksum. A program can give shorter names in its `ghost.toml`, where an alias stands for how a path begins: with `"@tween" = "@kaidesu/tween"` it imports `"@tween"`, and with `"@k" = "@kaidesu"` it imports `"@k/tween"`. They hold in that program only, not in the packages it uses, and reports and `ghost.lock` have the full name. Packages lie in a folder of the program that isn't hidden, since Lumen packs that folder into a game. There is one version of each in a program, or `is` would not know its own classes. Installing runs no code, and a package has only Ghost in it. One that needs a host, such as Lumen, says so. Finding them belongs to `ghost-lang`, so that every host has them. |
@@ -1312,7 +1312,46 @@ What was tried on the Phase 0 prototype, before any of this, with the time in th
 
 ### Compared with others
 
-COMPARISON
+Whole processes, in milliseconds, best of five, with PHP 8.3, Node 22 and LuaJIT 2.1 on a 4-core
+Linux virtual machine. `benchmarks/long` has the programs, and `ghost-bench --long` runs them:
+
+| Program | Ghost before | Ghost now | Lua 5.4 | LuaJIT | PHP 8 | PHP with its JIT | Node |
+|---|---|---|---|---|---|---|---|
+| `allocation` | 359 | **95** | 756 | 8.5 | 296 | 203 | 39 |
+| `callbacks` | 145 | **76** | 103 | 23 | 120 | 124 | 56 |
+| `calls` | 549 | **162** | 554 | 86 | 386 | 172 | 113 |
+| `closures` | 76 | **32** | 61 | 11 | 80 | 60 | 35 |
+| `collisions` | 340 | **63** | 273 | 19 | 281 | 227 | 49 |
+| `entities` | 399 | **50** | 393 | 36 | 242 | 89 | 45 |
+| `grid` | 225 | **42** | 182 | 32 | 157 | 68 | 46 |
+| `jsons` | 181 | **134** | – | – | 122 | 138 | 104 |
+| `mandel` | 219 | **31** | 245 | 22 | 281 | 111 | 52 |
+| `native` | 354 | **105** | 286 | 93 | 210 | 150 | 144 |
+| `nbody` | 400 | **41** | 389 | 34 | 370 | 107 | 49 |
+| `particles` | 719 | **144** | 1033 | 300 | 483 | 235 | 111 |
+| `sieve` | 344 | **104** | 189 | 68 | 237 | 159 | 159 |
+| `sorting` | 542 | **271** | 440 | 331 | 985 | 768 | 330 |
+| `strings` | 893 | **641** | – | – | 1092 | 1079 | 1947 |
+| `text` | 264 | **158** | 400 | 144 | 99 | 105 | 61 |
+| `words` | 110 | **61** | 55 | 38 | 35 | 48 | 74 |
+
+Ghost is about three times as fast as it was, and as Lua 5.4. It is ahead of PHP with its JIT nearly
+everywhere but with strings. A program that is over in a few hundredths of a second is done
+before Node has started, which takes 27 ms of each time above, against 4 ms for Ghost. Once
+Node runs, it is still ahead: by two to three times where a program mostly calls small functions
+or works with instances, by four to seven with short strings and with objects that are dropped at once.
+With loops over numbers and lists, sorting and the standard library both are about even, and Ghost is
+ahead on long strings.
+
+Where the rest is:
+
+- **`allocation`.** Node and LuaJIT see that an object never leaves the loop, and don't make it at all.
+- **`calls` and `callbacks`.** Both put a small function into the one that calls it. Ghost calls it.
+- **`text` and `words`.** A short string is an object with a count and a hash of its own here, and
+  Node joins two strings by noting that they belong together.
+
+The first two are the same piece of work: putting one function into another while planning. That would be
+the next thing to do.
 
 ### Memory
 
@@ -1559,7 +1598,7 @@ if all of these hold:
 | `regex` | `ghost-lang` | 4 more | Never slow on any pattern, as in Go. An engine that is both that and fast is years of work. |
 | `jiff` | `ghost-lang`, optional | 2 more | Time zones and their history. The rules change several times a year. |
 | `rustls` with `ring`, and `webpki-roots` | `ghost-lang`, optional (`https`) | 17 more | `https` for `fetch()`: encryption, and whom to believe. Nobody should write that alone. It makes the program 1.6 MB bigger. `rustls` recommends `aws-lc-rs` instead of `ring`, which is ready for quantum computers and costs 2 MB more: a change of one line, once that matters. |
-| Cranelift | `ghost-lang`, optional | about 30 more | Machine code for two kinds of processor (`machine/code/make.rs`, its `steps.rs` and `worker.rs`). *Plain* code would have been simple enough to write ourselves. Learned code is only fast if somebody decides well what is kept in the processor's few registers, and that is years of work. It makes the program CRANESIZE bigger, and a host that minds can leave out the feature `machine-code`. |
+| Cranelift | `ghost-lang`, optional | about 30 more | Machine code for two kinds of processor (`machine/code/make.rs`, its `steps.rs` and `worker.rs`). *Plain* code would have been simple enough to write ourselves. Learned code is only fast if somebody decides well what is kept in the processor's few registers, and that is years of work. It makes the program 5 MB bigger, and a host that minds can leave out the feature `machine-code`. |
 | Rune | Lumen | 2 or 3 from outside Rune | Windows, text, sound and the GPU on every platform. |
 | `gilrs` | Lumen | 9 to 20 | Every gamepad numbers its buttons differently, on three systems, and testing that takes the gamepads. To be replaced once Lumen runs and there are some to test with. |
 

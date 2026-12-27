@@ -86,6 +86,7 @@ impl Frames {
     /// # Safety
     ///
     /// Something has to be running.
+    #[cfg_attr(not(feature = "machine-code"), allow(dead_code))]
     #[inline(always)]
     pub unsafe fn top(&mut self) -> &mut Frame {
         // SAFETY: up to the caller.

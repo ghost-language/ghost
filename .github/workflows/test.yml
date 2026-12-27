@@ -27,7 +27,7 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
 
     - name: Check out code
@@ -48,6 +48,12 @@ jobs:
       run: |
         cargo build --locked --release -p ghost-cli
         cargo run --locked --release -p ghost-conformance -- target/release/ghost
+
+    # Once without machine code, and once with machine code of everything that runs.
+    - name: Run the suite on bytecode and on machine code only
+      run: |
+        GHOST_MACHINE_CODE=off cargo run --locked --release -p ghost-conformance -- target/release/ghost
+        GHOST_MACHINE_CODE=eager cargo run --locked --release -p ghost-conformance -- target/release/ghost
 
     # A program for the benchmarks that no longer runs would go unnoticed.
     - name: Benchmarks
