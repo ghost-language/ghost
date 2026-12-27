@@ -1322,7 +1322,10 @@ impl Machine {
                             .unwrap_or_else(|| Err(Box::new(ops::unsuited_items(operator, a, b))))
                     })?
                 }
-                _ => return Err(ops::unsuited(operator, left, right)),
+                _ => match self.host_arithmetic(operator, left, right)? {
+                    Some(answer) => answer,
+                    None => return Err(ops::unsuited(operator, left, right)),
+                },
             }
         };
         self.set(to, answer);
@@ -1343,7 +1346,12 @@ impl Machine {
 
     #[inline(never)]
     fn negate(&mut self, to: Reg, from: Reg) -> Outcome<()> {
-        self.set(to, ops::negate(self.get(from))?);
+        let value = self.get(from);
+        let answer = match self.host_negated(value)? {
+            Some(answer) => answer,
+            None => ops::negate(value)?,
+        };
+        self.set(to, answer);
         Ok(())
     }
 

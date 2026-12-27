@@ -85,6 +85,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
+pub use crate::tree::BinaryOp;
+
 /// How a function that a program calls answers.
 pub type Answer<T = Value> = Result<T, Box<Fault>>;
 
@@ -325,6 +327,9 @@ type Function = Box<dyn Fn(&mut Call) -> Answer>;
 /// Tells something of an instance.
 type About<T> = Box<dyn Fn(&dyn Any) -> T>;
 type MethodOf = Box<dyn Fn(&Rc<dyn Any>, &mut Call) -> Answer>;
+/// Works something out with an instance on at least one side, if it can.
+type Arithmetic = Box<dyn Fn(BinaryOp, [Value; 2]) -> Answer<Option<Value>>>;
+type Negated = Box<dyn Fn(&dyn Any) -> Answer>;
 
 /// A module that programs import as `scheme:name`, once it has been given to
 /// [`Interpreter::add_module`](crate::Interpreter::add_module).
@@ -398,6 +403,8 @@ struct Parts {
     properties: Vec<(&'static str, MethodOf)>,
     text: Option<About<String>>,
     weight: Option<About<usize>>,
+    arithmetic: Option<Arithmetic>,
+    negated: Option<Negated>,
 }
 
 /// What a class was made for, which its own functions are only ever given.
@@ -423,6 +430,8 @@ impl<T: Any> Class<T> {
             properties: Vec::new(),
             text: None,
             weight: None,
+            arithmetic: None,
+            negated: None,
         };
         Class { parts, of: std::marker::PhantomData }
     }
@@ -479,6 +488,59 @@ impl<T: Any> Class<T> {
         self.parts.weight = Some(Box::new(move |object| weight(known(object))));
         self
     }
+
+    /// Says what `+`, `-`, `*`, `/` and `%` do when an instance is on either side. This is
+    /// for arithmetic, which is all that these mean in Ghost: joining two things, or adding
+    /// something to a collection, is a method.
+    ///
+    /// Both sides come in the order they were written. `None` means that the class has no
+    /// answer to this operator with these sides. An instance of another class on the right is
+    /// then asked, and if there is none that knows either, Ghost reports that it can't be done.
+    ///
+    /// ```
+    /// use ghost_lang::Interpreter;
+    /// use ghost_lang::host::{BinaryOp, Class, Module, Value};
+    /// use std::rc::Rc;
+    ///
+    /// struct Meters(f64);
+    ///
+    /// let meters = Class::<Meters>::new("Meters", "a length")
+    ///     .made_by(1, |call| Ok(Meters(call.number(0)?)))
+    ///     .property("value", |meters, _| Ok(meters.0.into()))
+    ///     .arithmetic(|operator, [left, right]| {
+    ///         let (Value::Object(left), Value::Object(right)) = (left, right) else {
+    ///             return Ok(None);
+    ///         };
+    ///         let (Some(a), Some(b)) = (left.get::<Meters>(), right.get::<Meters>()) else {
+    ///             return Ok(None);
+    ///         };
+    ///         let length = match operator {
+    ///             BinaryOp::Add => a.0 + b.0,
+    ///             BinaryOp::Subtract => a.0 - b.0,
+    ///             _ => return Ok(None),
+    ///         };
+    ///         Ok(Some(Value::object(Rc::new(Meters(length)))))
+    ///     });
+    ///
+    /// let mut ghost = Interpreter::new(std::io::stdout());
+    /// ghost.add_module("app", Module::new("units").class(meters));
+    /// ghost.run("main.gs", "import { Meters } from \"app:units\";").unwrap();
+    /// let sum = ghost.evaluate("main.gs", "(new Meters(2) + new Meters(3)).value").unwrap();
+    /// assert_eq!(sum.as_deref(), Some("5"));
+    /// ```
+    pub fn arithmetic(
+        mut self,
+        work_out: impl Fn(BinaryOp, [Value; 2]) -> Answer<Option<Value>> + 'static,
+    ) -> Class<T> {
+        self.parts.arithmetic = Some(Box::new(work_out));
+        self
+    }
+
+    /// Says what `-` before an instance makes.
+    pub fn negated(mut self, negated: impl Fn(&T) -> Answer + 'static) -> Class<T> {
+        self.parts.negated = Some(Box::new(move |object| negated(known(object))));
+        self
+    }
 }
 
 /// A text that is there as long as the process. Each one is only ever kept once, so
@@ -507,6 +569,8 @@ pub(crate) struct HostClass {
     properties: Symbols<HostMethod>,
     text: Option<About<String>>,
     weight: Option<About<usize>>,
+    arithmetic: Option<Arithmetic>,
+    negated: Option<Negated>,
     /// The values that it makes, if it is one of the library's. Those are no [`HostObject`]s.
     pub own: Option<Own>,
 }
@@ -554,6 +618,8 @@ impl HostClass {
             properties: Symbols::default(),
             text: None,
             weight: None,
+            arithmetic: None,
+            negated: None,
             own: Some(own),
         }
     }
@@ -569,6 +635,8 @@ impl HostClass {
             properties: Symbols::default(),
             text: None,
             weight: None,
+            arithmetic: None,
+            negated: None,
             own: None,
         }
     }
@@ -581,6 +649,16 @@ impl HostClass {
     /// How many arguments `new` takes, if there can be one.
     pub fn arity(&self) -> Option<Arity> {
         self.make.map(|make| make.arity)
+    }
+
+    /// Whether its instances can stand beside `+` and the like.
+    pub fn has_arithmetic(&self) -> bool {
+        self.arithmetic.is_some()
+    }
+
+    /// Whether `-` can stand before one.
+    pub fn has_negated(&self) -> bool {
+        self.negated.is_some()
     }
 
     /// What `type()` answers for an instance.
@@ -643,13 +721,17 @@ impl Trace for HostObject {
 
 /// Runs something of the host's. Nothing in it should panic, and if it does the
 /// program is told of a bug that is not its own.
-fn guarded(machine: &mut Machine, args: Args, run: impl FnOnce(&mut Call) -> Answer) -> Outcome {
-    let answer = catch_unwind(AssertUnwindSafe(|| run(&mut Call { machine, args })));
-    let answer = answer.unwrap_or_else(|_| {
-        let message = format!("`{}` stopped unexpectedly", args.name);
+fn unless_it_panics<A>(name: &str, run: impl FnOnce() -> Answer<A>) -> Answer<A> {
+    catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| {
+        let message = format!("`{name}` stopped unexpectedly");
         let help = "this is a bug in what runs your program, not in the program itself";
         Err(Box::new(Fault::new(Kind::Internal, message).with_help(help)).finally())
-    })?;
+    })
+}
+
+/// The same for what a program calls, whose answer is for the program.
+fn guarded(machine: &mut Machine, args: Args, run: impl FnOnce(&mut Call) -> Answer) -> Outcome {
+    let answer = unless_it_panics(args.name, || run(&mut Call { machine, args }))?;
     // Most answer nothing, or something as plain.
     Ok(match answer {
         Value::Null => value::Value::Null,
@@ -702,6 +784,43 @@ impl Machine {
         let answer = guarded(self, args, |call| (method.run)(&own, call));
         self.held.truncate(held);
         answer
+    }
+
+    /// Works out `left + right` and the like with an instance of the host's on one side, if
+    /// its class can. The left one is asked first.
+    pub fn host_arithmetic(
+        &mut self,
+        operator: BinaryOp,
+        left: value::Value,
+        right: value::Value,
+    ) -> Outcome<Option<value::Value>> {
+        let class = |side| match side {
+            value::Value::Object(object) => Some(object.class),
+            _ => None,
+        };
+        let first = class(left);
+        let second = class(right).filter(|class| Some(*class) != first);
+        for class in [first, second].into_iter().flatten() {
+            let Some(work_out) = &class.arithmetic else { continue };
+            let sides = [self.hand_over(left, 0)?, self.hand_over(right, 0)?];
+            let answer = unless_it_panics(operator.symbol(), || work_out(operator, sides));
+            let Some(answer) = answer.map_err(|fault| {
+                Box::new(fault.about(Part::Left, left).about(Part::Right, right))
+            })?
+            else {
+                continue;
+            };
+            return self.take_in(answer, 0).map(Some);
+        }
+        Ok(None)
+    }
+
+    /// Works out `-value` for an instance of the host's, if its class can.
+    pub fn host_negated(&mut self, value: value::Value) -> Outcome<Option<value::Value>> {
+        let value::Value::Object(object) = value else { return Ok(None) };
+        let Some(negated) = &object.class.negated else { return Ok(None) };
+        let answer = unless_it_panics("-", || negated(&*object.object))?;
+        self.take_in(answer, 0).map(Some)
     }
 
     /// What `new` answers for a class of the host's.
@@ -838,7 +957,8 @@ impl Machine {
     }
 
     fn add_class(&mut self, parts: Parts) -> Gc<HostClass> {
-        let Parts { of, name, article, make, methods, properties, text, weight } = parts;
+        let Parts { of, name, article, make, methods, properties, text, weight, .. } = parts;
+        let (arithmetic, negated) = (parts.arithmetic, parts.negated);
         let make = make
             .map(|(takes, make)| self.host_native(permanent(format!("new {name}()")), takes, make));
         let kind = article.split_once(' ').map_or(article, |parts| parts.1);
@@ -852,7 +972,18 @@ impl Machine {
             (self.names.intern(short), HostMethod { name, arity: Arity(0, 0), run })
         });
         let properties = properties.collect();
-        let class = HostClass { name, article, make, methods, properties, text, weight, own: None };
+        let class = HostClass {
+            name,
+            article,
+            make,
+            methods,
+            properties,
+            text,
+            weight,
+            arithmetic,
+            negated,
+            own: None,
+        };
         let class = self.heap.add_permanent(class);
         let before = self.host.classes.insert(of, class);
         assert!(before.is_none(), "`{name}` is a second class for one type");

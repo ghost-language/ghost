@@ -7,7 +7,7 @@ use crate::machine::Machine;
 use crate::names::Symbol;
 use crate::source::{Position, Span};
 use crate::tree::{
-    ExprId, ExprKind, Function, MapKey, Member, MemberKind, Name, Place, Stmt, Target,
+    ExprId, ExprKind, Function, MapKey, Member, MemberKind, Name, Place, Stmt, Target, UnaryOp,
 };
 use crate::value::{Gc, Member as ModuleMember, Value};
 use std::ptr;
@@ -68,11 +68,21 @@ impl<'a> Declared<'a> {
             ExprKind::Chain(inner) => next(*inner),
             ExprKind::Fallback(first, second) => next(*first).or_else(|| next(*second)),
             ExprKind::Ternary { then, otherwise, .. } => next(*then).or_else(|| next(*otherwise)),
-            ExprKind::Binary(operator, left, _) => {
+            ExprKind::Binary(operator, left, right) => {
                 use crate::tree::BinaryOp::{Add, Divide, Multiply, Remainder, Subtract};
                 let is_sum = matches!(operator, Add | Subtract | Multiply | Divide | Remainder);
-                next(*left).filter(|known| is_sum && matches!(known, Known::Like(_)))
+                if !is_sum {
+                    return None;
+                }
+                // An instance of the host's most often makes another one.
+                let known = next(*left);
+                let is_object =
+                    |known: &Known| matches!(known, Known::Object(class) if class.has_arithmetic());
+                let object = known.filter(is_object).or_else(|| next(*right).filter(is_object));
+                object.or_else(|| known.filter(|known| matches!(known, Known::Like(_))))
             }
+            ExprKind::Unary(UnaryOp::Negate, value) => next(*value)
+                .filter(|known| matches!(known, Known::Object(class) if class.has_negated())),
             ExprKind::New { class, .. } => match next(*class)? {
                 Known::Host(class) => Some(Known::Object(class)),
                 _ => None,
