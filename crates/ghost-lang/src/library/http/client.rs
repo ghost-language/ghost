@@ -2,13 +2,16 @@
 //!
 //! Connections are kept for a while, as making one takes longer than most answers.
 
+use super::flow::Flow;
 use super::message::{
-    self, BAD, Headers, MAX_HEAD, Trouble, has, read_headers, read_line, read_pieces, values,
+    self, BAD, Headers, MAX_HEAD, Trouble, end_piece, has, piece_length, read_headers, read_line,
+    read_pieces, values,
 };
 use crate::ops::MAX_TEXT;
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
-use std::sync::{Mutex, Weak};
+use std::sync::{Arc, Mutex, Weak};
+use std::thread;
 use std::time::{Duration, Instant};
 
 /// How often one answer may send on to another.
@@ -117,6 +120,8 @@ pub(super) struct Question {
     pub follows: bool,
     /// Gone once nobody wants to know any more.
     pub asker: Weak<()>,
+    /// Where the body goes as it comes, if whoever asks doesn't wait for all of it.
+    pub flow: Option<Arc<Flow>>,
 }
 
 /// What came back.
@@ -131,7 +136,7 @@ pub(super) fn ask(mut question: Question) -> Result<Reply, String> {
     let mut moves = 0;
     loop {
         let mut reply = exchange(&question)?;
-        let is_move = matches!(reply.status, 301 | 302 | 303 | 307 | 308);
+        let is_move = is_moved(reply.status);
         let to = values(&reply.headers, "location").next();
         let Some(to) = to.filter(|_| is_move && question.follows) else {
             reply.body.shrink_to_fit();
@@ -161,6 +166,11 @@ pub(super) fn ask(mut question: Question) -> Result<Reply, String> {
         }
         question.url = url;
     }
+}
+
+/// Whether an answer with this status may lead on to another.
+fn is_moved(status: u16) -> bool {
+    matches!(status, 301 | 302 | 303 | 307 | 308)
 }
 
 /// A connection to a server.
@@ -340,19 +350,81 @@ fn talk(mut line: Line, question: &Question, bytes: &[u8]) -> Result<Reply, Fail
         Err(why) => return Err(silent(&why)),
     }
     let mut reader = Watched { reader: &mut line.reader, asker: &question.asker };
-    let read = read_reply(&mut reader, &question.method);
-    let (reply, stays) = read.map_err(|trouble| Failure {
-        why: match trouble {
-            Trouble::Lost(why) => told(&why, question.patience),
-            Trouble::Refused(413) => "the answer is too long".into(),
-            Trouble::Refused(_) => "what it answered is not HTTP".into(),
-        },
-        was_silent: false,
-    })?;
-    if stays && sent.is_ok() {
+    let failure = |trouble| Failure { why: wrong(trouble, question.patience), was_silent: false };
+    let Head { status, headers, body, stays } =
+        read_head(&mut reader, &question.method).map_err(failure)?;
+    let stays = stays && sent.is_ok();
+    // Where it leads on to is what is wanted, and not what is said on the way.
+    let is_move = question.follows && values(&headers, "location").next().is_some();
+    if let Some(flow) = question.flow.clone().filter(|_| !(is_move && is_moved(status))) {
+        let patience = question.patience;
+        flow.comes_from(line.reader.get_ref().socket().try_clone().ok());
+        let pumping = move || {
+            let read = pump(&mut line.reader, body, &flow);
+            flow.comes_from(None);
+            let is_whole = read.is_ok();
+            if is_whole && stays {
+                keep(line);
+            }
+            flow.end(read.err().map(|trouble| wrong(trouble, patience)));
+        };
+        thread::Builder::new()
+            .spawn(pumping)
+            .map_err(|why| Failure { why: why.to_string(), was_silent: false })?;
+        return Ok(Reply { status, headers, body: Vec::new() });
+    }
+    let body = read_body(&mut reader, body).map_err(failure)?;
+    if stays {
         keep(line);
     }
-    Ok(reply)
+    Ok(Reply { status, headers, body })
+}
+
+fn wrong(trouble: Trouble, patience: Duration) -> String {
+    match trouble {
+        Trouble::Lost(why) => told(&why, patience),
+        Trouble::Refused(413) => "the answer is too long".into(),
+        Trouble::Refused(_) => "what it answered is not HTTP".into(),
+    }
+}
+
+/// Hands a body on as it comes, until nobody wants it any more.
+fn pump(reader: &mut impl BufRead, body: Body, flow: &Flow) -> Result<(), Trouble> {
+    let pass = |reader: &mut dyn BufRead, mut left: Option<u64>| {
+        while left != Some(0) {
+            let bytes = match reader.fill_buf() {
+                Ok(bytes) => bytes,
+                Err(why) if why.kind() == ErrorKind::Interrupted => continue,
+                Err(why) => return Err(why),
+            };
+            if bytes.is_empty() {
+                // Without a length, this is the end.
+                return if left.is_none() { Ok(()) } else { Err(ErrorKind::UnexpectedEof.into()) };
+            }
+            let most = left.unwrap_or(u64::MAX).min(bytes.len() as u64);
+            let count = most as usize;
+            if !flow.push(&bytes[..count]) {
+                return Err(ErrorKind::ConnectionAborted.into());
+            }
+            reader.consume(count);
+            left = left.map(|left| left - count as u64);
+        }
+        Ok(())
+    };
+    match body {
+        Body::None => {}
+        Body::Long(length) => pass(reader, Some(length))?,
+        Body::Open => pass(reader, None)?,
+        Body::Pieces => loop {
+            let length = piece_length(reader)?;
+            if length == 0 {
+                break;
+            }
+            pass(reader, Some(length as u64))?;
+            end_piece(reader)?;
+        },
+    }
+    Ok(())
 }
 
 /// Stops reading once nobody wants to know any more.
@@ -382,8 +454,26 @@ impl BufRead for Watched<'_> {
     }
 }
 
-/// Reads an answer, and whether the connection can be used again.
-fn read_reply(reader: &mut impl BufRead, method: &str) -> Result<(Reply, bool), Trouble> {
+/// What comes before the body of an answer.
+struct Head {
+    status: u16,
+    headers: Headers,
+    body: Body,
+    /// Whether the connection can be used again after it.
+    stays: bool,
+}
+
+/// How to know where a body ends.
+#[derive(Clone, Copy)]
+enum Body {
+    None,
+    Long(u64),
+    Pieces,
+    /// It goes on until the server hangs up.
+    Open,
+}
+
+fn read_head(reader: &mut impl BufRead, method: &str) -> Result<Head, Trouble> {
     let (status, minor, headers) = loop {
         let mut room = MAX_HEAD;
         let line = read_line(reader, &mut room)?;
@@ -396,34 +486,45 @@ fn read_reply(reader: &mut impl BufRead, method: &str) -> Result<(Reply, bool), 
             break (status, minor, headers);
         }
     };
-    let mut stays = match minor.as_str() {
+    let stays = match minor.as_str() {
         "0" => has(&headers, "connection", "keep-alive"),
         _ => !has(&headers, "connection", "close"),
     };
-    let mut body = Vec::new();
-    if method == "HEAD" || matches!(status, 204 | 304) {
+    let body = if method == "HEAD" || matches!(status, 204 | 304) {
+        Body::None
     } else if values(&headers, "transfer-encoding").next().is_some() {
         if !has(&headers, "transfer-encoding", "chunked") {
             return Err(BAD);
         }
-        body = read_pieces(reader, MAX_TEXT)?;
-    } else if let Some(length) = message::length(&headers)? {
-        if length > MAX_TEXT as u64 {
-            return Err(Trouble::Refused(413));
-        }
-        reader.by_ref().take(length).read_to_end(&mut body)?;
-        if body.len() as u64 != length {
-            return Err(Trouble::Lost(ErrorKind::UnexpectedEof.into()));
-        }
+        Body::Pieces
     } else {
-        // It goes on until the server hangs up.
-        stays = false;
-        reader.by_ref().take(MAX_TEXT as u64 + 1).read_to_end(&mut body)?;
-        if body.len() > MAX_TEXT {
-            return Err(Trouble::Refused(413));
+        message::length(&headers)?.map_or(Body::Open, Body::Long)
+    };
+    let stays = stays && !matches!(body, Body::Open);
+    Ok(Head { status, headers, body, stays })
+}
+
+/// Reads all of a body.
+fn read_body(reader: &mut impl BufRead, body: Body) -> Result<Vec<u8>, Trouble> {
+    let mut bytes = Vec::new();
+    match body {
+        Body::None => {}
+        Body::Pieces => bytes = read_pieces(reader, MAX_TEXT)?,
+        Body::Long(length) if length > MAX_TEXT as u64 => return Err(Trouble::Refused(413)),
+        Body::Long(length) => {
+            reader.by_ref().take(length).read_to_end(&mut bytes)?;
+            if bytes.len() as u64 != length {
+                return Err(Trouble::Lost(ErrorKind::UnexpectedEof.into()));
+            }
+        }
+        Body::Open => {
+            reader.by_ref().take(MAX_TEXT as u64 + 1).read_to_end(&mut bytes)?;
+            if bytes.len() > MAX_TEXT {
+                return Err(Trouble::Refused(413));
+            }
         }
     }
-    Ok((Reply { status, headers, body }, stays))
+    Ok(bytes)
 }
 
 /// What went wrong with a connection, in words.
@@ -659,12 +760,27 @@ mod tests {
         }
     }
 
+    /// The status, the body and whether another may follow. However a body is read, it is the
+    /// same.
+    fn read_reply(text: &[u8], method: &str) -> Option<(u16, Vec<u8>, bool)> {
+        let mut reader = text;
+        let head = read_head(&mut reader, method).ok()?;
+        let mut rest = reader;
+        let flow = Flow::default();
+        let is_whole = { pump(&mut rest, head.body, &flow).is_ok() };
+        let body = read_body(&mut reader, head.body).ok();
+        assert_eq!(is_whole, body.is_some());
+        flow.end(None);
+        let found = flow.take(super::super::flow::Want::Rest);
+        assert!(!is_whole || found == body.clone().map(super::super::flow::Found::Bytes));
+        Some((head.status, body?, head.stays))
+    }
+
     #[test]
     fn answers_are_read() {
         let read = |method: &str, text: &str| {
-            let found = read_reply(&mut text.as_bytes(), method).ok();
-            found
-                .map(|(reply, stays)| (reply.status, String::from_utf8(reply.body).unwrap(), stays))
+            read_reply(text.as_bytes(), method)
+                .map(|(status, body, stays)| (status, String::from_utf8(body).unwrap(), stays))
         };
         let ok = |body: &str, stays| Some((200, body.to_string(), stays));
         assert_eq!(read("GET", "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nabc"), ok("ab", true));
@@ -686,8 +802,8 @@ mod tests {
             b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n\
                 3\r\nabc\r\n0\r\n\r\n",
         ] {
-            super::super::message::tests::damage(whole, |mut reply| {
-                let _ = read_reply(&mut reply, "GET");
+            super::super::message::tests::damage(whole, |reply| {
+                let _ = read_reply(reply, "GET");
             });
         }
         super::super::message::tests::damage("http://a:b@é.c:80/x?y#z".as_bytes(), |text| {

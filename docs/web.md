@@ -73,6 +73,7 @@ out of the folder.
 | An instance with a method `toJson()` | JSON of what that answers |
 | `Bytes` | Bytes |
 | `null` | Nothing, with the status 204 |
+| A generator | Its values one after the other, see [In pieces](#in-pieces) |
 | A `Response` | What it says |
 
 A `Response` is for a status, a header or a cookie:
@@ -178,6 +179,73 @@ const answer = await simulate("GET", "/towers/9");
 console.log(answer.status, answer.text()); // 404 <h1>There is no such tower.</h1>
 ```
 
+## In pieces
+
+An answer doesn't have to be there all at once. That of a generator is sent while it is made, so a long table begins
+to show at once, and never has to fit into memory:
+
+```ghost
+import { Route, simulate } from "ghost:http";
+
+function rows() {
+    yield (<h1>Towers</h1>);
+    for (let level in 1..3) {
+        yield (<p>Level {level}</p>);
+    }
+}
+
+Route.get("/rows", rows);
+
+console.log((await simulate("GET", "/rows")).text());
+// <h1>Towers</h1><p>Level 1</p><p>Level 2</p><p>Level 3</p>
+```
+
+Its values are texts, tags and `Bytes`, and promises of these, which are waited for. If the first is a tag it is a page,
+and text in it is safe, as it is in a tag.
+
+`stream()` does the same with a function that writes, which can wait for something in between:
+
+```ghost
+import { Route, simulate, stream } from "ghost:http";
+import { wait } from "ghost:timer";
+
+Route.get("/countdown", () => stream(async (out) => {
+    for (let number in [3, 2, 1]) {
+        await out.write(`${number}… `);
+        await wait(10);
+    }
+    await out.write("Go!");
+}));
+
+console.log((await simulate("GET", "/countdown")).text()); // 3… 2… 1… Go!
+```
+
+Wait for `write()`: it takes as long as the other side needs to read. It answers `false` once nobody is there any more.
+A function that writes on after that is stopped, so an endless loop does no harm.
+
+`events()` keeps a page up to date. In the browser, `new EventSource("/news")` listens, and connects again by itself:
+
+```ghost
+import { Route, events } from "ghost:http";
+
+const listeners = new Set();
+
+Route.get("/news", () => events(async (out) => {
+    listeners.add(out);
+    await out.untilClosed();
+    listeners.remove(out);
+}));
+
+Route.post("/news", (request) => {
+    for (let listener in listeners) { listener.send(request.json(), { event: "news" }); }
+});
+```
+
+`untilClosed()` waits until the page is gone, which is the moment to clean up. `out.isOpen` says whether it is.
+
+An error before the first piece is answered as always. After that the status is sent, so all that is left is to hang
+up in the middle, which the other side notices.
+
 ## Asking other servers
 
 `fetch()` gets something from another server, and is a promise of a `Response`:
@@ -202,12 +270,27 @@ A status such as 404 is an answer as well, so look at `isOk()`. It fails if ther
 | `headers: { Authorization: … }` | |
 | `timeout: 5000` | How many milliseconds nothing may come, 30 seconds usually |
 | `follow: false` | Answers with a redirect and doesn't go where it leads |
+| `stream: true` | Answers before all of it is there |
 
 Several can be asked at the same time: `await Promise.all(urls.map(url => fetch(url)))`.
+
+With `stream: true` an answer is read as it comes, with `read()`, `readLine()` or `eachEvent()`. That is how
+language models, for one, tell what they are writing:
+
+```ghost
+import { fetch } from "ghost:http";
+
+const answer = await fetch("https://example.com/news", { stream: true });
+await answer.eachEvent((news) => console.log(news.event, news.data));
+```
+
+`await answer.finish()` waits for the rest instead, and `answer.stop()` hangs up. Such an answer can also be what a
+route answers: `Route.get("/news", () => fetch(url, { stream: true }))` passes it on piece by piece.
 
 ## Who can reach it
 
 `listen(3000)` listens at `localhost`, which nobody else can reach. `listen(3000, { host: "0.0.0.0" })` is for
 everybody. Put a program such as Caddy or nginx before it there, which speaks `https` and passes requests on.
 
-A whole small program with routes, a class that answers and pages is in `examples/web`.
+A whole small program with routes, a class that answers and pages is in `examples/web`, and a room to talk in, which
+is all events, in `examples/live`.

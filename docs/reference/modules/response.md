@@ -12,7 +12,7 @@ console.log(response.status, response.header("content-type"), response.text());
 
 ### `new Response(body = null, options?: map)`
 
-An answer with something in it: text, a tag, `Bytes`, or anything that can be JSON. Options: `status` and
+An answer with something in it: text, a tag, `Bytes`, a generator, or anything that can be JSON. Options: `status` and
 `headers`.
 
 ### `static file(path: string): Response`
@@ -52,3 +52,49 @@ The body, read as JSON.
 ### `bytes(): Bytes`
 
 The body as it is.
+
+### `read(): Promise`
+
+The next text of an answer that comes in pieces, as much as there is by now, and `null` after the last. An
+answer is read in pieces if it was asked for with `stream: true`. One that is whole has one piece.
+
+```ghost
+import { Route, simulate } from "ghost:http";
+
+Route.get("/lines", () => "one\ntwo");
+
+const response = await simulate("GET", "/lines", { stream: true });
+await response.eachLine((line) => console.log(line));
+// one
+// two
+```
+
+### `readBytes(): Promise`
+
+The same as `Bytes`.
+
+### `readLine(): Promise`
+
+The next line without its end, and `null` after the last.
+
+### `eachLine(work: function): Promise`
+
+Calls a function with every line there is to come. The promise is settled after the last.
+
+### `readEvent(): Promise`
+
+The next event that a server sends, as a map with `event`, `data` and `id`, and `null` after the last. `event`
+is `"message"` if it has no name, and `data` is text.
+
+### `eachEvent(work: function): Promise`
+
+Calls a function with every event there is to come. The promise is settled after the last.
+
+### `finish(): Promise`
+
+Waits for the rest, and is a promise of the answer with all that nobody has read. Only that has `text()`,
+`json()` and `bytes()`.
+
+### `stop()`
+
+Hangs up. What was still to come is lost, and reading is `null`.

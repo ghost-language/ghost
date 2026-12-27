@@ -91,6 +91,8 @@ pub const PAGES: &[(&str, &str)] = pages![
     "reference/modules/upload.md",
     "reference/modules/http-error.md",
     "reference/modules/server.md",
+    "reference/modules/stream.md",
+    "reference/modules/event-stream.md",
     "reference/modules/terminal.md",
     "reference/modules/command.md",
     "reference/modules/app.md",
@@ -403,7 +405,8 @@ impl Checker {
                             let all = [false, true].into_iter();
                             let all = all.flat_map(|is_static| class.table(is_static));
                             // Only `listen()` makes a server, and only `start()` a process.
-                            let made_here = ["Server", "Process", "Result"];
+                            let made_here =
+                                ["Server", "Stream", "EventStream", "Process", "Result"];
                             let is_made = !made_here.contains(&&*class.body.name);
                             let shown = all.filter(is_own);
                             let shown =

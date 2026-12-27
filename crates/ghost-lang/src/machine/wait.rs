@@ -198,6 +198,33 @@ pub(crate) enum Arrival {
     Request(crate::library::http::Job),
 }
 
+/// Settles a promise from another thread, with what a [`Finish`] makes of the answer. If it is
+/// dropped without one, that gets `()`.
+pub(crate) struct Ticket {
+    number: u64,
+    to: Option<Sender<Arrival>>,
+}
+
+impl Ticket {
+    #[cfg(feature = "http")]
+    pub fn answer(mut self, found: impl Any + Send) {
+        self.send(Ok(Box::new(found)));
+    }
+
+    fn send(&mut self, outcome: thread::Result<Box<dyn Any + Send>>) {
+        if let Some(to) = self.to.take() {
+            // The program may have ended.
+            let _ = to.send(Arrival::Done(self.number, outcome));
+        }
+    }
+}
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        self.send(Ok(Box::new(())));
+    }
+}
+
 /// Makes something of the program's out of what a thread has found.
 type Finish = Box<dyn FnOnce(&mut Machine, Box<dyn Any + Send>) -> Outcome>;
 
@@ -856,6 +883,14 @@ impl Machine {
     }
 }
 
+#[cfg(feature = "http")]
+impl Generator {
+    /// Where it has stopped, which is after a `yield`.
+    pub fn position(&self) -> Option<Position> {
+        place(&self.chunk, self.next.get())
+    }
+}
+
 /// The instruction that far into a function. It comes from all of its code, because a loop
 /// goes back from there.
 fn place_in(function: Gc<Function>, next: usize) -> *const Op {
@@ -908,17 +943,24 @@ impl Machine {
         job: impl FnOnce() -> Box<dyn Any + Send> + Send + 'static,
         finish: impl FnOnce(&mut Machine, Box<dyn Any + Send>) -> Outcome + 'static,
     ) -> Value {
+        let (value, mut ticket) = self.ticket(finish);
+        thread::spawn(move || {
+            ticket.send(std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)));
+        });
+        value
+    }
+
+    /// A promise that whoever has the ticket settles, on any thread.
+    pub fn ticket(
+        &mut self,
+        finish: impl FnOnce(&mut Machine, Box<dyn Any + Send>) -> Outcome + 'static,
+    ) -> (Value, Ticket) {
         let (value, promise) = self.new_promise(false);
         let number = self.waits.number();
         promise.needs.set(Value::Integer(number as i64));
-        let sender = self.waits.sender();
+        let to = Some(self.waits.sender());
         self.waits.jobs.insert(number, (promise, Box::new(finish)));
-        thread::spawn(move || {
-            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
-            // The program may have ended.
-            let _ = sender.send(Arrival::Done(number, outcome));
-        });
-        value
+        (value, Ticket { number, to })
     }
 
     /// Whether nothing is going to happen by itself.

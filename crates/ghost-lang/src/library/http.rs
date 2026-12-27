@@ -6,9 +6,11 @@
 
 mod client;
 mod files;
+mod flow;
 mod message;
 mod routes;
 mod server;
+mod streams;
 
 use super::options::Options;
 use super::{Args, json};
@@ -18,27 +20,32 @@ use crate::date::Date;
 use crate::display;
 use crate::fault::{Fault, Kind};
 use crate::heap::Marker;
+use crate::host::HostClass;
 use crate::machine::Machine;
 use crate::machine::import::reason;
 use crate::machine::wait::Promise;
 use crate::ops::{MAX_TEXT, fault};
-use crate::value::{Arity, Gc, Key, Map, Outcome, Value};
+use crate::value::{Arity, Gc, Key, List, Map, Outcome, Value};
 use crate::zone::Zone;
 use client::{Question, Url};
 use message::Headers;
 use routes::{Found, Route, Table};
-use server::{Answer, Body, Server};
+use server::{Answer, Body, Piece, Reply, Server};
 use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 pub(crate) use server::Job;
 
-/// What is written in Ghost.
-const CODE: &str = include_str!("http/http.gs");
+/// What is written in Ghost, as one file.
+const CODE: &str = concat!(include_str!("http/streams.gs"), include_str!("http/http.gs"));
+
+/// The type of a page.
+const PAGE: &str = "text/html; charset=utf-8";
 
 pub(super) const PARTS: super::Properties = &[
     ("Route", |machine| machine.http_part("Route")),
@@ -47,6 +54,10 @@ pub(super) const PARTS: super::Properties = &[
     ("abort", |machine| machine.http_part("abort")),
     ("redirect", |machine| machine.http_part("redirect")),
     ("simulate", |machine| machine.http_part("simulate")),
+    ("stream", |machine| machine.http_part("stream")),
+    ("events", |machine| machine.http_part("events")),
+    ("Stream", |machine| machine.http_part("Stream")),
+    ("EventStream", |machine| machine.http_part("EventStream")),
     ("Request", |machine| machine.http_part("Request")),
     ("Response", |machine| machine.http_part("Response")),
     ("Upload", |machine| machine.http_part("Upload")),
@@ -273,14 +284,31 @@ pub(crate) struct Serving {
     /// The requests that the program has not seen yet.
     pub waiting: VecDeque<Job>,
     /// Those that it is answering.
-    open: HashMap<u64, Sender<Answer>>,
+    open: HashMap<u64, Reply>,
+    /// Those whose answers it is still making.
+    streams: HashMap<u64, Outgoing>,
+    /// The class of what reads an answer that comes in pieces.
+    reader: Option<Gc<HostClass>>,
     /// Asked whether to stop.
     pub stop: Option<Box<dyn FnMut() -> bool>>,
     /// What settles once every server is closed because of that.
     ending: Vec<Gc<Promise>>,
 }
 
+/// An answer that is still being made.
+struct Outgoing {
+    pieces: Sender<Piece>,
+    /// That of the server, if it doesn't wait for the end of these.
+    closing: Option<Arc<AtomicBool>>,
+}
+
 impl Serving {
+    /// Ends the events of servers that are closed.
+    fn end_events(&mut self) {
+        let is_closed = |it: &Outgoing| it.closing.as_ref().is_some_and(|it| it.load(Relaxed));
+        self.streams.retain(|_, it| !is_closed(it));
+    }
+
     /// Marks what a request can still reach.
     pub fn trace(&self, marker: &mut Marker) {
         marker.mark_all(&self.parts);
@@ -305,6 +333,7 @@ impl Serving {
     pub fn close(&mut self) {
         self.waiting.clear();
         self.open.clear();
+        self.streams.clear();
         self.ending.clear();
         for server in self.servers.drain(..) {
             server.close();
@@ -318,7 +347,10 @@ impl Machine {
         let parts = match self.serving.parts {
             Some(parts) => parts,
             None => {
-                let parts = super::written(self, CODE, FUNCTIONS.iter(), &[])?;
+                let parts = {
+                    let functions = FUNCTIONS.iter().chain(streams::FUNCTIONS);
+                    super::written(self, CODE, functions, &[])?
+                };
                 self.serving.parts = Some(parts);
                 parts
             }
@@ -358,6 +390,7 @@ impl Machine {
         let server = place.map(|place| self.serving.servers.swap_remove(place));
         if let Some(server) = &server {
             server.close();
+            self.serving.end_events();
         }
         self.work(
             move || {
@@ -590,6 +623,21 @@ fn content_of(machine: &mut Machine, args: Args) -> Outcome<Vec<u8>> {
             let (name, why) = (args.name, reason(&why));
             fault(Kind::System, format!("`{name}` failed: open {}: {why}", &**path))
         }),
+        (Value::Instance(source), _) => {
+            let name = args.name;
+            Err(Box::new(match &*source.class.body.name {
+                "Incoming" | "Pipe" => {
+                    let message = format!("`{name}` needs the whole answer, which comes in pieces");
+                    let help = "wait for the rest first: `const whole = await response.finish();`";
+                    Fault::new(Kind::Type, message).with_help(help)
+                }
+                _ => {
+                    let message =
+                        format!("`{name}` can't read an answer that is made while it is sent");
+                    Fault::new(Kind::Type, message)
+                }
+            }))
+        }
         (content, _) => Ok(bytes_in(content)),
     }
 }
@@ -600,16 +648,13 @@ fn content(
     args: Args,
     value: Value,
 ) -> Outcome<(Option<&'static str>, Value)> {
-    const PAGE: &str = "text/html; charset=utf-8";
     Ok(match value {
         Value::Null => (None, Value::Null),
         Value::String(_) => (Some("text/plain; charset=utf-8"), value),
         Value::Html(_) => (Some(PAGE), value),
         Value::Bytes(_) => (Some("application/octet-stream"), value),
         // What `<>…</>` makes.
-        Value::List(list) if list.snapshot().iter().any(|item| matches!(item, Value::Html(_))) => {
-            (Some(PAGE), machine.page_of(args, list)?)
-        }
+        Value::List(list) if has_tags(list) => (Some(PAGE), machine.page_of(args, list)?),
         _ => {
             let text = json::text(machine, args, value).map_err(|mut fault| {
                 if fault.kind == Kind::Type {
@@ -627,6 +672,10 @@ fn content(
             (Some("application/json"), text)
         }
     })
+}
+
+fn has_tags(list: Gc<List>) -> bool {
+    list.snapshot().iter().any(|item| matches!(item, Value::Html(_)))
 }
 
 /// `new Request(method, url, options)`: its parts, with names.
@@ -1069,15 +1118,8 @@ fn open(machine: &mut Machine, args: Args) -> Outcome {
     Ok(machine.heap.list(vec![host, Value::Integer(port.into()), number]))
 }
 
-/// Hands the answer to a request to the thread that waits for it.
-fn send(machine: &mut Machine, args: Args) -> Outcome {
-    let number = machine.integer(args, 0)? as u64;
-    let Some(reply) = machine.serving.open.remove(&number) else { return Ok(Value::Null) };
-    let Value::Instance(response) = machine.argument(args, 1) else {
-        unreachable!("the class passes itself")
-    };
-    let status = whole_status(machine.argument(args, 2)).unwrap_or(500);
-    let given = machine.map(args, 3)?;
+/// The headers of an answer as they are sent.
+fn headers_of(given: Gc<Map>) -> Headers {
     let mut headers = Vec::new();
     for (name, value) in given.snapshot() {
         // The map is the program's, which may have put anything into it.
@@ -1093,18 +1135,31 @@ fn send(machine: &mut Machine, args: Args) -> Outcome {
             }
         }
     }
+    headers
+}
+
+/// Hands the answer to a request to the thread that waits for it.
+fn send(machine: &mut Machine, args: Args) -> Outcome {
+    let number = machine.integer(args, 0)? as u64;
+    let Some(reply) = machine.serving.open.remove(&number) else { return Ok(Value::Null) };
+    let Value::Instance(response) = machine.argument(args, 1) else {
+        unreachable!("the class passes itself")
+    };
+    let status = whole_status(machine.argument(args, 2)).unwrap_or(500);
+    let headers = headers_of(machine.map(args, 3)?);
     let body = match (response.get(0), response.get(1)) {
         (Value::String(path), Value::Bool(true)) => Body::File(Path::new(&**path).into()),
         (content, _) => Body::Bytes(bytes_in(content)),
     };
     // The client may have left.
-    let _ = reply.send(Answer { status, headers, body });
+    let _ = reply.to.send(Answer { status, headers, body });
     Ok(Value::Null)
 }
 
 /// `fetch(url, options)`: a promise of the status, the headers and the body of an answer.
 fn ask(machine: &mut Machine, args: Args) -> Outcome {
-    const KNOWN: &[&str] = &["method", "headers", "query", "body", "form", "timeout", "follow"];
+    const KNOWN: &[&str] =
+        &["method", "headers", "query", "body", "form", "timeout", "follow", "stream"];
     let name = args.name;
     let text = machine.string(args, 0)?;
     let options = Options::new(machine, args, 1, KNOWN)?;
@@ -1141,6 +1196,7 @@ fn ask(machine: &mut Machine, args: Args) -> Outcome {
         return Err(options.refuse("timeout", "milliseconds, more than zero", value, true));
     };
     let follows = options.boolean_or(machine, "follow", true)?;
+    let flow = options.boolean(machine, "stream")?.then(Arc::<flow::Flow>::default);
     let asker = Arc::new(());
     let question = Question {
         method,
@@ -1150,7 +1206,10 @@ fn ask(machine: &mut Machine, args: Args) -> Outcome {
         patience,
         follows,
         asker: Arc::downgrade(&asker),
+        flow: flow.clone(),
     };
+    // Whatever becomes of the promise, nobody reads any more once this is gone.
+    let reader = flow.map(streams::Reader);
     let shown = text.split(['?', '#']).next().unwrap_or_default().to_owned();
     let answer = machine.work(
         move || Box::new(client::ask(question)),
@@ -1163,7 +1222,9 @@ fn ask(machine: &mut Machine, args: Args) -> Outcome {
             })?;
             let headers = headers_map(machine, reply.headers);
             let body = machine.heap.bytes(reply.body);
-            Ok(machine.heap.list(vec![Value::Integer(reply.status.into()), headers, body]))
+            let status = Value::Integer(reply.status.into());
+            let reader = reader.map_or(Value::Null, |reader| machine.reader(reader));
+            Ok(machine.heap.list(vec![status, headers, body, reader]))
         },
     );
     Ok(answer)

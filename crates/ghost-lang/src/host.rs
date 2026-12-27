@@ -551,6 +551,21 @@ impl HostClass {
         }
     }
 
+    /// The class of something that only the library's own code ever holds.
+    #[cfg(feature = "http")]
+    pub fn hidden(name: &'static str) -> HostClass {
+        HostClass {
+            name,
+            article: "",
+            make: None,
+            methods: Symbols::default(),
+            properties: Symbols::default(),
+            text: None,
+            weight: None,
+            own: None,
+        }
+    }
+
     /// Whether a value is one of those that it makes, and no object of a host's.
     pub fn makes(&self, value: &value::Value) -> bool {
         self.own.is_some_and(|own| own.kinds().has(value::Kinds::of(value)))
@@ -583,6 +598,17 @@ pub(crate) struct HostObject {
 }
 
 impl HostObject {
+    #[cfg(feature = "http")]
+    pub fn new(class: Gc<HostClass>, object: Rc<dyn Any>) -> HostObject {
+        HostObject { class, object }
+    }
+
+    /// What it is in Rust, if it is one of these.
+    #[cfg(feature = "http")]
+    pub fn read<T: Any>(&self) -> Option<Rc<T>> {
+        self.object.clone().downcast().ok()
+    }
+
     pub fn is(&self, other: &HostObject) -> bool {
         Rc::ptr_eq(&self.object, &other.object)
     }

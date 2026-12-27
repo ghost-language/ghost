@@ -10,29 +10,46 @@ use super::message::{
     title, values,
 };
 use crate::date::{Civil, Date};
-use crate::machine::wait::Arrival;
+use crate::machine::wait::{Arrival, Ticket};
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 /// How long an acceptor rests that can do nothing.
 const NAP: Duration = Duration::from_millis(20);
+/// The same while others have to end first. More than a moment, and those who wait at the door
+/// are turned away by the system.
+const MOMENT: Duration = Duration::from_millis(1);
+/// How often to look whether whoever gets an answer in pieces is still there.
+const LOOK: Duration = Duration::from_secs(1);
 /// How long an idle connection may take to notice that the server has stopped.
 const IDLE: Duration = Duration::from_millis(250);
 /// How long a client may leave a request unfinished, or an answer unread.
 const PATIENCE: Duration = Duration::from_secs(30);
 /// How many connections are served at once. Others wait their turn.
 const MAX_CONNECTIONS: usize = 512;
+/// How many more there may be whose answers come in pieces, and which mostly do nothing.
+const MAX_STREAMS: usize = 4096;
+/// How long nothing may happen on one that sends events. What stands in between would think that
+/// it is over.
+const QUIET: Duration = Duration::from_secs(15);
 
 /// A request, and where its answer goes.
 pub(crate) struct Job {
     pub(super) request: Request,
-    pub(super) reply: Sender<Answer>,
+    pub(super) reply: Reply,
+}
+
+/// Where the answer to a request goes.
+pub(super) struct Reply {
+    pub to: Sender<Answer>,
+    /// Whether the server takes no more requests.
+    pub closing: Arc<AtomicBool>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -60,6 +77,26 @@ pub(super) struct Answer {
 pub(super) enum Body {
     Bytes(Vec<u8>),
     File(PathBuf),
+    /// One that is made while it is sent.
+    Pieces(Pieces),
+    /// One that is not sent, as only its headers were asked for.
+    Unsaid,
+}
+
+/// Where the pieces of an answer come from.
+pub(super) struct Pieces {
+    pub pieces: Receiver<Piece>,
+    /// Told `true` if the client leaves before the end.
+    pub left: Ticket,
+    /// Whether these are events, which have no end of their own.
+    pub are_events: bool,
+}
+
+pub(super) enum Piece {
+    /// The ticket is told `true` once it is on its way.
+    Bytes(Vec<u8>, Ticket),
+    /// There are no more. If the sender is gone without this, something went wrong.
+    End,
 }
 
 impl Answer {
@@ -82,11 +119,21 @@ struct Asked {
 impl Answer {
     /// Writes it as one, so that no part has to wait for another. It answers whether another
     /// request may follow.
-    fn write(mut self, asked: &Asked, stays: bool, out: &mut TcpStream) -> io::Result<bool> {
+    fn write(
+        mut self,
+        asked: &Asked,
+        stays: bool,
+        out: &mut TcpStream,
+        seat: &Seat,
+    ) -> io::Result<bool> {
         let mut found = None;
         let mut bytes = Vec::new();
+        let mut pieces = None;
+        let mut is_unsaid = false;
         match std::mem::replace(&mut self.body, Body::Bytes(Vec::new())) {
             Body::Bytes(body) => bytes = body,
+            Body::Pieces(body) => pieces = Some(body),
+            Body::Unsaid => is_unsaid = true,
             // It may have gone since the program looked.
             Body::File(path) => match files::open(&path, &asked.headers, &mut self.headers) {
                 Some(Found::Same) => self.status = 304,
@@ -108,8 +155,13 @@ impl Answer {
         let mut head = format!("HTTP/1.{} {} {}\r\n", asked.minor, self.status, title(self.status));
         head += &format!("Date: {}\r\n", now());
         let has_body = !matches!(self.status, 100..=199 | 204 | 304);
-        if has_body {
+        // Whoever is of the first version only knows that it is over when nothing is left.
+        let stays = stays && (pieces.is_none() || asked.minor > 0);
+        if !has_body || is_unsaid {
+        } else if pieces.is_none() {
             head += &format!("Content-Length: {length}\r\n");
+        } else if asked.minor > 0 {
+            head += "Transfer-Encoding: chunked\r\n";
         }
         for (name, value) in &self.headers {
             // These are not the program's to say.
@@ -130,6 +182,10 @@ impl Answer {
         head += "\r\n";
         let is_shown = has_body && asked.method != "HEAD";
         let mut whole = head.into_bytes();
+        if let Some(pieces) = pieces.filter(|_| is_shown) {
+            out.write_all(&whole)?;
+            return pieces.write(asked.minor > 0, out, seat).map(|is_whole| is_whole && stays);
+        }
         if !is_shown {
             found = None;
         } else if found.is_none() {
@@ -143,6 +199,74 @@ impl Answer {
         }
         Ok(stays)
     }
+}
+
+impl Pieces {
+    /// Writes them as they come, and answers whether that was all of them.
+    fn write(self, are_marked: bool, out: &mut TcpStream, seat: &Seat) -> io::Result<bool> {
+        let _outside = seat.leave();
+        let mut last = Instant::now();
+        let mut whole = Vec::new();
+        let outcome = loop {
+            let (bytes, ticket) = match self.pieces.recv_timeout(LOOK) {
+                Ok(Piece::Bytes(bytes, ticket)) => (bytes, Some(ticket)),
+                Ok(Piece::End) => {
+                    self.left.answer(false);
+                    if are_marked {
+                        out.write_all(b"0\r\n\r\n")?;
+                    }
+                    return Ok(true);
+                }
+                // The function that makes them has failed, or the server closes. The client sees
+                // that it is not whole.
+                Err(RecvTimeoutError::Disconnected) => break Ok(false),
+                Err(RecvTimeoutError::Timeout) if has_left(out) => break Ok(false),
+                Err(RecvTimeoutError::Timeout) if !self.are_events => continue,
+                Err(RecvTimeoutError::Timeout) => {
+                    if seat.server.closing.load(Ordering::Relaxed) {
+                        break Ok(false);
+                    }
+                    if last.elapsed() < QUIET {
+                        continue;
+                    }
+                    (b":\n\n".to_vec(), None)
+                }
+            };
+            last = Instant::now();
+            // One with nothing in it would mean the end.
+            if !bytes.is_empty() {
+                whole.clear();
+                if are_marked {
+                    whole.extend_from_slice(format!("{:x}\r\n", bytes.len()).as_bytes());
+                }
+                whole.extend_from_slice(&bytes);
+                if are_marked {
+                    whole.extend_from_slice(b"\r\n");
+                }
+                if let Err(why) = out.write_all(&whole) {
+                    break Err(why);
+                }
+            }
+            if let Some(ticket) = ticket {
+                ticket.answer(true);
+            }
+        };
+        self.left.answer(true);
+        outcome
+    }
+}
+
+/// Whether the other side has hung up. It may have asked for more, which is still to be read.
+fn has_left(stream: &TcpStream) -> bool {
+    if stream.set_nonblocking(true).is_err() {
+        return true;
+    }
+    let found = stream.peek(&mut [0]);
+    let is_open = match found {
+        Ok(count) => count > 0,
+        Err(why) => matches!(why.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted),
+    };
+    stream.set_nonblocking(false).is_err() || !is_open
 }
 
 /// A name as people write it, such as `Content-Type`.
@@ -177,7 +301,49 @@ struct Shared {
     closing: Arc<AtomicBool>,
     /// How many requests have been begun and not yet answered.
     busy: Arc<AtomicUsize>,
+    /// How many of those are answered in pieces.
+    streams: Arc<AtomicUsize>,
     jobs: Sender<Arrival>,
+}
+
+/// The place of a connection among those that are served at once.
+struct Seat {
+    taken: Arc<AtomicUsize>,
+    server: Shared,
+}
+
+impl Seat {
+    fn new(taken: Arc<AtomicUsize>, server: Shared) -> Seat {
+        taken.fetch_add(1, Ordering::Relaxed);
+        Seat { taken, server }
+    }
+
+    /// Leaves it to somebody else for as long as the answer lasts, unless there are too many of
+    /// those.
+    fn leave(&self) -> Option<Outside<'_>> {
+        let streams = &self.server.streams;
+        if streams.fetch_add(1, Ordering::Relaxed) >= MAX_STREAMS {
+            streams.fetch_sub(1, Ordering::Relaxed);
+            return None;
+        }
+        self.taken.fetch_sub(1, Ordering::Relaxed);
+        Some(Outside(self))
+    }
+}
+
+impl Drop for Seat {
+    fn drop(&mut self) {
+        self.taken.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+struct Outside<'a>(&'a Seat);
+
+impl Drop for Outside<'_> {
+    fn drop(&mut self) {
+        self.0.taken.fetch_add(1, Ordering::Relaxed);
+        self.0.server.streams.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 /// A server that is open.
@@ -203,11 +369,12 @@ impl Server {
         let listeners = bind(host, port)?;
         let port = listeners[0].local_addr()?.port();
         let (closing, busy) = (Arc::default(), Arc::default());
-        let shared = Shared { most, closing, busy, jobs };
+        let shared = Shared { most, closing, busy, streams: Arc::default(), jobs };
         let (closing, busy) = (shared.closing.clone(), shared.busy.clone());
         let mut doors = Vec::new();
         let mut threads = Vec::new();
         for listener in listeners {
+            widen(&listener);
             doors.push(match listener.local_addr()?.ip() {
                 IpAddr::V4(ip) if ip.is_unspecified() => Ipv4Addr::LOCALHOST.into(),
                 IpAddr::V6(ip) if ip.is_unspecified() => Ipv6Addr::LOCALHOST.into(),
@@ -266,6 +433,24 @@ fn bind(host: &str, port: u16) -> io::Result<Vec<TcpListener>> {
     }
 }
 
+/// Lets more wait at the door than the 128 of the standard library. When a server begins again,
+/// every page that listens to its events comes back in the same moment, and whoever finds no room
+/// tries again only a second later.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+fn widen(listener: &TcpListener) {
+    use std::ffi::c_int;
+    use std::os::fd::AsRawFd;
+    unsafe extern "C" {
+        fn listen(socket: c_int, waiting: c_int) -> c_int;
+    }
+    // SAFETY: it is open, and takes nothing but numbers. If it fails, all stays as it was.
+    unsafe { listen(listener.as_raw_fd(), 4096) };
+}
+
+#[cfg(not(unix))]
+fn widen(_: &TcpListener) {}
+
 /// Whether somebody answers at a port of this computer. Windows and macOS let a program have
 /// one at `localhost` that another has for everyone, who then hears nothing from here.
 fn is_taken(port: u16) -> bool {
@@ -301,23 +486,20 @@ fn accept(listener: &TcpListener, server: &Shared) {
             if server.closing.load(Ordering::Relaxed) {
                 return;
             }
-            thread::sleep(NAP);
+            thread::sleep(MOMENT);
         }
-        open.fetch_add(1, Ordering::Relaxed);
-        let (server, count) = (server.clone(), open.clone());
-        let started = thread::Builder::new().spawn(move || {
+        let seat = Seat::new(open.clone(), server.clone());
+        // If there can be no more threads, the client is told by the connection that ends.
+        let _ = thread::Builder::new().spawn(move || {
             // An error means the client has left.
-            let _ = converse(stream, from.ip(), &server);
-            count.fetch_sub(1, Ordering::Relaxed);
+            let _ = converse(stream, from.ip(), &seat);
         });
-        if started.is_err() {
-            open.fetch_sub(1, Ordering::Relaxed);
-        }
     }
 }
 
 /// Answers the requests of one connection, one after another.
-fn converse(mut stream: TcpStream, from: IpAddr, server: &Shared) -> io::Result<()> {
+fn converse(mut stream: TcpStream, from: IpAddr, seat: &Seat) -> io::Result<()> {
+    let server = &seat.server;
     stream.set_nodelay(true)?;
     stream.set_write_timeout(Some(PATIENCE))?;
     let from = from.to_canonical().to_string();
@@ -349,7 +531,7 @@ fn converse(mut stream: TcpStream, from: IpAddr, server: &Shared) -> io::Result<
         is_first = false;
         stream.set_read_timeout(Some(PATIENCE))?;
         server.busy.fetch_add(1, Ordering::Relaxed);
-        let stays = exchange(&mut stream, &mut reader, &from, server);
+        let stays = exchange(&mut stream, &mut reader, &from, seat);
         server.busy.fetch_sub(1, Ordering::Relaxed);
         if !stays? {
             return Ok(());
@@ -362,15 +544,16 @@ fn exchange(
     stream: &mut TcpStream,
     reader: &mut impl BufRead,
     from: &str,
-    server: &Shared,
+    seat: &Seat,
 ) -> io::Result<bool> {
+    let server = &seat.server;
     let go_on = || stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n");
     let mut request = match read_request(reader, server.most, go_on) {
         Ok(request) => request,
         Err(Trouble::Lost(why)) => return Err(why),
         Err(Trouble::Refused(status)) => {
             let asked = Asked { method: "GET".into(), minor: 1, stays: false, headers: vec![] };
-            Answer::refusal(status).write(&asked, false, stream)?;
+            Answer::refusal(status).write(&asked, false, stream, seat)?;
             // Hanging up on what it still sends would lose it the answer.
             let _ = stream.shutdown(std::net::Shutdown::Write);
             let _ = io::copy(&mut reader.take(server.most as u64), &mut io::sink());
@@ -388,14 +571,15 @@ fn exchange(
         Answer::refusal(status)
     } else {
         let (reply, answer) = channel();
-        let job = Job { request, reply };
+        let closing = server.closing.clone();
+        let job = Job { request, reply: Reply { to: reply, closing } };
         let _ = server.jobs.send(Arrival::Request(job));
         // There is none if the program has ended.
         let Ok(answer) = answer.recv() else { return Ok(false) };
         answer
     };
     let stays = asked.stays && !server.closing.load(Ordering::Relaxed);
-    answer.write(&asked, stays, stream)
+    answer.write(&asked, stays, stream, seat)
 }
 
 /// Reads a whole request. `go_on` tells a client that waits to be told to send the body.

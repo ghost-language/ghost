@@ -694,6 +694,46 @@ fn a_host_can_end_a_server() {
 
 #[test]
 #[cfg_attr(miri, ignore = "there is no network")]
+fn answers_in_pieces_go_over_the_network() {
+    let port = free_port();
+    let is_over = Arc::new(AtomicBool::new(false));
+    let done = is_over.clone();
+    let client = thread::spawn(move || {
+        let get = |minor| format!("GET / HTTP/1.{minor}\r\nHost: x\r\n\r\n");
+        // After one with marks another can follow, and after one without them nothing.
+        let answers =
+            ask(port, &(get(1) + "HEAD / HTTP/1.1\r\nHost: x\r\n\r\n" + &get(0) + &get(1)));
+        done.store(true, Ordering::Relaxed);
+        answers
+    });
+
+    let mut ghost = Interpreter::new(Output::default());
+    ghost.stop_serving_when(move || is_over.load(Ordering::Relaxed));
+    let program = format!(
+        "import {{ Route, listen }} from \"ghost:http\";
+        import {{ wait }} from \"ghost:timer\";
+        function pieces() {{ yield \"one\"; yield wait(1); yield \"two!\"; }}
+        Route.get(\"/\", pieces);
+        listen({port});"
+    );
+    ghost.run("main.gs", &program).unwrap();
+
+    let answers = client.join().unwrap();
+    let mut parts = answers.split("\r\n\r\n");
+    let mut part = || parts.next().unwrap_or_default().to_ascii_lowercase();
+    let is_marked = |head: &str| head.contains("transfer-encoding: chunked");
+    let (marked, body) = (part(), part());
+    assert!(is_marked(&marked) && !marked.contains("content-length"), "{answers}");
+    assert_eq!(body, "3\r\none\r\n4\r\ntwo!\r\n0");
+    let head = part();
+    assert!(head.starts_with("http/1.1 200") && !head.contains("content-length"), "{answers}");
+    let old = part();
+    assert!(old.starts_with("http/1.0 200") && !is_marked(&old), "{answers}");
+    assert_eq!((part().as_str(), parts.next()), ("onetwo!", None));
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "there is no network")]
 fn a_server_stops_with_its_program() {
     let serve = |answer: &str, after: &str| {
         let port = free_port();
