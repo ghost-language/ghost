@@ -14,6 +14,11 @@ path = "src/main.rs"
 [dependencies]
 ghost-lang = { path = "../ghost-lang" }
 
+# The program for any Linux is built against musl, whose own `malloc` makes some programs take
+# almost twice as long. With 32 bits it stays, as there is no compiler for C that knows musl there.
+[target.'cfg(all(target_env = "musl", target_pointer_width = "64"))'.dependencies]
+mimalloc = { version = "0.1", default-features = false }
+
 [lints.rust]
 # Allowed where Ctrl-C is caught, where the terminal is asked for keys, and in tests that make one.
 unsafe_code = "deny"

@@ -7,6 +7,7 @@ mod files;
 mod format;
 mod history;
 mod interrupt;
+mod memory;
 mod options;
 mod terminal;
 mod test;

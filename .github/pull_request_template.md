@@ -7,19 +7,19 @@ detail a reviewer needs to judge it.
 When the change affects behavior a script can observe, show it - a short
 Ghost snippet and what it produces, before and after, says more than a
 paragraph of description. When the change is internal (architecture,
-performance, tooling), a short Go snippet or a pasted terminal/error output
+performance, tooling), a short snippet of Rust or a pasted terminal/error output
 works the same way.
 
 A bug fix, shown rather than described:
 
-    a = {x: 1}
-    b = {x: 1}
-    a == b   // before: type error - cannot use `==` between two maps
-             // after:  true
+    let a = { x: 1 };
+    let b = { x: 1 };
+    a == b; // before: false
+            // after:  true
 
 A new method:
 
-    [3, 1, 2].sort()   // [1, 2, 3]
+    [3, 1, 2].sort(); // [1, 2, 3]
 -->
 
 ## Changes

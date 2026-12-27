@@ -4,3 +4,7 @@
 # the same instructions ran.
 [build]
 rustflags = ["-C", "llvm-args=-align-loops=64"]
+
+# Windows, with the C library inside: not every computer has it.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "llvm-args=-align-loops=64", "-C", "target-feature=+crt-static"]

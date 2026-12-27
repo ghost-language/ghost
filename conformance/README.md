@@ -1,9 +1,6 @@
 # Conformance suite
 
-Ghost programs and what they print. Up to commit `c9b6eda` they ran against the Go
-implementation as well, which is where the answers come from (see
-[`RUST.md`](../RUST.md) section 7). They now belong to Ghost as it is written in
-Rust.
+Ghost programs and what they print. Whatever changes in Ghost, these keep saying the same.
 
 ```bash
 cargo build --release
@@ -71,6 +68,6 @@ platform. Round first.
 | `math`, `dates`, `files`, `command-line`, `values`, `memory` | By hand |
 | `documentation` | Snippets on the site and in this repository's documents that run on their own |
 | `examples` | `examples/` |
-| The rest | The programs inside the Go tests, one file per Go test file |
+| The rest | By hand, and from the tests of the implementation in Go that came before this one |
 
-Not covered: the embedding API, colour, the line editor and its history, and `console.clear`.
+Embedding, colour, the editor of the prompt and `console.clear()` have tests in the crates.

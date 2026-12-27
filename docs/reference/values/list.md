@@ -167,7 +167,7 @@ console.log([4, 8, 2].reduce((sum, it) => sum + it, 0)); // 14
 
 ### `sort(compare?: function): list`
 
-In order. Numbers and strings know theirs. For anything else a function gets two values, and answers a
+In order. Numbers, strings and dates know theirs. For anything else a function gets two values, and answers a
 number below zero if the first comes first.
 
 ```ghost

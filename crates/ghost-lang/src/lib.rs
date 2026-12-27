@@ -1,7 +1,7 @@
 //! The Ghost scripting language.
 //!
-//! This is the Rust implementation, under construction: see `RUST.md` in the
-//! repository.
+//! An [`Interpreter`] runs programs, and a program in Rust gives it modules and classes
+//! of its own: see `docs/embedding.md` in the repository.
 //!
 //! ```
 //! let mut ghost = ghost_lang::Interpreter::new(std::io::stdout());

@@ -61,9 +61,9 @@ jobs:
     - name: Test
       run: cargo test --locked
 
-  # Each is built and tried on a computer of its own, both at the same time. Until 1.0
-  # there are only releases for macOS. Another system is another line here, with the name
-  # that `install.sh` looks for.
+  # Each is built and tried on a system of its own, all at the same time. The names are
+  # those that `install.sh` looks for. What runs on Linux is built against musl, so that it
+  # needs nothing of the distribution.
   build:
     name: Build
     needs: verify
@@ -71,12 +71,29 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: darwin_arm64, os: macos-latest }
-          - { name: darwin_amd64, os: macos-15-intel }
+          - { name: darwin_arm64, os: macos-latest, target: aarch64-apple-darwin }
+          - { name: darwin_amd64, os: macos-15-intel, target: x86_64-apple-darwin }
+          - { name: linux_amd64, os: ubuntu-latest, target: x86_64-unknown-linux-musl, needs: musl-tools }
+          - { name: linux_arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, needs: musl-tools }
+          - { name: linux_386, os: ubuntu-latest, target: i686-unknown-linux-musl, needs: gcc-i686-linux-gnu, may_fail: true }
+          - { name: linux_arm, os: ubuntu-latest, target: arm-unknown-linux-musleabihf, needs: gcc-arm-linux-gnueabihf qemu-user-static, may_fail: true }
+          - { name: windows_amd64, os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { name: windows_arm64, os: windows-11-arm, target: aarch64-pc-windows-msvc }
+          - { name: windows_386, os: windows-latest, target: i686-pc-windows-msvc, may_fail: true }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # A release doesn't wait for a system with 32 bits. Its archive can be added later.
+    continue-on-error: ${{ matrix.may_fail || false }}
+    defaults:
+      run:
+        shell: bash
     env:
       CARGO_PROFILE_RELEASE_STRIP: symbols
+      # The parts of `ring` that are written in C need a compiler for the other processor.
+      CC_i686_unknown_linux_musl: i686-linux-gnu-gcc
+      CC_arm_unknown_linux_musleabihf: arm-linux-gnueabihf-gcc
+      CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      CARGO_TARGET_ARM_UNKNOWN_LINUX_MUSLEABIHF_LINKER: rust-lld
     steps:
 
     - name: Check out code
@@ -84,24 +101,49 @@ jobs:
       with:
         ref: ${{ env.TAG || github.ref }}
 
+    - name: Get what it takes
+      env:
+        NEEDS: ${{ matrix.needs }}
+        TARGET: ${{ matrix.target }}
+      run: |
+        rustup target add "$TARGET"
+        if [ -n "$NEEDS" ]; then
+          sudo apt-get update
+          # shellcheck disable=SC2086 # Several packages.
+          sudo apt-get install -y --no-install-recommends $NEEDS
+        fi
+
     - name: Build
-      run: cargo build --locked --release -p ghost-cli
+      run: cargo build --locked --release -p ghost-cli --target ${{ matrix.target }}
 
     - name: Pack
       env:
-        ARCHIVE: ghost_${{ needs.verify.outputs.version }}_${{ matrix.name }}.tar.gz
+        ARCHIVE: ghost_${{ needs.verify.outputs.version }}_${{ matrix.name }}
+        RELEASE: target/${{ matrix.target }}/release
       run: |
-        mkdir dist
-        tar -czf "dist/$ARCHIVE" -C target/release ghost -C ../.. LICENSE README.md
+        mkdir dist pack
+        cp LICENSE README.md pack
+        if [ "$RUNNER_OS" = Windows ]; then
+          cp "$RELEASE/ghost.exe" pack
+          (cd pack && 7z a "../dist/$ARCHIVE.zip" ./*)
+        else
+          cp "$RELEASE/ghost" pack
+          tar -czf "dist/$ARCHIVE.tar.gz" -C pack ghost LICENSE README.md
+        fi
 
     # What is in the archive, and not what it was made from.
     - name: Run the suite
       run: |
         mkdir try
-        tar -xzf dist/*.tar.gz -C try
-        file try/ghost
-        try/ghost -v
-        cargo run --locked -p ghost-conformance -- try/ghost --light
+        if [ "$RUNNER_OS" = Windows ]; then
+          7z x dist/*.zip -otry
+          program=try/ghost.exe
+        else
+          tar -xzf dist/*.tar.gz -C try
+          program=try/ghost
+        fi
+        "$program" -v
+        cargo run --locked -p ghost-conformance -- "$program" --light
 
     - name: Keep the archive
       uses: actions/upload-artifact@v4
@@ -111,7 +153,7 @@ jobs:
         if-no-files-found: error
         retention-days: 7
 
-  # Nothing is published unless both archives passed.
+  # Nothing is published unless all of those with 64 bits passed.
   publish:
     name: Publish
     needs: build

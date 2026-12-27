@@ -37,22 +37,19 @@ export class Ada {
     respond(input) {
         let foundMatch = false;
 
+        // Without the full stop, which would end up in the middle of an answer.
+        let said = input.toLowerCase().replace(new Pattern("[.!]+$"), "");
+
         // Loop through the knowledge base
-        //
-        // NOTE: findAll() now answers every match's full text (§13.7), not a
-        // match's capture groups - the {1}-style placeholders below rely on
-        // capture groups Ghost's string API no longer exposes any way to
-        // read, so reflection substitution here is a known gap pending a
-        // capture-group-aware method.
         for (let knowledge in this.knowledge) {
-            if (input.toLowerCase().matches(knowledge.pattern) and foundMatch == false) {
+            if (said.matches(knowledge.pattern) and foundMatch == false) {
                 foundMatch = true;
-                let matches = input.toLowerCase().findAll(knowledge.pattern);
+                let matches = said.groups(knowledge.pattern) ?? [];
                 let last = knowledge.responses.length() - 1;
                 let response = knowledge.responses[random.integer(0, last)];
 
                 for (let index, match in matches) {
-                    response = response.replace("{%s}".format(index), this.reflect(match));
+                    response = response.replace("{%s}".format(index + 1), this.reflect(match));
                 }
 
                 console.log("== %s".format(response));

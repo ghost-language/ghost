@@ -23,45 +23,9 @@ permissions:
 
 jobs:
 
+  # The programs in conformance/ are what Ghost is held to.
   test:
     name: Test
-    runs-on: ubuntu-latest
-    # A test that deadlocks would otherwise hold a runner for six hours. The
-    # suite itself passes -timeout 120s, so this only catches a hang outside it.
-    timeout-minutes: 15
-    steps:
-
-    - name: Check out code
-      uses: actions/checkout@v4
-
-    - name: Set up Go
-      uses: actions/setup-go@v5
-      with:
-        # Track the version in go.mod rather than repeating it here.
-        go-version-file: go.mod
-
-    - name: Check formatting
-      run: make fmt
-
-    - name: Vet
-      run: make vet
-
-    - name: Build
-      run: go build ./...
-
-    - name: Test
-      run: make test
-
-    # Benchmarks are not compiled by a plain `go test` run, and the Ghost
-    # programs inside them are only parsed once they execute, so a language
-    # change can leave the suite unable to parse while every test still passes.
-    # Running each benchmark a single iteration is enough to catch that.
-    - name: Benchmarks
-      run: make bench
-
-  # The programs in conformance/ are what the Rust implementation is held to.
-  conformance:
-    name: Conformance
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -85,6 +49,10 @@ jobs:
         cargo build --locked --release -p ghost-cli
         cargo run --locked --release -p ghost-conformance -- target/release/ghost
 
+    # A program for the benchmarks that no longer runs would go unnoticed.
+    - name: Benchmarks
+      run: cargo run --locked --release -p ghost-conformance --bin ghost-bench -- target/release/ghost
+
     # A collector that never rests and spoils what it frees shows up anything
     # that is freed too early.
     - name: Run the suite while collecting all the time
@@ -94,7 +62,7 @@ jobs:
 
   # Files, terminals and the network behave differently there.
   platforms:
-    name: Rust
+    name: Test on
     strategy:
       fail-fast: false
       matrix:
