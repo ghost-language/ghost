@@ -4,9 +4,11 @@
 //! happens to a request. Here is what that calls. What knows nothing of the program is in the
 //! files beside it.
 
+mod body;
 mod client;
 mod files;
 mod flow;
+mod gzip;
 mod message;
 mod routes;
 mod server;
@@ -1090,7 +1092,7 @@ fn open(machine: &mut Machine, args: Args) -> Outcome {
         let message = format!("`{name}` expects a port from 0 to 65535, got {port}");
         return Err(fault(Kind::Value, message));
     };
-    let options = Options::new(machine, args, 1, &["host", "maxBody"])?;
+    let options = Options::new(machine, args, 1, &["host", "maxBody", "compress"])?;
     let host = match options.get(machine, "host") {
         None => "localhost".to_owned(),
         Some(Value::String(host)) => host.to_string(),
@@ -1105,10 +1107,11 @@ fn open(machine: &mut Machine, args: Args) -> Outcome {
             return Err(options.refuse("maxBody", &wanted, other, is_number));
         }
     };
+    let packs = options.boolean_or(machine, "compress", true)?;
     machine.serving.count += 1;
     let number = machine.serving.count;
     let jobs = machine.waits.sender();
-    let (server, port) = Server::open(&host, port, most, number, jobs).map_err(|why| {
+    let (server, port) = Server::open(&host, port, (most, packs), number, jobs).map_err(|why| {
         let why = reason(&why);
         fault(Kind::System, format!("`{name}` could not listen on port {port}: {why}"))
     })?;

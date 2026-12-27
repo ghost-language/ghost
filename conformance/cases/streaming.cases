@@ -445,7 +445,8 @@ let written = 0;
 Route.get("/", () => stream(async (out) => {
 	while (await out.write("x".repeat(1_000_000))) { written += 1; }
 }));
-const server = listen(0);
+// Packed, a thousand of these would fit on the way.
+const server = listen(0, { compress: false });
 for (let ask in [simulate, (method, path, options = {}) => fetch(server.url + path, options)]) {
 	written = 0;
 	const response = await ask("GET", "/", { stream: true });

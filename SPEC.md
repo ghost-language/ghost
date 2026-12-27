@@ -1088,7 +1088,7 @@ classes have every member, and `conformance/cases/serving.cases` the cases.
 | Name | What it is |
 |---|---|
 | `Route` | `get`, `post`, `put`, `patch`, `delete`, `options` `(path, answer)`, `group(options, routes)`, `resource(path, controller)`, `files(path, folder)`, `middleware(...functions)`, `error(answer)`, all static |
-| `listen(port[, options])` | Opens a server and answers at once with a `Server`: `host`, `port`, `url`, `stop()`. Options: `host` (`"localhost"`), `maxBody` (16 MiB) |
+| `listen(port[, options])` | Opens a server and answers at once with a `Server`: `host`, `port`, `url`, `stop()`. Options: `host` (`"localhost"`), `maxBody` (16 MiB), `compress` (`true`) |
 | `stream(function[, options])`, `Stream` | A `Response` that a function writes while it is sent: `write()`, `isOpen`, `untilClosed()` |
 | `events(function[, options])`, `EventStream` | The same for events that a server sends: `send()`, `isOpen`, `untilClosed()` |
 | `fetch(url[, options])` | A promise of a `Response`. Options: `method`, `headers`, `query`, `body`, `form`, `timeout`, `follow`, `stream` |
@@ -1131,6 +1131,10 @@ classes have every member, and `conformance/cases/serving.cases` the cases.
 - **A program with an open server doesn't end.** Ctrl-C closes all of them, waits for the requests that have begun,
   and ends the program with status 0. When it ends otherwise, by a fault or `os.exit()`, everybody is hung up on.
 - **Requests are answered in turns** on the one thread that runs the program, and others while one waits (§8.12).
+- **Answers are packed** with gzip for whoever can unpack that, if they are text of any kind (JSON, scripts and pictures
+  as SVG are too) and have 1 KiB or more, or come in pieces that are no events. A header `Content-Encoding`, or a
+  `Cache-Control` with `no-transform`, says not to. A file of more than 8 MiB is sent as it is. `fetch()` asks for gzip and
+  unpacks it, unless the program gives an `Accept-Encoding` of its own.
 - **`fetch()`** keeps connections for more than one question, goes through the proxies in `HTTP_PROXY`,
   `HTTPS_PROXY` and `NO_PROXY`, follows up to ten redirects, and takes `Authorization` and cookies of the program to
   no other host. It trusts the usual authorities, or those in the file `SSL_CERT_FILE`.

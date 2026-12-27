@@ -292,5 +292,8 @@ route answers: `Route.get("/news", () => fetch(url, { stream: true }))` passes i
 `listen(3000)` listens at `localhost`, which nobody else can reach. `listen(3000, { host: "0.0.0.0" })` is for
 everybody. Put a program such as Caddy or nginx before it there, which speaks `https` and passes requests on.
 
+Text is sent packed, with gzip, to every browser that can unpack it, so a page is a third or a quarter as long on its
+way. `listen(3000, { compress: false })` leaves that to a program in front.
+
 A whole small program with routes, a class that answers and pages is in `examples/web`, and a room to talk in, which
 is all events, in `examples/live`.

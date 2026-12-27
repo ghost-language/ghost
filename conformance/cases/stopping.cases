@@ -354,22 +354,26 @@ class Clock extends App {
     start() { this.ticking = this.every(1, () => { this.time += 1; if (this.time == 3) { this.ticking.stop(); } }); }
     view() { return `${this.time}`; }
 }
+const clock = new Clock();
+const isSeen = new Promise();
 const played = simulate(async () => {
-    const running = run(new Clock());
-    await timer.wait(30);
+    const running = run(clock);
+    await isSeen;
     console.log("stops", running.stop());
     return await running;
 });
-await timer.wait(20);
+while (clock.time < 3) { await timer.wait(1); }
+await timer.wait(5);
 console.log(played.text, played.isRunning);
-await timer.wait(40);
+isSeen.resolve(true);
+while (played.isRunning) { await timer.wait(1); }
 console.log(played.isRunning, played.answer);
 const asked = simulate(async () => {
     const question = ask("Your name?");
     timer.after(5, () => question.stop());
     return await question ?? "nobody";
 });
-await timer.wait(20);
+while (asked.isRunning) { await timer.wait(1); }
 console.log(asked.isRunning, asked.answer);
 --- out
 3 true

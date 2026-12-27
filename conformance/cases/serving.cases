@@ -760,3 +760,64 @@ value error: `HttpError` expects a status from 400 to 599, got 700
   |
 2 | abort(700);
   | ^^^^^
+
+=== answers-are-packed
+import { Response, Route, fetch, listen, stream } from "ghost:http";
+const text = "tower ".repeat(500);
+Route.get("/text", () => text);
+Route.get("/json", () => [text]);
+Route.get("/pieces", () => stream(async (out) => { await out.write(text); await out.write(text); }));
+Route.get("/short", () => "short");
+Route.get("/bytes", () => text.toBytes());
+Route.get("/own", () => new Response(text, { headers: { "Cache-Control": "no-transform" } }));
+const server = listen(0);
+const other = listen(0, { compress: false });
+async function look(url, path) {
+	// Whoever asks for it by name unpacks it too.
+	const sent = await fetch(url + path, { headers: { "Accept-Encoding": "gzip" } });
+	const { headers } = sent;
+	console.log(path, sent.bytes().length() < 1000, headers["content-encoding"], headers["vary"]);
+	const response = await fetch(url + path);
+	console.log(response.text().length(), response.header("content-encoding"));
+}
+for (let path in ["/text", "/json", "/pieces", "/short", "/bytes", "/own"]) { await look(server.url, path); }
+await look(other.url, "/text");
+const pieces = await fetch(server.url + "/pieces", { stream: true });
+console.log((await pieces.finish()).text() == text + text);
+await server.stop();
+await other.stop();
+--- out
+/text true gzip Accept-Encoding
+3000 null
+/json true gzip Accept-Encoding
+3004 null
+/pieces true gzip Accept-Encoding
+6000 null
+/short true null Accept-Encoding
+5 null
+/bytes false null null
+3000 null
+/own false null null
+3000 null
+/text false null null
+3000 null
+true
+
+=== packing-is-yes-or-no
+import { listen } from "ghost:http";
+listen(0, { compress: "gzip" });
+--- err
+argument error: `listen()` expects `compress` to be a boolean, got "gzip"
+ --> main.gs:2:1
+  |
+2 | listen(0, { compress: "gzip" });
+  | ^^^^^^
+
+=== a-packed-answer-that-is-damaged
+import { Response, Route, fetch, listen } from "ghost:http";
+Route.get("/", () => new Response("not packed", { headers: { "Content-Encoding": "gzip" } }));
+const server = listen(0);
+try { await fetch(server.url); } catch (error) { console.log(error.message.split(": ").last()); }
+await server.stop();
+--- out
+what it answered can't be unpacked

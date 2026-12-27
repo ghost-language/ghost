@@ -5,6 +5,7 @@
 //! waits for a promise the others go on.
 
 use super::files::{self, Found};
+use super::gzip::Packer;
 use super::message::{
     self, BAD, Headers, MAX_HEAD, Trouble, has, is_token, read_headers, read_line, read_pieces,
     title, values,
@@ -35,6 +36,10 @@ const PATIENCE: Duration = Duration::from_secs(30);
 const MAX_CONNECTIONS: usize = 512;
 /// How many more there may be whose answers come in pieces, and which mostly do nothing.
 const MAX_STREAMS: usize = 4096;
+/// How long an answer has to be before packing it is worth anything, and up to where a file is
+/// packed, as all of it is in memory for that.
+const WORTH: u64 = 1024;
+const MOST_PACKED: u64 = 8 << 20;
 /// How long nothing may happen on one that sends events. What stands in between would think that
 /// it is over.
 const QUIET: Duration = Duration::from_secs(15);
@@ -109,11 +114,14 @@ impl Answer {
 }
 
 /// What has to be known of a request to write its answer.
+#[derive(Default)]
 struct Asked {
     method: String,
     minor: u8,
     stays: bool,
     headers: Headers,
+    /// Whether it can unpack an answer.
+    unpacks: bool,
 }
 
 impl Answer {
@@ -130,6 +138,8 @@ impl Answer {
         let mut bytes = Vec::new();
         let mut pieces = None;
         let mut is_unsaid = false;
+        let can_pack = seat.server.packs && self.can_be_packed();
+        let mut packs = can_pack && asked.unpacks;
         match std::mem::replace(&mut self.body, Body::Bytes(Vec::new())) {
             Body::Bytes(body) => bytes = body,
             Body::Pieces(body) => pieces = Some(body),
@@ -138,7 +148,14 @@ impl Answer {
             Body::File(path) => match files::open(&path, &asked.headers, &mut self.headers) {
                 Some(Found::Same) => self.status = 304,
                 Some(Found::Beyond) => self.status = 416,
-                Some(Found::Whole(file, length)) => found = Some((file, length)),
+                Some(Found::Whole(mut file, length)) => {
+                    packs &= (WORTH..=MOST_PACKED).contains(&length);
+                    if packs {
+                        file.read_to_end(&mut bytes)?;
+                    } else {
+                        found = Some((file, length));
+                    }
+                }
                 Some(Found::Part(file, length)) => {
                     self.status = 206;
                     found = Some((file, length));
@@ -151,10 +168,25 @@ impl Answer {
                 }
             },
         }
+        let has_body = !matches!(self.status, 100..=199 | 204 | 304);
+        packs &= has_body && self.status != 206 && found.is_none();
+        match &pieces {
+            Some(pieces) => packs &= !pieces.are_events,
+            None => packs &= bytes.len() as u64 >= WORTH,
+        }
+        if packs {
+            if pieces.is_none() {
+                bytes = Packer::default().pack(&bytes, true);
+            }
+            self.is_packed();
+        }
+        if can_pack {
+            // Whatever keeps it in between has to keep both.
+            self.headers.push(("vary".into(), "Accept-Encoding".into()));
+        }
         let length = found.as_ref().map_or(bytes.len() as u64, |found| found.1);
         let mut head = format!("HTTP/1.{} {} {}\r\n", asked.minor, self.status, title(self.status));
         head += &format!("Date: {}\r\n", now());
-        let has_body = !matches!(self.status, 100..=199 | 204 | 304);
         // Whoever is of the first version only knows that it is over when nothing is left.
         let stays = stays && (pieces.is_none() || asked.minor > 0);
         if !has_body || is_unsaid {
@@ -184,7 +216,8 @@ impl Answer {
         let mut whole = head.into_bytes();
         if let Some(pieces) = pieces.filter(|_| is_shown) {
             out.write_all(&whole)?;
-            return pieces.write(asked.minor > 0, out, seat).map(|is_whole| is_whole && stays);
+            let is_whole = pieces.write(asked.minor > 0, packs, out, seat)?;
+            return Ok(is_whole && stays);
         }
         if !is_shown {
             found = None;
@@ -201,9 +234,59 @@ impl Answer {
     }
 }
 
+impl Answer {
+    /// Whether it gets smaller when it is packed, and nobody minds.
+    fn can_be_packed(&self) -> bool {
+        let kind = values(&self.headers, "content-type").next().unwrap_or_default();
+        let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+        let is_text = kind.starts_with("text/")
+            || kind.ends_with("+xml")
+            || kind.ends_with("+json")
+            || matches!(
+                kind.as_str(),
+                "application/json"
+                    | "application/javascript"
+                    | "application/xml"
+                    | "application/wasm"
+            );
+        is_text
+            && values(&self.headers, "content-encoding").next().is_none()
+            && !has(&self.headers, "cache-control", "no-transform")
+    }
+
+    /// Says so in the headers.
+    fn is_packed(&mut self) {
+        self.headers.push(("content-encoding".into(), "gzip".into()));
+        // Parts of it would be parts of something else.
+        self.headers.retain(|(name, _)| name != "accept-ranges");
+        for (name, value) in &mut self.headers {
+            // It is the same page, but not the same bytes.
+            if name == "etag" && !value.starts_with("W/") {
+                value.insert_str(0, "W/");
+            }
+        }
+    }
+}
+
+/// Whether a client can unpack an answer.
+fn unpacks(headers: &Headers) -> bool {
+    let all = values(headers, "accept-encoding").flat_map(|value| value.split(','));
+    all.map(|part| part.split_once(';').unwrap_or((part, ""))).any(|(name, weight)| {
+        let weight = weight.trim().strip_prefix("q=").map(str::parse::<f64>);
+        name.trim().eq_ignore_ascii_case("gzip") && weight != Some(Ok(0.0))
+    })
+}
+
 impl Pieces {
     /// Writes them as they come, and answers whether that was all of them.
-    fn write(self, are_marked: bool, out: &mut TcpStream, seat: &Seat) -> io::Result<bool> {
+    fn write(
+        self,
+        are_marked: bool,
+        are_packed: bool,
+        out: &mut TcpStream,
+        seat: &Seat,
+    ) -> io::Result<bool> {
+        let mut packer = are_packed.then(Packer::default);
         let _outside = seat.leave();
         let mut last = Instant::now();
         let mut whole = Vec::new();
@@ -212,9 +295,14 @@ impl Pieces {
                 Ok(Piece::Bytes(bytes, ticket)) => (bytes, Some(ticket)),
                 Ok(Piece::End) => {
                     self.left.answer(false);
-                    if are_marked {
-                        out.write_all(b"0\r\n\r\n")?;
+                    whole.clear();
+                    if let Some(packer) = &mut packer {
+                        put_piece(&mut whole, &packer.pack(&[], true), are_marked);
                     }
+                    if are_marked {
+                        whole.extend_from_slice(b"0\r\n\r\n");
+                    }
+                    out.write_all(&whole)?;
                     return Ok(true);
                 }
                 // The function that makes them has failed, or the server closes. The client sees
@@ -236,12 +324,9 @@ impl Pieces {
             // One with nothing in it would mean the end.
             if !bytes.is_empty() {
                 whole.clear();
-                if are_marked {
-                    whole.extend_from_slice(format!("{:x}\r\n", bytes.len()).as_bytes());
-                }
-                whole.extend_from_slice(&bytes);
-                if are_marked {
-                    whole.extend_from_slice(b"\r\n");
+                match &mut packer {
+                    Some(packer) => put_piece(&mut whole, &packer.pack(&bytes, false), are_marked),
+                    None => put_piece(&mut whole, &bytes, are_marked),
                 }
                 if let Err(why) = out.write_all(&whole) {
                     break Err(why);
@@ -253,6 +338,17 @@ impl Pieces {
         };
         self.left.answer(true);
         outcome
+    }
+}
+
+/// Puts a piece behind others, with marks around it if there are any.
+fn put_piece(whole: &mut Vec<u8>, bytes: &[u8], is_marked: bool) {
+    if is_marked {
+        whole.extend_from_slice(format!("{:x}\r\n", bytes.len()).as_bytes());
+    }
+    whole.extend_from_slice(bytes);
+    if is_marked {
+        whole.extend_from_slice(b"\r\n");
     }
 }
 
@@ -298,6 +394,8 @@ pub(super) fn written(date: &Date) -> String {
 struct Shared {
     /// The most bytes a body may have.
     most: usize,
+    /// Whether answers are packed for those who can unpack them.
+    packs: bool,
     closing: Arc<AtomicBool>,
     /// How many requests have been begun and not yet answered.
     busy: Arc<AtomicUsize>,
@@ -362,14 +460,14 @@ impl Server {
     pub fn open(
         host: &str,
         port: u16,
-        most: usize,
+        (most, packs): (usize, bool),
         number: u64,
         jobs: Sender<Arrival>,
     ) -> io::Result<(Server, u16)> {
         let listeners = bind(host, port)?;
         let port = listeners[0].local_addr()?.port();
         let (closing, busy) = (Arc::default(), Arc::default());
-        let shared = Shared { most, closing, busy, streams: Arc::default(), jobs };
+        let shared = Shared { most, packs, closing, busy, streams: Arc::default(), jobs };
         let (closing, busy) = (shared.closing.clone(), shared.busy.clone());
         let mut doors = Vec::new();
         let mut threads = Vec::new();
@@ -552,7 +650,7 @@ fn exchange(
         Ok(request) => request,
         Err(Trouble::Lost(why)) => return Err(why),
         Err(Trouble::Refused(status)) => {
-            let asked = Asked { method: "GET".into(), minor: 1, stays: false, headers: vec![] };
+            let asked = Asked { minor: 1, ..Asked::default() };
             Answer::refusal(status).write(&asked, false, stream, seat)?;
             // Hanging up on what it still sends would lose it the answer.
             let _ = stream.shutdown(std::net::Shutdown::Write);
@@ -564,7 +662,8 @@ fn exchange(
     let headers = request.headers.iter();
     let headers = headers.filter(|header| files::looks_at(&header.0)).cloned().collect();
     let (method, minor, stays) = (request.method.clone(), request.minor, request.stays);
-    let asked = Asked { method, minor, stays, headers };
+    let unpacks = unpacks(&request.headers);
+    let asked = Asked { method, minor, stays, headers, unpacks };
     let answer = if request.target == "*" {
         // Asks about the server and not about a page.
         let status = if request.method == "OPTIONS" { 204 } else { 400 };
@@ -674,6 +773,21 @@ mod tests {
             Trouble::Refused(status) => status,
             Trouble::Lost(why) => panic!("{why}"),
         })
+    }
+
+    #[test]
+    fn a_client_says_whether_it_unpacks() {
+        for (value, want) in [
+            ("gzip, deflate, br", true),
+            ("br;q=1.0, GZIP;q=0.8", true),
+            ("gzip;q=0", false),
+            ("gzip; q=0.000", false),
+            ("br", false),
+            ("", false),
+        ] {
+            let headers = vec![("accept-encoding".into(), value.into())];
+            assert_eq!(unpacks(&headers), want, "{value}");
+        }
     }
 
     #[test]
