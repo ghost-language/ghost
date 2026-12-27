@@ -1196,15 +1196,22 @@ The real machine so far, best of 15, whole process. All eight meet the target:
 | `particles` | 55 ms | 82 ms | |
 | `text` | 28 ms | 34 ms | |
 
-Its collector over the 300 frames of each workload in `benchmarks/pauses/`, the
-worst of three runs:
+What its collector costs over the 300 frames of each workload in `benchmarks/pauses/`: the
+time of a whole frame, with a collector that sees to itself and with a host that gives it
+half a millisecond after each frame.
 
-| Workload | Longest pause | Usual pause | Memory | If nothing is reclaimed |
-|---|---|---|---|---|
-| `scene`: 100,000 nodes with parent links | 0.38 ms | 0.05 ms | 33 MB | 135 MB |
-| `level`: the same, all dropped at once | 0.33 ms | 0.04 ms | 29 MB | 50 MB |
-| `big-list`: one list of 100,000 | 0.26 ms | 0.03 ms | 24 MB | 28 MB |
-| `closures`: 50,000 callbacks | 0.29 ms | 0.04 ms | 22 MB | 58 MB |
+| Workload | Usual frame | Worst frame | Worst, with a host | Memory | If nothing is reclaimed |
+|---|---|---|---|---|---|
+| `scene`: 100,000 nodes with parent links | 0.36 ms | 2.0 ms | 1.6 ms | 33 MB | 135 MB |
+| `level`: the same, all dropped at once | 0.10 ms | 0.4 ms | 0.2 ms | 29 MB | 50 MB |
+| `big-list`: one list of 100,000 | 0.05 ms | 0.4 ms | 0.1 ms | 24 MB | 28 MB |
+| `closures`: 50,000 callbacks | 0.20 ms | 0.6 ms | 0.3 ms | 22 MB | 58 MB |
+
+These used to be the longest single pauses, all below 0.4 ms. That hid something: as a round
+began, all that had been allocated since the last one counted as work that was due, so the
+steps came one right after another until the round was over. In `scene` that was a frame of
+20 ms every 46 frames. What a round is for is not what it has to catch up with, and a test in
+`heap.rs` holds it to that.
 
 ### Machine code
 
