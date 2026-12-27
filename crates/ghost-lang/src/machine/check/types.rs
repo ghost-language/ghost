@@ -36,11 +36,14 @@ impl<'a> Declared<'a> {
         wanted: &Type,
         steps: usize,
     ) -> Option<Known<'a>> {
-        let [name] = wanted.names[..] else { return None };
-        if wanted.or_null {
-            return None;
-        }
+        let name = match wanted.names[..] {
+            [name] if !wanted.or_null || code.is_asking => name,
+            // Whoever writes a program does something with it when it isn't null.
+            [first, ..] if code.is_asking => first,
+            _ => return None,
+        };
         Some(match name.symbol {
+            Symbol::MAP if code.is_asking => Known::Like(code.map),
             Symbol::STRING => Known::Like(code.string),
             Symbol::LIST => Known::Like(code.list),
             Symbol::NUMBER => Known::Like(Value::Integer(0)),
@@ -48,7 +51,11 @@ impl<'a> Declared<'a> {
             symbol if Kinds::named(symbol).is_some() => return None,
             symbol => match self.named(code, machine, symbol, name.span, steps)? {
                 Known::Class(class) => Known::Kind(class),
-                Known::Host(class) => code.like(class.own?),
+                Known::Host(class) => match class.own {
+                    Some(own) => code.like(own),
+                    None if code.is_asking => Known::Object(class),
+                    None => return None,
+                },
                 _ => return None,
             },
         })

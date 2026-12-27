@@ -353,10 +353,13 @@ assert_eq!(meaning.about, "Who is played.");
 assert_eq!(meaning.at.unwrap().0, "main.gs");
 ```
 
-Unlike `ghost check` it guesses. A variable is what it was first given, a field what the class
-puts in it, and a parameter what the first calls hand over. Where it knows nothing at all it
-suggests every member it has seen, with `is_guess`. What needs an import first has it in
-`import`. Lend the files that are not saved before each question: an answer forgets them.
+Unlike `ghost check` it guesses where no type is written. It follows a value to where it comes
+from: a variable to what is put in it, a parameter to what the calls hand over, an element to
+what is added to its list. If that leads to several things, it takes the one that has what the
+program uses of it. What a function in Rust gives back is what its page says. Members that
+something may not have are marked with `is_guess`, and where nothing is known these are all that
+the program has. What needs an import first has it in `import`. Lend the files that are not saved
+before each question: an answer forgets them.
 
 ## Writing pages about what a host adds
 
