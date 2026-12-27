@@ -1,6 +1,6 @@
 // What a terminal can do, in the middle of a page that is filled with something else.
-import { colors, isDark, style } from "ghost:terminal";
 import "ghost:terminal";
+import { style, colors, isDark } from "ghost:terminal";
 
 const marks = [
     style({ bold: true })("bold"),

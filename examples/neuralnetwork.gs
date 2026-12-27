@@ -20,6 +20,7 @@ function randomMatrix(rows, columns) {
         for (let column = 0; column < columns; column++) { values.push(random.random() - 0.5); }
         m.push(values);
     }
+
     return m;
 }
 

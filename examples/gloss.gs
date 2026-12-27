@@ -1,6 +1,6 @@
 // The example of Lip Gloss, https://github.com/charmbracelet/lipgloss, with `ghost:terminal`.
 
-import { Column, Row, Text, blend, borders, gradient, measure, style } from "ghost:terminal";
+import { Row, Text, blend, style, Column, borders, measure, gradient } from "ghost:terminal";
 
 const wide = 96;
 
@@ -25,6 +25,7 @@ function Tabs({ names, chosen }) {
             {names.map(name => if (name == chosen) { <Tab border={open}>{name}</Tab>; } else { <Tab>{name}</Tab>; })}
         </Row>
     );
+
     return (
         <Row align="bottom">
             <Line> </Line>
@@ -42,6 +43,7 @@ const corners = { top: ["#f25d94", "#edff82"], bottom: ["#643aff", "#14f9d5"] };
 function grid(columns, lines) {
     const left = blend([corners.top[0], corners.bottom[0]], lines);
     const right = blend([corners.top[1], corners.bottom[1]], lines);
+
     return left.map((color, place) => blend([color, right[place]], columns));
 }
 
@@ -114,6 +116,7 @@ function Status() {
             <Nugget background="#6124df">🍥 Fish Cake</Nugget>
         </Row>
     );
+
     return (
         <Row>
             {state}

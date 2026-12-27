@@ -1,6 +1,6 @@
 // A table that is as wide as the terminal, whatever happens to that.
-import { App, run, table } from "ghost:terminal";
 import "ghost:terminal";
+import { App, run, table } from "ghost:terminal";
 import { pokemon } from "../data/pokemon";
 
 const colors = {
@@ -22,6 +22,7 @@ class Resize extends App {
                 if (row == null) { return { color: 252, bold: true }; }
                 if (pokemon[row][1] == "Pikachu") { return { color: "#01be85", background: "#00432f" }; }
                 if (column.startsWith("TYPE") and value != null) { return { color: colors[value] }; }
+
                 return { color: if (row % 2 == 0) { 245; } else { 252; } };
             },
         });

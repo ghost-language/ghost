@@ -166,7 +166,7 @@ A function is a value too, so it can be handed to another. The short way to writ
 
 ```ghost
 let scores = [3, 9, 5];
-console.log(scores.map(score => score * 10)); // [30, 90, 50]
+console.log(scores.map(score => score * 10));   // [30, 90, 50]
 console.log(scores.filter(score => score > 4)); // [9, 5]
 ```
 
@@ -175,6 +175,7 @@ It can use what is around it, and keeps it:
 ```ghost
 function counter() {
     let count = 0;
+
     return () => { count++; return count; };
 }
 
@@ -226,6 +227,7 @@ class Enemy {
 
     hit() {
         this.health--;
+
         return this.health <= 0;
     }
 }
@@ -287,10 +289,11 @@ import "ghost:timer";
 
 async function cook(dish) {
     await timer.wait(20);
+
     return `hot ${dish}`;
 }
 
-console.log(await cook("soup")); // hot soup
+console.log(await cook("soup"));                             // hot soup
 console.log(await Promise.all([cook("tea"), cook("rice")])); // ["hot tea", "hot rice"]
 
 const blinking = timer.every(500, () => console.log("blink"));

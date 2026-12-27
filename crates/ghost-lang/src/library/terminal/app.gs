@@ -44,6 +44,7 @@ abstract class App {
         const timer = repeat(entry, milliseconds, work);
         entry.timers = entry.timers.filter((other) => !other.isDone);
         entry.timers.push(timer);
+
         return timer;
     }
 }
@@ -72,6 +73,7 @@ async function repeat(entry, milliseconds, work) {
             await work();
         } catch (error) {
             fail(entry.app, error);
+
             return;
         }
     }
@@ -119,6 +121,7 @@ function begin(app) {
     const entry = { app: app, done: new Promise(), keeps: true, timers: [] };
     shown.push(entry);
     whenStopped(entry.done, () => app.quit());
+
     return entry;
 }
 
@@ -136,6 +139,7 @@ async function run(app, options = {}) {
     if (isPlayed()) { simulation.latest = app; }
     tell(app, "start", []);
     if (isFirst) { listen(turn); }
+
     return await entry.done;
 }
 
@@ -170,6 +174,7 @@ class Simulation {
         playIn(this.size);
         const text = seen(app.view(), this.width, this.height);
         if (this.isOver) { playIn(null); }
+
         return text;
     }
 
@@ -226,6 +231,7 @@ class Simulation {
 
 function simulate(app, options = {}) {
     expectSimulated(app);
+
     return new Simulation(app, options);
 }
 

@@ -1,5 +1,5 @@
 // Changes the colours of the terminal itself, which come back when it ends.
-import { App, Column, List, TextField, run, style } from "ghost:terminal";
+import { App, run, List, style, Column, TextField } from "ghost:terminal";
 
 const Strong = style({ bold: true });
 
@@ -52,6 +52,7 @@ class Colors extends App {
                 </Column>
             );
         }
+
         return (
             <Column gap={1}>
                 <Strong>Enter a {this.kind}:</Strong>

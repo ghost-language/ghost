@@ -6,7 +6,7 @@ A piece of a page. Tags that begin with a small letter make it.
 const name = "<Ada>";
 const greeting = <h1>Hello {name}</h1>;
 
-console.log(greeting); // <h1>Hello &lt;Ada&gt;</h1>
+console.log(greeting);       // <h1>Hello &lt;Ada&gt;</h1>
 console.log(type(greeting)); // html
 ```
 

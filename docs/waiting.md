@@ -9,6 +9,7 @@ import { wait } from "ghost:timer";
 async function cook(dish) {
     console.log(`cooking ${dish}`);
     await wait(20);
+
     return `hot ${dish}`;
 }
 
@@ -30,6 +31,7 @@ import { wait } from "ghost:timer";
 
 async function cook(dish) {
     await wait(20);
+
     return `hot ${dish}`;
 }
 
@@ -48,11 +50,13 @@ import { wait } from "ghost:timer";
 class Shop {
     static async open() {
         await wait(5);
+
         return new Shop();
     }
 
     async price(item) {
         await wait(5);
+
         return item.length();
     }
 }
@@ -88,6 +92,7 @@ import { wait } from "ghost:timer";
 async function load(name, time) {
     await wait(time);
     console.log("loaded", name);
+
     return name.toUpperCase();
 }
 
@@ -243,11 +248,12 @@ console.log(await price("tea")); // 3
 A function that answers requests can be `async`. While one request waits, the server answers others.
 
 ```ghost
-import { Route } from "ghost:http";
 import "ghost:timer";
+import { Route } from "ghost:http";
 
 Route.get("/slow", async (request) => {
     await timer.wait(1000);
+
     return "That took a while.";
 });
 ```

@@ -1,5 +1,5 @@
 // Pictures in front of each other, whose borders go through several colours.
-import { Box, Overlay, Text, isDark } from "ghost:terminal";
+import { Box, Text, isDark, Overlay } from "ghost:terminal";
 
 const [near, far, ink] = if (isDark) { ["#3a3943", "#201f26", "#fffaf1"]; } else { ["#858392", "#bfbcc8", "#4d4c57"]; };
 

@@ -13,6 +13,7 @@ pub(crate) mod asking;
 mod guess;
 pub(crate) mod reference;
 mod types;
+mod unused;
 
 use self::asking::Source;
 use self::guess::{FUEL, Put};
@@ -196,6 +197,13 @@ impl Checker {
         faults.sort_by_key(|fault| {
             fault.position.map(|at| (at.source.number(), at.span.start, at.span.end))
         });
+        // What isn't there can't be used.
+        let wrong: HashSet<_> = faults
+            .iter()
+            .filter(|fault| fault.kind != Kind::Unused)
+            .map(|fault| fault.position)
+            .collect();
+        faults.retain(|fault| fault.kind != Kind::Unused || !wrong.contains(&fault.position));
         faults.dedup_by(|second, first| {
             first.position == second.position && first.message == second.message
         });
@@ -309,11 +317,16 @@ impl Checker {
         let (tree, globals) = (tree.clone(), *globals);
         let mut stars = Stars::default();
         let mut all_read = true;
+        let mut missing = HashSet::new();
         for (number, expression) in tree.expressions.iter().enumerate() {
             let ExprKind::Import(import) = &expression.kind else { continue };
             let is_statement = |statement: &Stmt| matches!(statement, Stmt::Expression(id) if id.0 as usize == number);
             let at_top = tree.body.statements.iter().any(is_statement);
-            match self.look_at_import(index, import, expression.span, at_top) {
+            let found = self.look_at_import(index, import, expression.span, at_top);
+            if found.is_none() {
+                missing.insert(import.path_span);
+            }
+            match found {
                 Some(names) if import.everything => {
                     stars.insert(import.path, names);
                 }
@@ -328,6 +341,13 @@ impl Checker {
             return;
         }
         let findings = self.machine.look_through(&tree, &stars);
+        // Where a name is misspelled, the right one looks as if nobody used it.
+        if findings.faults.is_empty() && findings.unknown.is_empty() && !findings.runs_text {
+            let source = self.files[index].source;
+            for (span, fault) in unused::unused(&tree, &self.machine.names, &missing) {
+                self.note(source, span, fault);
+            }
+        }
         self.faults.extend(findings.faults);
         if all_read {
             self.files[index].unknown = findings.unknown;

@@ -1,5 +1,5 @@
 // Two fields that say at once what is wrong with them.
-import { App, Column, TextField, run, style } from "ghost:terminal";
+import { App, run, style, Column, TextField } from "ghost:terminal";
 
 const Label = style({ color: "#ff985a" });
 const Next = style({ color: "#8c8c9e" });
@@ -16,12 +16,14 @@ function isbnProblem(text) {
     for (let place, digit in digits.split("")) {
         sum += digit.toNumber() * if (place % 2 == 0) { 1; } else { 3; };
     }
+
     return if (sum % 10 == 0) { null; } else { "ISBN has invalid check digit"; };
 }
 
 function titleProblem(text) {
     if (text.trim() == "") { return "Book title is empty"; }
     const word = banned.find((word) => text.contains(word));
+
     return if (word == null) { null; } else { `Book title contains banned word "${word}"`; };
 }
 
@@ -56,6 +58,7 @@ class BookForm extends App {
 
     view() {
         const { isbn, title } = this;
+
         return (
             <Column gap={1}>
                 Search book:

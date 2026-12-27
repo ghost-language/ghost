@@ -1,6 +1,6 @@
 // All colours, turning around the middle of the terminal.
-import { App, gradient, run } from "ghost:terminal";
 import "ghost:terminal";
+import { App, run, gradient } from "ghost:terminal";
 
 const colors = [
     "#881177", "#aa3355", "#cc6666", "#ee9944", "#eedd00", "#99dd55",
@@ -15,6 +15,7 @@ class Splash extends App {
 
     view() {
         const line = "█".repeat(terminal.width);
+
         return gradient((0..<terminal.height).map(() => line).join("\n"), colors, { angle: this.angle });
     }
 }

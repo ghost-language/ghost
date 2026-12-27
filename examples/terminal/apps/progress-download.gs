@@ -1,8 +1,8 @@
 // A file comes in, and the bar follows. There is no network here, so it is only played.
-import { App, meter, run, style } from "ghost:terminal";
 import "ghost:math";
 import "ghost:timer";
 import "ghost:random";
+import { App, run, meter, style } from "ghost:terminal";
 
 const help = style({ color: "#626262" });
 const size = 48000000;
@@ -23,6 +23,7 @@ class Download extends App {
 
     view() {
         const bar = meter(this.loaded / size, { width: 60, color: ["#5a56e0", "#ee6ff8"] });
+
         return `\n  ${bar}\n\n  ${help("Press any key to quit")}`;
     }
 }

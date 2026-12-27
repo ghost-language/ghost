@@ -1,5 +1,5 @@
 // A long table to go through.
-import { App, Table, keyHelp, run } from "ghost:terminal";
+import { App, run, Table, keyHelp } from "ghost:terminal";
 import { cities } from "../data/cities";
 
 class Cities extends App {

@@ -1,5 +1,5 @@
-import { Lion, Parrot, Speaker } from "./animal";
 import { Person } from "./person";
+import { Lion, Parrot, Speaker } from "./animal";
 
 export class Zoo {
     private residents = [new Lion("Leo"), new Parrot("Polly")];

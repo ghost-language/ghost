@@ -1,5 +1,5 @@
 // Asks before it throws something away.
-import { App, Box, Column, TextArea, keyHelp, run, style } from "ghost:terminal";
+import { App, Box, run, style, Column, keyHelp, TextArea } from "ghost:terminal";
 
 const Quiet = style({ color: 241 });
 const Saved = style({ color: 170 });
@@ -20,6 +20,7 @@ class Editor extends App {
         if (this.isLeaving) {
             if (key == "y" or key == "escape") { this.quit(); }
             this.isLeaving = false;
+
             return;
         }
         this.said = "";
@@ -45,6 +46,7 @@ class Editor extends App {
                 </Box>
             );
         }
+
         return (
             <Column>
                 Type some important things.

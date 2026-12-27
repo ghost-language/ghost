@@ -22,6 +22,7 @@ class Focus extends App {
         } else {
             "enabled\n\nThis program is currently blurred!";
         };
+
         return `Hi. Focus report is currently ${state}\n\nTo quit sooner press ctrl-c, or t to toggle focus reporting...`;
     }
 }

@@ -1,7 +1,7 @@
 // WIP: not complete
 
-import "ghost:random";
 import "ghost:ghost";
+import "ghost:random";
 
 class Ada {
     knowledge = [];

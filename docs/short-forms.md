@@ -40,6 +40,7 @@ answers.
 ```ghost
 let grade = score => {
     if (score >= 40) { return "gold"; }
+
     return "silver";
 };
 

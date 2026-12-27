@@ -1,7 +1,7 @@
 // Colours that cross a block, whose size and angle can be changed.
-import { App, Box, Column, Text, gradient, run, style } from "ghost:terminal";
-import "ghost:terminal";
 import "ghost:math";
+import "ghost:terminal";
+import { App, Box, run, Text, style, Column, gradient } from "ghost:terminal";
 
 const gradients = [
     ["#ff6b6b", "#ffb74d", "#ffdfba"],
@@ -41,6 +41,7 @@ class Angles extends App {
 
     view() {
         const block = (0..<this.high).map(() => "█".repeat(this.wide)).join("\n");
+
         return (
             <Column gap={1}>
                 <Text height={terminal.height - 4}>

@@ -1,4 +1,4 @@
-import { Box, Column, Row, bars, bullets, gradient, sparkline, style, table } from "ghost:terminal";
+import { Box, Row, bars, style, table, Column, bullets, gradient, sparkline } from "ghost:terminal";
 
 const Dim = style({ dim: true });
 const good = style({ color: "green", bold: true });

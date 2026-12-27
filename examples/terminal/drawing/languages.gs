@@ -19,6 +19,7 @@ console.log(table(rows, {
         if (row == null) { return { color: 99, bold: true, align: "center" }; }
         // Arabic is written from right to left.
         const isArabic = rows[row][0] == "Arabic" and column != "LANGUAGE";
+
         return {
             color: if (row % 2 == 0) { 245; } else { 241; },
             align: if (isArabic) { "right"; } else { "left"; },

@@ -7,6 +7,7 @@ import { wait } from "ghost:timer";
 
 async function open(door) {
     await wait(10);
+
     return `${door} is open`;
 }
 
@@ -49,7 +50,7 @@ async function scene() {
 
 const playing = scene();
 console.log(playing.stop()); // true
-console.log(await playing); // null
+console.log(await playing);  // null
 ```
 
 ### `isDone: boolean`
@@ -65,6 +66,7 @@ import { wait } from "ghost:timer";
 
 async function load(name, time) {
     await wait(time);
+
     return name.toUpperCase();
 }
 

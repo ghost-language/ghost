@@ -17,6 +17,7 @@ function test(description, callback) {
 
     if (!result) {
         console.log(description + " ...FAILED");
+
         return;
     }
 

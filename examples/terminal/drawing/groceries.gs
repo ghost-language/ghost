@@ -1,5 +1,5 @@
 // What has been bought is ticked and struck out.
-import { bullets, isDark, style } from "ghost:terminal";
+import { style, isDark, bullets } from "ghost:terminal";
 
 const bought = ["Barley", "Cashew Milk", "Fish Cake", "Leeks", "Papaya"];
 const groceries = [

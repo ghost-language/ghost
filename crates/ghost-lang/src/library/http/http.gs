@@ -58,6 +58,7 @@ class Request extends Message {
 
     form() {
         const type = this.header("content-type") ?? "";
+
         return this.once("form", () => understood(() => formOf(this, type, uploaded)));
     }
 
@@ -65,6 +66,7 @@ class Request extends Message {
 
     private once(name, find) {
         if (!this.known.has(name)) { this.known[name] = find(); }
+
         return this.known[name];
     }
 }
@@ -117,6 +119,7 @@ class Response extends Message {
     header(name: string, ...value) {
         if (value.length() == 0) { return this.headers[name.toLowerCase()]; }
         setHeader(this.headers, name, value[0]);
+
         return this;
     }
 
@@ -124,12 +127,14 @@ class Response extends Message {
         const line = cookieLine(name, value, options);
         const others = this.headers["set-cookie"] ?? [];
         this.headers["set-cookie"] = others.concat([line]);
+
         return this;
     }
 
     static file(path: string) {
         const found = findFile(path);
         if (found == null) { abort(404); }
+
         return new Response(new WholeFile(found));
     }
 }
@@ -142,6 +147,7 @@ class WholeFile {
 
 function redirect(url: string, options: map = {}) {
     const { status } = readRedirect(options);
+
     return new Response(null, { status: status ?? 303 }).header("location", locationOf(url));
 }
 
@@ -189,6 +195,7 @@ class Route {
             const { found, to } = findFileIn(folder, path, request.url);
             if (to != null) { return redirect(to, { status: 308 }); }
             if (found == null) { abort(404); }
+
             return new Response(new WholeFile(found));
         });
     }
@@ -206,6 +213,7 @@ async function through(layers, place, request, last) {
     try {
         if (place == layers.length()) { return responseOf(await last(request)); }
         const next = (changed = request) => through(layers, place + 1, changed, last);
+
         return responseOf(await layers[place](request, next));
     } catch (error) {
         return await failed(request, error);
@@ -214,6 +222,7 @@ async function through(layers, place, request, last) {
 
 function responseOf(answer) {
     if (answer is Response) { return answer; }
+
     return new Response(answer);
 }
 
@@ -223,6 +232,7 @@ async function routed(request) {
     if (found.allow != null) {
         if (request.method == "OPTIONS") { return new Response().header("allow", found.allow); }
         const refused = await failed(request, new HttpError(405));
+
         return refused.header("allow", found.allow);
     }
     if (found.answer == null) { abort(found.status); }
@@ -230,6 +240,7 @@ async function routed(request) {
     const { answer, middleware, names, values } = found;
     for (let index, name in names) { request.parameters[name] = values[index]; }
     if (middleware.length() == 0) { return await answer(request, ...values); }
+
     return await through(middleware, 0, request, (request) => answer(request, ...values));
 }
 
@@ -251,6 +262,7 @@ async function failed(request, error) {
         return new Response(<Failed status={status} message={message} />, { status });
     }
     if (request.accepts("json")) { return new Response({ error: message }, { status }); }
+
     return new Response(`${status} ${message}\n`, { status });
 }
 
@@ -262,6 +274,7 @@ function Failed({ status, message }) {
         h1 { margin: 0; font-size: 4rem; font-weight: 500; letter-spacing: -0.05em; }
         p { margin: 0.5rem 0; opacity: 0.6; }
     ";
+
     return (
         <html lang="en">
             <head>
@@ -305,6 +318,7 @@ class Server {
 
 function listen(port: number, options: map = {}) {
     const [host, given, number] = open(port, options);
+
     return new Server(host, given, number);
 }
 
@@ -313,6 +327,7 @@ async function fetch(url: string, options: map = {}) {
     const response = new Response(body, { status, headers });
     // It is for the other side to say what this is.
     if (!headers.has("content-type")) { response.header("content-type", null); }
+
     return response;
 }
 

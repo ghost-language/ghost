@@ -1,5 +1,5 @@
 // A form with a few fields and a button.
-import { App, TextField, run, style } from "ghost:terminal";
+import { App, run, style, TextField } from "ghost:terminal";
 
 const bright = style({ color: 205 });
 const calm = style({ color: 240 });
@@ -35,6 +35,7 @@ class Form extends App {
             return if (place == this.at) { bright("> ") + bright(field.view()); } else { "> " + field.view(); };
         });
         const button = if (this.at == this.fields.length()) { bright("[ Submit ]"); } else { `[ ${calm("Submit")} ]`; };
+
         return `${lines.join("\n")}\n\n${button}\n\n${calm("tab: next • enter: submit • esc: quit")}`;
     }
 }

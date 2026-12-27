@@ -1,5 +1,5 @@
 // Colours that fit what is behind them: `isDark` says which it is.
-import { Box, Column, Row, Text, isDark, style } from "ghost:terminal";
+import { Box, Row, Text, style, Column, isDark } from "ghost:terminal";
 
 const pick = (light, dark) => if (isDark) { dark; } else { light; };
 

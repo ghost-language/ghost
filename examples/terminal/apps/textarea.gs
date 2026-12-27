@@ -1,5 +1,5 @@
 // Room for more than one line.
-import { App, TextArea, run } from "ghost:terminal";
+import { App, run, TextArea } from "ghost:terminal";
 
 class Story extends App {
     area = new TextArea({ placeholder: "Once upon a time...", numbers: true, width: 40 });

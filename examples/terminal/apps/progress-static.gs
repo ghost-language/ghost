@@ -1,6 +1,6 @@
 // A bar that is drawn anew each second.
-import { App, meter, run, style } from "ghost:terminal";
 import "ghost:math";
+import { App, run, meter, style } from "ghost:terminal";
 
 const help = style({ color: "#626262" });
 
@@ -18,6 +18,7 @@ class Progress extends App {
 
     view() {
         const bar = meter(this.share, { width: 76, color: ["#ff7ccb", "#fdff8c"] });
+
         return `\n  ${bar}\n\n  ${help("Press any key to quit")}`;
     }
 }

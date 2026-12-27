@@ -16,6 +16,7 @@ class Suspend extends App {
 
     view() {
         const start = if (this.isBack) { "Welcome back. "; } else { ""; };
+
         return `\n${start}Press ctrl-z to suspend, ctrl+c to interrupt, q or esc to exit\n`;
     }
 }

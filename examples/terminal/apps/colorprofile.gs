@@ -1,5 +1,5 @@
 // How many colours the terminal has, and the nearest it can show to one it may not have.
-import { App, colors, run, style } from "ghost:terminal";
+import { App, run, style, colors } from "ghost:terminal";
 
 const magenta = style({ color: "#6b50ff" });
 

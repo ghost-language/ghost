@@ -6,7 +6,7 @@ Turns bytes into two digits each, and back.
 import "ghost:hex";
 
 console.log(hex.encode(new Bytes([137, 80, 255]))); // 8950ff
-console.log(hex.decode("8950ff")[0]); // 137
+console.log(hex.decode("8950ff")[0]);               // 137
 ```
 
 ### `encode(content: string | Bytes): string`

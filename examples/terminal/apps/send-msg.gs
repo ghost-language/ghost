@@ -1,8 +1,8 @@
 // Results come in from somewhere else while the app runs, and the last five are seen.
-import { App, Spinner, run, style } from "ghost:terminal";
 import "ghost:math";
 import "ghost:timer";
 import "ghost:random";
+import { App, run, style, Spinner } from "ghost:terminal";
 
 const food = [
     "an apple", "a pear", "a gherkin", "a party gherkin", "a kohlrabi", "some spaghetti", "tacos",
@@ -38,6 +38,7 @@ class Meals extends App {
             lines.push(`🍔 Ate ${meal.what} ${quiet(`${meal.time}ms`)}`);
         }
         const end = if (this.isOver) { ""; } else { help("\n\nPress any key to exit"); };
+
         return `\n${top}\n\n${lines.join("\n")}${end}`;
     }
 }

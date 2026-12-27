@@ -7,6 +7,7 @@ import { test, fails } from "ghost:test";
 
 function heal(health, amount) {
     assert amount > 0;
+
     return (health + amount).clamp(0, 100);
 }
 

@@ -35,6 +35,7 @@ class Ask extends App {
         if (key == "escape") { return this.quit(null); }
         if (key != "enter") {
             this.problem = null;
+
             return this.field.key(key);
         }
         if (this.field.text == "" and this.otherwise != null) { this.field.change(this.otherwise); }
@@ -51,14 +52,16 @@ class Ask extends App {
     view() {
         if (this.isDone) {
             const text = this.field.text;
+
             return answered(this.question, if (this.field.secret) { "•".repeat(text.length()); } else { text; });
         }
+
         return asking(
             this.question,
             <Column>
                 {accent("›")} {this.field}
                 {if (this.problem != null) { "  " + wrong(this.problem); }}
-            </Column>
+            </Column>,
         );
     }
 }
@@ -92,6 +95,7 @@ class Confirm extends App {
     view() {
         if (this.isDone) { return answered(this.question, if (this.answer) { "yes"; } else { "no"; }); }
         const button = (name, isOn) => if (isOn) { under(` ${name} `); } else { quiet(` ${name} `); };
+
         return asking(this.question, "  " + button("Yes", this.answer) + " " + button("No", !this.answer));
     }
 }
@@ -124,6 +128,7 @@ class Choose extends App {
     view() {
         if (!this.isDone) { return asking(this.question, this.list.view()); }
         const names = this.list.labels;
+
         return answered(this.question, if (names.isEmpty()) { "none"; } else { names.join(", "); });
     }
 }
@@ -179,6 +184,7 @@ async function choose(question, items, options = {}) {
         const picked = pick(text, all.length());
         if (picked != null and (many or picked.length() == 1)) {
             const answers = picked.map((place) => all[place].value);
+
             return if (many) { answers; } else { answers[0]; };
         }
         console.log(`write ${if (many) { "numbers"; } else { "a number"; }} from 1 to ${all.length()}`);
@@ -211,6 +217,7 @@ class Spin extends App {
         } else {
             this.spinner.view();
         };
+
         return `${mark} ${this.title}`;
     }
 }
@@ -219,6 +226,7 @@ async function spin(title, work) {
     expect("spin()", title, "string");
     const going = if (type(work) == "function") { work(); } else { work; };
     if (isPlayed() or isInteractive()) { await run(new Spin(title, going)); } else { console.log(title); }
+
     return await going;
 }
 
@@ -234,6 +242,7 @@ function barOf(title, done, total, start) {
     } else {
         "";
     };
+
     return `${head}${bar} ${math.floor(share * 100)}%${quiet(` ${done}/${total}`)}${left}`;
 }
 

@@ -1,5 +1,5 @@
 // Whatever is drawn is a string, so a list can hold lists, boxes and tables.
-import { blend, bullets, isDark, style, table } from "ghost:terminal";
+import { blend, style, table, isDark, bullets } from "ghost:terminal";
 
 const [purple, pink] = [99, 212];
 const faint = style({ dim: true });

@@ -1,6 +1,6 @@
 //! The pages in `docs/reference` say what there is, and their examples do what they say.
 
-use ghost_lang::fault::Fault;
+use ghost_lang::fault::{Fault, Kind};
 use ghost_lang::reference::{Example, PAGES, Page};
 use ghost_lang::{Checker, Interpreter};
 use std::cell::RefCell;
@@ -52,11 +52,14 @@ fn examples_do_what_they_say() {
         for Example { text, line } in Page::examples(page) {
             let mut say = |what: String| wrong.push(format!("{path}:{line}: {what}"));
             let promised = promised(&text);
-            // Some show a mistake, and say what Ghost says to it. Others need a file that isn't there.
+            // Some show a mistake, and say what Ghost says to it. Others need a file that isn't
+            // there, or are nothing but imports.
+            let is_list = text.lines().all(|line| line.is_empty() || line.starts_with("import "));
             let mut fail = |faults: &[Fault]| {
                 let is_new = |it: &&Fault| {
                     let is_file = it.message.starts_with("no module found at");
-                    !is_file && !page.contains(&it.message)
+                    let is_idle = is_list && it.kind == Kind::Unused;
+                    !is_file && !is_idle && !page.contains(&it.message)
                 };
                 faults.iter().filter(is_new).for_each(|it| say(it.message.clone()));
             };

@@ -64,10 +64,15 @@ pub(crate) struct Notes {
     pub idle: Vec<u32>,
     /// Where each `}` is that comes right after the last case of an enum.
     pub cases: Vec<u32>,
-    /// Where each statement, each member and each case begins, in no order.
+    /// Where each case of an enum begins.
+    pub case_names: Vec<u32>,
+    /// Where each statement and each member begins, and each case on a line of its own, in no
+    /// order.
     pub statements: Vec<u32>,
     /// Where each `{` is that such things stand in.
     pub blocks: Vec<u32>,
+    /// All of each function that gets a name, class, trait, interface, enum and method.
+    pub declared: Vec<Span>,
     /// Where each `?` is that belongs to a type.
     pub nullable: Vec<u32>,
     /// Where a text of a program from before 1.0 has a `\u` that begins no escape.
@@ -79,8 +84,8 @@ pub(crate) fn parse_noting(
     sources: &Sources,
     source: SourceId,
     names: &mut Names,
-) -> Result<Notes, Vec<Fault>> {
-    read(Parser::new(Scanner::new(sources, source, names))).map(|read| read.1)
+) -> Result<(Tree, Notes), Vec<Fault>> {
+    read(Parser::new(Scanner::new(sources, source, names)))
 }
 
 /// Reads a program from before 1.0, which made its variables by assigning to them
@@ -385,8 +390,28 @@ impl<'a> Parser<'a> {
     /// Reads a statement and its `;`, stopping on what follows.
     fn next_statement(&mut self, block: &mut Block, in_block: bool) {
         let reported = self.faults.len();
-        self.notes.statements.push(self.current.span.start);
+        let start = self.current.span.start;
+        self.notes.statements.push(start);
         let statement = self.statement();
+        let declared = match &statement {
+            Stmt::Expression(id) => Some(*id),
+            Stmt::Declare { value, .. } => {
+                value.filter(|value| matches!(self.kind(*value), ExprKind::Function(_)))
+            }
+            _ => None,
+        };
+        if declared.is_some_and(|id| {
+            matches!(
+                self.kind(id),
+                ExprKind::Function(_)
+                    | ExprKind::Class(_)
+                    | ExprKind::Trait(_)
+                    | ExprKind::Interface(_)
+                    | ExprKind::Enum(_)
+            )
+        }) {
+            self.notes.declared.push(Span { start, end: self.current.span.end });
+        }
         if self.faults.len() == reported {
             self.end_statement(&statement);
         }

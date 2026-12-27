@@ -1,5 +1,5 @@
 // All that can turn.
-import { App, Spinner, run, style } from "ghost:terminal";
+import { App, run, style, Spinner } from "ghost:terminal";
 
 const kinds = ["line", "dot", "dots", "jump", "pulse", "points", "globe", "moon", "monkey"];
 const text = style({ color: 252 });

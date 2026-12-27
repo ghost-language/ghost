@@ -1,5 +1,5 @@
 // A table with lines between its rows makes a board.
-import { Column, Row, style, table } from "ghost:terminal";
+import { Row, style, table, Column } from "ghost:terminal";
 
 const board = [
     ["♜", "♞", "♝", "♛", "♚", "♝", "♞", "♜"],

@@ -1,5 +1,5 @@
 // Shows what is probably meant. The originals ask GitHub for the names; these are written here.
-import { App, TextField, keyHelp, run } from "ghost:terminal";
+import { App, run, keyHelp, TextField } from "ghost:terminal";
 
 const names = [
     "bubbletea", "bubbles", "charm", "glamour", "glow", "gum", "harmonica", "huh", "lipgloss", "log",

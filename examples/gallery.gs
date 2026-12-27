@@ -2,8 +2,8 @@
 
 import "ghost:math";
 import {
-    App, Box, Column, FilePicker, List, Motion, Pages, Row, Spinner, Stopwatch, Table, Tabs, Text, TextArea, TextField,
-    Timer, Viewport, keyHelp, markdown, meter, run, style,
+    App, Box, Row, run, List, Tabs, Text, Pages, Table, Timer, meter, style, Column, Motion, Spinner,
+    keyHelp, TextArea, Viewport, markdown, Stopwatch, TextField, FilePicker,
 } from "ghost:terminal";
 
 const Strong = style({ bold: true });
@@ -99,6 +99,7 @@ class Gallery extends App {
 
     private get page() {
         const share = this.share.value;
+
         return switch (this.tabs.name) {
             case "Lists" {
                 <Row gap={12}>

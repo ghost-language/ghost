@@ -1,7 +1,7 @@
 // Things with something to say about each, on several pages.
-import { App, List, keyHelp, run, style } from "ghost:terminal";
-import "ghost:terminal";
 import "ghost:math";
+import "ghost:terminal";
+import { App, run, List, style, keyHelp } from "ghost:terminal";
 import { things } from "../data/things";
 
 const title = style({ background: 62, color: 230, padding: [0, 1] });
@@ -12,6 +12,7 @@ const calm = style({ color: "#ad58b4" });
 
 function draw(thing, isHere) {
     const paint = if (isHere) { [bright, calm]; } else { [name, about]; };
+
     return `${paint[0](thing.name)}\n${paint[1](thing.about)}\n`;
 }
 
@@ -36,6 +37,7 @@ class Things extends App {
     view() {
         const help = keyHelp({ "↑/↓": "move", "←/→": "page", q: "quit" });
         const count = about(`  ${things.length()} items`);
+
         return style({ margin: [1, 2] })(`${title("My Fave Things")}\n\n${count}\n\n${this.list.view()}\n\n${help}`);
     }
 }

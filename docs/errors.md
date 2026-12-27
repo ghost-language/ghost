@@ -11,6 +11,7 @@ function readSettings(text) {
         return json.decode(text);
     } catch (error) {
         console.log(error.message);
+
         return { volume: 5 };
     }
 }
@@ -70,6 +71,7 @@ function take(items, count) {
     if (count > items.length()) {
         throw new Error(`there are only ${items.length()} left`);
     }
+
     return items.slice(0, count);
 }
 

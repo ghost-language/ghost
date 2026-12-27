@@ -1,6 +1,6 @@
 // First a choice, and then what comes of it.
-import { App, meter, run, style } from "ghost:terminal";
 import "ghost:math";
+import { App, run, meter, style } from "ghost:terminal";
 
 const keyword = style({ color: 211 });
 const quiet = style({ color: 241 });
@@ -22,6 +22,7 @@ function bounce(part) {
         const height = 1 - size * size + 7.5625 * past * past;
         if (height <= 1) { return height; }
     }
+
     return 1;
 }
 
@@ -61,11 +62,13 @@ class Plans extends App {
     private choices() {
         const boxes = plans.keys().map((name, place) => if (place == this.at) { checked(`[x] ${name}`); } else { `[ ] ${name}`; });
         const help = ["j/k, up/down: select", "enter: choose", "q, esc: quit"].join(" • ");
+
         return `What to do today?\n\n${boxes.join("\n")}\n\nProgram quits in ${number(this.left)} seconds\n\n${quiet(help)}`;
     }
 
     private chosen() {
         const label = if (this.isLoaded) { `Downloaded. Exiting in ${number(this.left)} seconds...`; } else { "Downloading..."; };
+
         return `${plans.values()[this.at]}\n\n${label}\n${meter(this.share, { width: 76, color: ["#b14fff", "#00ffa3"] })}`;
     }
 }

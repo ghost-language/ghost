@@ -194,7 +194,7 @@ impl Files {
 }
 
 /// Where a module would be if its name is counted from a folder.
-pub(super) fn place(folder: &Path, name: &str) -> PathBuf {
+pub(crate) fn place(folder: &Path, name: &str) -> PathBuf {
     let mut path = folder.to_path_buf();
     for part in format!("{name}.gs").split(['/', path::MAIN_SEPARATOR]) {
         match part {

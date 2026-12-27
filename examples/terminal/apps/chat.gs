@@ -1,6 +1,6 @@
 // What was said above, and what will be said below.
-import { App, TextArea, Viewport, run, style, wrap } from "ghost:terminal";
 import "ghost:terminal";
+import { App, run, style, TextArea, Viewport } from "ghost:terminal";
 
 const sender = style({ color: 5 });
 const welcome = "Welcome to the chat room!\nType a message and press Enter to send.";
@@ -31,6 +31,7 @@ class Chat extends App {
 
     view() {
         const area = this.area.view().split("\n").map((line) => `┃ ${line}`).join("\n");
+
         return `${this.page.view()}\n\n${area}`;
     }
 }

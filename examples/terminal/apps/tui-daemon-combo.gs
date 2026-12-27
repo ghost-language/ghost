@@ -1,9 +1,9 @@
 // An app for people. With `-d`, or if nobody looks, it only says what it does.
-import { App, Spinner, run, style } from "ghost:terminal";
-import "ghost:math";
 import "ghost:os";
+import "ghost:math";
 import "ghost:timer";
 import "ghost:random";
+import { App, run, style, Spinner } from "ghost:terminal";
 
 const help = style({ color: 241 });
 const pictures = "🍦 🧋 🍡 🤠 👾 😭 🦊 🐯 🦆 🥨 🎏 🍔 🍒 🍥 🎮 📦 🦁 🐶 🐸 🍕 🥐 🧲 🚒 🥇 🏆 🌽".split(" ");
@@ -12,6 +12,7 @@ const pictures = "🍦 🧋 🍡 🤠 👾 😭 🦊 🐯 🦆 🥨 🎏 🍔 �
 async function work() {
     const time = random.integer(100, 998);
     await timer.wait(time);
+
     return `${pictures[random.integer(0, pictures.length() - 1)]} Job finished in ${time}ms`;
 }
 
@@ -26,6 +27,7 @@ class Jobs extends App {
         const count = this.results.length();
         const last = this.results.slice(math.max(0, count - 5), count);
         while (last.length() < 5) { last.unshift(".".repeat(24)); }
+
         return style({ margin: [1, 1] })(`${this.spinner.view()} Doing some work...\n\n${last.join("\n")}\n\n${help("Press any key to exit")}`);
     }
 }

@@ -1,5 +1,5 @@
 // Colours that go from one to the next, along a line.
-import { Column, Row, gradient, isDark, style } from "ghost:terminal";
+import { Row, style, Column, isDark, gradient } from "ghost:terminal";
 
 const gradients = {
     "Sunset": ["#ff6b6b", "#ffb74d", "#ffdfba"],

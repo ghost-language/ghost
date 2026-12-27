@@ -114,11 +114,12 @@ leaves its bar on the last line until the program ends.
 `spin()` turns a spinner while something goes on, and answers what that answers:
 
 ```ghost
-import { spin } from "ghost:terminal";
 import { wait } from "ghost:timer";
+import { spin } from "ghost:terminal";
 
 async function save() {
     await wait(20);
+
     return "3 files";
 }
 
@@ -134,7 +135,7 @@ An app is a class that extends `App`. It keeps what it knows in its fields, and 
 what that looks like:
 
 ```ghost
-import { App, Box, Text, run, simulate, style } from "ghost:terminal";
+import { App, Box, run, Text, style, simulate } from "ghost:terminal";
 
 const Title = style({ color: "pink", bold: true });
 
@@ -263,7 +264,7 @@ in `{` and `}`, and gives it the keys it should have. `TextField` is a line that
 [Parts of apps](parts.md) has all the others, such as lists, tables, tabs and spinners:
 
 ```ghost
-import { App, Column, TextField, simulate } from "ghost:terminal";
+import { App, Column, simulate, TextField } from "ghost:terminal";
 
 class Notes extends App {
     field = new TextField({ placeholder: "a note" });
@@ -329,11 +330,12 @@ windows that can be dragged around.
 apps can be [tested](testing.md) anywhere:
 
 ```ghost
-import { ask, confirm, simulate } from "ghost:terminal";
 import { test } from "ghost:test";
+import { ask, confirm, simulate } from "ghost:terminal";
 
 async function register() {
     const name = await ask("Name?");
+
     return if (await confirm(`Are you ${name}?`)) { name; } else { null; };
 }
 

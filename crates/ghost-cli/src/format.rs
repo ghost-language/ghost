@@ -2,7 +2,7 @@
 
 use crate::files::{self, count};
 use crate::{complain, look};
-use ghost_lang::format::format as rewrite;
+use ghost_lang::format::{format as rewrite, format_file};
 use ghost_lang::render::Layout;
 use std::io::Read;
 use std::process::ExitCode;
@@ -39,7 +39,7 @@ pub fn format(arguments: &[String]) -> ExitCode {
                 continue;
             }
         };
-        match rewrite(&name, &text, look) {
+        match format_file(path, &text, look) {
             Ok(formatted) if formatted == text => {}
             Ok(_) if only_check => {
                 println!("{name}");

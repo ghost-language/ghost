@@ -37,6 +37,8 @@ pub enum Kind {
     System,
     /// Calls inside calls, more than there is room for.
     Overflow,
+    /// Something that a program declares and never uses, which only `ghost check` reports.
+    Unused,
     /// Something that a program or a test asserts and is not so.
     Assertion,
     /// An error that the program threw itself.
@@ -58,6 +60,7 @@ impl fmt::Display for Kind {
             Kind::Import => "import error",
             Kind::System => "system error",
             Kind::Overflow => "stack overflow",
+            Kind::Unused => "unused",
             Kind::Assertion => "assertion error",
             Kind::Thrown => "error",
             Kind::Internal => "internal error",

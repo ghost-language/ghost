@@ -1,7 +1,7 @@
 // Counts what happens somewhere else, whenever it happens.
-import { App, Spinner, run } from "ghost:terminal";
 import "ghost:timer";
 import "ghost:random";
+import { App, run, Spinner } from "ghost:terminal";
 
 class Activity extends App {
     spinner = new Spinner({ kind: "dot" });

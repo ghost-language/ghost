@@ -1,5 +1,5 @@
 // A look that has a background goes behind all of a tree, its branches as well.
-import { style, tree } from "ghost:terminal";
+import { tree, style } from "ghost:terminal";
 
 const item = style({ color: "#ecfe65", bold: true });
 const contents = {

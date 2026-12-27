@@ -1,6 +1,6 @@
+import "ghost:ghost";
 import { Ada } from "ada";
 import { therapist } from "modules/therapist";
-import "ghost:ghost";
 
 let version = "0.3";
 

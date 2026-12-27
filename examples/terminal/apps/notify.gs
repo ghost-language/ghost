@@ -1,5 +1,5 @@
 // Has the desktop show a message. Whether it does is up to the terminal.
-import { App, notify, run } from "ghost:terminal";
+import { App, run, notify } from "ghost:terminal";
 
 class Notify extends App {
     hasFocus = true;
@@ -15,6 +15,7 @@ class Notify extends App {
 
     view() {
         const state = if (this.hasFocus) { "Many terminals only show it while their window is in the background."; } else { "Now it should be seen."; };
+
         return `Press enter to send a notification, q to quit.\n\n${state}`;
     }
 }

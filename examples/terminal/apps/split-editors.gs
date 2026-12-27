@@ -1,7 +1,7 @@
 // As many editors beside each other as one wants.
-import { App, Box, Column, Row, TextArea, keyHelp, run } from "ghost:terminal";
-import "ghost:terminal";
 import "ghost:math";
+import "ghost:terminal";
+import { App, Box, Row, run, Column, keyHelp, TextArea } from "ghost:terminal";
 
 class Editors extends App {
     editors = [this.editor(), this.editor()];
@@ -38,6 +38,7 @@ class Editors extends App {
 
     view() {
         const help = { tab: "next", "shift+tab": "prev", "ctrl+n": "add an editor", "ctrl+w": "remove an editor", esc: "quit" };
+
         return (
             <Column gap={1}>
                 <Row>

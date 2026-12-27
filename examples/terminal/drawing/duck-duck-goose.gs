@@ -1,5 +1,5 @@
 // Each item says which mark it has.
-import { bullets, style } from "ghost:terminal";
+import { style, bullets } from "ghost:terminal";
 
 const honk = style({ color: "#00d787" });
 

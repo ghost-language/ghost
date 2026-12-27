@@ -1,6 +1,6 @@
 // The same, but it swings to where it goes.
-import { App, Motion, meter, run, style } from "ghost:terminal";
 import "ghost:math";
+import { App, run, meter, style, Motion } from "ghost:terminal";
 
 const help = style({ color: "#626262" });
 
@@ -19,6 +19,7 @@ class Progress extends App {
     view() {
         const share = math.max(0, math.min(1, this.share.value));
         const bar = meter(share, { width: 76, color: ["#5a56e0", "#ee6ff8"] });
+
         return `\n  ${bar}\n\n  ${help("Press any key to quit")}`;
     }
 }

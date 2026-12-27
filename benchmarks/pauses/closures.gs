@@ -1,8 +1,10 @@
 // 50,000 callbacks alive, and 1,000 made, called and swapped in each frame.
 function make(n) {
     let total = n;
+
     return function(x) {
         total = total + x;
+
         return total;
     };
 }

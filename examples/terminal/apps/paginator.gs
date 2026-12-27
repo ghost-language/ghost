@@ -1,5 +1,5 @@
 // A hundred things, ten at a time.
-import { App, Pages, bullets, run } from "ghost:terminal";
+import { App, run, Pages, bullets } from "ghost:terminal";
 
 const items = (0..<100).map((place) => `Item ${place}`);
 

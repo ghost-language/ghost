@@ -21,6 +21,7 @@ console.log(table(pokemon.slice(0, 28), {
         const isEven = row % 2 == 0;
         const colors = if (isEven) { dim; } else { bright; };
         const plain = if (isEven) { 245; } else { 252; };
+
         return { color: if (column.startsWith("TYPE") and value != null) { colors[value]; } else { plain; } };
     },
 }));

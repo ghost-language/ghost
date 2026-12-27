@@ -1,8 +1,8 @@
 // The files in a folder, and in all that are in it. Say which one: `ghost files.gs src`.
-import { style, tree } from "ghost:terminal";
-import "ghost:file";
 import "ghost:os";
+import "ghost:file";
 import "ghost:path";
+import { tree, style } from "ghost:terminal";
 
 const strong = style({ color: 99, bold: true });
 
@@ -13,6 +13,7 @@ function branches(folder) {
         const place = path.join(folder, name);
         found[strong(name)] = if (file.isDirectory(place)) { branches(place); } else { null; };
     }
+
     return found;
 }
 

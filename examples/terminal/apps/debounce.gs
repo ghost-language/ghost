@@ -1,6 +1,6 @@
 // Ends a second after the last key. Each key starts the wait again.
-import { App, run } from "ghost:terminal";
 import "ghost:timer";
+import { App, run } from "ghost:terminal";
 
 class Debounce extends App {
     count = 0;

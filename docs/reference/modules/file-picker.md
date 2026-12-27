@@ -3,7 +3,7 @@
 Goes through folders to pick a file. It comes from `ghost:terminal`.
 
 ```ghost
-import { FilePicker, run } from "ghost:terminal";
+import { run, FilePicker } from "ghost:terminal";
 
 async function pickMap() {
     return await run(new FilePicker({ folder: "maps", endings: [".json"] }));

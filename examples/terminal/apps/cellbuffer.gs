@@ -1,7 +1,7 @@
 // A ring that follows the mouse as if it hung from a spring.
-import { App, run } from "ghost:terminal";
-import "ghost:terminal";
 import "ghost:math";
+import "ghost:terminal";
+import { App, run } from "ghost:terminal";
 
 const speed = 7.5;
 const damping = 0.15;
@@ -47,6 +47,7 @@ class Ring extends App {
             const column = math.round(this.x.value + math.cos(angle) * wide);
             if (row >= 0 and row < terminal.height and column >= 0 and column < terminal.width) { lines[row][column] = "*"; }
         }
+
         return lines.map((line) => line.join("")).join("\n");
     }
 }

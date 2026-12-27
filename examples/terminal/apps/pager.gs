@@ -1,7 +1,7 @@
 // A long text with its name above it and how far one has read below.
-import { App, Column, Row, Viewport, measure, run, style } from "ghost:terminal";
-import "ghost:terminal";
 import "ghost:math";
+import "ghost:terminal";
+import { App, Row, run, style, Column, measure, Viewport } from "ghost:terminal";
 import { artichoke } from "../data/artichoke";
 
 const edge = { top: "─", bottom: "─", left: "│", right: "│", topLeft: "╭", topRight: "╮", bottomLeft: "╰", bottomRight: "╯" };
@@ -29,6 +29,7 @@ class Pager extends App {
         const title = name("Mr. Pager");
         const far = share(`${math.round(this.page.share * 100)}%`);
         const line = (block) => "─".repeat(math.max(0, terminal.width - measure(block)));
+
         return (
             <Column>
                 <Row align="center">
