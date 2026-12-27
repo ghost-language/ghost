@@ -7,7 +7,7 @@ import { Pages } from "ghost:terminal";
 
 const pages = new Pages(["Yuzu", "Citron", "Pomelo"], { size: 2 });
 pages.key("right");
-console.log(pages.items); // ["Pomelo"]
+console.log(pages.items);  // ["Pomelo"]
 console.log(pages.view()); // ○ ●
 ```
 

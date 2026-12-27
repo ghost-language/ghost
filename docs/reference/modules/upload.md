@@ -3,7 +3,7 @@
 A file in a form. It comes from `ghost:http`.
 
 ```ghost
-import { Request, Upload } from "ghost:http";
+import { Upload, Request } from "ghost:http";
 
 const request = new Request("POST", "/", { form: { notes: new Upload("notes.txt", "Buy tea.") } });
 const { notes } = request.form();

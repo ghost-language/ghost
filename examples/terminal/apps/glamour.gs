@@ -1,5 +1,5 @@
 // Markdown in a window of its own.
-import { App, Box, Column, Viewport, markdown, run, style } from "ghost:terminal";
+import { App, Box, run, style, Column, Viewport, markdown } from "ghost:terminal";
 import { menu } from "../data/menu";
 
 const Help = style({ color: 241 });

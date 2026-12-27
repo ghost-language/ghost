@@ -22,6 +22,7 @@ function fill(count) {
     let group = new Node(null, 0);
     group.children = [];
     for (let i = 0; i < count; i++) { group.children.push(new Node(group, i)); }
+
     return group;
 }
 

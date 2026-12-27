@@ -1,5 +1,5 @@
 // The keys that there are, in a line or in columns.
-import { App, Column, Row, keyHelp, run, style } from "ghost:terminal";
+import { App, Row, run, style, Column, keyHelp } from "ghost:terminal";
 
 const Chosen = style({ color: "#ff75b7" });
 

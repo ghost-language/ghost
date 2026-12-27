@@ -80,6 +80,7 @@ import { test, fails } from "ghost:test";
 
 function take(items, count) {
     if (count > items.length()) { throw new Error("there are not that many"); }
+
     return items.slice(0, count);
 }
 

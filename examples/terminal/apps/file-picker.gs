@@ -1,5 +1,5 @@
 // Looks for a file with one of a few endings.
-import { FilePicker, run } from "ghost:terminal";
+import { run, FilePicker } from "ghost:terminal";
 
 console.log("Pick a file:");
 const file = await run(new FilePicker({ folder: "..", endings: [".gs", ".md"], height: 8 }));

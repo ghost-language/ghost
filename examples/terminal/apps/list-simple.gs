@@ -1,5 +1,5 @@
 // A few things, one of which can be had.
-import { App, List, keyHelp, run, style } from "ghost:terminal";
+import { App, run, List, style, keyHelp } from "ghost:terminal";
 
 const meals = [
     "Ramen", "Tomato Soup", "Hamburgers", "Cheeseburgers", "Currywurst", "Okonomiyaki", "Pasta",
@@ -13,6 +13,7 @@ class Dinner extends App {
         pages: true,
         draw: (name, isHere) => {
             const line = `${meals.indexOf(name) + 1}. ${name}`;
+
             return if (isHere) { bright(line); } else { line; };
         },
     });

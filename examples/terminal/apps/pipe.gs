@@ -1,5 +1,5 @@
 // Takes what another program says and lets somebody change it: `echo hello | ghost pipe.gs`.
-import { App, TextField, run } from "ghost:terminal";
+import { App, run, TextField } from "ghost:terminal";
 
 const text = console.read();
 

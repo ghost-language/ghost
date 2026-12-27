@@ -20,6 +20,7 @@ class Cursors extends App {
         const shape = shapes[this.at];
         const state = if (this.blinks) { "blinking"; } else { "steady"; };
         const cursor = style({ cursor: shape, blink: this.blinks });
+
         return `Press left/right to change the cursor style, space to toggle blinking, q or esc to quit.\n\n  <- This is the cursor (a ${state} ${shape})`
             .replace("  <-", `${cursor(" ")} <-`);
     }

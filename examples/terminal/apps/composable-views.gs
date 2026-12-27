@@ -1,5 +1,5 @@
 // Two apps inside of another, one of which has the keys.
-import { App, Column, Row, Spinner, Text, Timer, run, style } from "ghost:terminal";
+import { App, Row, run, Text, Timer, style, Column, Spinner } from "ghost:terminal";
 
 const kinds = ["line", "dot", "dots", "jump", "pulse", "points", "globe", "moon", "monkey"];
 const Help = style({ color: 241 });

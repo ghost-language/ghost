@@ -3,7 +3,7 @@
 use super::parts::{Advice, Call, Excerpt, Mark, Parts, fitted, marks, sentence};
 use super::{BESIDE, Cells, Look, cleaned, columns, expanded, runs, width_of};
 use crate::color::{Profile, Role};
-use crate::fault::Fault;
+use crate::fault::{Fault, Kind};
 use crate::highlight;
 use crate::source::{SourceId, Sources};
 
@@ -67,7 +67,10 @@ pub fn list(faults: &[Fault], sources: &Sources, look: Look) -> String {
             }
             file = Some(name);
         }
-        let dot = artist.profile.paint(Role::Culprit, "●");
+        // What is never used does no harm.
+        let is_idle = fault.kind == Kind::Unused;
+        let role = if is_idle { Role::Warning } else { Role::Culprit };
+        let dot = artist.profile.paint(role, "●");
         let at = artist.profile.paint(Role::Dim, &format!("{at:>longest$}"));
         let start = INDENT + 1 + longest + 2 + 2;
         artist.flow(&format!("   {dot} {at}  "), start, &sentence(&fault.message), Role::Normal);

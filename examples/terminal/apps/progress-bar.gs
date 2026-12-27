@@ -1,6 +1,6 @@
 // Some terminals show how far a program is beside its name, or in the dock.
-import { App, keyHelp, meter, run } from "ghost:terminal";
 import "ghost:math";
+import { App, run, meter, keyHelp } from "ghost:terminal";
 
 class WindowProgress extends App {
     share = 0.5;
@@ -22,6 +22,7 @@ class WindowProgress extends App {
 
     view() {
         const state = if (this.isKnown) { meter(this.share); } else { "It goes on, and nobody knows for how long."; };
+
         return `The window shows this as well, in iTerm2, Ghostty and others:\n\n${state}\n\n` +
             keyHelp({ "↑/↓": "change", s: "known or not", q: "quit" });
     }

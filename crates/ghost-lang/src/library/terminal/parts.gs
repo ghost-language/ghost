@@ -15,6 +15,7 @@ function withCursor(text, at, paint = (text) => text) {
     if (at >= end) { return text + under(" "); }
     const before = if (at > 0) { paint(text.slice(0, at)); } else { ""; };
     const after = if (at + 1 < end) { paint(text.slice(at + 1, end)); } else { ""; };
+
     return before + under(text.slice(at, at + 1)) + after;
 }
 
@@ -56,6 +57,7 @@ class Spinner extends App {
         later(this.time);
         const at = math.floor((seconds() - this.since) * 1000 / this.time) % this.frames.length();
         const mark = this.paint(this.frames[at]);
+
         return if (this.title == "") { mark; } else { `${mark} ${this.title}`; };
     }
 }
@@ -69,6 +71,7 @@ function clock(milliseconds, hasTenths) {
     const minutes = math.floor(whole / 60) % 60;
     const start = if (hours > 0) { `${hours}:${two(minutes)}`; } else { `${minutes}`; };
     const tenths = if (hasTenths) { `.${math.round((all - whole) * 10) % 10}`; } else { ""; };
+
     return `${start}:${two(whole % 60)}${tenths}`;
 }
 
@@ -102,6 +105,7 @@ class Stopwatch extends App {
 
     view() {
         if (this.isGoing) { later(100); }
+
         return clock(this.time, true);
     }
 }
@@ -137,6 +141,7 @@ class Timer extends App {
 
     view() {
         if (this.isGoing) { later(100); }
+
         return clock(this.left, false);
     }
 }
@@ -177,6 +182,7 @@ class TextField extends App {
     // What is still missing from the suggestion that fits.
     private get rest() {
         const meant = this.meant;
+
         return if (meant == null) { ""; } else { meant.slice(this.text.length(), meant.length()); };
     }
 
@@ -185,6 +191,7 @@ class TextField extends App {
         const text = this.text.toLowerCase();
         const count = this.text.length();
         if (count == 0 or this.cursor < count) { return null; }
+
         return this.suggestions.find((other) => other.length() > count and other.toLowerCase().startsWith(text));
     }
 
@@ -224,6 +231,7 @@ class TextField extends App {
     view() {
         if (this.text == "" and this.placeholder != "") {
             const text = if (this.width == null) { this.placeholder; } else { truncate(this.placeholder, this.width); };
+
             return if (this.isFocused) { withCursor(text, 0, quiet); } else { quiet(text); };
         }
         const text = if (this.secret) { "•".repeat(this.text.length()); } else { this.text; };
@@ -238,6 +246,7 @@ class TextField extends App {
         const shown = text.slice(first, known);
         if (!this.isFocused) { return shown; }
         if (known == end) { return withCursor(shown, this.cursor - first); }
+
         return shown + withCursor(all.slice(known, end), 0, quiet);
     }
 
@@ -250,6 +259,7 @@ class TextField extends App {
         let place = this.cursor;
         while (place > 0 and this.text[place - 1] == " ") { place -= 1; }
         while (place > 0 and this.text[place - 1] != " ") { place -= 1; }
+
         return place;
     }
 
@@ -258,6 +268,7 @@ class TextField extends App {
         let place = this.cursor;
         while (place < end and this.text[place] == " ") { place += 1; }
         while (place < end and this.text[place] != " ") { place += 1; }
+
         return place;
     }
 }
@@ -293,8 +304,10 @@ class List extends App {
     get found() {
         const words = this.words.toLowerCase().split(" ").filter((word) => word != "");
         if (words.isEmpty()) { return this.items; }
+
         return this.items.filter((item) => {
             const label = strip(item.label).toLowerCase();
+
             return words.every((word) => label.contains(word));
         });
     }
@@ -329,6 +342,7 @@ class List extends App {
     private dots() {
         const pages = new Pages(this.found, { size: this.height });
         pages.at = math.floor(this.top / this.height);
+
         return if (pages.count > 1) { `\n  ${pages.view()}`; } else { null; };
     }
 
@@ -368,6 +382,7 @@ class List extends App {
     private picked() {
         if (this.many) { return this.items.filter((item) => this.has(item)); }
         const item = this.found[this.at];
+
         return if (item == null) { []; } else { [item]; };
     }
 
@@ -401,6 +416,7 @@ class List extends App {
         } else {
             null;
         };
+
         return (
             <Column>
                 {search}
@@ -466,6 +482,7 @@ class Table extends App {
         }
         const more = count - end + this.top;
         const rest = if (more > 0) { quiet(`  ${more} more`); } else { null; };
+
         return (
             <Column>
                 {lines}
@@ -519,6 +536,7 @@ class Viewport extends App {
                 lines.push(quiet(number.padStart(wide, " ") + " │ ") + part);
             }
         }
+
         return lines;
     }
 
@@ -552,6 +570,7 @@ class Viewport extends App {
         const shown = this.lines.slice(this.top, end).join("\n");
         if (!this.hasBar) { return style({ width: this.width, height: this.height })(shown); }
         const text = style({ width: math.max(1, this.width - 2), height: this.height })(shown);
+
         return (
             <Row gap={1}>
                 {text}
@@ -569,6 +588,7 @@ class Viewport extends App {
         for (let line in 0..<this.height) {
             lines.push(if (line >= start and line < start + size) { accent("┃"); } else { quiet("│"); });
         }
+
         return lines.join("\n");
     }
 }
@@ -588,8 +608,10 @@ class Pages extends App {
     }
 
     get count() { return math.max(1, math.ceil(this.all.length() / this.size)); }
+
     get items() {
         const start = this.at * this.size;
+
         return this.all.slice(start, math.min(this.all.length(), start + this.size));
     }
 
@@ -614,6 +636,7 @@ class Pages extends App {
         if (this.isCounted) { return `${this.at + 1}/${this.count}`; }
         const dots = [];
         for (let page in 0..<this.count) { dots.push(if (page == this.at) { accent("●"); } else { quiet("○"); }); }
+
         return dots.join(" ");
     }
 }
@@ -664,6 +687,7 @@ class Tabs extends App {
         const { left, right, bottom, bottomLeft, bottomRight } = edge;
         const sides = { left: left, right: right, bottom: bottom, bottomLeft: bottomLeft, bottomRight: bottomRight };
         const pane = style({ width: measure(tabs), padding: [0, 1], borderColor: this.color, border: sides });
+
         return (
             <Column>
                 {tabs}
@@ -704,6 +728,7 @@ class FilePicker extends App {
         this.folder = found.path;
         const items = found.items.filter((item) => {
             if (!this.hidden and item.name.startsWith(".")) { return false; }
+
             return item.isFolder or this.endings.isEmpty() or this.endings.some((ending) => item.name.endsWith(ending));
         });
         this.list.key("escape");
@@ -733,6 +758,7 @@ class FilePicker extends App {
 
     private name(item, isHere) {
         const name = if (item.isFolder) { `${item.name}/`; } else { item.name; };
+
         return if (isHere) { accent(name); } else if (item.isFolder) { folderName(name); } else { name; };
     }
 
@@ -873,6 +899,7 @@ class TextArea extends App {
                 seen.push({ line: place, start: start, end: starts[index + 1] ?? line.length(), isLast: index == starts.length() - 1 });
             }
         }
+
         return seen;
     }
 
@@ -891,7 +918,7 @@ class TextArea extends App {
         this.line = part.line;
         const last = if (part.isLast) { part.end; } else { part.end - 1; };
         this.at = if (next == row) {
-            if (by < 0) { 0; } else { this.lines[this.line].length(); };
+            if (by < 0) { 0; } else { this.lines[this.line].length(); }
         } else {
             math.min(last, part.start + column);
         };
@@ -920,6 +947,7 @@ class TextArea extends App {
             };
             lines.push(margin + text);
         }
+
         return block(lines.join("\n"));
     }
 }
@@ -932,9 +960,11 @@ function keyHelp(keys, options = {}) {
     for (let key, words in keys) { all.push([strong(key), words]); }
     if (options.full ?? false) {
         const wide = math.max(0, ...all.map((pair) => measure(pair[0])));
+
         return all.map((pair) => pair[0] + " ".repeat(wide - measure(pair[0]) + 2) + quiet(pair[1])).join("\n");
     }
     const line = all.map((pair) => `${pair[0]} ${quiet(pair[1])}`).join(quiet(" • "));
+
     return truncate(line, options.width ?? width());
 }
 
@@ -973,6 +1003,7 @@ class Motion extends App {
 
     get value() {
         if (this.isMoving) { later(16); }
+
         return this.now()[0];
     }
 
@@ -1005,6 +1036,7 @@ class Motion extends App {
         const swing = slow * 1.5;
         const more = (this.speed + slow * way) / swing;
         const [left, sine, cosine] = [math.exp(-slow * past), math.sin(swing * past), math.cos(swing * past)];
+
         return [
             this.target + left * (way * cosine + more * sine),
             left * ((more * swing - slow * way) * cosine - (way * swing + slow * more) * sine),

@@ -27,7 +27,7 @@ Route.get("/games/{game}/towers/{id}", (request, game, id) => `Tower ${id} of ${
 Route.get("/files/{...path}", (request, path) => path);
 
 console.log((await simulate("GET", "/games/siege/towers/7")).text()); // Tower 7 of siege
-console.log((await simulate("GET", "/files/a/b.txt")).text()); // a/b.txt
+console.log((await simulate("GET", "/files/a/b.txt")).text());        // a/b.txt
 ```
 
 `simulate()` answers a request without a network. It is how routes are tried in a test.
@@ -99,16 +99,18 @@ import { Route, redirect, simulate } from "ghost:http";
 
 Route.post("/towers", (request) => {
     const { name, level = "1" } = request.form();
+
     return `${name}, level ${level}`;
 });
 
 Route.get("/towers", (request) => {
     const { page = "1" } = request.query;
+
     return `Page ${page}, in ${request.header("accept-language") ?? "any language"}`;
 });
 
 console.log((await simulate("POST", "/towers", { form: { name: "Frost" } })).text()); // Frost, level 1
-console.log((await simulate("GET", "/towers?page=2")).text()); // Page 2, in any language
+console.log((await simulate("GET", "/towers?page=2")).text());                        // Page 2, in any language
 ```
 
 What comes from a query or a form is text. A name that is there more than once has a list, and one that ends in `[]`
@@ -132,11 +134,13 @@ import { Route, abort, simulate } from "ghost:http";
 function signedIn(request, next) {
     if (request.header("authorization") != "Bearer secret") { abort(401); }
     request.context.user = "Ada";
+
     return next();
 }
 
 async function timed(request, next) {
     const response = await next();
+
     return response.header("X-Server", "Ghost");
 }
 

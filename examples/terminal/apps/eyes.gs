@@ -1,9 +1,9 @@
 // Two eyes that look at whoever looks at them, and blink.
-import { App, run, style } from "ghost:terminal";
-import "ghost:terminal";
 import "ghost:math";
 import "ghost:timer";
 import "ghost:random";
+import "ghost:terminal";
+import { App, run, style } from "ghost:terminal";
 
 const white = style({ color: "#f0f0f0" });
 const [wide, high] = [15, 12];
@@ -29,6 +29,7 @@ class Eyes extends App {
     // How far they are open. They close faster and faster, and open slower and slower.
     private get opening() {
         const part = this.frame / (frames / 2);
+
         return if (part < 1) { 1 - part * part; } else { (part - 1) * (3 - part); };
     }
 
@@ -42,8 +43,10 @@ class Eyes extends App {
             const half = math.floor(wide * math.sqrt(1 - far * far));
             const eye = "●".repeat(2 * half + 1);
             const between = " ".repeat(math.max(0, apart - 2 * half - 1));
+
             return " ".repeat(math.max(0, left - half)) + eye + between + eye;
         });
+
         return white(lines.join("\n"));
     }
 }

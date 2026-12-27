@@ -9,6 +9,7 @@ class Enemy {
 
     hit(damage: number): boolean {
         this.health -= damage;
+
         return this.health <= 0;
     }
 }
@@ -123,6 +124,7 @@ class Circle implements Shape {
     // Takes strings as well, and always gives back a circle.
     grow(by: number | string): Circle {
         this.size += type(by) == "string" ? by.toNumber() : by;
+
         return this;
     }
 }
@@ -195,6 +197,7 @@ class Greeter {
 // Makes a class, and first whatever its constructor asks for.
 function make(wanted) {
     const needed = reflect.parameters(wanted).filter(parameter => !parameter.optional);
+
     return new wanted(...needed.map(parameter => make(parameter.types[0])));
 }
 

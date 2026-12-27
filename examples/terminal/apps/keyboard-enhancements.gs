@@ -13,6 +13,7 @@ class Keys extends App {
 
     view() {
         const told = if (this.canRelease) { "This terminal tells when keys are released."; } else { "No key has been released yet."; };
+
         return `${told}\n\nPress any key to see its name. Press ctrl+c to quit.`;
     }
 }

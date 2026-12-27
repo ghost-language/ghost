@@ -2053,7 +2053,8 @@ report that running would give. It knows a value if its name can only stand for 
 thing: a function, class, enum or import that nothing assigns to, or a variable that is
 never changed and holds an instance or something written out. Of anything else it says
 nothing. A file is looked for next to the one that imports it, then in the folders
-around that, up to the current one. The status is 1 if there is anything to report.
+around that, up to the current one. It also reports what is imported and never used, and
+what is declared in a block and never used, as `unused`. The status is 1 if there is anything to report.
 `--json` answers `{"problems": […]}` on standard output: each has a `kind` and a
 `message`, and a `file`, `line`, `column` and `length` (from one, in characters), `help`
 and a `related` place where there is one. `-` alone stands for standard input. In Rust,
@@ -2069,7 +2070,11 @@ examples.
 `ghost fmt` writes programs in one style, in place: four spaces for a level, double
 quotes, a `;` after every statement, one space where one belongs. Where a line ends is
 up to whoever wrote it, except that a statement begins a new one unless its block is on
-one line. It only writes what says the same, token for token and comment for comment.
+one line. There is an empty line around a function, class or method over several lines,
+before a `return` that is not the first in its block, and after the imports. Imports that
+follow each other are sorted by the length of their line, and the names in each likewise:
+first those of modules, then files, which only move if none of them does more than declare
+something. It only writes what says the same, token for token and comment for comment.
 With `--check` it changes nothing, names the files it would change and ends with 1 if
 there are any. `-` alone stands for standard input, and the answer goes to standard
 output. A folder stands for every `.gs` file in it. What cannot be read as a program is

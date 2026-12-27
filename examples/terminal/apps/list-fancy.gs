@@ -1,9 +1,9 @@
 // A list that changes: things are added, chosen and thrown away, and it says so.
-import { App, List, Spinner, keyHelp, run, style } from "ghost:terminal";
-import "ghost:terminal";
 import "ghost:math";
 import "ghost:timer";
 import "ghost:random";
+import "ghost:terminal";
+import { App, run, List, style, Spinner, keyHelp } from "ghost:terminal";
 import { names, remarks } from "../data/groceries";
 
 const title = style({ color: "#fffdf5", background: "#25a065", padding: [0, 1] });
@@ -34,6 +34,7 @@ class Groceries extends App {
 
     private draw(item, isHere) {
         const [name, remark] = if (isHere) { [bright(item.name), calm(item.remark)]; } else { [item.name, about(item.remark)]; };
+
         return `${name}\n${remark}\n`;
     }
 
@@ -82,6 +83,7 @@ class Groceries extends App {
         const help = keyHelp({
             "↑/↓": "move", enter: "choose", a: "add item", x: "delete", s: "toggle spinner", T: "toggle title", q: "quit", "?": "more",
         }, { full: this.isFull, width: terminal.width - 4 });
+
         return style({ margin: [1, 2] })(`${turning}${start} ${said}\n\n${this.list.view()}\n\n${help}`);
     }
 }

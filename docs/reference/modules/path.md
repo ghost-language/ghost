@@ -6,8 +6,8 @@ Puts paths together and takes them apart. None of it looks at what is on the dis
 import "ghost:path";
 
 console.log(path.basename("maps/village.map")); // village.map
-console.log(path.extname("maps/village.map")); // .map
-console.log(path.dirname("maps/village.map")); // maps
+console.log(path.extname("maps/village.map"));  // .map
+console.log(path.dirname("maps/village.map"));  // maps
 ```
 
 ### `join(...parts: string): string`

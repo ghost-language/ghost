@@ -1,5 +1,5 @@
 // Two cards, one of which is in front of the other.
-import { App, Box, Column, Overlay, Text, run, style } from "ghost:terminal";
+import { App, Box, run, Text, style, Column, Overlay } from "ghost:terminal";
 
 const Quiet = style({ color: "#605f6b" });
 
@@ -21,6 +21,7 @@ class Cards extends App {
         const hello = { block: <Card>Hello</Card>, column: 0, row: 0 };
         const goodbye = { block: <Card>Goodbye</Card>, column: 10, row: 2 };
         const [back, front] = if (this.isTurned) { [goodbye, hello]; } else { [hello, goodbye]; };
+
         return (
             <Column>
                 <Overlay column={front.column} row={front.row}>

@@ -5,7 +5,7 @@ it runs alone or inside another. The app around it puts the part where it should
 `key()` with the keys it should have.
 
 ```ghost
-import { App, Column, List, keyHelp, simulate } from "ghost:terminal";
+import { App, List, Column, keyHelp, simulate } from "ghost:terminal";
 
 class Menu extends App {
     private list = new List(["Play", "Options", "Quit"]);
@@ -148,7 +148,7 @@ the lines. `top` is its first line, `go(line)` moves it and `share` says how far
 `size` says how many that are:
 
 ```ghost
-import { Column, Pages } from "ghost:terminal";
+import { Pages, Column } from "ghost:terminal";
 
 const pages = new Pages(["Yuzu", "Citron", "Kumquat", "Pomelo", "Lime"], { size: 2 });
 pages.key("right");
@@ -195,7 +195,7 @@ console.log(tabs.view("Two maps so far"));
 `FilePicker` goes through folders and answers the path of a file:
 
 ```ghost
-import { FilePicker, run } from "ghost:terminal";
+import { run, FilePicker } from "ghost:terminal";
 
 async function pickMap() {
     return await run(new FilePicker({ folder: "maps", endings: [".json"] }));
@@ -219,7 +219,7 @@ and space stops them.
 `Motion` is a number on its way to another. `to()` sends it off, and `value` is where it is now:
 
 ```ghost
-import { App, meter, Motion, run } from "ghost:terminal";
+import { App, meter, Motion } from "ghost:terminal";
 
 class Loading extends App {
     private share = new Motion(0, { time: 600, ease: "spring" });

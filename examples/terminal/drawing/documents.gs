@@ -1,5 +1,5 @@
 // A mark can be as high as the item that it is beside.
-import { bullets, style } from "ghost:terminal";
+import { style, bullets } from "ghost:terminal";
 
 const documents = [
     { name: "Foo Document", time: "2 minutes ago" },
@@ -15,6 +15,7 @@ const faint = style({ dim: true });
 
 const items = documents.map((document, place) => {
     const paint = if (place == chosen) { bright; } else { calm; };
+
     return paint(`${document.name}\n${faint(document.time)}\n`);
 });
 

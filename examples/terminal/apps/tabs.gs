@@ -1,5 +1,5 @@
 // Tabs, and what each of them has below it.
-import { App, Tabs, run, style } from "ghost:terminal";
+import { App, run, Tabs, style } from "ghost:terminal";
 
 const pages = {
     "Lip Gloss": "Lip Gloss Tab",

@@ -180,7 +180,7 @@ import "ghost:math";
 
 let time = 0;
 const height = 20 + math.sin(time * 4) * 5; // up and down
-console.log(height); // 20
+console.log(height);                        // 20
 ```
 
 ### `cos(radians)`

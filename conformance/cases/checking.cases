@@ -1211,3 +1211,121 @@ console.log(await p, await maybe(), await f(new Disk()), [...new Disk().all()].l
 --- args check main.gs
 --- out
 no problems in 1 file
+
+=== what-is-never-used
+import { wait, now } from "ghost:timer";
+import "ghost:math";
+import { Hero as Player, Foe } from "./hero";
+
+function attack(target, strength) {
+    const damage = strength * 2;
+    let total = 0;
+    total = damage;
+    const { name, health } = target;
+    function later() { return wait(1); }
+
+    return health - damage;
+}
+
+console.log(attack(new Foe(), 2));
++++ hero.gs
+export class Hero {}
+export class Foe { name = "Frost"; health = 5; }
+--- args check main.gs
+--- out
+6 problems in 2 files
+--- err
+unused: `now` is imported, but never used
+ --> main.gs:1:16
+  |
+1 | import { wait, now } from "ghost:timer";
+  |                ^^^
+unused: `math` is imported, but never used
+ --> main.gs:2:8
+  |
+2 | import "ghost:math";
+  |        ^^^^^^^^^^^^
+unused: `Player` is imported, but never used
+ --> main.gs:3:18
+  |
+3 | import { Hero as Player, Foe } from "./hero";
+  |                  ^^^^^^
+unused: `total` is declared, but never used
+ --> main.gs:7:9
+  |
+7 |     let total = 0;
+  |         ^^^^^
+unused: `name` is declared, but never used
+ --> main.gs:9:13
+  |
+9 |     const { name, health } = target;
+  |             ^^^^
+unused: `later` is declared, but never used
+  --> main.gs:10:14
+   |
+10 |     function later() { return wait(1); }
+   |              ^^^^^
+
+=== what-counts-as-used
+import { Hero, Foe, Named, Loud, Kind } from "./hero";
+import { max } from "ghost:math";
+import "./hero" as heroes;
+import "./hero";
+
+export { max };
+
+class Boss extends Hero implements Named {
+    use Loud;
+
+    kind: Kind = Kind.Big;
+}
+
+function meet(foe: Foe, others) {
+    let count = 0;
+    count += 1;
+    let turns = 0;
+    turns++;
+    const [first, second] = others;
+    const { name, ...rest } = foe;
+    const _ignored = heroes;
+    const { health } = foe;
+    for (let i in 0..<2) { console.log(second, rest, { health }); }
+}
+
+meet(new Foe(), [1, 2]);
+new Boss();
++++ hero.gs
+export class Hero {}
+export class Foe { name = "Frost"; health = 5; }
+export interface Named {}
+export trait Loud {}
+export enum Kind { Big }
+--- args check main.gs
+--- out
+no problems in 2 files
+
+=== what-text-uses-is-not-known
+import "ghost:ghost";
+import "ghost:math";
+ghost.execute("math.max(1, 2)");
+--- args check main.gs
+--- out
+no problems in 1 file
+
+=== a-misspelled-name-is-not-an-unused-one
+function f() {
+    let total = 1;
+    return totl;
+}
+f();
+--- args check main.gs
+--- out
+1 problem in 1 file
+--- err
+name error: there is no variable called `totl`
+ --> main.gs:3:12
+  |
+3 |     return totl;
+  |            ^^^^
+  |
+  = help: did you mean `total`?

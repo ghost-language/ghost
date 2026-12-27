@@ -1,7 +1,7 @@
 // A list of things to do, to be used in a terminal: ghost examples/tasks.gs
 
 import "ghost:math";
-import { App, Box, Column, Row, TextField, confirm, run, style } from "ghost:terminal";
+import { App, Box, Row, run, style, Column, confirm, TextField } from "ghost:terminal";
 
 const Title = style({ color: "pink", bold: true });
 const Quiet = style({ dim: true });

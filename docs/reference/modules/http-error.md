@@ -3,7 +3,7 @@
 An error that says with which status a request ends. `abort()` throws one. It comes from `ghost:http`.
 
 ```ghost
-import { HttpError, abort } from "ghost:http";
+import { abort, HttpError } from "ghost:http";
 
 try {
     abort(404, "There is no such tower.");

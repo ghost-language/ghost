@@ -1,5 +1,5 @@
 // The same files on a coloured block.
-import { style, tree } from "ghost:terminal";
+import { tree, style } from "ghost:terminal";
 
 const pink = style({ color: 212 });
 const gray = style({ color: 255 });

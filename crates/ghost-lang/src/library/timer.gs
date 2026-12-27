@@ -10,6 +10,7 @@ async function every(milliseconds, act) {
 
 async function after(milliseconds, act) {
     await wait(milliseconds);
+
     return await act();
 }
 

@@ -61,9 +61,10 @@ Everything that is true of an operator, whoever applies it, is in `ops.rs`.
 `convert.rs` is `ghost convert`, which turns programs from before 1.0 into ones
 with `let` and `;`. The parser reads those in its `older` mode, and notes in `Notes`
 what has to be added or taken out.
-`format.rs` is `ghost fmt`. It writes the tokens again, with what the parser put in
+`format/mod.rs` is `ghost fmt`. It writes the tokens again, with what the parser put in
 `Notes` about blocks and statements, and compares the result with the original before it
-answers. Where a line ends is the author's. New syntax needs a look at `needs_space` and
+answers. Where a line ends is the author's. `format/imports.rs` sorts imports afterwards, and files only if
+`only_declares` finds that it makes no difference. New syntax needs a look at `needs_space` and
 a row in `tests/formatting.rs`; `docs/formatting.md` is the page. Run it on `examples/`
 and `benchmarks/` after changing them.
 `machine/check.rs` is `ghost check`, and `Checker` its door from outside. It has no rules
@@ -72,7 +73,8 @@ classes at the top of a file from an outline without code, and puts what the pro
 with values it is sure of to the functions that the machine asks, such as `check_read`,
 `check_assigned` and `no_method`. A new rule for members or calls belongs in one of
 those. `what_is_found_without_running_is_wrong` in `conformance/src/front_end.rs` holds
-it to the suite: nothing may be reported in a program that runs. `bindings.rs` says what
+it to the suite: nothing may be reported in a program that runs, but for what is never used
+(`machine/check/unused.rs`). `bindings.rs` says what
 each name in a tree can stand for, for this and for `explain.rs`.
 `conformance/cases/checking.cases` and `docs/checking.md` go with it.
 `Checker::for_editing` answers an editor instead (`machine/check/asking.rs`): what could be

@@ -1,6 +1,6 @@
 // Colours along a line that is as long as the terminal is wide.
-import { App, gradient, isDark, run, style } from "ghost:terminal";
 import "ghost:terminal";
+import { App, run, style, isDark, gradient } from "ghost:terminal";
 
 const gradients = {
     "Sunset": ["#ff6b6b", "#ffb74d", "#ffdfba"],
@@ -20,6 +20,7 @@ class Bars extends App {
     view() {
         const lines = [];
         for (let called, colors in gradients) { lines.push(name(called) + gradient("█".repeat(terminal.width - 13), colors)); }
+
         return `${title("Color Gradient Examples")}\n\n${lines.join("\n")}\n\n${info("Press Q to exit")}`;
     }
 }

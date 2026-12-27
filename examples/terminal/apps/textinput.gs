@@ -1,5 +1,5 @@
 // Asks for one line of text.
-import { App, TextField, run } from "ghost:terminal";
+import { App, run, TextField } from "ghost:terminal";
 
 class Question extends App {
     field = new TextField({ placeholder: "Pikachu", width: 20, limit: 156 });

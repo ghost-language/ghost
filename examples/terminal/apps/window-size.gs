@@ -1,6 +1,6 @@
 // The size of the terminal, now and whenever it changes.
-import { App, run } from "ghost:terminal";
 import "ghost:terminal";
+import { App, run } from "ghost:terminal";
 
 class WindowSize extends App {
     key(key) {

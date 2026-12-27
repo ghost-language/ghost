@@ -1,5 +1,5 @@
 // A question with two buttons, in colours that fit what is behind them.
-import { App, Box, Column, Row, Text, isDark, run, style } from "ghost:terminal";
+import { App, Box, Row, run, Text, style, Column, isDark } from "ghost:terminal";
 
 const pick = (light, dark) => if (isDark) { dark; } else { light; };
 
@@ -23,6 +23,7 @@ class Banana extends App {
 
     view() {
         const [Yes, No] = if (this.isYes) { [Chosen, Other]; } else { [Other, Chosen]; };
+
         return (
             <Box borderColor={pick("#c5adf9", "#864eff")} padding={[1, 3]} margin={[1, 3]}>
                 <Column align="center" gap={1}>

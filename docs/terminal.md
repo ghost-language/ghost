@@ -77,7 +77,7 @@ bottom, and `45` from one corner to the other.
 0. So a program can choose what goes well with either:
 
 ```ghost
-import { isDark, style } from "ghost:terminal";
+import { style, isDark } from "ghost:terminal";
 
 const quiet = style({ color: if (isDark) { "#a0aec0"; } else { "#4a5568"; } });
 console.log(quiet("Nothing has changed."));
@@ -145,7 +145,7 @@ A border of your own is a map with a character for each side. A side that is lef
 drawn. `borders` has the characters of the others, to begin with:
 
 ```ghost
-import { Row, borders, style } from "ghost:terminal";
+import { Row, style, borders } from "ghost:terminal";
 
 const heading = style({ border: { bottom: "─" } });
 const note = style({ border: { left: "┃" }, padding: { left: 1 } });
@@ -170,7 +170,7 @@ The corners are `topLeft`, `topRight`, `bottomLeft` and `bottomRight`.
 `align` and `vertical` move it to a side, and `column` and `row` to a place that is counted from 0:
 
 ```ghost
-import { Box, Overlay, Text } from "ghost:terminal";
+import { Box, Text, Overlay } from "ghost:terminal";
 
 console.log(
     <Overlay>
@@ -210,7 +210,7 @@ Its attributes are the options of a style. If nothing is said, the border is `"r
 `<Row>` puts things beside each other and `<Column>` below each other:
 
 ```ghost
-import { Box, Column, Row } from "ghost:terminal";
+import { Box, Row, Column } from "ghost:terminal";
 
 const stats = { hits: 12, misses: 3, accuracy: "80%" };
 const isLate = false;
@@ -312,7 +312,7 @@ console.log(table(stock, {
 ## Lists and trees
 
 ```ghost
-import { bullets, tree } from "ghost:terminal";
+import { tree, bullets } from "ghost:terminal";
 
 console.log(bullets(["flour", "eggs", ["two large ones", "or three small ones"], "milk"]));
 // • flour
@@ -441,7 +441,7 @@ The length of a string is not how wide it looks: styles take no room, and `東` 
 much as `a`. These know:
 
 ```ghost
-import { measure, strip, style, truncate, wrap } from "ghost:terminal";
+import { wrap, strip, style, measure, truncate } from "ghost:terminal";
 
 const bold = style({ bold: true });
 

@@ -373,7 +373,8 @@ impl Parser<'_> {
                 return None;
             }
             self.bodies += 1;
-            self.notes.statements.push(self.current.span.start);
+            let start = self.current.span.start;
+            self.notes.statements.push(start);
             let member = self.member_declaration(sort, name, &mut given, &mut assigned);
             self.bodies -= 1;
             let Some(member) = member else {
@@ -383,6 +384,9 @@ impl Parser<'_> {
             self.check_collision(&member, &members);
             if sort == Sort::Enum && is_sound {
                 self.check_enum_member(&member);
+            }
+            if member.function().is_some() {
+                self.notes.declared.push(Span { start, end: self.current.span.end });
             }
             if member.function().is_some() && self.next_is(TokenKind::Semicolon) {
                 self.advance();
@@ -422,6 +426,7 @@ impl Parser<'_> {
                 }
                 break;
             }
+            self.notes.case_names.push(self.current.span.start);
             if starts_a_line || known.is_empty() {
                 self.notes.statements.push(self.current.span.start);
             }

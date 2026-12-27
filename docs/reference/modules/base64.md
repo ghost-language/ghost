@@ -6,7 +6,7 @@ Turns bytes into letters that go through anything, and back.
 import "ghost:base64";
 
 const text = base64.encode("Hi, Ada!");
-console.log(text); // SGksIEFkYSE=
+console.log(text);                         // SGksIEFkYSE=
 console.log(base64.decode(text).toText()); // Hi, Ada!
 ```
 

@@ -1,9 +1,9 @@
 // Installs a lot, says what is done, and shows how much there is to do. It is only played.
-import { App, Spinner, meter, run, style } from "ghost:terminal";
-import "ghost:terminal";
 import "ghost:math";
 import "ghost:timer";
 import "ghost:random";
+import "ghost:terminal";
+import { App, run, meter, style, Spinner } from "ghost:terminal";
 import { packages } from "../data/packages";
 
 const name = style({ color: 211 });
@@ -11,6 +11,7 @@ const done = style({ color: 42 });
 
 const all = packages.map((name) => {
     const number = () => random.integer(0, 9);
+
     return `${name}-${number()}.${number()}.${number()}`;
 });
 
@@ -36,6 +37,7 @@ class Installer extends App {
         const count = `${`${this.count}`.padStart(`${total}`.length(), " ")}/${total}`;
         const bar = meter(this.count / total, { width: 40, color: ["#5a56e0", "#ee6ff8"], label: "" });
         const room = math.max(0, math.min(terminal.width, 90) - 40 - count.length() - 2);
+
         return style({ width: room })(start) + ` ${bar} ${count}`;
     }
 }

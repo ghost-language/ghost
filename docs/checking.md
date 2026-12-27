@@ -59,10 +59,45 @@ property error: class `Player` has no property `scroe`
 - Members that a class, an enum or a module does not have, that are private, or that can
   only be read.
 - Values that don't fit a [type](types.md), and what a type says a value can't do.
+- What is imported or declared and never used.
+
+## What is never used
+
+```ghost
+import { max, min } from "ghost:math";
+
+function strongest(enemies) {
+    const count = enemies.length();
+
+    return max(enemies.map(enemy => enemy.health));
+}
+```
+
+```
+unused: `min` is imported, but never used
+ --> main.gs:1:15
+  |
+1 | import { max, min } from "ghost:math";
+  |               ^^^
+unused: `count` is declared, but never used
+ --> main.gs:4:11
+  |
+4 |     const count = enemies.length();
+  |           ^^^^^
+```
+
+These don't make a program fail, but they are in the way of whoever reads it, and often what is
+left of a mistake. A variable that is only given values counts as well.
+
+- `strongest` itself is not reported. What a file declares outside of any function is there for whoever
+  wants it, such as a program in Rust that calls it by its name.
+- `import "./level";` can be there for what the file does, so that is never reported either.
+- Neither are parameters, the variable of a loop, the names in `const [first, second] = names;`, where one has to
+  stand before the other, and any name that begins with `_`.
 
 ## What it does not find
 
-It only reports what is certain to fail if the program gets there. It knows a value when
+But for what is never used, it only reports what is certain to fail if the program gets there. It knows a value when
 there is one thing the name can stand for: a function, a class, an import, or a variable
 that holds an instance or something written out and is never assigned to again. What comes
 in as an argument could be anything, so `player.scroe` in `report` above would go by

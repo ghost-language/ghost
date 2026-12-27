@@ -1,4 +1,4 @@
-import { Response, abort, redirect } from "ghost:http";
+import { abort, Response, redirect } from "ghost:http";
 import { Entry } from "../entry";
 import { Book } from "../views/book";
 
@@ -7,6 +7,7 @@ export class Entries {
 
     static show(request, id) {
         const entry = Entry.find(id) ?? abort(404, "Nobody has written that yet.");
+
         return (<Book entries={[entry]} />);
     }
 
@@ -18,6 +19,7 @@ export class Entries {
             return new Response(page, { status: 422 });
         }
         Entry.add(name.trim(), text.trim());
+
         return redirect("/");
     }
 }

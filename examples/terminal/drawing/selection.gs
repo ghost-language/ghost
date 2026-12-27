@@ -1,5 +1,5 @@
 // A tree of files as an editor shows it, with one of them chosen.
-import { style, tree } from "ghost:terminal";
+import { tree, style } from "ghost:terminal";
 
 const folder = (name, isOpen = true) => `${if (isOpen) { "▼"; } else { "▶"; }} ${name}`;
 const chosen = "kekw.png";

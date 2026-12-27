@@ -5,41 +5,98 @@
 //! Everything stays in its order, so this works on the tokens, with what the parser
 //! noted about them.
 
+mod imports;
+
 use crate::fault::{Fault, Kind};
 use crate::names::Names;
 use crate::parser::{self, Notes};
 use crate::render::{Look, reports};
 use crate::scanner::Scanner;
-use crate::source::{SourceId, Sources};
+use crate::source::{SourceId, Sources, Span};
 use crate::token::{Token, TokenKind};
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::mem;
+use std::path::Path;
 
 const INDENT: usize = 4;
 
 /// Answers a program in Ghost's style. The error is a report, ready to print.
+///
+/// Imports of files stay in their order, as nobody can say here what those do. With
+/// [`format_file`] they are looked at.
 pub fn format(name: &str, text: &str, look: impl Into<Look>) -> Result<String, String> {
+    in_style(name, text, None, look.into())
+}
+
+/// Answers the program in a file in Ghost's style. The error is a report, ready to print.
+pub fn format_file(
+    path: impl AsRef<Path>,
+    text: &str,
+    look: impl Into<Look>,
+) -> Result<String, String> {
+    let path = path.as_ref();
+    in_style(&path.to_string_lossy(), text, Some(path), look.into())
+}
+
+fn in_style(name: &str, text: &str, path: Option<&Path>, look: Look) -> Result<String, String> {
     let (mut sources, mut names) = (Sources::default(), Names::default());
-    let look = look.into();
     let source = sources.add(name, text);
-    let notes = parser::parse_noting(&sources, source, &mut names)
+    let formatted = rewritten(&mut sources, source, &mut names, look)?;
+
+    let result = sources.add(name, formatted.as_str());
+    let (tree, notes) = parser::parse_noting(&sources, result, &mut names)
         .map_err(|faults| reports(&faults, &sources, look))?;
+    match imports::in_order(&sources, result, &tree, &mut names, path) {
+        None => Ok(formatted),
+        Some(ordered) => {
+            // Comments beside them may stand below one another now.
+            let ordered = sources.add(name, ordered);
+            let formatted = rewritten(&mut sources, ordered, &mut names, look)?;
+            let (_, after) = parser::parse_noting(&sources, ordered, &mut names)
+                .map_err(|faults| reports(&faults, &sources, look))?;
+            let (mut had, mut has) = (
+                gist(&sources, result, &notes, &mut names),
+                gist(&sources, ordered, &after, &mut names),
+            );
+            for said in [&mut had, &mut has] {
+                said.0.sort_unstable();
+                said.1.sort_unstable();
+            }
+            if had == has { Ok(formatted) } else { Err(changed(&sources, look)) }
+        }
+    }
+}
+
+/// Writes a program again, with everything in the order it has.
+fn rewritten(
+    sources: &mut Sources,
+    source: SourceId,
+    names: &mut Names,
+    look: Look,
+) -> Result<String, String> {
+    let (_, notes) = parser::parse_noting(sources, source, names)
+        .map_err(|faults| reports(&faults, sources, look))?;
 
     let text = sources.text(source);
-    let pieces = pieces(text, &tokens(&sources, source, &mut names), &notes);
+    let pieces = pieces(text, &tokens(sources, source, names), &notes);
     let formatted = Printer::new(&pieces, &notes).print();
 
     // Whoever runs this trusts it with their files.
-    let result = sources.add(name, formatted.as_str());
-    let is_sound = parser::parse_noting(&sources, result, &mut names).is_ok_and(|after| {
-        gist(&sources, source, &notes, &mut names) == gist(&sources, result, &after, &mut names)
+    let name = sources.name(source).to_owned();
+    let result = sources.add(&name, formatted.as_str());
+    let is_sound = parser::parse_noting(sources, result, names).is_ok_and(|(_, after)| {
+        gist(sources, source, &notes, names) == gist(sources, result, &after, names)
     });
     if !is_sound {
-        let fault = Fault::new(Kind::Internal, "this can't be formatted without changing it");
-        return Err(reports(&[fault], &sources, look));
+        return Err(changed(sources, look));
     }
     Ok(formatted)
+}
+
+fn changed(sources: &Sources, look: Look) -> String {
+    let fault = Fault::new(Kind::Internal, "this can't be formatted without changing it");
+    reports(&[fault], sources, look)
 }
 
 fn tokens(sources: &Sources, source: SourceId, names: &mut Names) -> Vec<Token> {
@@ -59,7 +116,10 @@ fn gist(
     notes: &Notes,
     names: &mut Names,
 ) -> (Vec<(bool, String)>, Vec<String>) {
-    let statements: HashSet<u32> = notes.statements.iter().copied().collect();
+    // Whether a case of an enum begins a line says nothing.
+    let cases: HashSet<u32> = notes.case_names.iter().copied().collect();
+    let statements: HashSet<u32> =
+        notes.statements.iter().copied().filter(|at| !cases.contains(at)).collect();
     let text = sources.text(source);
     let tokens = tokens(sources, source, names);
     let (mut said, mut comments) = (Vec::new(), Vec::new());
@@ -215,6 +275,18 @@ fn pieces<'a>(text: &'a str, tokens: &[Token], notes: &Notes) -> Vec<Piece<'a>> 
     pieces
 }
 
+/// Which declarations take up several lines.
+fn tall(pieces: &[Piece<'_>], declared: &[Span]) -> HashSet<u32> {
+    // Where a line ends, by what comes after it.
+    let ends: Vec<u32> =
+        pieces.iter().filter(|piece| piece.gap.breaks()).filter_map(|piece| piece.start).collect();
+    let is_tall = |span: &&Span| {
+        let next = ends.partition_point(|&end| end <= span.start);
+        ends.get(next).is_some_and(|&end| end < span.end)
+    };
+    declared.iter().filter(is_tall).map(|span| span.start).collect()
+}
+
 fn closes(kind: TokenKind) -> bool {
     matches!(kind, TokenKind::RightParen | TokenKind::RightBracket | TokenKind::RightBrace)
 }
@@ -307,6 +379,8 @@ struct Frame {
     inside: usize,
     /// How many `?` still wait for their `:`.
     questions: usize,
+    /// Where the last statement in it began, and with what.
+    statement: Option<(u32, TokenKind)>,
     /// Whether a `,` was among them.
     has_comma: bool,
 }
@@ -330,7 +404,10 @@ struct Printer<'a> {
     blocks: HashSet<u32>,
     answers: HashSet<u32>,
     cases: HashSet<u32>,
+    case_names: HashSet<u32>,
     nullable: HashSet<u32>,
+    /// Where each function, class and method over several lines begins.
+    tall: HashSet<u32>,
     lines: Vec<Line<'a>>,
     frames: Vec<Frame>,
     last: Option<Last>,
@@ -347,6 +424,7 @@ impl<'a> Printer<'a> {
             outside: 0,
             inside: 0,
             questions: 0,
+            statement: None,
             has_comma: false,
         };
         Printer {
@@ -355,7 +433,9 @@ impl<'a> Printer<'a> {
             blocks: set(&notes.blocks),
             answers: set(&notes.answers),
             cases: set(&notes.cases),
+            case_names: set(&notes.case_names),
             nullable: set(&notes.nullable),
+            tall: tall(pieces, &notes.declared),
             lines: Vec::new(),
             frames: vec![file],
             last: None,
@@ -426,6 +506,7 @@ impl<'a> Printer<'a> {
 
         // Where a line begins with this token, or with a comment before it.
         let begins = is_statement
+            || piece.start.is_some_and(|at| self.case_names.contains(&at))
             || after_opening
             || sort.is_separated() && matches!(after, Comma | Semicolon)
             || sort.is_tag()
@@ -453,10 +534,28 @@ impl<'a> Printer<'a> {
         } else {
             gap.breaks() || last.is_some_and(|last| last.owes_line)
         };
+        let has_room = is_statement
+            && !after_opening
+            && self.frame().statement.is_some_and(|(before, first)| {
+                kind == Return
+                    || first == Import && kind != Import
+                    || self.tall.contains(&before)
+                    || piece.start.is_some_and(|at| self.tall.contains(&at))
+            });
+        if is_statement {
+            let first = piece.start.map(|start| (start, kind));
+            self.frames.last_mut().expect("the file is always open").statement = first;
+        }
+        // The empty line goes before the comments that are about it.
+        let room = has_room.then(|| {
+            let is_apart = |comment: &Comment<'_>| comment.lines > 1;
+            let after = gap.comments.iter().rposition(is_apart);
+            after.or_else(|| gap.comments.iter().position(|comment| comment.lines > 0))
+        });
         let mut owes_line = kind == Comma && sort != Sort::Block && gap.breaks();
 
         let mut commented = false;
-        for comment in &gap.comments {
+        for (at, comment) in gap.comments.iter().enumerate() {
             let own_line = last.is_none() && self.lines.is_empty()
                 || comment.lines > 0
                 || self.lines.last().is_some_and(|line| line.comment.is_some());
@@ -464,7 +563,7 @@ impl<'a> Printer<'a> {
             if own_line {
                 let is_first = after_opening && !commented || self.lines.is_empty();
                 let indent = if ends_frame { inside } else { indent };
-                self.line(indent, comment.lines > 1 && !is_first);
+                self.line(indent, (comment.lines > 1 || room == Some(Some(at))) && !is_first);
                 self.push(&text);
                 if comment.ends_line {
                     // Nothing can follow it.
@@ -499,7 +598,7 @@ impl<'a> Printer<'a> {
             kind == Question && piece.start.is_some_and(|at| self.nullable.contains(&at));
         if breaks || self.lines.is_empty() {
             let is_apart = gap.lines > 1 && !ends_frame && (commented || begins && !after_opening);
-            let is_apart = is_apart && !self.lines.is_empty();
+            let is_apart = (is_apart || room == Some(None)) && !self.lines.is_empty();
             self.line(if ends_frame { outside } else { indent }, is_apart);
         } else if commented {
             if !matches!(kind, Comma | Semicolon | RightParen | RightBracket) && !is_template {
@@ -572,6 +671,7 @@ impl<'a> Printer<'a> {
                 outside,
                 inside: outside + 1,
                 questions: 0,
+                statement: None,
                 has_comma: false,
             });
         }
@@ -602,6 +702,7 @@ impl<'a> Printer<'a> {
                 outside,
                 inside: outside + 1,
                 questions: 0,
+                statement: None,
                 has_comma: false,
             });
         }
@@ -621,7 +722,12 @@ impl<'a> Printer<'a> {
                 if is_block { Sort::Block } else { Sort::List }
             }
             // An index takes no `,`.
-            TokenKind::LeftBracket if last.is_some_and(|last| last.ends_value) => Sort::Other,
+            TokenKind::LeftBracket
+                if last
+                    .is_some_and(|last| last.ends_value || last.kind == TokenKind::QuestionDot) =>
+            {
+                Sort::Other
+            }
             TokenKind::LeftBracket => Sort::List,
             // Those of a call or a function do, and those around a value do not.
             _ if last.is_some_and(|last| {

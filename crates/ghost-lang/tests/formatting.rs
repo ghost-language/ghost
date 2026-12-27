@@ -1,7 +1,7 @@
 //! Writing programs in one style.
 
 use ghost_lang::color::Profile;
-use ghost_lang::format::format;
+use ghost_lang::format::{format, format_file};
 
 fn formatted(text: &str) -> String {
     format("main.gs", text, Profile::Plain).unwrap()
@@ -97,6 +97,8 @@ fn comments_stay_with_what_they_are_about() {
             "let m = {\n    a: 1, // b\n    c: 2, // d\n};\n",
         ),
         ("let a = 1 // b\n;", "let a = 1; // b\n"),
+        ("enum A { B// c\n, D }", "enum A {\n    B, // c\n    D,\n}\n"),
+        ("a?.[// b\n0];", "a?.[ // b\n    0\n];\n"),
         ("a(/* b */ c, d /* e */);", "a(/* b */ c, d /* e */);\n"),
         (
             "class A {\n/**\n* b\n*/\nc() {}\n}",
@@ -184,6 +186,128 @@ fn tags_are_set_in_like_brackets() {
         (
             "log(\n<A />,\n);\nlog(\n<A />,\nb\n);",
             "log(\n    <A />\n);\nlog(\n    <A />,\n    b,\n);\n",
+        ),
+    ]);
+}
+
+#[test]
+fn imports_go_by_the_length_of_their_line() {
+    check(&[
+        (
+            "import { sin, pi } from \"ghost:math\";\nimport \"ghost:os\";\nimport \"ghost:json\";",
+            "import \"ghost:os\";\nimport \"ghost:json\";\nimport { pi, sin } from \"ghost:math\";\n",
+        ),
+        // Equal ones go by the alphabet, and an empty line keeps them apart.
+        (
+            "import \"ghost:path\";\nimport \"ghost:json\";\n\nimport \"ghost:os\";",
+            "import \"ghost:json\";\nimport \"ghost:path\";\n\nimport \"ghost:os\";\n",
+        ),
+        ("import { bb as c, a, ddd } from \"b\";", "import { a, ddd, bb as c } from \"b\";\n"),
+        (
+            "import {\n    ccc,\n    bb, // two\n    a,\n} from \"b\";",
+            "import {\n    ccc,\n    bb, // two\n    a,\n} from \"b\";\n",
+        ),
+        (
+            "import {\nccc,\nbb,\na\n} from \"b\";",
+            "import {\n    a,\n    bb,\n    ccc,\n} from \"b\";\n",
+        ),
+        // Nobody knows what a file does when it is imported, but it can wait.
+        (
+            "import \"./longer\";\nimport \"./a\";\nimport \"ghost:math\";",
+            "import \"ghost:math\";\nimport \"./longer\";\nimport \"./a\";\n",
+        ),
+        // The later one counts, so they stay.
+        (
+            "import { b, a } from \"ghost:maths\";\nimport { a } from \"ghost:x\";",
+            "import { a, b } from \"ghost:maths\";\nimport { a } from \"ghost:x\";\n",
+        ),
+        (
+            "import * from \"ghost:math\";\nimport \"ghost:os\";",
+            "import * from \"ghost:math\";\nimport \"ghost:os\";\n",
+        ),
+    ]);
+}
+
+#[test]
+fn a_comment_goes_where_its_import_goes() {
+    // What looks like one can be in a text.
+    let odd = "let a = \"\n// b\";\n\nimport \"ghost:math\";\nimport \"ghost:os\";";
+    assert!(formatted(odd).starts_with("let a = \"\n// b\";\n\nimport \"ghost:os\";\n"));
+    check(&[(
+        "// The game\nimport \"ghost:math\"; // numbers\n// for the score\n// table\nimport \"ghost:os\";\nimport \"ghost:json\"; // files",
+        "// The game\n// for the score\n// table\nimport \"ghost:os\";\nimport \"ghost:json\"; // files\nimport \"ghost:math\"; // numbers\n",
+    )]);
+}
+
+#[test]
+fn files_are_only_sorted_if_all_they_do_is_declare() {
+    let folder = std::env::temp_dir().join(format!("ghost-format-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("main.gs");
+    let put = |name: &str, text: &str| std::fs::write(folder.join(name), text).unwrap();
+    put(
+        "score.gs",
+        "import \"ghost:math\";\nimport { a } from \"./a\";\nexport let best = [1, -2];",
+    );
+    let quiet = [
+        "export class A { b = f(); static c = 1; }\nfunction f() { return f(); }",
+        "export const a = { b: () => run(), \"c\": null };\nenum E { X }\ninterface I {}",
+    ];
+    let loud = [
+        "console.log(1);",
+        "export const a = f();\nfunction f() {}",
+        "export class A { static b = f(); }\nfunction f() {}",
+        "export let a = `${1}`;",
+        "import \"./main\";",
+        "import \"./missing\";",
+        "let = ;",
+    ];
+    let (before, sorted) = (
+        "import { best } from \"./score\";\nimport \"./a\";\n",
+        "import \"./a\";\nimport { best } from \"./score\";\n",
+    );
+    let read = |text: &str| format_file(&path, text, Profile::Plain).unwrap();
+    for text in quiet {
+        put("a.gs", text);
+        assert_eq!(read(before), sorted, "{text}");
+        assert_eq!(read(sorted), sorted);
+    }
+    for text in loud {
+        put("a.gs", text);
+        assert_eq!(read(before), before, "{text}");
+        // Whoever put them in order already is not contradicted.
+        assert_eq!(read(sorted), sorted);
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn what_takes_several_lines_has_room() {
+    check(&[
+        ("import \"a\";\nb();", "import \"a\";\n\nb();\n"),
+        ("import \"a\"; // b\n// c\nd();", "import \"a\"; // b\n\n// c\nd();\n"),
+        (
+            "let a;\nfunction b() {\nc();\nreturn a;\n}\nb();",
+            "let a;\n\nfunction b() {\n    c();\n\n    return a;\n}\n\nb();\n",
+        ),
+        ("function a() {}\nfunction b() {}", "function a() {}\nfunction b() {}\n"),
+        ("function a() { b(); return 1; }", "function a() { b(); return 1; }\n"),
+        ("function a() {\n// b\nreturn 1;\n}", "function a() {\n    // b\n    return 1;\n}\n"),
+        (
+            "function a() {\nb(); // c\n// d\nreturn 1;\n}",
+            "function a() {\n    b(); // c\n\n    // d\n    return 1;\n}\n",
+        ),
+        (
+            "class A {\nb;\n// c\nd() {\ne();\n}\nget f() { return 1; }\ng() { return 2; }\n}",
+            "class A {\n    b;\n\n    // c\n    d() {\n        e();\n    }\n\n    get f() { return 1; }\n    g() { return 2; }\n}\n",
+        ),
+        (
+            "const a = 1;\nconst b = () => {\nc();\n};\nconst d = [\n1,\n];\nd.e();",
+            "const a = 1;\n\nconst b = () => {\n    c();\n};\n\nconst d = [\n    1,\n];\nd.e();\n",
+        ),
+        (
+            "export class A {\nb;\n}\nexport { A };",
+            "export class A {\n    b;\n}\n\nexport { A };\n",
         ),
     ]);
 }

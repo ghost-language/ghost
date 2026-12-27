@@ -1,6 +1,6 @@
 // Some things happen one after the other, and some at the same time.
-import { App, run } from "ghost:terminal";
 import "ghost:timer";
+import { App, run } from "ghost:terminal";
 
 async function say(text, time) {
     await timer.wait(time);

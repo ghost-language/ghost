@@ -150,7 +150,7 @@ A tag calls its function each time. What has to remember something, such as a li
 chosen, is made once and put in as a value:
 
 ```ghost
-import { App, Column, List, simulate } from "ghost:terminal";
+import { App, List, Column, simulate } from "ghost:terminal";
 
 class Menu extends App {
     list = new List(["Play", "Quit"]);

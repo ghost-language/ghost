@@ -71,9 +71,9 @@ What is in one or the other.
 ```ghost
 const mine = new Set(["sword", "rope"]);
 const yours = new Set(["rope", "lamp"]);
-console.log(mine.union(yours)); // Set ["sword", "rope", "lamp"]
+console.log(mine.union(yours));        // Set ["sword", "rope", "lamp"]
 console.log(mine.intersection(yours)); // Set ["rope"]
-console.log(mine.difference(yours)); // Set ["sword"]
+console.log(mine.difference(yours));   // Set ["sword"]
 ```
 
 ### `intersection(other: Set): Set`

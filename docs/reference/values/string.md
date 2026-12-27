@@ -4,7 +4,7 @@ Text. Write it between `"` or `'`, or between backticks to put values into it.
 
 ```ghost
 const name = "Ada";
-console.log(`Hello, ${name}!`); // Hello, Ada!
+console.log(`Hello, ${name}!`);      // Hello, Ada!
 console.log(name[0], name.length()); // A 3
 ```
 
@@ -39,7 +39,7 @@ Where a text or a pattern is for the first time, or -1 if it isn't there.
 
 ```ghost
 console.log("banana".indexOf("an")); // 1
-console.log("banana".indexOf("x")); // -1
+console.log("banana".indexOf("x"));  // -1
 ```
 
 ### `lastIndexOf(part: string): number`

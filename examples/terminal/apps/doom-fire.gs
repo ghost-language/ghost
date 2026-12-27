@@ -1,8 +1,8 @@
 // The fire of an old game: each spot is a little cooler than the one it came from.
-import { App, pixels, run } from "ghost:terminal";
-import "ghost:terminal";
 import "ghost:math";
 import "ghost:random";
+import "ghost:terminal";
+import { App, run, pixels } from "ghost:terminal";
 
 const palette = [
     0, 233, 234, 52, 53, 88, 89, 94, 95, 96, 130, 131, 132, 133, 172, 214, 215, 220, 220, 221, 3, 226, 227, 230, 231,
@@ -41,6 +41,7 @@ class Fire extends App {
 
     view() {
         const picture = pixels(this.rows.map((row) => row.map((heat) => palette[heat])));
+
         return `${picture}\nPress q or ctrl+c to quit. Elapsed: ${this.seconds}s`;
     }
 }

@@ -18,8 +18,10 @@ class Particle {
 }
 
 let seed = 1;
+
 function random(limit) {
     seed = (seed * 1103 + 12345) % 65536;
+
     return seed % limit;
 }
 

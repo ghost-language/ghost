@@ -20,6 +20,7 @@ class Toggle extends App {
 
     view() {
         const mode = if (this.isFull) { " full screen mode "; } else { " inline mode "; };
+
         return `\n\n  You're in ${keyword(mode)}\n\n\n` + help("  space: switch modes • ctrl-z: suspend • q: exit");
     }
 }

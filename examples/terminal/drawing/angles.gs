@@ -1,5 +1,5 @@
 // Colours that cross a block at an angle.
-import { Box, Column, Row, gradient, isDark, style } from "ghost:terminal";
+import { Box, Row, style, Column, isDark, gradient } from "ghost:terminal";
 
 const gradients = [
     { name: "Sunset Diagonal", colors: ["#ff6b6b", "#ffb74d", "#ffdfba"], angle: 45 },

@@ -10,11 +10,13 @@ abstract class Beverage {
     serve() {
         Beverage.served += 1;
         console.log(`${this.prepare()} and serving ${this}...`);
+
         return this;
     }
 
     drink(amount) {
         this.volume = this.volume > amount ? this.volume - amount : 0;
+
         return this;
     }
 

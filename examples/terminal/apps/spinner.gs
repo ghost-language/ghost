@@ -1,5 +1,5 @@
 // Something turns while somebody waits.
-import { App, Spinner, run } from "ghost:terminal";
+import { App, run, Spinner } from "ghost:terminal";
 
 class Loading extends App {
     spinner = new Spinner({ kind: "dot", color: 205, title: "Loading forever...press q to quit" });

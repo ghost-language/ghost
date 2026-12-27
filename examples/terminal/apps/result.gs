@@ -17,6 +17,7 @@ class Choice extends App {
 
     view() {
         const lines = choices.map((name, place) => `${if (place == this.at) { "(•)"; } else { "( )"; }} ${name}`);
+
         return `What kind of Bubble Tea would you like to order?\n\n${lines.join("\n")}\n\n(press q to quit)`;
     }
 }

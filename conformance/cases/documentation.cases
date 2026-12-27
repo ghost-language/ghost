@@ -2168,6 +2168,7 @@ function readSettings(text) {
         return json.decode(text);
     } catch (error) {
         console.log(error.message);
+
         return { volume: 5 };
     }
 }
@@ -2206,6 +2207,7 @@ function take(items, count) {
     if (count > items.length()) {
         throw new Error(`there are only ${items.length()} left`);
     }
+
     return items.slice(0, count);
 }
 
@@ -2217,7 +2219,7 @@ error: there are only 1 left
 3 |         throw new Error(`there are only ${items.length()} left`);
   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
-  = in take(), called at main.gs:8:1
+  = in take(), called at main.gs:9:1
 
 === errors-page-5
 let volume = 11;
@@ -2304,6 +2306,7 @@ console.log(total); // 6
 === short-forms-page-4
 let grade = score => {
     if (score >= 40) { return "gold"; }
+
     return "silver";
 };
 
@@ -2552,6 +2555,7 @@ class Enemy {
 
     hit(damage: number): boolean {
         this.health -= damage;
+
         return this.health <= 0;
     }
 }
@@ -2563,9 +2567,9 @@ enemy.hit("70");            // type error: `Enemy.hit()` expects `damage` to be 
 false
 --- err
 type error: `Enemy.hit()` expects `damage` to be a number, got a string
-  --> main.gs:12:7
+  --> main.gs:13:7
    |
-12 | enemy.hit("70");            // type error: `Enemy.hit()` expects `damage` to be a number
+13 | enemy.hit("70");            // type error: `Enemy.hit()` expects `damage` to be a number
    |       ^^^
    |
    = `damage` is declared at main.gs:4:17
@@ -2589,12 +2593,12 @@ class Tower {
 const tower = new Tower();
 tower.range = 4.5;
 tower.target = "dragon";
-tower.range = "far"; // type error: `range` has to be a number
+tower.range = "far"; // type error: `range` has to be a number, got a string
 --- err
 type error: `range` has to be a number, got a string
  --> main.gs:9:6
   |
-9 | tower.range = "far"; // type error: `range` has to be a number
+9 | tower.range = "far"; // type error: `range` has to be a number, got a string
   |      ^
   |
   = `range` is declared at main.gs:2:12
@@ -2631,6 +2635,7 @@ class Circle implements Shape {
     // Takes strings as well, and always gives back a circle.
     grow(by: number | string): Circle {
         this.size += type(by) == "string" ? by.toNumber() : by;
+
         return this;
     }
 }
@@ -2684,6 +2689,7 @@ class Greeter {
 // Makes a class, and first whatever its constructor asks for.
 function make(wanted) {
     const needed = reflect.parameters(wanted).filter(parameter => !parameter.optional);
+
     return new wanted(...needed.map(parameter => make(parameter.types[0])));
 }
 
@@ -2718,6 +2724,7 @@ import { wait } from "ghost:timer";
 async function cook(dish) {
     console.log(`cooking ${dish}`);
     await wait(20);
+
     return `hot ${dish}`;
 }
 
@@ -2733,6 +2740,7 @@ import { wait } from "ghost:timer";
 
 async function cook(dish) {
     await wait(20);
+
     return `hot ${dish}`;
 }
 
@@ -2750,11 +2758,13 @@ import { wait } from "ghost:timer";
 class Shop {
     static async open() {
         await wait(5);
+
         return new Shop();
     }
 
     async price(item) {
         await wait(5);
+
         return item.length();
     }
 }
@@ -2783,6 +2793,7 @@ import { wait } from "ghost:timer";
 async function load(name, time) {
     await wait(time);
     console.log("loaded", name);
+
     return name.toUpperCase();
 }
 
@@ -2896,11 +2907,12 @@ console.log(await price("tea")); // 3
 3
 
 === waiting-page-12
-import { Route } from "ghost:http";
 import "ghost:timer";
+import { Route } from "ghost:http";
 
 Route.get("/slow", async (request) => {
     await timer.wait(1000);
+
     return "That took a while.";
 });
 
@@ -3032,7 +3044,7 @@ console.log(damage(10), damage(10, 3)); // 10 7
 
 === tour-page-13
 let scores = [3, 9, 5];
-console.log(scores.map(score => score * 10)); // [30, 90, 50]
+console.log(scores.map(score => score * 10));   // [30, 90, 50]
 console.log(scores.filter(score => score > 4)); // [9, 5]
 --- out
 [30, 90, 50]
@@ -3041,6 +3053,7 @@ console.log(scores.filter(score => score > 4)); // [9, 5]
 === tour-page-14
 function counter() {
     let count = 0;
+
     return () => { count++; return count; };
 }
 
@@ -3087,6 +3100,7 @@ class Enemy {
 
     hit() {
         this.health--;
+
         return this.health <= 0;
     }
 }
@@ -3130,10 +3144,11 @@ import "ghost:timer";
 
 async function cook(dish) {
     await timer.wait(20);
+
     return `hot ${dish}`;
 }
 
-console.log(await cook("soup")); // hot soup
+console.log(await cook("soup"));                             // hot soup
 console.log(await Promise.all([cook("tea"), cook("rice")])); // ["hot tea", "hot rice"]
 
 const blinking = timer.every(500, () => console.log("blink"));
@@ -3298,7 +3313,7 @@ G H O S T
 ["#ff7eb6", "#d277cd", "#a76ae2", "#7d56f4"]
 
 === terminal-page-5
-import { isDark, style } from "ghost:terminal";
+import { style, isDark } from "ghost:terminal";
 
 const quiet = style({ color: if (isDark) { "#a0aec0"; } else { "#4a5568"; } });
 console.log(quiet("Nothing has changed."));
@@ -3342,7 +3357,7 @@ console.log(
    Yes        Maybe   
 
 === terminal-page-8
-import { Row, borders, style } from "ghost:terminal";
+import { Row, style, borders } from "ghost:terminal";
 
 const heading = style({ border: { bottom: "─" } });
 const note = style({ border: { left: "┃" }, padding: { left: 1 } });
@@ -3369,7 +3384,7 @@ Fruits to try
 ┘     └┴─────┴┴───────┴
 
 === terminal-page-9
-import { Box, Overlay, Text } from "ghost:terminal";
+import { Box, Text, Overlay } from "ghost:terminal";
 
 console.log(
     <Overlay>
@@ -3406,7 +3421,7 @@ console.log(<Box title="News" padding={1} border="double">Ghost 1.0 is out!</Box
 ╚═════════════════════╝
 
 === terminal-page-11
-import { Box, Column, Row } from "ghost:terminal";
+import { Box, Row, Column } from "ghost:terminal";
 
 const stats = { hits: 12, misses: 3, accuracy: "80%" };
 const isLate = false;
@@ -3502,7 +3517,7 @@ console.log(table(stock, {
 ╰────────┴──────╯
 
 === terminal-page-14
-import { bullets, tree } from "ghost:terminal";
+import { tree, bullets } from "ghost:terminal";
 
 console.log(bullets(["flour", "eggs", ["two large ones", "or three small ones"], "milk"]));
 // • flour
@@ -3629,7 +3644,7 @@ Type a command:
 let answer = 42;
 
 === terminal-page-20
-import { measure, strip, style, truncate, wrap } from "ghost:terminal";
+import { wrap, strip, style, measure, truncate } from "ghost:terminal";
 
 const bold = style({ bold: true });
 
@@ -3731,11 +3746,12 @@ console.log(sum);
 6
 
 === apps-page-5
-import { spin } from "ghost:terminal";
 import { wait } from "ghost:timer";
+import { spin } from "ghost:terminal";
 
 async function save() {
     await wait(20);
+
     return "3 files";
 }
 
@@ -3744,7 +3760,7 @@ const saved = await spin("Saving", save);
 Saving
 
 === apps-page-6
-import { App, Box, Text, run, simulate, style } from "ghost:terminal";
+import { App, Box, run, Text, style, simulate } from "ghost:terminal";
 
 const Title = style({ color: "pink", bold: true });
 
@@ -3806,7 +3822,7 @@ async function build() { await run(new Build(), { title: "Building" }); }
 
 
 === apps-page-8
-import { App, Column, TextField, simulate } from "ghost:terminal";
+import { App, Column, simulate, TextField } from "ghost:terminal";
 
 class Notes extends App {
     field = new TextField({ placeholder: "a note" });
@@ -3865,11 +3881,12 @@ console.log(screen.isRunning);
 false
 
 === apps-page-10
-import { ask, confirm, simulate } from "ghost:terminal";
 import { test } from "ghost:test";
+import { ask, confirm, simulate } from "ghost:terminal";
 
 async function register() {
     const name = await ask("Name?");
+
     return if (await confirm(`Are you ${name}?`)) { name; } else { null; };
 }
 
@@ -3881,9 +3898,8 @@ test("somebody registers", async () => {
     assert screen.answer == "Bo";
 });
 
-
 === parts-page-1
-import { App, Column, List, keyHelp, simulate } from "ghost:terminal";
+import { App, List, Column, keyHelp, simulate } from "ghost:terminal";
 
 class Menu extends App {
     private list = new List(["Play", "Options", "Quit"]);
@@ -3989,7 +4005,7 @@ toledo
 Toledo
 
 === parts-page-5
-import { Column, Pages } from "ghost:terminal";
+import { Pages, Column } from "ghost:terminal";
 
 const pages = new Pages(["Yuzu", "Citron", "Kumquat", "Pomelo", "Lime"], { size: 2 });
 pages.key("right");
@@ -4037,15 +4053,14 @@ console.log(tabs.view("Two maps so far"));
 ╰──────────────────────╯
 
 === parts-page-8
-import { FilePicker, run } from "ghost:terminal";
+import { run, FilePicker } from "ghost:terminal";
 
 async function pickMap() {
     return await run(new FilePicker({ folder: "maps", endings: [".json"] }));
 }
 
-
 === parts-page-9
-import { App, meter, Motion, run } from "ghost:terminal";
+import { App, meter, Motion } from "ghost:terminal";
 
 class Loading extends App {
     private share = new Motion(0, { time: 600, ease: "spring" });
@@ -4058,7 +4073,6 @@ class Loading extends App {
         return meter(this.share.value.clamp(0, 1), { width: 40, color: ["pink", "purple"] });
     }
 }
-
 
 === parts-page-10
 import { keyHelp } from "ghost:terminal";
@@ -4187,7 +4201,7 @@ console.log(<Score name="Ada" points={12} />);
 Ada 12
 
 === tags-page-7
-import { App, Column, List, simulate } from "ghost:terminal";
+import { App, List, Column, simulate } from "ghost:terminal";
 
 class Menu extends App {
     list = new List(["Play", "Quit"]);
@@ -4220,7 +4234,43 @@ let total = 0;
 for (let i = 0; i < 3; i++) { total += i; }
 let ada = { name: "Ada", langs: ["ghost", "rust"] };
 
+
 === formatting-page-2
+import "ghost:math";
+import { abort, Response, redirect } from "ghost:http";
+import { Level } from "./level";
+import { Hero, Enemy } from "./characters";
++++ level.gs
+export class Level {}
++++ characters.gs
+export class Hero {}
+export class Enemy {}
+
+=== formatting-page-3
+function reward(player, coins) {
+    const total = player.coins + coins;
+    player.coins = total;
+
+    return total;
+}
+
+class Chest {
+    coins = 10;
+
+    open(player) {
+        return reward(player, this.coins);
+    }
+}
+
+=== formatting-page-4
+class Vector {
+    constructor(public x, public y) {}
+
+    get isZero() { return this.x == 0 and this.y == 0; }
+    plus(other) { return new Vector(this.x + other.x, this.y + other.y); }
+}
+
+=== formatting-page-5
 let scores = [12, 40, 31];
 
 let best = scores
@@ -4401,7 +4451,7 @@ Route.get("/games/{game}/towers/{id}", (request, game, id) => `Tower ${id} of ${
 Route.get("/files/{...path}", (request, path) => path);
 
 console.log((await simulate("GET", "/games/siege/towers/7")).text()); // Tower 7 of siege
-console.log((await simulate("GET", "/files/a/b.txt")).text()); // a/b.txt
+console.log((await simulate("GET", "/files/a/b.txt")).text());        // a/b.txt
 --- out
 Tower 7 of siege
 a/b.txt
@@ -4454,16 +4504,18 @@ import { Route, redirect, simulate } from "ghost:http";
 
 Route.post("/towers", (request) => {
     const { name, level = "1" } = request.form();
+
     return `${name}, level ${level}`;
 });
 
 Route.get("/towers", (request) => {
     const { page = "1" } = request.query;
+
     return `Page ${page}, in ${request.header("accept-language") ?? "any language"}`;
 });
 
 console.log((await simulate("POST", "/towers", { form: { name: "Frost" } })).text()); // Frost, level 1
-console.log((await simulate("GET", "/towers?page=2")).text()); // Page 2, in any language
+console.log((await simulate("GET", "/towers?page=2")).text());                        // Page 2, in any language
 --- out
 Frost, level 1
 Page 2, in any language
@@ -4474,11 +4526,13 @@ import { Route, abort, simulate } from "ghost:http";
 function signedIn(request, next) {
     if (request.header("authorization") != "Bearer secret") { abort(401); }
     request.context.user = "Ada";
+
     return next();
 }
 
 async function timed(request, next) {
     const response = await next();
+
     return response.header("X-Server", "Ghost");
 }
 

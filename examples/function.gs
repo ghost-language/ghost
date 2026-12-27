@@ -4,6 +4,7 @@ function foobar(x = "foo", y = "bar") {
 
     if (x == "foo") {
         console.log("x == foo");
+
         return;
     }
 

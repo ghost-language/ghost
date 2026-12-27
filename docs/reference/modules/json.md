@@ -6,7 +6,7 @@ Turns lists and maps into text, and back.
 import "ghost:json";
 
 const text = json.encode({ level: 3, items: ["rope"] });
-console.log(text); // {"level":3,"items":["rope"]}
+console.log(text);                    // {"level":3,"items":["rope"]}
 console.log(json.decode(text).level); // 3
 ```
 

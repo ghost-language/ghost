@@ -6,7 +6,7 @@ Dates and times.
 import "ghost:date";
 
 const release = date.of(2024, 12, 24, 18, 30, 0);
-console.log(date.format(release, "EEEE, d MMMM yyyy")); // Tuesday, 24 December 2024
+console.log(date.format(release, "EEEE, d MMMM yyyy"));           // Tuesday, 24 December 2024
 console.log(date.format(date.addDays(release, 8), "yyyy-MM-dd")); // 2025-01-01
 ```
 

@@ -1,9 +1,9 @@
 // Windows that come where one clicks, can be dragged around, and go when their button is pressed.
-import { App, Box, Column, Overlay, isDark, run, style } from "ghost:terminal";
-import "ghost:terminal";
 import "ghost:math";
 import "ghost:random";
-import { adjectives, nouns } from "../data/words";
+import "ghost:terminal";
+import { App, Box, run, style, Column, isDark, Overlay } from "ghost:terminal";
+import { nouns, adjectives } from "../data/words";
 
 const [wide, high] = [36, 8];
 // Where the button is in a window.
@@ -37,6 +37,7 @@ class Window {
 
     hasButton(x, y) {
         const [column, row] = [x - this.x - corner.column, y - this.y - corner.row];
+
         return row == 0 and column >= 0 and column < 14;
     }
 
@@ -47,6 +48,7 @@ class Window {
             </Box>
         );
         const button = <Button background={this.isButtonHot ? "#ff5f87" : "#6124df"}>Run Away</Button>;
+
         return (
             <Overlay column={corner.column} row={corner.row}>
                 {window}
@@ -115,6 +117,7 @@ class Desk extends App {
         for (let window in this.windows) {
             picture = <Overlay column={window.x} row={window.y}>{picture}{window.view()}</Overlay>;
         }
+
         return picture;
     }
 }

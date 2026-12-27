@@ -112,7 +112,9 @@ fn what_is_found_without_running_is_wrong() {
         let mut checker = Checker::new();
         checker.set_directory(&scratch.0);
         checker.add_file("main.gs").unwrap();
-        let faults = checker.finish();
+        let mut faults = checker.finish();
+        // What is never used does no harm.
+        faults.retain(|fault| fault.kind != Kind::Unused);
         assert!(faults.iter().all(|f| f.kind != Kind::Internal), "{file}/{}", case.name);
         let name = format!("{file}/{}", case.name);
         // The documentation has functions that no one calls, with what Lumen gives them.

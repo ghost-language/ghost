@@ -1,5 +1,5 @@
 // How long something has taken.
-import { App, Stopwatch, keyHelp, run } from "ghost:terminal";
+import { App, run, keyHelp, Stopwatch } from "ghost:terminal";
 
 class Watch extends App {
     watch = new Stopwatch();
@@ -16,6 +16,7 @@ class Watch extends App {
 
     view() {
         const change = if (this.watch.isGoing) { "stop"; } else { "start"; };
+
         return `Elapsed: ${this.watch.view()}\n\n` + keyHelp({ s: change, r: "reset", q: "quit" });
     }
 }
