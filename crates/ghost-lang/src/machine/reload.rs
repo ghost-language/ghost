@@ -119,6 +119,7 @@ impl Renewal {
                 continue;
             }
             chunk.sites.iter().for_each(|site| site.forget());
+            chunk.own_code.forget();
             for plan in &chunk.types {
                 plan.met.class.set(None);
                 plan.met.known.set(None);

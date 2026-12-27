@@ -63,6 +63,7 @@ impl Machine {
         let answer = self.call(caller, Value::Function(text), &[]);
         for (place, cell) in lent {
             self.stack[place] = cell.get();
+            self.code.lends();
         }
         answer
     }

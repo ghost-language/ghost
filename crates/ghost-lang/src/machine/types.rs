@@ -120,7 +120,7 @@ impl Machine {
     /// call that gave a wrong argument is where the program has got to then.
     #[cold]
     #[inline(never)]
-    pub(super) fn unfit(&mut self, at: *const Op, floor: usize) -> Box<Fault> {
+    pub(super) fn unfit(&mut self, at: *const Op) -> Box<Fault> {
         let frame = self.frames.last_mut().expect("something is running");
         // SAFETY: something always follows an instruction that checks.
         frame.pc = unsafe { at.add(1) };
@@ -177,7 +177,7 @@ impl Machine {
 
         // Whoever called it is at fault, and not the function.
         self.frames.pop();
-        let is_callback = self.frames.len() == floor && self.callbacks > 0;
+        let is_callback = self.frames.len() == self.floor && self.callbacks > 0;
         let called = match self.frames.is_empty() {
             true => self.own_name(&function).unwrap_or_else(|| "the function".into()),
             false => self.call_name(),

@@ -13,11 +13,20 @@ unsafe_code = "deny"
 missing_docs = "warn"
 
 [features]
-default = ["http", "https", "time-zones"]
+default = ["http", "https", "machine-code", "time-zones"]
 # The module `ghost:http`: its server, and `fetch()`.
 http = []
 # Lets `fetch()` ask servers for `https`, and servers be asked for it. About a megabyte.
 https = ["http", "dep:rustls", "dep:webpki-roots"]
+# Turns functions and loops that run often into machine code, where the processor is one that
+# Cranelift knows. About four megabytes.
+machine-code = [
+    "dep:cranelift-codegen",
+    "dep:cranelift-frontend",
+    "dep:cranelift-jit",
+    "dep:cranelift-module",
+    "dep:cranelift-native",
+]
 # For testing: collects all the time, and spoils what it frees.
 stress = []
 # Zones by name, such as `Europe/London`, with their history. Half a megabyte.
@@ -28,3 +37,10 @@ jiff = { version = "1.1", default-features = false, features = ["std", "tzdb-bun
 regex = "1.12"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 webpki-roots = { version = "1", optional = true }
+
+[target.'cfg(all(target_pointer_width = "64", any(target_arch = "x86_64", target_arch = "aarch64")))'.dependencies]
+cranelift-codegen = { version = "0.139", default-features = false, features = ["std", "unwind", "host-arch"], optional = true }
+cranelift-frontend = { version = "0.139", optional = true }
+cranelift-jit = { version = "0.139", optional = true }
+cranelift-module = { version = "0.139", optional = true }
+cranelift-native = { version = "0.139", optional = true }

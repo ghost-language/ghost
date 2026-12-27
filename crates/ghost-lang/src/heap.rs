@@ -45,6 +45,7 @@ pub(crate) const STOP: u8 = 1;
 pub(crate) const COLLECT: u8 = 2;
 
 /// A pointer to an object on the heap.
+#[repr(transparent)]
 pub(crate) struct Gc<T>(NonNull<Object<T>>);
 
 impl<T> Clone for Gc<T> {
@@ -144,6 +145,12 @@ impl Header {
         self.next.set(next.map_addr(|next| next | self.color()));
     }
 }
+
+/// How far the body of an object is from where the pointer to it points, which machine code
+/// has to know.
+#[allow(dead_code)]
+pub(crate) const BODY: usize = std::mem::offset_of!(Object<Value>, body);
+const _: () = assert!(BODY == std::mem::offset_of!(Object<Chunk>, body));
 
 #[repr(C)]
 struct Object<T> {
@@ -284,6 +291,7 @@ impl Marker {
             self.mark_all(&plan.met.class.get());
             self.mark_all(&plan.met.known.get());
         }
+        chunk.own_code.trace(self);
         true
     }
 }
@@ -366,6 +374,10 @@ impl Default for Heap {
 }
 
 impl Heap {
+    /// Where the byte is that says whether to tell it of what is overwritten.
+    #[allow(dead_code)]
+    pub(crate) const MARKING: usize = std::mem::offset_of!(Heap, marking);
+
     /// Puts something on the heap. It is there until the program cannot reach it
     /// any more.
     pub fn add<T: Trace>(&mut self, body: T) -> Gc<T> {

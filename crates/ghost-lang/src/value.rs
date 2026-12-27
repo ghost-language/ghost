@@ -243,6 +243,18 @@ impl Kinds {
         Kinds(self.0 | other.0)
     }
 
+    /// The kind of value whose tag, the number that Rust gives it, is this one.
+    #[allow(dead_code)]
+    pub fn by_number(number: u32) -> Kinds {
+        Kinds(
+            1 << match number {
+                16..=19 => number + 6,
+                20..=25 => number - 4,
+                _ => number,
+            },
+        )
+    }
+
     /// Whether all of the others are among them.
     #[inline(always)]
     pub fn has(self, other: Kinds) -> bool {
@@ -566,6 +578,10 @@ pub(crate) struct Instance {
 }
 
 impl Instance {
+    /// How far its fields are inside of it, for machine code.
+    #[allow(dead_code)]
+    pub(crate) const FIELDS: usize = std::mem::offset_of!(Instance, fields);
+
     pub fn new(class: Gc<Class>) -> Instance {
         Instance { class, fields: class.template.iter().map(|value| Cell::new(*value)).collect() }
     }
@@ -751,6 +767,10 @@ pub(crate) struct Globals {
 }
 
 impl Globals {
+    /// How far the values are inside of it, for machine code.
+    #[allow(dead_code)]
+    pub(crate) const VALUES: usize = std::mem::offset_of!(Globals, values);
+
     /// Notes a declaration, for text that comes later.
     pub fn declare(&self, place: u32, constant: bool) {
         self.declared.borrow_mut().insert(place, constant);
