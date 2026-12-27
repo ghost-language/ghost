@@ -21,8 +21,8 @@ concurrency:
 permissions:
   contents: read
 
-# Only on Linux, because Macs and Windows take several times as long. They are tried when a
-# release is built, in `release.yml`.
+# Only on Linux, because Macs and Windows take several times as long. `release.yml` builds
+# for them, and tries what is for Windows.
 jobs:
 
   # The programs in conformance/ are what Ghost is held to.

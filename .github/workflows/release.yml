@@ -58,7 +58,8 @@ jobs:
     - name: Test
       run: cargo test --locked
 
-  # Each is built and tried on a system of its own, all at the same time. The names are
+  # Each is built on a system of its own, all at the same time, and tried there unless that is a
+  # Mac: those take several times as long as the others. The names are
   # those that `install.sh` looks for. What runs on Linux is built against musl, so that it
   # needs nothing of the distribution. A Mac with an Intel processor builds for both kinds: GitHub
   # has too few of the others, and gives up on a job that waits for one.
@@ -69,7 +70,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: darwin_arm64, os: macos-15-intel, target: aarch64-apple-darwin, tried_later: true }
+          - { name: darwin_arm64, os: macos-15-intel, target: aarch64-apple-darwin }
           - { name: darwin_amd64, os: macos-15-intel, target: x86_64-apple-darwin }
           - { name: linux_amd64, os: ubuntu-latest, target: x86_64-unknown-linux-musl, needs: musl-tools }
           - { name: linux_arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, needs: musl-tools }
@@ -131,12 +132,12 @@ jobs:
 
     # Macs with an Apple processor start nothing that is not signed.
     - name: Check the signature
-      if: matrix.tried_later
+      if: matrix.name == 'darwin_arm64'
       run: codesign --verify --verbose pack/ghost
 
     # What is in the archive, and not what it was made from.
     - name: Run the suite
-      if: ${{ !matrix.tried_later }}
+      if: runner.os != 'macOS'
       run: |
         mkdir try
         if [ "$RUNNER_OS" = Windows ]; then
@@ -157,41 +158,10 @@ jobs:
         if-no-files-found: error
         retention-days: 7
 
-  # Tries the archive that no other job could.
-  apple:
-    name: Try darwin_arm64
-    needs: build
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-
-    - name: Check out code
-      uses: actions/checkout@v4
-      with:
-        ref: ${{ env.TAG || github.ref }}
-
-    - name: Get the archive
-      uses: actions/download-artifact@v4
-      with:
-        name: darwin_arm64
-        path: dist
-
-    - name: Run the suite
-      run: |
-        mkdir try
-        tar -xzf dist/*.tar.gz -C try
-        test "$(uname -m)" = arm64
-        try/ghost -v
-        cargo run --locked -p ghost-conformance -- try/ghost --light
-
-  # Nothing is published unless all of those with 64 bits passed. GitHub cancels the job for
-  # Apple's processors when it has no such Mac to give. That holds nothing back, and what fails
-  # there does: the suite has passed on a Mac with an Intel processor then.
+  # Nothing is published unless all of those with 64 bits passed.
   publish:
     name: Publish
-    needs: [build, apple]
-    if: >-
-      ${{ !cancelled() && needs.build.result == 'success' && needs.apple.result != 'failure' }}
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

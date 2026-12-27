@@ -121,10 +121,9 @@ make bench      # compare with Lua, if there is one
 
 ### Releasing
 
-Publishing a release on GitHub starts the `Release` workflow. It builds Ghost for each system, tries every archive on
-that system, and attaches them to the release if those with 64 bits pass. GitHub doesn't always have a Mac with an Apple
-processor to try one on, and the release doesn't wait for that. `install.sh` finds the archives there, by their names and
-`checksums.txt`.
+Publishing a release on GitHub starts the `Release` workflow. It builds Ghost for each system, tries the archives for
+Linux and Windows on theirs, and attaches all of them to the release if those with 64 bits pass. What is for Macs is built
+and not tried. `install.sh` finds the archives there, by their names and `checksums.txt`.
 
 1. Update the version in `Cargo.toml` and run `cargo build` for `Cargo.lock`. Merge that
    change. The workflow refuses to publish if the tag and this version disagree.
