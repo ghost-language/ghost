@@ -48,8 +48,10 @@ later
 
 === times-that-are-over-together-ring-in-order
 import { wait } from "ghost:timer";
+import "ghost:os";
 async function say(text, time = 0) { await wait(time); console.log(text); return text; }
-say("three", 3); say("one", 1); say("two", 2); say("another one", 1);
+say("three", 30); say("one", 10); say("two", 20); say("another one", 10);
+os.sleep(60);
 await wait(10);
 --- out
 one
@@ -736,8 +738,8 @@ value error: text that `ghost.execute()` runs can't `await`
 === a-callback-can-wait
 import { wait } from "ghost:timer";
 const done = [];
-[3, 1, 2].each(async (n) => { await wait(n); done.push(n); });
-console.log(await Promise.all([3, 1, 2].map(async (n) => { await wait(n); return n * 2; })), done);
+[3, 1, 2].each(async (n) => { await wait(n * 10); done.push(n); });
+console.log(await Promise.all([3, 1, 2].map(async (n) => { await wait(n * 10); return n * 2; })), done);
 --- out
 [6, 2, 4] [1, 2, 3]
 

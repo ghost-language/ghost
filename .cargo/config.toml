@@ -7,4 +7,9 @@ rustflags = ["-C", "llvm-args=-align-loops=64"]
 
 # Windows, with the C library inside: not every computer has it.
 [target.'cfg(all(windows, target_env = "msvc"))']
-rustflags = ["-C", "llvm-args=-align-loops=64", "-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# What is for a target replaces what is for all. With ARM, LLVM can't align loops on Windows:
+# "Failed to evaluate function length in SEH unwind info".
+[target.'cfg(all(windows, target_env = "msvc", not(target_arch = "aarch64")))']
+rustflags = ["-C", "llvm-args=-align-loops=64"]
