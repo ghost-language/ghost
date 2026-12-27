@@ -14,11 +14,11 @@ Angles are in radians: half a turn is `math.pi`. For numbers by chance there is 
 
 ## In games
 
-### `clamp(value, low, high)`
+### `clamp(value, low, high): number | list`
 
 The value, or the nearer end if it is outside of the two.
 
-### `lerp(from, to, amount)`
+### `lerp(from, to, amount): number | list`
 
 What lies between two numbers. `amount` 0 is the first, 1 the second and 0.5 the middle.
 
@@ -28,7 +28,7 @@ import "ghost:math";
 console.log(math.lerp(10, 20, 0.25)); // 12.5
 ```
 
-### `smoothstep(low, high, value)`
+### `smoothstep(low, high, value): number | list`
 
 From 0 to 1 while a value goes from `low` to `high`, slow at both ends.
 
@@ -53,11 +53,11 @@ const turn = math.angle(0, 0, 0, 5);
 console.log(math.degrees(turn)); // 90
 ```
 
-### `degrees(radians)`
+### `degrees(radians): number | list`
 
 An angle in degrees.
 
-### `radians(degrees)`
+### `radians(degrees): number | list`
 
 An angle in radians.
 
@@ -71,13 +71,13 @@ console.log(math.radians(180) == math.pi); // true
 
 A number from 0 to 1 that changes smoothly from place to place, and is always the same at the same place. It is what hills and clouds are made of.
 
-### `sign(value)`
+### `sign(value): number | list`
 
 -1, 0 or 1: which side of zero a number is on.
 
 ## Rounding
 
-### `round(value, places: number = 0)`
+### `round(value, places: number = 0): number | list`
 
 The nearest whole number, or the nearest with some decimals.
 
@@ -87,41 +87,41 @@ import "ghost:math";
 console.log(math.round(2.345, 1)); // 2.3
 ```
 
-### `floor(value)`
+### `floor(value): number | list`
 
 The next whole number below.
 
-### `ceil(value)`
+### `ceil(value): number | list`
 
 The next whole number above.
 
-### `truncate(value)`
+### `truncate(value): number | list`
 
 Without its decimals.
 
-### `abs(value)`
+### `abs(value): number | list`
 
 How far a number is from zero.
 
 ## Powers and roots
 
-### `pow(base, exponent)`
+### `pow(base, exponent): number | list`
 
 A number to the power of another.
 
-### `sqrt(value)`
+### `sqrt(value): number | list`
 
 The square root.
 
-### `cbrt(value)`
+### `cbrt(value): number | list`
 
 The cube root.
 
-### `square(value)`
+### `square(value): number | list`
 
 A number times itself.
 
-### `hypot(a, b)`
+### `hypot(a, b): number | list`
 
 The long side of a triangle with a right angle.
 
@@ -131,23 +131,23 @@ import "ghost:math";
 console.log(math.hypot(3, 4)); // 5
 ```
 
-### `reciprocal(value)`
+### `reciprocal(value): number | list`
 
 One divided by a number.
 
-### `exp(value)`
+### `exp(value): number | list`
 
 `math.e` to the power of a number.
 
-### `exp2(value)`
+### `exp2(value): number | list`
 
 Two to the power of a number.
 
-### `expm1(value)`
+### `expm1(value): number | list`
 
 `exp(value) - 1`, exact for small numbers.
 
-### `log(value, base: number = e)`
+### `log(value, base: number = e): number | list`
 
 The logarithm.
 
@@ -157,21 +157,21 @@ import "ghost:math";
 console.log(math.log(8, 2)); // 3
 ```
 
-### `log2(value)`
+### `log2(value): number | list`
 
 The logarithm to base 2.
 
-### `log10(value)`
+### `log10(value): number | list`
 
 The logarithm to base 10.
 
-### `log1p(value)`
+### `log1p(value): number | list`
 
 `log(1 + value)`, exact for small numbers.
 
 ## Angles
 
-### `sin(radians)`
+### `sin(radians): number | list`
 
 The sine: how far up a point on a circle is.
 
@@ -183,57 +183,57 @@ const height = 20 + math.sin(time * 4) * 5; // up and down
 console.log(height);                        // 20
 ```
 
-### `cos(radians)`
+### `cos(radians): number | list`
 
 The cosine: how far to the right a point on a circle is.
 
-### `tan(radians)`
+### `tan(radians): number | list`
 
 The tangent.
 
-### `asin(value)`
+### `asin(value): number | list`
 
 The angle whose sine this is.
 
-### `acos(value)`
+### `acos(value): number | list`
 
 The angle whose cosine this is.
 
-### `atan(value)`
+### `atan(value): number | list`
 
 The angle whose tangent this is.
 
-### `atan2(y, x)`
+### `atan2(y, x): number | list`
 
 The direction of a point as seen from the corner at 0, 0. `y` comes first.
 
-### `sinh(value)`
+### `sinh(value): number | list`
 
 The hyperbolic sine.
 
-### `cosh(value)`
+### `cosh(value): number | list`
 
 The hyperbolic cosine.
 
-### `tanh(value)`
+### `tanh(value): number | list`
 
 The hyperbolic tangent.
 
-### `asinh(value)`
+### `asinh(value): number | list`
 
 The other way from `sinh()`.
 
-### `acosh(value)`
+### `acosh(value): number | list`
 
 The other way from `cosh()`.
 
-### `atanh(value)`
+### `atanh(value): number | list`
 
 The other way from `tanh()`.
 
 ## Asking
 
-### `isClose(a, b, tolerance = 1e-9)`
+### `isClose(a, b, tolerance = 1e-9): boolean | list`
 
 Whether two numbers are the same but for what is lost in working them out.
 
@@ -243,39 +243,39 @@ import "ghost:math";
 console.log(0.1 + 0.2 == 0.3, math.isClose(0.1 + 0.2, 0.3)); // false true
 ```
 
-### `isInteger(value)`
+### `isInteger(value): boolean | list`
 
 Whether it is a whole number.
 
-### `isEven(value)`
+### `isEven(value): boolean | list`
 
 Whether it is a whole number that can be halved.
 
-### `isOdd(value)`
+### `isOdd(value): boolean | list`
 
 Whether it is a whole number that can't be halved.
 
-### `isPositive(value)`
+### `isPositive(value): boolean | list`
 
 Whether it is above zero.
 
-### `isNegative(value)`
+### `isNegative(value): boolean | list`
 
 Whether it is below zero.
 
-### `isZero(value)`
+### `isZero(value): boolean | list`
 
 Whether it is zero.
 
-### `isFinite(value)`
+### `isFinite(value): boolean | list`
 
 Whether it is neither infinite nor `nan`.
 
-### `isInfinite(value)`
+### `isInfinite(value): boolean | list`
 
 Whether it is infinite.
 
-### `isNaN(value)`
+### `isNaN(value): boolean | list`
 
 Whether it is `nan`.
 
@@ -507,23 +507,23 @@ The sum from its top left to its bottom right.
 
 ## Operators as functions
 
-### `add(a, b)`
+### `add(a, b): number | list`
 
 `a + b`.
 
-### `subtract(a, b)`
+### `subtract(a, b): number | list`
 
 `a - b`.
 
-### `multiply(a, b)`
+### `multiply(a, b): number | list`
 
 `a * b`.
 
-### `divide(a, b)`
+### `divide(a, b): number | list`
 
 `a / b`.
 
-### `mod(a, b)`
+### `mod(a, b): number | list`
 
 `a % b`: what is left over. It has the sign of `a`, so add `b` to keep a position on a map that goes round.
 
@@ -532,37 +532,37 @@ const width = 5;
 console.log(-1 % width, (-1 + width) % width); // -1 4
 ```
 
-### `remainder(a, b)`
+### `remainder(a, b): number | list`
 
 What is left over from the nearest multiple.
 
-### `maximum(a, b)`
+### `maximum(a, b): number | list`
 
 The larger of two. With lists, at each position.
 
-### `minimum(a, b)`
+### `minimum(a, b): number | list`
 
 The smaller of two. With lists, at each position.
 
-### `copySign(value, sign)`
+### `copySign(value, sign): number | list`
 
 A number with the sign of another.
 
 ## Special functions
 
-### `gamma(value)`
+### `gamma(value): number | list`
 
 The gamma function.
 
-### `logGamma(value)`
+### `logGamma(value): number | list`
 
 The logarithm of the gamma function.
 
-### `erf(value)`
+### `erf(value): number | list`
 
 The error function.
 
-### `erfc(value)`
+### `erfc(value): number | list`
 
 `1 - erf(value)`, exact for large numbers.
 

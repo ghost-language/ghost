@@ -16,7 +16,7 @@ mod types;
 mod unused;
 
 use self::asking::Source;
-use self::guess::{FUEL, Put};
+use self::guess::{FUEL, Notes, Put, Step};
 use self::types::Given;
 use super::class::not_a_class;
 use super::import::{kept_private, not_found, nothing_to_take, place, reason};
@@ -44,7 +44,7 @@ use crate::tree::{
 use crate::value::{
     Gc, Globals, Map, Member as ModuleMember, Module, Native, Outcome, Pattern, Value,
 };
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Component, Path, PathBuf};
@@ -71,11 +71,13 @@ pub struct Checker {
     by_path: HashMap<PathBuf, Option<usize>>,
     /// What files say that are being edited, whatever is on the disk.
     lent: HashMap<PathBuf, String>,
+    /// What was added for a question, and is read once that is asked.
+    added: Vec<PathBuf>,
     faults: Vec<Fault>,
     /// Whether it is there to answer questions, and not to find faults.
     is_asking: bool,
     /// What the pages say about what comes with Ghost.
-    said: reference::Said,
+    said: Rc<reference::Said>,
 }
 
 /// A file that could be read.
@@ -117,9 +119,10 @@ impl Checker {
             files: Vec::new(),
             by_path: HashMap::new(),
             lent: HashMap::new(),
+            added: Vec::new(),
             faults: Vec::new(),
             is_asking: false,
-            said: reference::Said::default(),
+            said: Rc::default(),
         }
     }
 
@@ -142,6 +145,12 @@ impl Checker {
 
     /// Adds a program that is not in a file, or not yet.
     pub fn add_text(&mut self, name: &str, text: &str) {
+        if self.is_asking {
+            let path = tidy(&self.root.join(name));
+            self.lent.insert(path.clone(), text.to_owned());
+            self.added.push(path);
+            return;
+        }
         self.guarded(|checker| {
             checker.read(checker.root.join(name), name, text);
         });
@@ -177,12 +186,31 @@ impl Checker {
         let path = tidy(&self.root.join(path));
         if !self.by_path.contains_key(&path) {
             let text = self.text_of(&path)?;
+            if self.is_asking {
+                // Until then it isn't known what the file says that is asked about, which
+                // this one may import.
+                self.lent.insert(path.clone(), text);
+                self.added.push(path);
+                return Ok(());
+            }
             self.guarded(|checker| {
                 let name = checker.name(&path);
                 checker.read(path, &name, &text);
             });
         }
         Ok(())
+    }
+
+    /// Reads what was added for a question.
+    fn read_added(&mut self) {
+        for path in mem::take(&mut self.added) {
+            if !self.by_path.contains_key(&path)
+                && let Ok(text) = self.text_of(&path)
+            {
+                let name = self.name(&path);
+                self.read(path, &name, &text);
+            }
+        }
     }
 
     /// How many files have been read, those that others import included.
@@ -192,6 +220,7 @@ impl Checker {
 
     /// Everything that is wrong with what was added, in the order it was read.
     pub fn finish(&mut self) -> Vec<Fault> {
+        self.guarded(Checker::read_added);
         self.guarded(Checker::look_at_uses);
         let mut faults = mem::take(&mut self.faults);
         faults.sort_by_key(|fault| {
@@ -775,11 +804,17 @@ struct Code<'a> {
     bytes: Value,
     pattern: Value,
     html: Value,
+    map: Value,
     /// What each file is to one that imports it whole, as far as that is known.
     maps: Vec<Value>,
     /// Whether a guess will do, and how many more there may be.
     is_asking: bool,
     fuel: Cell<u32>,
+    /// Whether how something is used is enough to guess what it is.
+    is_bold: Cell<bool>,
+    /// The expressions that are being followed, and the steps into each.
+    busy: RefCell<Vec<(SourceId, ExprId, Vec<Step>)>>,
+    said: Rc<reference::Said>,
 }
 
 /// What one file declares.
@@ -802,6 +837,7 @@ struct Declared<'a> {
     puts: Vec<Put>,
     returns: Vec<(Span, ExprId)>,
     constants: HashSet<u32>,
+    notes: Notes<'a>,
 }
 
 /// A class, trait, interface or enum.
@@ -820,7 +856,7 @@ impl<'a> Code<'a> {
         for (file, tree) in checker.files.iter_mut().zip(trees) {
             let mut declared = Declared::of(file, tree);
             if checker.is_asking {
-                declared.note_values();
+                declared.note_values(&checker.machine);
             }
             files.push(declared);
         }
@@ -844,6 +880,7 @@ impl<'a> Code<'a> {
         let (set, bytes) = (heap.set([]), heap.bytes(Vec::new()));
         let pattern = Value::Pattern(heap.add(Pattern::empty()));
         let html = heap.html(String::new());
+        let map = Value::Map(heap.add(Map::default()));
         let (added, is_asking) = (added(&made), checker.is_asking);
         let fuel = Cell::new(FUEL);
         Code {
@@ -857,8 +894,12 @@ impl<'a> Code<'a> {
             pattern,
             html,
             maps,
+            map,
             is_asking,
             fuel,
+            is_bold: Cell::new(false),
+            busy: RefCell::default(),
+            said: checker.said.clone(),
         }
     }
 
@@ -945,6 +986,7 @@ impl<'a> Declared<'a> {
             puts: Vec::new(),
             returns: Vec::new(),
             constants: HashSet::new(),
+            notes: Notes::default(),
         }
     }
 
@@ -981,11 +1023,12 @@ impl<'a> Declared<'a> {
         id: ExprId,
         steps: usize,
     ) -> Option<Known<'a>> {
-        let known = self.certain(code, machine, id, steps);
-        if known.is_some() || !code.is_asking {
-            return known;
+        if !code.is_asking {
+            return self.certain(code, machine, id, steps);
         }
-        self.guess(code, machine, id, steps)
+        let known = self.narrowed(code, machine, id, steps);
+        let known = known.or_else(|| self.certain(code, machine, id, steps));
+        known.or_else(|| self.guess(code, machine, id, steps))
     }
 
     fn certain(
@@ -1113,7 +1156,8 @@ impl<'a> Declared<'a> {
         let scope = match nearest[..] {
             [] => top,
             [binding] => {
-                let is_plain = matches!(binding.from, From::Value(_) | From::Parameter(..));
+                let is_plain = matches!(binding.from, From::Value(_) | From::Parameter(..))
+                    || self.notes.has(binding.name);
                 let is_import = binding.scope == top && !is_plain;
                 if code.is_asking
                     && !is_import

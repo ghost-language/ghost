@@ -169,7 +169,10 @@ impl Checker {
         let mut answer = None;
         self.guarded(|checker| {
             let path = super::tidy(&checker.root.join(name));
-            checker.read(path.clone(), name, text);
+            // Others may import it, so it has to say what it is asked about by then.
+            checker.lent.insert(path.clone(), text.to_owned());
+            checker.added.push(path.clone());
+            checker.read_added();
             let Some(Some(here)) = checker.by_path.get(&path).copied() else { return };
             let trees: Vec<_> = checker.files.iter().map(|file| file.tree.clone()).collect();
             let code = Code::of(checker, &trees);
@@ -185,6 +188,7 @@ impl Checker {
         self.files.clear();
         self.by_path.clear();
         self.lent.clear();
+        self.added.clear();
         self.machine.files.let_go();
         answer
     }
@@ -333,14 +337,22 @@ impl<'a> Asked<'_, 'a> {
     fn suggest(&self) -> Vec<Meaning> {
         let mut all = match self.spot() {
             Some(Spot::Member(object, name)) => {
-                let members = match self.resolve(self.here, object) {
-                    Some(known) => self.members_of(known),
+                let mut members = match self.resolve(self.here, object) {
+                    Some(known) => self.members_and_more(known, object, name),
                     None if matches!(self.file().tree[object].kind, ExprKind::This) => {
                         self.members_around()
                     }
                     None => Vec::new(),
                 };
-                if members.is_empty() { self.all_members(name) } else { members }
+                if members.is_empty() {
+                    // What is only used like something may be that. If it isn't, everything
+                    // else is there, too.
+                    self.code.dare();
+                    let known = self.resolve(self.here, object);
+                    members = known.map(|known| self.members_of(known)).unwrap_or_default();
+                    members.extend(self.all_members(name));
+                }
+                members
             }
             Some(Spot::Attribute(callee, _)) => self.attributes(callee),
             Some(Spot::Name(_, is_new)) => {
@@ -375,6 +387,31 @@ impl<'a> Asked<'_, 'a> {
         let mut seen = HashSet::new();
         all.retain(|it| !it.name.is_empty() && seen.insert(it.name.clone()));
         all
+    }
+
+    /// The members of something, and after them what else there could be: a class may be extended
+    /// by the one that it really is, and a map can have more in it than is known.
+    fn members_and_more(&self, known: Known<'a>, object: ExprId, own: Name) -> Vec<Meaning> {
+        let mut members = self.members_of(known);
+        let mut others = Vec::new();
+        match known {
+            Known::Written(..) => {
+                let maps = self.file().guess_maps(self.code, self.machine, object, MAX_STEPS);
+                members.extend(maps.into_iter().flat_map(|it| self.members_of(it)));
+            }
+            Known::Like(Value::Map(_)) => {
+                others = self.all_members(own);
+                others.retain(|it| it.sort != Sort::Method);
+            }
+            Known::Kind(_) | Known::This(_) => {
+                let below = self.code.extending(known).into_iter();
+                others.extend(below.flat_map(|class| self.members_of(Known::Kind(class))));
+                others.iter_mut().for_each(|it| it.is_guess = true);
+            }
+            _ => {}
+        }
+        members.extend(others);
+        members
     }
 
     /// What a tag that calls this takes.
@@ -478,7 +515,7 @@ impl<'a> Asked<'_, 'a> {
             }
         }
         for (index, file) in self.code.files.iter().enumerate() {
-            if index == self.here || !self.is_latest(index) {
+            if index == self.here {
                 continue;
             }
             let path = self.path_to(index);
@@ -490,11 +527,6 @@ impl<'a> Asked<'_, 'a> {
             }
         }
         names
-    }
-
-    /// Whether a file was not read again since.
-    fn is_latest(&self, index: usize) -> bool {
-        !self.paths[index + 1..].contains(&self.paths[index])
     }
 
     /// What an import of another file has to say.
@@ -522,7 +554,7 @@ impl<'a> Asked<'_, 'a> {
             }
         }
         for index in 0..self.paths.len() {
-            if index != self.here && self.is_latest(index) {
+            if index != self.here {
                 paths.push(self.whole_file(index, self.path_to(index)));
             }
         }
@@ -698,9 +730,6 @@ impl<'a> Asked<'_, 'a> {
     fn all_members(&self, own: Name) -> Vec<Meaning> {
         let mut members = Vec::new();
         for (index, file) in self.code.files.iter().enumerate() {
-            if !self.is_latest(index) {
-                continue;
-            }
             for body in &file.classes {
                 for member in body.members {
                     if member.name().is_some() && !member.private && !member.is_static {
@@ -1089,7 +1118,8 @@ impl<'a> Asked<'_, 'a> {
         }
         if holds.is_empty()
             && sort == Sort::Field
-            && let Some(known) = declared.field(self.code, self.machine, body, member, MAX_STEPS)
+            && let Some(known) =
+                declared.guess_field(self.code, self.machine, body, member, MAX_STEPS)
         {
             holds = self.held(known);
         }
@@ -1134,7 +1164,8 @@ impl<'a> Asked<'_, 'a> {
         if let Some(gives) = &function.gives {
             return self.shown(file, gives.span);
         }
-        let known = self.code.files[file].answer(self.code, self.machine, function, MAX_STEPS);
+        let known =
+            self.code.files[file].guess_answer(self.code, self.machine, function, MAX_STEPS);
         known.map_or_else(String::new, |known| self.held(known))
     }
 
