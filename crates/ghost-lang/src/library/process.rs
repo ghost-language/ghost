@@ -391,12 +391,15 @@ fn command(
     Ok(command)
 }
 
+/// What a program's file can end with on Windows.
+const ENDINGS: [&str; 3] = ["exe", "cmd", "bat"];
+
 /// The program of a name without a path. Windows only looks for `.exe` by itself, but much of
 /// what comes with `npm`, among others, is a `.cmd`.
 fn found(program: &str) -> Command {
     if cfg!(windows) && !program.contains('.') {
         for folder in folders() {
-            for ending in ["exe", "cmd", "bat"] {
+            for ending in ENDINGS {
                 let path = folder.join(format!("{program}.{ending}"));
                 if path.is_file() {
                     return Command::new(path);
@@ -449,7 +452,15 @@ fn unstarted(args: Args, shown: &str, why: &io::Error) -> Box<Fault> {
     let mut names = Vec::new();
     for folder in folders() {
         let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
-        names.extend(files.filter_map(|file| file.file_name().into_string().ok()));
+        names.extend(files.filter_map(|file| {
+            let name = file.file_name().into_string().ok()?;
+            // Nobody writes the ending that Windows gives it.
+            let known = |ending: &str| ENDINGS.iter().any(|it| it.eq_ignore_ascii_case(ending));
+            Some(match name.rsplit_once('.') {
+                Some((name, ending)) if cfg!(windows) && known(ending) => name.to_owned(),
+                _ => name,
+            })
+        }));
     }
     match nearest(shown, names.iter().map(String::as_str)) {
         Some(meant) => Box::new(fault.with_help(format!("did you mean `{meant}`?"))),
