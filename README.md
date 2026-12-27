@@ -122,22 +122,16 @@ make bench      # compare with Lua, if there is one
 ### Releasing
 
 Publishing a release on GitHub starts the `Release` workflow. It builds Ghost for each system, tries every archive on
-that system, and attaches them to the release if those with 64 bits pass. `install.sh` finds them there, by
-their names and `checksums.txt`.
+that system, and attaches them to the release if those with 64 bits pass. GitHub doesn't always have a Mac with an Apple
+processor to try one on, and the release doesn't wait for that. `install.sh` finds the archives there, by their names and
+`checksums.txt`.
 
-1. Update the version in `Cargo.toml` so it matches the tag you are about to
-   create, and run `cargo build` for `Cargo.lock`. The workflow refuses to
-   publish if the two disagree.
-2. Merge that change, then create and push the tag:
-
-   ```
-   $ git tag -a vx.y.z -m "Release description"
-   $ git push origin vx.y.z
-   ```
-
-3. Publish a release for the tag on GitHub, writing whatever notes you want.
-   Publishing is what starts the workflow - a draft release does not. Mark it as a
-   pre-release if `install.sh` should not install it for everyone.
+1. Update the version in `Cargo.toml` and run `cargo build` for `Cargo.lock`. Merge that
+   change. The workflow refuses to publish if the tag and this version disagree.
+2. Draft a new release on GitHub. Choose the branch, and type the tag, such as `v1.2.3`:
+   GitHub makes it once the release is published. Write whatever notes you want.
+3. Publish it, which is what starts the workflow. A draft does not. Mark it as a pre-release
+   if `install.sh` should not install it for everyone.
 
 If that fails, run the `Release` workflow by hand from the Actions tab, with the tag.
 It adds the archives to a release that exists. Without a tag it is a dry run, which
