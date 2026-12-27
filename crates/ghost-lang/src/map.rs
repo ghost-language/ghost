@@ -89,6 +89,10 @@ pub(crate) struct Entries {
 }
 
 impl Entries {
+    /// How far the pairs are inside of it, for machine code.
+    #[allow(dead_code)]
+    pub const PAIRS: usize = std::mem::offset_of!(Entries, pairs);
+
     /// Those of at most [`FEW`] pairs, whose keys are all different.
     pub fn of_few(pairs: Vec<(Value, Value)>) -> Entries {
         debug_assert!(pairs.len() <= FEW);

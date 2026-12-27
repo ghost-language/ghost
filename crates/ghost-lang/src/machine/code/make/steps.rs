@@ -2,10 +2,11 @@
 
 use super::super::help;
 use super::*;
-use cranelift_codegen::ir::condcodes::CondCode;
 use crate::bytecode::{NO_REGISTER, Wanted};
 use crate::machine::code::seen::Met;
-use crate::value::Module;
+use crate::ops::MAX_ITEMS;
+use crate::value::{Arity, Module};
+use cranelift_codegen::ir::condcodes::CondCode;
 
 /// How the program goes on after an instruction.
 enum Then {
@@ -179,7 +180,13 @@ impl Making<'_> {
                 return Some(self.compare(at, Order::Greater, a, Operand::Register(b), wanted));
             }
             Op::JumpGreaterEqual(a, b, wanted) => {
-                return Some(self.compare(at, Order::GreaterEqual, a, Operand::Register(b), wanted));
+                return Some(self.compare(
+                    at,
+                    Order::GreaterEqual,
+                    a,
+                    Operand::Register(b),
+                    wanted,
+                ));
             }
             Op::JumpEqualK(a, b, wanted) => {
                 return Some(self.compare(at, Order::Equal, a, self.fixed(b), wanted));
@@ -462,7 +469,8 @@ impl Making<'_> {
     }
 
     fn upvalue(&mut self, index: u16) -> ir::Value {
-        let function = self.load_fixed(self.frame, offset_of!(super::super::Frame, function) as i32);
+        let function =
+            self.load_fixed(self.frame, offset_of!(super::super::Frame, function) as i32);
         let cells = self.load_fixed(function, self.places.cells);
         self.load_fixed(cells, i32::from(index) * 8)
     }
@@ -601,8 +609,7 @@ impl Making<'_> {
             Sum::Multiply => self.builder.ins().smul_overflow(left, right),
             Sum::Remainder => {
                 if !matches!(operand, Operand::Constant(Value::Integer(1..))) {
-                    let is_fine =
-                        self.builder.ins().icmp_imm_s(IntCC::SignedGreaterThan, right, 0);
+                    let is_fine = self.builder.ins().icmp_imm_s(IntCC::SignedGreaterThan, right, 0);
                     self.check(is_fine, at, Why::Pause);
                 }
                 return self.builder.ins().srem(left, right);
@@ -829,8 +836,7 @@ impl Making<'_> {
         registers.iter().for_each(|register| self.write_one(*register));
         let place = self.place_of(at);
         let answer = self.help(help::test as *const () as usize, &[self.engine, place], &[I64])[0];
-        let has_failed =
-            self.builder.ins().icmp_imm_s(IntCC::Equal, answer, super::super::FAILED);
+        let has_failed = self.builder.ins().icmp_imm_s(IntCC::Equal, answer, super::super::FAILED);
         self.check_not(has_failed, at, Why::Failed);
         self.builder.ins().icmp_imm_s(IntCC::NotEqual, answer, 0)
     }
@@ -897,7 +903,8 @@ impl Making<'_> {
 
     /// Finds the registers again after something that may have moved them.
     fn rebase(&mut self) {
-        let start = self.load(In::Registers, self.frame, offset_of!(super::super::Frame, base) as i32);
+        let start =
+            self.load(In::Registers, self.frame, offset_of!(super::super::Frame, base) as i32);
         let flags = MemFlagsData::trusted();
         let stack = self.builder.ins().load(I64, flags, self.engine, self.places.stack);
         let start = self.builder.ins().ishl_imm_u(start, 4);
@@ -1042,7 +1049,88 @@ impl Making<'_> {
         self.load_fixed(instance, self.places.fields)
     }
 
+    /// Where a map is expected to have the value for the name of a property, from what the
+    /// interpreter found last. Goes to a block if it isn't there.
+    fn entry(&mut self, at: u32, object: Reg, other: Block) -> Option<ir::Value> {
+        const PAIR: i64 = size_of::<(Value, Value)>() as i64;
+        let Op::Site(site) = self.chunk.code[at as usize + 1] else { return None };
+        let (name, place) = self.chunk.sites[site as usize].entry()?;
+        self.knows(Value::String(name));
+        let slot = self.hold(object);
+        let map = self.half(slot);
+        let len = self.load(In::Heap, map, self.places.map_len);
+        let is_inside =
+            self.builder.ins().icmp_imm_u(IntCC::UnsignedGreaterThan, len, place as i64);
+        let looks = self.builder.create_block();
+        self.builder.ins().brif(is_inside, looks, &[], other, &[]);
+        self.builder.switch_to_block(looks);
+        let pairs = self.load(In::Heap, map, self.places.map_pairs);
+        let pair = self.builder.ins().iadd_imm_s(pairs, place as i64 * PAIR);
+        let key_at = offset_of!((Value, Value), 0) as i32;
+        let (kind, half) =
+            (self.load(In::Heap, pair, key_at), self.load(In::Heap, pair, key_at + 8));
+        let is_text = self.is_among(kind, kinds::STRING);
+        let wanted = self.number(name.address() as i64);
+        let is_name = self.builder.ins().icmp(IntCC::Equal, half, wanted);
+        let is_it = self.builder.ins().band(is_text, is_name);
+        let finds = self.builder.create_block();
+        self.builder.ins().brif(is_it, finds, &[], other, &[]);
+        self.builder.switch_to_block(finds);
+        Some(self.builder.ins().iadd_imm_s(pair, offset_of!((Value, Value), 1) as i64))
+    }
+
+    /// Whether an instruction has only been used on maps, and is now.
+    fn expect_map(&mut self, at: u32, object: Reg) -> bool {
+        self.seen.on[at as usize] == kinds::MAP
+            && matches!(self.chunk.code[at as usize + 1],
+                Op::Site(site) if self.chunk.sites[site as usize].entry().is_some())
+            && self.narrow(object, kinds::MAP, at, Why::Wrong)
+    }
+
+    fn get_entry(&mut self, at: u32, to: Reg, object: Reg) {
+        let [other, on] = [(); 2].map(|()| self.builder.create_block());
+        self.builder.set_cold_block(other);
+        let [base, kind, half] = [(); 3].map(|()| self.builder.append_block_param(on, I64));
+        self.hold(object);
+        let found = self.entry(at, object, other).expect("it was found before");
+        let value = (self.load(In::Heap, found, 0), self.load(In::Heap, found, 8));
+        self.builder.ins().jump(on, &[self.base.into(), value.0.into(), value.1.into()]);
+        let before = self.slots.clone();
+        self.builder.switch_to_block(other);
+        self.slow(at);
+        let place = i32::from(to) * 16;
+        let value = (
+            self.load(In::Registers, self.base, place),
+            self.load(In::Registers, self.base, place + 8),
+        );
+        self.builder.ins().jump(on, &[self.base.into(), value.0.into(), value.1.into()]);
+        self.builder.switch_to_block(on);
+        (self.slots, self.base) = (before, base);
+        self.set(to, kinds::ALL, Held::Both(kind, half));
+        self.expect_answer(at, to, at + 2);
+    }
+
+    fn set_entry_of(&mut self, at: u32, object: Reg, value: Reg) {
+        let [other, on] = [(); 2].map(|()| self.builder.create_block());
+        self.builder.set_cold_block(other);
+        let base = self.builder.append_block_param(on, I64);
+        self.hold(object);
+        let slot = self.hold(value);
+        let found = self.entry(at, object, other).expect("it was found before");
+        self.assign(found, 0, slot);
+        self.builder.ins().jump(on, &[self.base.into()]);
+        let before = self.slots.clone();
+        self.builder.switch_to_block(other);
+        self.slow(at);
+        self.builder.ins().jump(on, &[self.base.into()]);
+        self.builder.switch_to_block(on);
+        (self.slots, self.base) = (before, base);
+    }
+
     fn get_property(&mut self, at: u32, to: Reg, object: Reg) {
+        if self.expect_map(at, object) {
+            return self.get_entry(at, to, object);
+        }
         let met = self.seen.met(at);
         let is_plain = self.seen.on[at as usize] == kinds::INSTANCE
             && !met.is_empty()
@@ -1092,6 +1180,9 @@ impl Making<'_> {
     }
 
     fn set_property(&mut self, at: u32, object: Reg, value: Reg) {
+        if self.expect_map(at, object) {
+            return self.set_entry_of(at, object, value);
+        }
         let met = match self.only_met(at) {
             Some(met) if met.is_instance => met,
             _ => return self.slow(at),
@@ -1173,10 +1264,9 @@ impl Making<'_> {
         };
         self.slots[place as usize].kinds = kinds::LIST;
         let (nought, step) = (self.number(0), self.number(stride));
-        for (register, held, exact) in [
-            (place + 1, nought, Exact::Unknown),
-            (place + 2, step, Exact::Same(stride as u64)),
-        ] {
+        for (register, held, exact) in
+            [(place + 1, nought, Exact::Unknown), (place + 2, step, Exact::Same(stride as u64))]
+        {
             let held = Held::Half(held);
             self.slots[register as usize] =
                 Slot { kinds: kinds::INTEGER, exact, held, is_new: false };
@@ -1333,9 +1423,8 @@ impl Making<'_> {
         }
         let function = self.hold(first);
         let function = self.half(function);
-        self.begin_calls(first, count, at + 1, false);
-        let answer =
-            self.run_calls(at, &[(function, callee.chunk.clone(), first as usize, count)]);
+        self.begin_calls(at, first, count, false);
+        let answer = self.run_calls(at, &[(function, callee.chunk.clone(), first as usize, count)]);
         self.take_answer(at, first, at + 1, answer);
     }
 
@@ -1349,11 +1438,11 @@ impl Making<'_> {
 
     fn call_method(&mut self, at: u32, first: Reg, count: u16) {
         let on = self.seen.on[at as usize];
-        if on == kinds::LIST || on == kinds::STRING {
-            if self.quick_method(at, first, count, on) {
-                return;
+        if matches!(on, kinds::LIST | kinds::STRING | kinds::SET) {
+            if !self.quick_method(at, first, count, on) {
+                self.slow_call(at, first, 2);
             }
-            return self.slow_call(at, first, 2);
+            return;
         }
         let met = self.seen.met(at);
         if let [Met { what: Value::Module(module), .. }] = met[..]
@@ -1391,7 +1480,7 @@ impl Making<'_> {
                 self.expect_same(first, Value::Class(class), at);
             }
             self.knows(Value::Function(method));
-            self.begin_calls(first, count, at + 2, true);
+            self.begin_calls(at, first, count, true);
             let function = self.number(method.address() as i64);
             let answer =
                 self.run_calls(at, &[(function, method.chunk.clone(), first as usize, count)]);
@@ -1402,7 +1491,7 @@ impl Making<'_> {
         self.narrow(first, kinds::INSTANCE, at, Why::Wrong);
         self.hold(first);
         let object = self.slots[first as usize];
-        self.begin_calls(first, count, at + 2, true);
+        self.begin_calls(at, first, count, true);
         let on = self.builder.create_block();
         let [base, kind, half] = [(); 3].map(|()| self.builder.append_block_param(on, I64));
         let before = (self.slots.clone(), self.base);
@@ -1435,12 +1524,12 @@ impl Making<'_> {
     }
 
     /// Writes all that others need to know during a call: the arguments, and what is still
-    /// used after it.
-    fn begin_calls(&mut self, first: Reg, count: u16, next: u32, is_method: bool) {
+    /// used after it, whether it fails or not.
+    fn begin_calls(&mut self, at: u32, first: Reg, count: u16, is_method: bool) {
         for register in 0..self.slots.len() as Reg {
             let is_given = if is_method { register >= first } else { register > first };
             let is_needed = match register < first {
-                true => self.live.is_live(next, register),
+                true => self.live.is_live(at, register),
                 false => is_given && register <= first + count,
             };
             if is_needed {
@@ -1474,14 +1563,14 @@ impl Making<'_> {
         self.check_not(is_deep, at, Why::Pause);
         let top = self.builder.ins().iadd_imm_s(self.frame, i64::from(FRAME * count));
         let limit = self.number(self.places.limit as i64);
-        let is_deep =
-            self.builder.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, top, limit);
+        let is_deep = self.builder.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, top, limit);
         self.check_not(is_deep, at, Why::Pause);
 
         let has_site = matches!(self.chunk.code[at as usize + 1], Op::Site(_));
         let next = self.place_of(at + 1 + u32::from(has_site));
         self.store(In::Registers, next, self.frame, offset_of!(super::super::Frame, pc) as i32);
-        let start = self.load(In::Registers, self.frame, offset_of!(super::super::Frame, base) as i32);
+        let start =
+            self.load(In::Registers, self.frame, offset_of!(super::super::Frame, base) as i32);
         for (place, (function, chunk, first, given)) in calls.iter().enumerate() {
             let frame = FRAME * (place as i32 + 1);
             let part = In::Registers;
@@ -1526,11 +1615,8 @@ impl Making<'_> {
 
             let [stops, on] = [(); 2].map(|()| self.builder.create_block());
             self.builder.set_cold_block(stops);
-            let is_over = self.builder.ins().icmp_imm_u(
-                IntCC::UnsignedGreaterThanOrEqual,
-                answer.0,
-                GAVE_UP,
-            );
+            let is_over =
+                self.builder.ins().icmp_imm_u(IntCC::UnsignedGreaterThanOrEqual, answer.0, GAVE_UP);
             self.builder.ins().brif(is_over, stops, &[], on, &[]);
             self.builder.switch_to_block(stops);
             self.builder.ins().return_(&[answer.0, answer.1]);
@@ -1595,7 +1681,7 @@ impl Making<'_> {
         if callees.is_empty() {
             return self.forget_from_but(first, to);
         }
-        self.begin_calls(first, count, at + 1, true);
+        self.begin_calls(at, first, count, true);
         // Reports ask what was being made.
         self.write_one(to);
         let instance = Slot { ..slot };
@@ -1603,7 +1689,13 @@ impl Making<'_> {
             .into_iter()
             .map(|(callee, base, count)| {
                 if base != first as usize {
-                    self.put(In::Registers, self.base, base as i32 * 16, instance.kinds, instance.held);
+                    self.put(
+                        In::Registers,
+                        self.base,
+                        base as i32 * 16,
+                        instance.kinds,
+                        instance.held,
+                    );
                 }
                 self.knows(Value::Function(callee));
                 let function = self.number(callee.address() as i64);
@@ -1635,8 +1727,7 @@ impl Making<'_> {
         let size = size_of::<super::super::Frame>() * count;
         let top = self.builder.ins().iadd_imm_s(self.frame, size as i64);
         let limit = self.number(self.places.limit as i64);
-        let is_deep =
-            self.builder.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, top, limit);
+        let is_deep = self.builder.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, top, limit);
         self.check_not(is_deep, at, Why::Pause);
     }
 
@@ -1653,17 +1744,106 @@ impl Making<'_> {
     fn quick_method(&mut self, at: u32, first: Reg, count: u16, on: u32) -> bool {
         let Op::Site(site) = self.chunk.code[at as usize + 1] else { return false };
         let name = self.machine.names.text(self.chunk.sites[site as usize].name);
-        if (name, count, on) == ("length", 0, kinds::LIST)
-            && self.narrow(first, kinds::LIST, at, Why::Wrong)
-        {
-            let list = self.hold(first);
-            let list = self.half(list);
-            let len = self.load(In::Heap, list, self.places.list_len);
-            self.forget_from(first);
-            self.set(first, kinds::INTEGER, Held::Half(len));
-            return true;
+        if !self.narrow(first, on, at, Why::Wrong) {
+            return false;
         }
-        false
+        match (on, name, count) {
+            (kinds::LIST, "length", 0) => {
+                let list = self.hold(first);
+                let list = self.half(list);
+                let len = self.load(In::Heap, list, self.places.list_len);
+                self.forget_from(first);
+                self.set(first, kinds::INTEGER, Held::Half(len));
+                return true;
+            }
+            (kinds::LIST, "push", 1) => {
+                self.push(at, first);
+                return true;
+            }
+            _ => {}
+        }
+        // All of these are called in the same way.
+        let methods = &self.machine.methods;
+        let name = self.chunk.sites[site as usize].name;
+        let found = match on {
+            kinds::LIST => methods.list.find(name).map(|it| ((&raw const *it).addr(), it.arity)),
+            kinds::STRING => {
+                methods.string.find(name).map(|it| ((&raw const *it).addr(), it.arity))
+            }
+            _ => methods.set.find(name).map(|it| ((&raw const *it).addr(), it.arity)),
+        };
+        let Some((method, _)) = found.filter(|found| takes(found.1, count)) else {
+            return false;
+        };
+        let object = self.hold(first);
+        let object = self.half(object);
+        self.begin_calls(at, first, count, true);
+        let given = [method as i64, first.into(), count.into()].map(|it| self.number(it));
+        let place = self.place_of(at);
+        let given = [self.engine, given[0], object, place, given[1], given[2]];
+        self.rust(at, first, help::method as *const () as usize, &given);
+        true
+    }
+
+    /// Calls one of the functions that call something written in Rust, and takes its answer.
+    fn rust(&mut self, at: u32, first: Reg, function: usize, given: &[ir::Value]) {
+        let answer = self.help(function, given, &[I64, I64]);
+        let is_over =
+            self.builder.ins().icmp_imm_u(IntCC::UnsignedGreaterThanOrEqual, answer[0], GAVE_UP);
+        let [stops, on] = [(); 2].map(|()| self.builder.create_block());
+        self.builder.set_cold_block(stops);
+        self.builder.ins().brif(is_over, stops, &[], on, &[]);
+        self.builder.switch_to_block(stops);
+        self.builder.ins().return_(&[answer[0], answer[1]]);
+        self.builder.switch_to_block(on);
+        self.rebase();
+        self.take_answer(at, first, at + 2, (answer[0], answer[1]));
+    }
+
+    /// `list.push(item)`
+    fn push(&mut self, at: u32, first: Reg) {
+        let (list, item) = (self.hold(first), self.hold(first + 1));
+        let list = self.half(list);
+        let len = self.load(In::Heap, list, self.places.list_len);
+        let room = self.load(In::Heap, list, self.places.list_room);
+        let most = self.number(MAX_ITEMS as i64);
+        let room = self.builder.ins().umin(room, most);
+        let has_room = self.builder.ins().icmp(IntCC::UnsignedLessThan, len, room);
+        let [writes, grows, asks, on] = [(); 4].map(|()| self.builder.create_block());
+        let base = self.builder.append_block_param(on, I64);
+        let answer = self.builder.append_block_param(on, I64);
+        self.builder.set_cold_block(grows);
+        self.builder.set_cold_block(asks);
+        self.builder.ins().brif(has_room, writes, &[], grows, &[]);
+
+        self.builder.switch_to_block(grows);
+        let before = (self.slots.clone(), self.base);
+        self.slow(at);
+        let grown = self.load(In::Registers, self.base, i32::from(first) * 16 + 8);
+        self.builder.ins().jump(on, &[self.base.into(), grown.into()]);
+        (self.slots, self.base) = before;
+
+        self.builder.switch_to_block(writes);
+        let place = self.item(list, len);
+        self.put(In::Heap, place, 0, item.kinds, item.held);
+        let more = self.builder.ins().iadd_imm_s(len, 1);
+        self.store(In::Heap, more, list, self.places.list_len);
+        // The heap counts what it is asked for.
+        let flags = MemFlagsData::trusted();
+        let left = self.builder.ins().load(I64, flags, self.engine, self.places.allowance);
+        let left = self.builder.ins().iadd_imm_s(left, -(size_of::<Value>() as i64));
+        self.builder.ins().store(flags, left, self.engine, self.places.allowance);
+        let is_enough = self.builder.ins().icmp_imm_s(IntCC::SignedLessThan, left, 0);
+        let given = [self.base.into(), more.into()];
+        self.builder.ins().brif(is_enough, asks, &[], on, &given);
+        self.builder.switch_to_block(asks);
+        self.help(help::ask as *const () as usize, &[self.engine], &[]);
+        self.builder.ins().jump(on, &given);
+
+        self.builder.switch_to_block(on);
+        self.base = base;
+        self.forget_from(first);
+        self.set(first, kinds::INTEGER, Held::Half(answer));
     }
 
     /// A function of a module. Answers false if it is none of these.
@@ -1683,8 +1863,7 @@ impl Making<'_> {
                 && seen & !(kinds::NUMBER | kinds::BOOL) == 0
                 && making.narrow(register, kinds::NUMBER, at, Why::Wrong)
         };
-        // The module first, as everything after it takes that for granted.
-        if count == 0 || !native.name.starts_with("math.") {
+        if !takes(native.arity, count) {
             return false;
         }
         if one("sqrt()") || one("sin()") || one("cos()") {
@@ -1744,11 +1923,23 @@ impl Making<'_> {
                 return true;
             }
         }
-        false
+        self.expect_same(first, Value::Module(module), at);
+        self.begin_calls(at, first, count, true);
+        let native = self.number((&raw const **native).addr() as i64);
+        let place = self.place_of(at);
+        let (first_at, count) = (self.number(first.into()), self.number(count.into()));
+        let given = [self.engine, native, place, first_at, count];
+        self.rust(at, first, help::native as *const () as usize, &given);
+        true
     }
 }
 
 /// Whether a function can be called with so many arguments just as they are.
 fn can_take(chunk: &Chunk, count: u16) -> bool {
     chunk.required <= count.into() && !chunk.rest
+}
+
+/// Whether something written in Rust can be.
+fn takes(Arity(low, high): Arity, count: u16) -> bool {
+    (low.into()..=high.into()).contains(&count)
 }

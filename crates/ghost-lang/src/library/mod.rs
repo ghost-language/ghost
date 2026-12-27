@@ -158,6 +158,12 @@ impl<T> Table<T> {
         self.0.get(name.index()).copied().flatten()
     }
 
+    /// The same, for as long as the interpreter is there.
+    #[allow(dead_code)]
+    pub fn find(&self, name: Symbol) -> Option<&Method<T>> {
+        self.0.get(name.index())?.as_ref()
+    }
+
     /// What the methods are called, without their type and brackets.
     pub fn names(&self) -> impl Iterator<Item = &'static str> {
         let methods = self.0.iter().flatten();

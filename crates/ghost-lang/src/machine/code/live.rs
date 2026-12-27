@@ -24,7 +24,10 @@ pub(super) enum Next {
     /// To the one so many further on.
     On(u32),
     /// There or, if something holds, to another place.
-    Either { on: u32, to: u32 },
+    Either {
+        on: u32,
+        to: u32,
+    },
     To(u32),
     Nowhere,
 }

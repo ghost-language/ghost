@@ -315,6 +315,9 @@ impl Machine {
             Ended::Returned(value) => Heated::Returned(value),
             Ended::Failed(fault) => Heated::Failed(fault),
             Ended::GaveUp => {
+                if cfg!(debug_assertions) {
+                    self.tell_why();
+                }
                 self.learn();
                 if self.code.is_watching() { Heated::Switch } else { Heated::Moved }
             }
@@ -339,6 +342,19 @@ impl Machine {
             // SAFETY: it is a value in two halves.
             _ => Ended::Returned(unsafe { std::mem::transmute::<Answer, Value>(answer) }),
         }
+    }
+
+    /// Writes why machine code gave up, for whoever works on it.
+    fn tell_why(&self) {
+        static WANTED: OnceLock<bool> = OnceLock::new();
+        if !*WANTED.get_or_init(|| std::env::var_os("GHOST_TELL_WHY").is_some()) {
+            return;
+        }
+        let Some(frame) = self.frames.last() else { return };
+        let chunk = &frame.function.chunk;
+        let name = chunk.name.map_or("a file", |name| self.names.text(name));
+        let at = frame.next();
+        eprintln!("{} gave up in {name} at {at} {:?}", self.code.wrong, chunk.code[at]);
     }
 
     /// Sees to it that a unit which was wrong too often is made again.
@@ -381,6 +397,11 @@ impl Machine {
         };
         let wish = make::Wish { function, at, is_start, number, kinds };
         let made = maker.make(self, wish);
+        if cfg!(debug_assertions) && std::env::var_os("GHOST_TELL_WHY").is_some() {
+            let name = function.chunk.name.map_or("a file", |name| self.names.text(name));
+            let has = if made.is_some() { "made" } else { "refused" };
+            eprintln!("{has} {number} of {name} at {at} {:?}", function.chunk.code[at as usize]);
+        }
         self.code.maker = Some(maker);
         own.change(at, is_start, |unit| {
             unit.number = number;

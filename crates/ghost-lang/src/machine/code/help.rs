@@ -11,9 +11,10 @@ use super::{Answer, FAILED, GAVE_UP, code_fn};
 use crate::bytecode::{NO_REGISTER, Op, Reg};
 use crate::class::Class;
 use crate::fault::Fault;
+use crate::library::{Args, Method};
 use crate::ops;
 use crate::tree::BinaryOp;
-use crate::value::{Gc, Instance, Outcome, Value};
+use crate::value::{Gc, Instance, List, Native, Outcome, Value};
 use std::mem::MaybeUninit;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -47,11 +48,7 @@ impl From<Outcome<()>> for Went {
 /// # Safety
 ///
 /// The machine has to be the one that runs the code that calls this.
-unsafe fn shielded<T>(
-    machine: *mut Machine,
-    failed: T,
-    work: impl FnOnce(&mut Machine) -> T,
-) -> T {
+unsafe fn shielded<T>(machine: *mut Machine, failed: T, work: impl FnOnce(&mut Machine) -> T) -> T {
     // SAFETY: machine code keeps nothing that points into it but what stays where it is.
     let machine = unsafe { &mut *machine };
     match catch_unwind(AssertUnwindSafe(|| work(machine))) {
@@ -108,6 +105,87 @@ code_fn! {
     }
 }
 
+/// Puts the answer of something written in Rust where the call was, and in halves.
+///
+/// # Safety
+///
+/// The instruction has to be one of the call on top, and to have a site.
+unsafe fn answered(machine: &mut Machine, at: *const Op, first: i64, outcome: Outcome) -> Answer {
+    match outcome {
+        Ok(value) if machine.code.lent => {
+            machine.set(first as Reg, value);
+            PAUSE
+        }
+        Ok(value) => in_halves(value),
+        Err(fault) => {
+            // SAFETY: up to the caller.
+            unsafe { machine.frames.top().pc = at.add(1) };
+            machine.code.fault = Some(fault);
+            FAILURE
+        }
+    }
+}
+
+code_fn! {
+    /// Calls a method of a list, or of anything else that is one pointer. Its arguments are in the
+    /// registers after the first, and as many as it takes.
+    unsafe fn method(
+        machine: *mut Machine,
+        method: *const Method<Gc<List>>,
+        object: *const List,
+        at: *const Op,
+        first: i64,
+        count: i64
+    ) -> Answer {
+        // SAFETY: as above, and the method is for objects like this one.
+        unsafe {
+            shielded(machine, FAILURE, |machine| {
+                machine.code.lent = false;
+                machine.frames.top().pc = at.add(2);
+                let object = std::mem::transmute::<*const List, Gc<List>>(object);
+                let start = machine.base() + first as usize + 1;
+                let args = Args { name: (*method).name, start, count: count as usize };
+                let held = machine.held.len();
+                let outcome = ((*method).run)(machine, object, args);
+                machine.held.truncate(held);
+                answered(machine, at, first, outcome)
+            })
+        }
+    }
+}
+
+code_fn! {
+    /// Calls a function of a module.
+    unsafe fn native(
+        machine: *mut Machine,
+        native: *const Native,
+        at: *const Op,
+        first: i64,
+        count: i64
+    ) -> Answer {
+        // SAFETY: as above.
+        unsafe {
+            shielded(machine, FAILURE, |machine| {
+                machine.code.lent = false;
+                machine.frames.top().pc = at.add(2);
+                let start = machine.base() + first as usize + 1;
+                let native = &*native;
+                let args = Args { name: native.name, start, count: count as usize };
+                let outcome = machine.call_rust(native, args);
+                answered(machine, at, first, outcome)
+            })
+        }
+    }
+}
+
+code_fn! {
+    /// Says that enough has been allocated to look for what nobody uses.
+    unsafe fn ask(machine: *mut Machine) {
+        // SAFETY: as above.
+        unsafe { (*machine).heap.ask() };
+    }
+}
+
 code_fn! {
     /// Whether a comparison takes the jump after it, or something fits its type.
     unsafe fn test(machine: *mut Machine, at: *const Op) -> i64 {
@@ -148,7 +226,7 @@ code_fn! {
     /// Makes an instance of a class, before anything sets it up.
     unsafe fn instance(machine: *mut Machine, class: Gc<Class>) -> Gc<Instance> {
         // SAFETY: as above.
-        unsafe { (*machine).heap.add(Instance::new(class)) }
+        unsafe { (*machine).heap.instance(class) }
     }
 }
 
@@ -461,9 +539,7 @@ impl Machine {
             Op::JumpLess(a, b, wanted) => (BinaryOp::Less, a, self.get(b), wanted),
             Op::JumpLessEqual(a, b, wanted) => (BinaryOp::LessEqual, a, self.get(b), wanted),
             Op::JumpGreater(a, b, wanted) => (BinaryOp::Greater, a, self.get(b), wanted),
-            Op::JumpGreaterEqual(a, b, wanted) => {
-                (BinaryOp::GreaterEqual, a, self.get(b), wanted)
-            }
+            Op::JumpGreaterEqual(a, b, wanted) => (BinaryOp::GreaterEqual, a, self.get(b), wanted),
             Op::JumpEqualK(a, b, wanted) => {
                 (BinaryOp::Equal, a, chunk.constants[b as usize], wanted)
             }

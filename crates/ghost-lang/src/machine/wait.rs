@@ -366,7 +366,7 @@ impl Machine {
     /// Makes one that the program can't settle, unless it is open.
     pub fn new_promise(&mut self, is_open: bool) -> (Value, Gc<Promise>) {
         let class = self.promise.expect("it was made at the start");
-        let instance = self.heap.add(Instance::new(class));
+        let instance = self.heap.instance(class);
         (Value::Instance(instance), self.prepare_promise(instance, None, is_open))
     }
 
@@ -563,7 +563,7 @@ impl Machine {
     pub(super) fn begin_waiting(&mut self, own: Reg) {
         let maker = self.frames.last().map(|frame| frame.function);
         let class = self.promise.expect("it was made at the start");
-        let instance = self.heap.add(Instance::new(class));
+        let instance = self.heap.instance(class);
         self.prepare_promise(instance, maker, false);
         self.set(own, Value::Instance(instance));
     }
@@ -795,7 +795,7 @@ impl Machine {
     #[inline(never)]
     pub(super) fn begin_generator(&mut self, own: Reg) {
         let class = self.generator.expect("it was made at the start");
-        let instance = self.heap.add(Instance::new(class));
+        let instance = self.heap.instance(class);
         self.set(own, Value::Instance(instance));
         let frame = self.frames.last().expect("something is running");
         let registers = &self.stack[frame.base..frame.base + frame.function.chunk.registers];

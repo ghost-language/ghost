@@ -56,8 +56,7 @@ impl Seen {
 
     /// Everything that an instruction has been used on, or nothing if that was too much.
     pub fn met(&self, at: u32) -> Vec<Met> {
-        let found: Vec<_> =
-            self.met.iter().filter(|met| met.0 == at).map(|met| met.1).collect();
+        let found: Vec<_> = self.met.iter().filter(|met| met.0 == at).map(|met| met.1).collect();
         if found.len() > MOST { Vec::new() } else { found }
     }
 }
@@ -243,9 +242,7 @@ impl Seen {
                     (Value::Module(a), Value::Module(b)) => a == b,
                     (Value::Native(a), Value::Native(b)) => a == b,
                     // Many functions can have the same code.
-                    (Value::Function(a), Value::Function(b)) => {
-                        std::ptr::eq(&*a.chunk, &*b.chunk)
-                    }
+                    (Value::Function(a), Value::Function(b)) => std::ptr::eq(&*a.chunk, &*b.chunk),
                     _ => false,
                 }
         };

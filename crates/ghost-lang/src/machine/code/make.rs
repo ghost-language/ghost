@@ -18,7 +18,7 @@ use crate::bytecode::{Chunk, Op, Reg};
 use crate::class::Class;
 use crate::heap::{BODY, Heap};
 use crate::items::Items;
-use crate::value::{Function, Gc, Globals, Instance, Kinds, Value};
+use crate::value::{Function, Gc, Globals, Instance, Kinds, Map, Value};
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::types::{F64, I8, I64};
 use cranelift_codegen::ir::{
@@ -192,14 +192,20 @@ struct Places {
     fields: i32,
     list_first: i32,
     list_len: i32,
+    list_room: i32,
+    allowance: i32,
     globals: i32,
+    map_pairs: i32,
+    map_len: i32,
 }
 
 impl Places {
     fn find(machine: &Machine) -> Option<Places> {
         // Where a vector and a boxed slice have the pointer to what is in them.
-        let (vector, boxed) = (vec![0_u64; 3], vec![0_u64; 3].into_boxed_slice());
+        let (mut vector, boxed) = (Vec::with_capacity(8), vec![0_u64; 3].into_boxed_slice());
+        vector.extend([0_u64; 3]);
         let in_vector = place_of(&vector, vector.as_ptr().addr())?;
+        let len_in_vector = place_of(&vector, vector.len())?;
         let in_box = place_of(&boxed, boxed.as_ptr().addr())?;
         let engine = offset_of!(Machine, code);
         let far = |place: usize| i32::try_from(place).ok();
@@ -216,10 +222,14 @@ impl Places {
             chunk: far(BODY + offset_of!(Function, chunk))?,
             cells: far(BODY + offset_of!(Function, cells) + in_box)?,
             class: far(BODY + offset_of!(Instance, class))?,
-            fields: far(BODY + Instance::FIELDS + in_box)?,
+            fields: far(BODY + Instance::FIELDS)?,
             list_first: far(BODY + Items::FIRST)?,
             list_len: far(BODY + Items::LEN)?,
+            list_room: far(BODY + Items::ROOM)?,
+            allowance: far(offset_of!(Machine, heap) + Heap::ROOM)?,
             globals: far(BODY + Globals::VALUES + in_vector)?,
+            map_pairs: far(BODY + Map::PAIRS + in_vector)?,
+            map_len: far(BODY + Map::PAIRS + len_in_vector)?,
         })
     }
 }
@@ -418,10 +428,7 @@ fn is_left(op: Op) -> bool {
 
 /// Whether one only says what is wrong.
 fn is_failure(op: Op) -> bool {
-    matches!(
-        op,
-        Op::Throw(_) | Op::Unmet(..) | Op::Untrue(..) | Op::Undefined(_) | Op::Fail(_)
-    )
+    matches!(op, Op::Throw(_) | Op::Unmet(..) | Op::Untrue(..) | Op::Undefined(_) | Op::Fail(_))
 }
 
 fn in_order(chunk: &Chunk, seen: &Seen, wish: &Wish) -> Option<Order> {
@@ -560,7 +567,11 @@ impl<'a> Making<'a> {
         };
         let regions = ["registers", "heap"].map(|name| {
             let user_id = name.len() as u32;
-            builder.func.dfg.alias_regions.insert(AliasRegionData { user_id, description: name.into() })
+            builder
+                .func
+                .dfg
+                .alias_regions
+                .insert(AliasRegionData { user_id, description: name.into() })
         });
         Making {
             builder,
@@ -771,13 +782,7 @@ impl<'a> Making<'a> {
 
     /// Writes what is between the end of one block and the start of another: it brings what is held
     /// into the shape that is wanted there, if that is not simply the one it has.
-    fn fill_edge(
-        &mut self,
-        edge: Edge,
-        to: u32,
-        block: Block,
-        wanted: Option<&[Common]>,
-    ) {
+    fn fill_edge(&mut self, edge: Edge, to: u32, block: Block, wanted: Option<&[Common]>) {
         let before = (std::mem::replace(&mut self.slots, edge.slots), self.base);
         self.base = edge.base;
         self.builder.switch_to_block(edge.block);
@@ -857,7 +862,12 @@ impl<'a> Making<'a> {
     }
 
     /// Calls a function of the machine's.
-    fn help(&mut self, function: usize, given: &[ir::Value], answers: &[ir::Type]) -> Vec<ir::Value> {
+    fn help(
+        &mut self,
+        function: usize,
+        given: &[ir::Value],
+        answers: &[ir::Type],
+    ) -> Vec<ir::Value> {
         let types: Vec<_> =
             given.iter().map(|value| self.builder.func.dfg.value_type(*value)).collect();
         let signature = self.signature(signature(&types, answers));
@@ -931,9 +941,7 @@ impl<'a> Making<'a> {
         let flags = self.flags(part);
         match shape(kinds) {
             Shape::Bare => Held::Bare,
-            Shape::Decimal => {
-                Held::Decimal(self.builder.ins().load(F64, flags, from, place + 8))
-            }
+            Shape::Decimal => Held::Decimal(self.builder.ins().load(F64, flags, from, place + 8)),
             Shape::Half if kinds == kinds::BOOL => {
                 Held::Half(self.builder.ins().uload8(I64, flags, from, place + 8))
             }

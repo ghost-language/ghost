@@ -287,7 +287,7 @@ impl Machine {
                 return Ok(());
             };
             // Another instance is made, up to where its constructor would run.
-            let other = self.heap.add(Instance::new(instance.class));
+            let other = self.heap.instance(instance.class);
             renewal.working = Some(Value::Instance(other));
             let mut outcome = Ok(Value::Null);
             for initializer in instance.class.initializers.clone() {

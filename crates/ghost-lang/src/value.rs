@@ -34,6 +34,7 @@ use crate::tree::Sort;
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::collections::HashMap;
 use std::mem::MaybeUninit;
+use std::ptr::{self, NonNull};
 use std::rc::Rc;
 
 /// How anything that can fail answers. The fault is boxed to keep the answer
@@ -455,6 +456,10 @@ pub(crate) fn whole(value: f64) -> Option<i64> {
 }
 
 impl Map {
+    /// How far its pairs are inside of it, for machine code.
+    #[allow(dead_code)]
+    pub(crate) const PAIRS: usize = std::mem::offset_of!(Map, 0) + Entries::PAIRS;
+
     #[inline(always)]
     fn entries(&self) -> &Entries {
         // SAFETY: as for `List`. Comparing and hashing keys runs no Ghost code.
@@ -573,17 +578,57 @@ impl Trace for Map {
 /// An instance of a class.
 pub(crate) struct Instance {
     pub class: Gc<Class>,
-    /// Where the class says each is, and never any more or fewer.
-    fields: Box<[Cell<Value>]>,
+    /// Where the class says each is, and never any more or fewer. They are right behind
+    /// this, or in a box if it is not on the heap yet or its class has changed.
+    fields: NonNull<Cell<Value>>,
+    len: u32,
+    /// How many there is room for behind it, with [`BOXED`] if they are not there.
+    behind: u32,
+}
+
+/// That the fields of an instance are in a box of their own.
+const BOXED: u32 = 1 << 31;
+
+impl Drop for Instance {
+    fn drop(&mut self) {
+        if self.behind & BOXED != 0 {
+            let fields = ptr::slice_from_raw_parts_mut(self.fields.as_ptr(), self.len as usize);
+            // SAFETY: `boxed` made it from one.
+            drop(unsafe { Box::from_raw(fields) });
+        }
+    }
 }
 
 impl Instance {
-    /// How far its fields are inside of it, for machine code.
+    /// How far the pointer to its fields is inside of it, for machine code.
     #[allow(dead_code)]
     pub(crate) const FIELDS: usize = std::mem::offset_of!(Instance, fields);
 
+    /// One that is about to be changed. [`Heap::instance`] makes others.
     pub fn new(class: Gc<Class>) -> Instance {
-        Instance { class, fields: class.template.iter().map(|value| Cell::new(*value)).collect() }
+        Self::boxed(class, class.template.iter().map(|value| Cell::new(*value)).collect(), 0)
+    }
+
+    fn boxed(class: Gc<Class>, fields: Box<[Cell<Value>]>, behind: u32) -> Instance {
+        let len = fields.len() as u32;
+        let fields = NonNull::from(Box::leak(fields)).cast();
+        Instance { class, fields, len, behind: behind | BOXED }
+    }
+
+    /// One whose fields are there already.
+    ///
+    /// # Safety
+    ///
+    /// They have to be as many, and be right behind where it is put.
+    #[inline(always)]
+    pub unsafe fn with(class: Gc<Class>, fields: NonNull<Cell<Value>>, count: usize) -> Instance {
+        Instance { class, fields, len: count as u32, behind: count as u32 }
+    }
+
+    #[inline(always)]
+    fn fields(&self) -> &[Cell<Value>] {
+        // SAFETY: there are that many, and they are there as long as it is.
+        unsafe { std::slice::from_raw_parts(self.fields.as_ptr(), self.len as usize) }
     }
 
     /// What it is called in a program, if it is a case of an enum.
@@ -596,12 +641,12 @@ impl Instance {
 
     #[inline(always)]
     pub fn get(&self, place: u32) -> Value {
-        self.fields[place as usize].get()
+        self.fields()[place as usize].get()
     }
 
     /// The first of its fields, which is all that Rust looks at in some classes.
     pub fn first(&self) -> Value {
-        self.fields.first().map_or(Value::Unset, Cell::get)
+        self.fields().first().map_or(Value::Unset, Cell::get)
     }
 
     /// Copies a field to `to`.
@@ -612,28 +657,33 @@ impl Instance {
     #[inline(always)]
     pub unsafe fn copy(&self, place: u32, to: *mut Value) {
         // SAFETY: up to the caller.
-        unsafe { Value::copy(self.fields[place as usize].as_ptr(), to) };
+        unsafe { Value::copy(self.fields()[place as usize].as_ptr(), to) };
     }
 
     #[inline(always)]
     pub fn set(&self, heap: &mut Heap, place: u32, value: Value) {
-        heap.assign(&self.fields[place as usize], value);
+        heap.assign(&self.fields()[place as usize], value);
     }
 }
 
 impl Trace for Instance {
     fn extra(&self) -> usize {
-        size_of_val(&*self.fields)
+        size_of_val(self.fields())
+    }
+
+    fn behind(&self) -> usize {
+        (self.behind & !BOXED) as usize * size_of::<Value>()
     }
 
     fn trace(&self, _: usize, marker: &mut Marker) -> Option<usize> {
         marker.mark(self.class);
-        self.fields.iter().for_each(|field| marker.value(field.get()));
+        self.fields().iter().for_each(|field| marker.value(field.get()));
         None
     }
 
     fn renewed(&self, me: Gc<Instance>, renewal: &mut Renewal) -> Option<Instance> {
-        renewal.fields(me).map(|fields| Instance { class: self.class, fields })
+        let fields = renewal.fields(me)?;
+        Some(Instance::boxed(self.class, fields, self.behind & !BOXED))
     }
 }
 

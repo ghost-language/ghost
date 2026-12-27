@@ -54,4 +54,3 @@ impl Machine {
         self.run(floor)
     }
 }
-
