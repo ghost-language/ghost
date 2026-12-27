@@ -1,0 +1,523 @@
+=== what-is-in-a-list
+function total(numbers: list<number>): number { return numbers.reduce((a, b) => a + b, 0); }
+console.log(total([1, 2.5]), total([]));
+const wrong = [1, 2, "three"];
+total(wrong);
+--- out
+3.5 0
+--- err
+type error: `total()` expects `numbers` to be a `list<number>`, but `numbers[2]` is a string, not a number
+ --> main.gs:4:1
+  |
+4 | total(wrong);
+  | ^^^^^
+  |
+  = `wrong` is the list [1, 2, "three"]
+  = `numbers` is declared at main.gs:1:25
+
+=== what-is-in-a-set
+let ids: Set<number | string> = new Set([1, "a"]);
+console.log(ids);
+const wrong = new Set([1, true]);
+ids = wrong;
+--- out
+Set [1, "a"]
+--- err
+type error: `ids` has to be a `Set<number | string>`, but `ids` has true in it
+ --> main.gs:4:7
+  |
+4 | ids = wrong;
+  |       ^^^^^
+  |
+  = `ids` is declared at main.gs:1:10
+
+=== what-is-in-a-map
+let ages: map<string, number> = { ada: 36 };
+console.log(ages);
+const wrong = { "Grace Hopper": "85" };
+ages = wrong;
+--- out
+{ada: 36}
+--- err
+type error: `ages` has to be a `map<string, number>`, but `ages["Grace Hopper"]` is a string, not a number
+ --> main.gs:4:8
+  |
+4 | ages = wrong;
+  |        ^^^^^
+  |
+  = `ages` is declared at main.gs:1:11
+
+=== the-keys-of-a-map
+let names: map<number, string> = { [1]: "one" };
+console.log(names);
+const wrong = { one: "one" };
+names = wrong;
+--- out
+{1: "one"}
+--- err
+type error: `names` has to be a `map<number, string>`, but `names` has the key "one"
+ --> main.gs:4:9
+  |
+4 | names = wrong;
+  |         ^^^^^
+  |
+  = `names` is declared at main.gs:1:12
+
+=== certain-keys
+function length(point: { x: number, y: number, name: string? }) { return point.x + point.y; }
+console.log(length({ x: 1, y: 2 }), length({ x: 1, y: 2, name: "p", more: true }));
+const wrong = { x: 1 };
+length(wrong);
+--- out
+3 3
+--- err
+type error: `length()` expects `point` to be a `{ x: number, y: number, name: string? }`, but `point` has no `y`
+ --> main.gs:4:1
+  |
+4 | length(wrong);
+  | ^^^^^^
+  |
+  = `wrong` is the map {x: 1}
+  = `point` is declared at main.gs:1:24
+
+=== a-key-of-the-wrong-type
+type Point = { x: number, y: number };
+const wrong = { x: 1, y: "2" };
+const point: Point = wrong;
+--- err
+type error: `point` has to be a `Point`, but `point.y` is a string, not a number
+ --> main.gs:3:22
+  |
+3 | const point: Point = wrong;
+  |                      ^^^^^
+  |
+  = `point` is declared at main.gs:3:14
+
+=== keys-can-be-any-text
+type Odd = { "two words": number, if: boolean };
+console.log({ "two words": 1, if: true } is Odd);
+const wrong = { "two words": null, if: true };
+const odd: Odd = wrong;
+--- out
+true
+--- err
+type error: `odd` has to be an `Odd`, but `odd["two words"]` is null, not a number
+ --> main.gs:4:18
+  |
+4 | const odd: Odd = wrong;
+  |                  ^^^^^
+  |
+  = `odd` is declared at main.gs:4:12
+
+=== an-instance-is-no-map
+class Point { x = 1; }
+const point = new Point();
+const other: { x: number } = point;
+--- err
+type error: `other` has to be a `{ x: number }`, got an instance of `Point`
+ --> main.gs:3:30
+  |
+3 | const other: { x: number } = point;
+  |                              ^^^^^
+  |
+  = `other` is declared at main.gs:3:14
+
+=== deep-inside
+type Order = { lines: list<{ item: string, count: number }> };
+const order = { lines: [{ item: "a", count: 1 }, { item: "b", count: "2" }] };
+function send(order: Order) {}
+send(order);
+--- err
+type error: `send()` expects `order` to be an `Order`, but `order.lines[1].count` is a string, not a number
+ --> main.gs:4:1
+  |
+4 | send(order);
+  | ^^^^
+  |
+  = `order` is the map {lines: [{item: "a", count: 1}, {item: …
+  = `order` is declared at main.gs:3:22
+
+=== one-of-several-maps
+type Shape = { kind: "circle", r: number } | { kind: "square", side: number };
+const shapes = [{ kind: "circle", r: 1 }, { kind: "square", side: 2 }];
+let all: list<Shape> = shapes;
+shapes.push({ kind: "square", side: "3" });
+all = shapes;
+--- err
+type error: `all` has to be a `list<Shape>`, but `all[2].side` is a string, not a number
+ --> main.gs:5:7
+  |
+5 | all = shapes;
+  |       ^^^^^^
+  |
+  = `all` is declared at main.gs:3:10
+
+=== none-of-several-maps
+type Shape = { kind: "circle", r: number } | { kind: "square", side: number };
+const wrong = { kind: "line" };
+const shape: Shape = wrong;
+--- err
+type error: `shape` has to be a `Shape`, got a map
+ --> main.gs:3:22
+  |
+3 | const shape: Shape = wrong;
+  |                      ^^^^^
+  |
+  = `shape` is declared at main.gs:3:14
+  = help: `Shape` is `{ kind: "circle", r: number } | { kind: "square", side: number }`
+
+=== several-lists
+type Row = list<number> | list<string>;
+console.log([1, 2] is Row, ["a"] is Row, [] is Row, [1, "a"] is Row);
+const wrong = [1, "a"];
+const row: Row = wrong;
+--- out
+true true true false
+--- err
+type error: `row` has to be a `Row`, got a list
+ --> main.gs:4:18
+  |
+4 | const row: Row = wrong;
+  |                  ^^^^^
+  |
+  = `row` is declared at main.gs:4:12
+  = help: `Row` is `list<number> | list<string>`
+
+=== exact-values
+let sign: -1 | 0 | 1 = 1;
+sign = -1; sign = 0.0;
+let answer: true = true;
+let ratio: 0.5 | "half" = 0.5;
+ratio = "half";
+console.log(sign, answer, ratio);
+sign = ratio == "half" ? 2 : 1;
+--- out
+0 true half
+--- err
+type error: `sign` has to be -1, 0 or 1, got 2
+ --> main.gs:7:8
+  |
+7 | sign = ratio == "half" ? 2 : 1;
+  |        ^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = `sign` is declared at main.gs:1:11
+
+=== exact-values-of-a-parameter
+function open(how: "read" | "write" = "read") { return how; }
+console.log(open(), open("write"));
+open("append");
+--- out
+read write
+--- err
+type error: `open()` expects `how` to be "read" or "write", got "append"
+ --> main.gs:3:1
+  |
+3 | open("append");
+  | ^^^^
+  |
+  = `how` is declared at main.gs:1:20
+
+=== an-exact-value-that-can-never-fit
+let sign: -1 | 1 = 0;
+function open(how: "read" | "write" = "append") {}
+--- err
+type error: `sign` has to be -1 or 1, but it begins as 0
+ --> main.gs:1:20
+  |
+1 | let sign: -1 | 1 = 0;
+  |                    ^
+
+=== a-text-has-its-escapes
+let quote: "\"" | "\n" = "\n";
+const other = "a\tb";
+quote = other;
+--- err
+type error: `quote` has to be "\"" or "\n", got "a\tb"
+ --> main.gs:3:9
+  |
+3 | quote = other;
+  |         ^^^^^
+  |
+  = `quote` is declared at main.gs:1:12
+
+=== null-inside
+let some: list<number?> = [1, null];
+let none: list<number>? = null;
+console.log(some, none);
+none = some;
+--- out
+[1, null] null
+--- err
+type error: `none` has to be a `list<number>` or null, but `none[1]` is null, not a number
+ --> main.gs:4:8
+  |
+4 | none = some;
+  |        ^^^^
+  |
+  = `none` is declared at main.gs:2:11
+
+=== what-is-given-back
+function names(): list<string> { const all = ["a", 1]; return all; }
+names();
+--- err
+type error: `names()` has to give back a `list<string>`, but `[1]` of it is a number, not a string
+ --> main.gs:1:63
+  |
+1 | function names(): list<string> { const all = ["a", 1]; return all; }
+  |                                                               ^^^
+  |
+  = `names()` is declared at main.gs:1:19
+  = in names(), called at main.gs:2:1
+
+=== each-of-the-rest
+function f(...pairs: list<number>) { return pairs; }
+console.log(f([1], [2, 3]));
+f([1], ["x"]);
+--- out
+[[1], [2, 3]]
+--- err
+type error: `f()` expects each of `pairs` to be a `list<number>`, but `[0]` of it is a string, not a number
+ --> main.gs:3:1
+  |
+3 | f([1], ["x"]);
+  | ^
+  |
+  = `pairs` is declared at main.gs:1:22
+
+=== a-field-with-parts
+class Team { players: list<string> = []; }
+const team = new Team();
+team.players = ["Ada"];
+console.log(team.players);
+const wrong = ["Ada", null];
+team.players = wrong;
+--- out
+["Ada"]
+--- err
+type error: `players` has to be a `list<string>`, but `players[1]` is null, not a string
+ --> main.gs:6:5
+  |
+6 | team.players = wrong;
+  |     ^
+  |
+  = `wrong` is the list ["Ada", null]
+  = `players` is declared at main.gs:1:23
+
+=== later-changes-are-not-seen
+let numbers: list<number> = [1];
+numbers.push("two");
+console.log(numbers);
+function f(numbers: list<number>) {}
+f(numbers);
+--- out
+[1, "two"]
+--- err
+type error: `f()` expects `numbers` to be a `list<number>`, but `numbers[1]` is a string, not a number
+ --> main.gs:5:1
+  |
+5 | f(numbers);
+  | ^
+  |
+  = `numbers` is the list [1, "two"]
+  = `numbers` is declared at main.gs:4:21
+
+=== a-type-before-a-short-function
+const sum = (numbers: list<number>): list<number> => numbers;
+const pick = (from: { a: 1 | 2 }): 1 | 2 => from.a;
+console.log(sum([1]), pick({ a: 2 }), [true ? 1 : 2 < 3, x => x].length());
+--- out
+[1] 2 2
+
+=== no-space-before-the-equals-sign
+let a: list<number>= [1];
+let b: list<list<number>>= [a];
+console.log(a, b, 3 >= 2);
+--- out
+[1] [[1]] true
+
+=== a-list-has-one-type
+let a: list<number, string> = [];
+--- err
+syntax error: everything in a `list` has one type
+ --> main.gs:1:12
+  |
+1 | let a: list<number, string> = [];
+  |            ^^^^^^^^^^^^^^^^
+  |
+  = help: use `|` for several
+
+=== a-map-has-two
+let a: map<string> = {};
+--- err
+syntax error: the type of a map says what its keys are, and then its values
+ --> main.gs:1:11
+  |
+1 | let a: map<string> = {};
+  |           ^^^^^^^^
+  |
+  = help: write `map<string, number>`, or `{ x: number }` for keys that are known
+
+=== a-number-has-no-parts
+let a: number<string> = 1;
+--- err
+syntax error: `number` can't say what is in it
+ --> main.gs:1:14
+  |
+1 | let a: number<string> = 1;
+  |              ^
+  |
+  = help: `list<…>`, `Set<…>` and `map<…, …>` can
+
+=== no-keys
+let a: {} = {};
+--- err
+syntax error: this type says nothing about its map
+ --> main.gs:1:8
+  |
+1 | let a: {} = {};
+  |        ^^
+  |
+  = help: write `map` for any of them
+
+=== a-key-twice
+let a: { x: number, x: string } = {};
+--- err
+syntax error: `x` is in this type twice
+ --> main.gs:1:21
+  |
+1 | let a: { x: number, x: string } = {};
+  |                     ^
+
+=== a-key-without-a-type
+let a: { x } = {};
+--- err
+syntax error: expected `:` and the type of the key, found `}`
+ --> main.gs:1:12
+  |
+1 | let a: { x } = {};
+  |            ^
+
+=== a-question-mark-after-a-key
+let a: { x?: number } = {};
+--- err
+syntax error: the `?` belongs to the type, and comes after it
+ --> main.gs:1:11
+  |
+1 | let a: { x?: number } = {};
+  |           ^
+  |
+  = help: write `x: Type?` for something that can be null
+
+=== a-part-twice
+let a: list<number> | list<number> = [];
+let b: "a" | "a" = "a";
+--- err
+syntax error: `list<number>` is in this type twice
+ --> main.gs:1:23
+  |
+1 | let a: list<number> | list<number> = [];
+  |                       ^^^^
+syntax error: `"a"` is in this type twice
+ --> main.gs:2:14
+  |
+2 | let b: "a" | "a" = "a";
+  |              ^^^
+
+=== a-list-that-is-never-closed
+let a: list<number = [];
+--- err
+syntax error: expected `>`, found `=`
+ --> main.gs:1:20
+  |
+1 | let a: list<number = [];
+  |                    ^
+
+=== a-type-with-brackets
+let a: number[] = [];
+--- err
+syntax error: what is in a list or a map goes in `<` and `>`
+ --> main.gs:1:14
+  |
+1 | let a: number[] = [];
+  |              ^
+  |
+  = help: write `list<number>`
+
+=== a-function-says-no-more
+let a: (number) => string = null;
+--- err
+syntax error: expected a type, found `(`
+ --> main.gs:1:8
+  |
+1 | let a: (number) => string = null;
+  |        ^
+  |
+  = help: a function is a `function`
+
+=== a-template-is-no-type
+let a: `x` = "x";
+--- err
+syntax error: expected a type, found `x`
+ --> main.gs:1:8
+  |
+1 | let a: `x` = "x";
+  |        ^^^
+  |
+  = help: a type can name a string in quotes, `"easy"`
+
+=== a-class-inside
+class Enemy {}
+class Boss extends Enemy {}
+let enemies: list<Enemy> = [new Enemy(), new Boss()];
+console.log(enemies.length());
+const wrong = [new Boss(), "goblin"];
+enemies = wrong;
+--- out
+2
+--- err
+type error: `enemies` has to be a `list<Enemy>`, but `enemies[1]` is a string, not an `Enemy`
+ --> main.gs:6:11
+  |
+6 | enemies = wrong;
+  |           ^^^^^
+  |
+  = `enemies` is declared at main.gs:3:14
+
+=== a-long-list-is-looked-at-to-its-end
+const many = [];
+for (let i in 0..<100000) { many.push([i]); }
+type Rows = list<list<number>>;
+console.log(many is Rows);
+many[99999] = ["x"];
+const rows: Rows = many;
+--- out
+true
+--- err
+type error: `rows` has to be a `Rows`, but `rows[99999][0]` is a string, not a number
+ --> main.gs:6:20
+  |
+6 | const rows: Rows = many;
+  |                    ^^^^
+  |
+  = `rows` is declared at main.gs:6:13
+
+=== a-deep-value
+type Deep = list<Deep> | list<string>;
+let deep = ["end"];
+for (let i in 0..<50000) { deep = [deep]; }
+console.log(deep is Deep);
+type Line = { next: Line? };
+let line = null;
+for (let i in 0..<50000) { line = { next: line }; }
+console.log(line is Line);
+--- out
+true
+true
+
+=== every-way-is-tried-once
+type T = list<T> | list<list<T>> | number;
+let value = "x";
+for (let i in 0..<60) { value = [value, value]; }
+console.log(value is T);
+--- out
+false

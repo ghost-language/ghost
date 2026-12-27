@@ -80,7 +80,7 @@ and §6 are chosen for frame time over simplicity.
 | **D21** | **What becomes of the comparison with Go?** | It has done its work: at `c9b6eda` all 2,421 cases agreed, or differed where §4 says they should. D16 and D17 make programs that Go cannot read, so from there the suite is Ghost's own. `ghost convert` turns older programs into new ones, the cases among them. |
 | **D22** | **How does a program add to what a class or function does?** PHP has magic methods for it, other languages decorators. | With functions and classes, and by reading what a class declares while a program runs (`ghost:reflect`). Nothing catches names that do not exist: that would hide misspellings, which are reported now. Decorators were planned and dropped: a call says the same in plain sight. To be looked at again only if Lumen's editor has to have marks on fields. |
 | **D23** | **Macros?** | No. Functions, classes and types cover what they would be for, and a program that rewrites itself is harder to read. |
-| **D24** | **Is Ghost typed?** | As PHP is: a type can be written for a parameter, a field and what a function gives back, and holds while the program runs. Code without types works as it does now. See *Types* in §6. |
+| **D24** | **Is Ghost typed?** | As PHP is: a type can be written for a variable, a parameter, a field and what a function gives back, and holds while the program runs. Code without types works as it does now. See *Types* in §6. |
 | **D25** | **Is markup part of the language?** Layouts are calls inside calls, with their options at the end. | Yes, as tags like those of JSX: each is a call of a function with one map. State stays in objects, so nothing like hooks comes with it. Tried on real programs, and kept. `row()`, `column()`, `box()` and `overlay()` made way for it. See *Tags* in §6. |
 | **D26** | **What has to wait until after 1.0?** | What only adds something and stands on nothing that 1.0 freezes: `socket`, `crypto`, `database`, `archive` and `log`. Before it come `http` with `fetch` and `html`, `process`, the style of `ghost fmt` (D27), the flags of command-line programs, Lumen and hardening. Machine code came first after all, because Node was several times faster at what games do. |
 | **D27** | **What style does `ghost fmt` write?** *(built)* | Laravel's, with an eye for how code looks: imports go by the length of their line, and functions, classes and `return` have an empty line around them. It came before 1.0, because a new style rewrites every file there is. Importing a file runs it, so files are only sorted if all they do is declare something. `ghost check` tells of what is never used. |
@@ -878,7 +878,8 @@ for `return`. Here it is a rule, with a report that shows the brackets.
   something else there before. Here nothing has to be told apart, and a second ending would mean
   renaming a file for its first tag, and two rules for what an import looks for.
 - **No program changes.** `<` can't begin an expression today, so wherever it does it is a tag.
-  Types have no `<…>` (*Types*), which is what makes this hard in TypeScript.
+  The `<…>` of a type (*Types*) only stands where a type does, and no function has any, which is what
+  makes this hard in TypeScript.
 - **An attribute that a function doesn't take is a fault,** with a suggestion, when the tag is run and
   in `ghost check`. A function says what it takes by taking its parameter apart, and `...rest` in a
   pattern, which came with tags, says that it takes anything. A missing one is `null`, as in any map:
@@ -1104,8 +1105,12 @@ function label(value: number | string, format: function? = null): string { … }
 
 - **Types are optional,** one by one. What has none takes any value.
 - **They are written where values pass from one part of a program to another:**
-  parameters, what a function gives back, and fields. Not for `let` and `const`, whose
-  value is in plain sight.
+  parameters, what a function gives back, and fields.
+- **Variables can have them as well.** They were left out at first, as their value is in plain sight. But one
+  that begins as `null` or `[]` says nothing, and a function inside can change it far from there. The
+  type of a variable is checked where it is assigned, in an instruction of its own (`Op::ExpectHere`), and left out
+  where the compiler is sure. Parameters are only checked by the call: to hold them to their type
+  afterwards would break programs of 1.0.
 - **They are checked while the program runs,** when a function is called, when it
   returns, and when a field is assigned. A wrong value is a type error that points at
   the call and at the type it breaks.
@@ -1118,8 +1123,19 @@ function label(value: number | string, format: function? = null): string { … }
   `?` a value cannot be `null`, not even as the default.
 - **A type fits what it stands for in a parent or an interface:** a method may take
   more than was promised and give back less, but not the other way round.
-- **No types with parts,** such as a list of enemies: checking one means looking at
-  every item at every call. `ghost check` may learn them later.
+- **Types with parts look at everything in a value,** each time. That was the reason to have none, and it is
+  still what they cost: `list<number>` for a list of a million is slow, and `list` is there for that.
+  A list that remembers its type would have to be checked by everything that puts something
+  in it, in programs without types too.
+- **Exact values** (`"easy" | "hard"`) are for a few words that a function takes, which an enum is
+  too much for.
+- **`type` names a type.** It is a `Body` with `Sort::Type`, so that it is found, exported and reloaded as
+  a class is. What it stands for is in a function that is never called, as the types of fields are.
+- **No types of functions that say more than `function`,** such as `(number) => string`. While a program runs, all that
+  could be checked is that it is a function: what it takes and gives back only shows when it is called. The
+  rest would be a promise that nobody keeps.
+- **No types that take types,** as in `type Box<T>`. They are for a checker that knows everything, which
+  `ghost check` is not.
 - **`ghost check` uses them** to find mistakes without running the program. It reports
   only what is certain, so it never stands in the way of code that works.
 

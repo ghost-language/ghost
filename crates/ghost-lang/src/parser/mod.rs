@@ -19,7 +19,7 @@ use crate::scanner::Scanner;
 use crate::source::{Position, SourceId, Sources, Span};
 use crate::token::{Token, TokenKind};
 use crate::tree::{
-    BinaryOp, Block, Expr, ExprId, ExprKind, Item, MapKey, Name, Place, Stmt, Target, Tree,
+    BinaryOp, Block, Expr, ExprId, ExprKind, Item, MapKey, Name, Place, Sort, Stmt, Target, Tree,
 };
 pub(crate) use declaration::clash_help;
 use expression::Level;
@@ -75,6 +75,8 @@ pub(crate) struct Notes {
     pub declared: Vec<Span>,
     /// Where each `?` is that belongs to a type.
     pub nullable: Vec<u32>,
+    /// Where each `<` and `>` is that belongs to a type.
+    pub angles: Vec<u32>,
     /// Where a text of a program from before 1.0 has a `\u` that begins no escape.
     pub escapes: Vec<u32>,
 }
@@ -408,6 +410,7 @@ impl<'a> Parser<'a> {
                     | ExprKind::Trait(_)
                     | ExprKind::Interface(_)
                     | ExprKind::Enum(_)
+                    | ExprKind::Type(_)
             )
         }) {
             self.notes.declared.push(Span { start, end: self.current.span.end });
@@ -541,7 +544,7 @@ impl<'a> Parser<'a> {
             If | While | For | Switch | Try => !self.older,
             Function => !self.older && self.next_is(Name),
             Async => !self.older && self.next_is(Function),
-            _ => !self.older && self.sort_here().is_some(),
+            _ => !self.older && self.sort_here().is_some_and(|sort| sort != Sort::Type),
         }
     }
 
@@ -635,16 +638,27 @@ impl<'a> Parser<'a> {
                 None => return nothing(self),
             }
         };
-        self.check_no_type();
+        let reported = self.faults.len();
+        let wanted = self.type_of_variable();
+        if self.faults.len() > reported {
+            // What there is of the type, an editor asks about.
+            return match wanted {
+                Some(_) => Stmt::Declare { target, value: None, constant, wanted },
+                None => nothing(self),
+            };
+        }
         if self.next_is(TokenKind::Equal) {
             self.advance();
             self.advance();
             let value = Some(self.expression(Level::Lowest));
-            return Stmt::Declare { target, value, constant };
+            return Stmt::Declare { target, value, constant, wanted };
         }
         let why = match target {
-            Target::Place(_) if !constant => {
-                return Stmt::Declare { target, value: None, constant };
+            Target::Place(ref place) if !constant => {
+                if let (Place::Name(name), Some(wanted)) = (place, &wanted) {
+                    self.check_first_value(*name, wanted);
+                }
+                return Stmt::Declare { target, value: None, constant, wanted };
             }
             Target::Place(_) => "a `const` needs its value where it is made",
             _ => "a pattern needs something to take apart",

@@ -70,7 +70,10 @@ impl Machine {
         let mut used = Vec::with_capacity(plan.traits.len() + plan.interfaces.len());
         for (index, (name, sort)) in wanted.enumerate() {
             match self.get(first + 2 + index as Reg) {
-                Value::Trait(found) if (sort == "interface") == (found.sort == Sort::Interface) => {
+                Value::Trait(found)
+                    if found.sort == Sort::Interface && sort == "interface"
+                        || found.sort == Sort::Trait && sort == "trait" =>
+                {
                     used.push(found);
                 }
                 found => return Err(self.unsuited(*name, found, sort, source)),
@@ -81,7 +84,7 @@ impl Machine {
 
         let body = self.make_body(around, plan, interfaces);
         let body = self.place_body(body);
-        if matches!(plan.sort, Sort::Trait | Sort::Interface) {
+        if matches!(plan.sort, Sort::Trait | Sort::Interface | Sort::Type) {
             self.set(first, Value::Trait(body));
             return Ok(());
         }
@@ -253,7 +256,9 @@ impl Machine {
         let instead = match found {
             Value::Class(_) => Some(format!("class … extends {text}")),
             Value::Trait(body) if body.sort == Sort::Trait => Some(format!("use {text};")),
-            Value::Trait(_) => Some(format!("implements {text}")),
+            Value::Trait(body) if body.sort == Sort::Interface => {
+                Some(format!("implements {text}"))
+            }
             _ => None,
         };
         if let Some(instead) = instead {
@@ -850,16 +855,15 @@ impl Machine {
     pub(super) fn is_a(&self, value: Value, wanted: Value) -> Outcome<bool> {
         let wanted = match wanted {
             Value::Class(class) => class.body,
+            Value::Trait(_) if let Some(holds) = self.is_named(value, wanted)? => return Ok(holds),
             Value::Trait(body) => body,
             Value::Maker(class) => {
                 let is_object = matches!(value, Value::Object(object) if object.class == class);
                 return Ok(is_object || class.makes(&value));
             }
             other => {
-                let message = format!(
-                    "`is` needs a class, a trait, an interface or an enum on the right, got {}",
-                    other.described()
-                );
+                let message =
+                    format!("`is` needs a class or a type on the right, got {}", other.described());
                 let mut fault = Fault::new(Kind::Type, message).about(Part::Right, other);
                 if let Value::String(_) = other {
                     let name = display::brief(other);

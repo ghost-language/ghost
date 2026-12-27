@@ -239,6 +239,7 @@ can get a better one beside it, and the old one is then no longer in the documen
 | `pattern` | `new Pattern("[a-z]+")` |
 | `function` | `function`, `=>`, a method, and every function of the library |
 | `class`, `trait`, `interface`, `enum` | By their declaration (§8.8) |
+| `type` | By its declaration (§8.7) |
 | `instance` | `new Name(...)`, a case of an enum, a promise, a generator, an error |
 | `date` | The module `date` only |
 | `duration` | `date.duration()`, `date.durationBetween()` |
@@ -259,7 +260,7 @@ IEEE 754 has them. `type()` calls both `number`, and they are equal if they are 
 
 `let` makes a variable and `const` one that cannot be assigned to again. What a
 `const` holds can still change inside: a list in one can grow. `let name;` is
-`null` until it is assigned. `=` only ever changes a variable that exists:
+`null` until it is assigned. Either can have a type (§8.7). `=` only ever changes a variable that exists:
 
 ```ghost
 const limit = 3;
@@ -472,8 +473,8 @@ button.onClick = () => this.open = true;
   the word. A pattern has no such keys. Written anywhere else (`x = ...list`), `...` is a syntax
   error rather than a value.
 - **Types** stand after a `:`, after a parameter, after the brackets for
-  what the function gives back, and after a field (§8.8). Each is optional, and what has
-  none takes any value.
+  what the function gives back, after a field (§8.8), and after a variable where it is
+  declared. Each is optional, and what has none takes any value.
 
   ```ghost
   function aim(at: Enemy, power: number = 1, ...tags: string): boolean { … }
@@ -485,17 +486,41 @@ button.onClick = () => this.open = true;
   `map`, `function`, `date` and `duration`, which always mean what `type()` calls that, and
   otherwise classes, traits, interfaces and enums, which a value fits if `is` says so. Names
   are looked up when the function is called, so a class may be declared further down. One
-  that nothing declares is a `Name` fault before the program runs. There are no types with
-  parts, such as a list of numbers, and none for `let` and `const`.
+  that nothing declares is a `Name` fault before the program runs.
+
+  A type can also say what is in a value, or which value it is:
+
+  | Type | Takes |
+  |---|---|
+  | `list<T>`, `Set<T>` | A list or a set with only values of type `T` in it. An empty one fits |
+  | `map<K, V>` | A map whose keys are all a `K` and whose values are all a `V` |
+  | `{ x: T, y: U }` | A map with these keys, and maybe others. A key that is missing counts as `null`. An instance is no map |
+  | `"text"`, `-1`, `0.5`, `true` | A value that is equal to it, so `1` takes `1.0` |
+
+  - What is in a value is looked at whenever the value is checked, all of it. The value does not
+    remember: a `push()` that breaks the type is not noticed until the list is checked again. A value
+    can be inside itself. Where several types with parts fit the same kind of value, each is tried, and what
+    is nested in more than 400 of those is taken to be right.
+  - The report names what is wrong: `` `order` to be an `Order`, but `order.lines[1].count` is a string, not a number ``.
+- **`type Name = …;`** gives a type a name of the program's own. It is a statement and declares `Name` in its block as
+  `class` does: it can be exported, and be used in functions above it. It can name itself inside of its parts, but `type A = A;`
+  is a syntax error. The name can be used wherever a type stands, and on the right of `is`. It is a value of its own
+  kind (`type(Name)` is `"type"`) that can be compared and be the key of a map, but has no members, and can't be extended,
+  implemented, used or made. `type` is a name everywhere else, so the function `type()` is untouched.
+- **What a type is checked for:**
+  - A variable is checked at its first value and each time it is assigned, whoever does so: a function
+    inside, `+=`, `++`, `ghost.execute()`. The assignment does not happen if the value does not fit. One without a first
+    value has to take `null`. The type of a pattern is that of the whole value, and the names in it have
+    none of their own. The variables of a loop are checked in each round.
   - An argument is checked when the function is called, defaults where they are worked
     out, and each argument of a rest parameter by itself. The type of a pattern is that of
-    the whole argument. A `Type` fault points at the call.
+    the whole argument. A `Type` fault points at the call. Assigning to a parameter later is not checked.
   - What is given back is checked by `return`. A function that gets to its end gives back
     `null`, which its type has to allow. Constructors and setters have no type.
   - Nothing is converted. A parameter with a `?` still has to be given, unless it has a
     default.
-  - A default that can never fit is reported before the program runs, and so is a first
-    value of a field.
+  - A default that can never fit is reported before the program runs, and so is the first
+    value of a field or a variable, and what is assigned to a variable.
 
   `docs/types.md` is the page for the documentation site.
 - **Tags**, `<Card title="A">…</Card>`, are calls as well (§8.13).
@@ -1212,14 +1237,17 @@ Import: `import { test, fails } from "ghost:test"` (§8.9).
 
 Import: `import "ghost:reflect"` (§8.9). What functions and classes declare.
 A type is told by two entries of a map: **`types`**, a list with a string for each kind of
-value (`"number"`) and the class, trait, interface or enum itself for each of those, empty if
-there is no type, and **`nullable`**, whether it takes `null`.
+value (`"number"`) and the class, trait, interface, enum or `type` itself for each of those, empty if
+there is no type, and **`nullable`**, whether it takes `null`. What has parts is a map with a `kind`:
+`"exact"` with a `value`, `"list"` or `"Set"` with `items`, and `"map"` with either `keys` and `values` or
+`fields`, a map with the type of each key. A type in one of these is a map with `types` and `nullable`.
 
 | Method/Property | Arity | Behavior |
 |---|---|---|
 | `members(class)` | 1 | A list with a map for each member of a class, trait, interface or enum, and of everything a class is built on, first the oldest. Each has `name`, `kind` (`"field"`, `"method"`, `"getter"`, `"setter"` or `"case"`), `static`, `private`, `readonly`, `abstract`, and its type, which for a method is what it gives back. A method also has `parameters`, and `async`. A getter and setter with one name are one getter. The constructor is not among them. |
 | `parameters(function)` | 1 | A list with a map for each parameter of a function, or of the constructor that `new` calls for a class: `name` (`null` for a pattern), its type, `optional`, `rest`, and `default` if that is written out. |
 | `result(function)` | 1 | The type of what a function gives back. |
+| `type(type)` | 1 | What a `type` of the program stands for. |
 
 Functions that are part of Ghost say nothing about themselves: they are an `Argument` error.
 

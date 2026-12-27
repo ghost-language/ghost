@@ -36,6 +36,16 @@ fn spaces_go_where_they_belong() {
         ("function f(a:A ?,b : c|d ?=null) :e ?{}", "function f(a: A?, b: c | d? = null): e? {}\n"),
         ("let f=(a:b) :c=>a?b:c;", "let f = (a: b): c => a ? b : c;\n"),
         ("class A{x:b ?;y : c=1;get z() :d{}}", "class A { x: b?; y: c = 1; get z(): d {} }\n"),
+        ("let a:b=1;const c :d ?=null;", "let a: b = 1;\nconst c: d? = null;\n"),
+        ("let a:list < b >= [];", "let a: list<b>= [];\n"),
+        (
+            "function f(a:map<b,list<c|d> >?):Set <e>{g<h;i>j;k}",
+            "function f(a: map<b, list<c | d>>?): Set<e> { g < h; i > j; k }\n",
+        ),
+        ("type a={b:c,d:{e:f}}|-1| 'x' ;", "type a = { b: c, d: { e: f } } | -1 | \"x\";\n"),
+        ("type a={\nb:list<\nc>,\n};", "type a = {\n    b: list<\n        c\n    >,\n};\n"),
+        ("export  type a=b;type(a);type=a;", "export type a = b;\ntype(a);\ntype = a;\n"),
+        ("for(let a:b in c){}", "for (let a: b in c) {}\n"),
         ("a . class . if ( 1 ) [ 2 ];", "a.class.if(1)[2];\n"),
         (
             "async function f(){await(a);await[b];await -c}",

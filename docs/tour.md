@@ -33,6 +33,15 @@ console.log(score); // 16
 A name has to be made before it is used, so a slip such as `scoer = 10;` is found at once. A variable lives in the
 block that it is made in, between `{` and `}`, and in all blocks inside of that.
 
+A type can say what a variable holds, and `type` gives one a name. See [Types](types.md):
+
+```ghost
+type Level = "easy" | "hard";
+
+let level: Level = "easy";
+let names: list<string> = [];
+```
+
 ## Values
 
 | | |

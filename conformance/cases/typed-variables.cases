@@ -1,0 +1,470 @@
+=== a-variable-keeps-its-type
+let count: number = 1;
+count = 2; count += 0.5; count++;
+const name: string = "Ada";
+console.log(count, name);
+const text = () => "three";
+count = text();
+--- out
+3.5 Ada
+--- err
+type error: `count` has to be a number, got a string
+ --> main.gs:6:9
+  |
+6 | count = text();
+  |         ^^^^^^
+  |
+  = `count` is declared at main.gs:1:12
+
+=== a-first-value-that-can-never-fit
+let count: number = "one";
+const name: string = null;
+--- err
+type error: `count` has to be a number, but it begins as a string
+ --> main.gs:1:21
+  |
+1 | let count: number = "one";
+  |                     ^^^^^
+
+=== a-first-value-that-does-not-fit
+const text = () => "one";
+let count: number = text();
+--- err
+type error: `count` has to be a number, got a string
+ --> main.gs:2:21
+  |
+2 | let count: number = text();
+  |                     ^^^^^^
+  |
+  = `count` is declared at main.gs:2:12
+
+=== a-later-value-that-can-never-fit
+let count: number = 1;
+if (false) { count = "two"; }
+--- err
+type error: `count` has to be a number, but it is given a string
+ --> main.gs:2:22
+  |
+2 | if (false) { count = "two"; }
+  |                      ^^^^^
+
+=== no-first-value-needs-a-question-mark
+let next: string?;
+console.log(next);
+next = "a"; next = null;
+let count: number;
+--- err
+syntax error: `count` has no value to begin with, and can't be null
+ --> main.gs:4:5
+  |
+4 | let count: number;
+  |     ^^^^^
+  |
+  = help: give it one, or let it be null: `count: number?`
+
+=== a-list-of-its-own-names
+let a: number = 1, b: string = "x";
+--- err
+syntax error: this statement has to end with `;`
+ --> main.gs:1:18
+  |
+1 | let a: number = 1, b: string = "x";
+  |                  ^
+
+=== compound-assignment-is-checked
+let half: 1 | 2 | 4 = 1;
+half *= 2; half *= 2;
+console.log(half);
+try { half *= 2; } catch (error) { console.log(error.message, half); }
+let word: string? = "a";
+word += "b";
+console.log(word);
+let either: number | string = 1;
+either += 1;
+console.log(either);
+--- out
+4
+`half` has to be 1, 2 or 4, got 8 4
+ab
+2
+
+=== counting-up-is-checked
+let step: 1 | 2 = 1;
+console.log(step++, step);
+try { step++; } catch (error) { console.log(error.message, step); }
+function f() {
+    let step: 1 | 2 = 2;
+    const up = () => step++;
+    try { up(); } catch (error) { console.log(error.message, step); }
+    try { step--; step--; } catch (error) { console.log(error.message, step); }
+}
+f();
+--- out
+1 2
+`step` has to be 1 or 2, got 3 2
+`step` has to be 1 or 2, got 3 2
+`step` has to be 1 or 2, got 0 1
+
+=== nothing-changes-if-it-does-not-fit
+let count: number = 1;
+const bad = () => "x";
+try { count = bad(); } catch (error) { console.log(error.message); }
+console.log(count);
+function f() {
+    let inside: number = 5;
+    try { inside = bad(); } catch (error) { console.log(error.message); }
+    return inside;
+}
+console.log(f());
+--- out
+`count` has to be a number, got a string
+1
+`inside` has to be a number, got a string
+5
+
+=== a-function-inside-is-held-to-it
+function counter() {
+    let count: number = 0;
+    return [() => count++, (value) => { count = value; }, () => count];
+}
+const [up, set, get] = counter();
+up(); set(5); console.log(get());
+set("six");
+--- out
+5
+--- err
+type error: `count` has to be a number, got a string
+ --> main.gs:3:49
+  |
+3 |     return [() => count++, (value) => { count = value; }, () => count];
+  |                                                 ^^^^^
+  |
+  = `count` is declared at main.gs:2:16
+  = in set(), called at main.gs:7:1
+
+=== a-function-that-changes-one-of-the-file
+let count: number = 0;
+function set(value) { count = value; }
+set(3);
+console.log(count);
+set(null);
+--- out
+3
+--- err
+type error: `count` has to be a number, got null
+ --> main.gs:2:31
+  |
+2 | function set(value) { count = value; }
+  |                               ^^^^^
+  |
+  = `count` is declared at main.gs:1:12
+  = in set(), called at main.gs:5:1
+  = help: if it can be null, write `number?` as its type
+
+=== a-class-that-is-declared-later
+function make() { let made: Later = new Later(); return made; }
+class Later { toString() { return "later"; } }
+console.log(make());
+class Other {}
+const other = () => new Other();
+let one: Later = other();
+--- out
+later
+--- err
+type error: `one` has to be a `Later`, got an instance of `Other`
+ --> main.gs:6:18
+  |
+6 | let one: Later = other();
+  |                  ^^^^^^^
+  |
+  = `one` is declared at main.gs:6:10
+
+=== a-class-that-is-not-there-yet
+let one: Later = null ?? 1;
+class Later {}
+--- err
+name error: `Later` is used before it is declared
+ --> main.gs:1:10
+  |
+1 | let one: Later = null ?? 1;
+  |          ^^^^^
+  |
+  = help: a type has to be there by the time a value is checked for it
+
+=== a-class-of-the-same-block
+function f(wrong) {
+    class Box { size = 1; }
+    let box: Box = new Box();
+    box = new Box();
+    if (wrong) { box = f; }
+    return box.size;
+}
+console.log(f(false));
+f(true);
+--- out
+1
+--- err
+type error: `box` has to be a `Box`, got a function
+ --> main.gs:5:24
+  |
+5 |     if (wrong) { box = f; }
+  |                        ^
+  |
+  = `box` is declared at main.gs:3:14
+  = in f(), called at main.gs:9:1
+
+=== each-call-has-its-own-class
+function make(value) {
+    class Box {}
+    let box: Box? = null;
+    box = value ?? new Box();
+    return box;
+}
+const first = make(null);
+make(first);
+--- err
+type error: `box` has to be a `Box` or null, got an instance of `Box`
+ --> main.gs:4:11
+  |
+4 |     box = value ?? new Box();
+  |           ^^^^^^^^^^^^^^^^^^
+  |
+  = `box` is declared at main.gs:3:14
+  = in make(), called at main.gs:8:1
+
+=== a-name-means-what-it-did-at-the-declaration
+class Thing { name = "outer"; }
+let thing: Thing = new Thing();
+function f() {
+    class Thing { name = "inner"; }
+    const inner = new Thing();
+    thing = inner;
+}
+f();
+--- err
+type error: `thing` has to be a `Thing`, got an instance of `Thing`
+ --> main.gs:6:13
+  |
+6 |     thing = inner;
+  |             ^^^^^
+  |
+  = `thing` is declared at main.gs:2:12
+  = in f(), called at main.gs:8:1
+
+=== no-type-of-that-name
+let one: Nope = 1;
+--- err
+name error: there is no type called `Nope`
+ --> main.gs:1:10
+  |
+1 | let one: Nope = 1;
+  |          ^^^^
+
+=== variables-of-loops
+for (let i: number = 0; i < 2; i++) { console.log(i); }
+for (let key: string, value: number in { a: 1, b: 2 }) { console.log(key, value); }
+for (const item: number | string in [1, "two", null]) { console.log(item); }
+--- out
+0
+1
+a 1
+b 2
+1
+two
+--- err
+type error: `item` has to be a number or a string, got null
+ --> main.gs:3:37
+  |
+3 | for (const item: number | string in [1, "two", null]) { console.log(item); }
+  |                                     ^^^^^^^^^^^^^^^^
+  |
+  = `item` is declared at main.gs:3:18
+
+=== a-loop-that-changes-its-variable
+for (let item: number in [1, 2]) {
+    item += 1;
+    console.log(item);
+    if (item == 3) { item = [][0]; }
+}
+--- out
+2
+3
+--- err
+type error: `item` has to be a number, got null
+ --> main.gs:4:29
+  |
+4 |     if (item == 3) { item = [][0]; }
+  |                             ^^^^^
+  |
+  = `item` is declared at main.gs:1:16
+  = help: if it can be null, write `number?` as its type
+
+=== the-key-of-a-loop
+const map = { a: 1 };
+for (let key: number, value in map) {}
+--- err
+type error: `key` has to be a number, got a string
+ --> main.gs:2:32
+  |
+2 | for (let key: number, value in map) {}
+  |                                ^^^
+  |
+  = `key` is declared at main.gs:2:15
+
+=== the-type-of-a-pattern-is-of-the-whole
+const { x, y }: { x: number, y: number? } = { x: 1 };
+console.log(x, y);
+const [first]: list<string> = ["a", "b"];
+console.log(first);
+for (let { x }: { x: number } in [{ x: 5 }, { y: 6 }]) { console.log(x); }
+--- out
+1 null
+a
+5
+--- err
+type error: what is taken apart has to be a `{ x: number }`, but it has no `x`
+ --> main.gs:5:34
+  |
+5 | for (let { x }: { x: number } in [{ x: 5 }, { y: 6 }]) { console.log(x); }
+  |                                  ^^^^^^^^^^^^^^^^^^^^
+
+=== a-pattern-that-gets-something-else
+const data = () => [1, 2];
+let { x }: map = data();
+--- err
+type error: what is taken apart has to be a map, got a list
+ --> main.gs:2:18
+  |
+2 | let { x }: map = data();
+  |                  ^^^^^^
+
+=== the-question-mark-comes-after-the-type
+let x?: number = 1;
+--- err
+syntax error: the `?` belongs to the type, and comes after it
+ --> main.gs:1:6
+  |
+1 | let x?: number = 1;
+  |      ^
+  |
+  = help: write `x: Type?` for something that can be null
+
+=== text-that-is-run-is-held-to-it
+import "ghost:ghost";
+let count: number = 1;
+function f() {
+    let name: string = "Ada";
+    ghost.execute("name = 'Grace';");
+    console.log(name);
+    try { ghost.execute("name = [];"); } catch (error) { console.log(error.message); }
+    try { ghost.execute("name = null ?? 5;"); } catch (error) { console.log(error.message); }
+    console.log(name);
+}
+f();
+ghost.execute("count = 2; let more: string = 'x';");
+console.log(count);
+ghost.execute("const wrong = () => null; count = wrong();");
+--- out
+Grace
+`name` has to be a string, but it is given a list
+`name` has to be a string, got a number
+Grace
+2
+--- err
+type error: `count` has to be a number, got null
+ --> ghost.execute:1:35
+  |
+1 | const wrong = () => null; count = wrong();
+  |                                   ^^^^^^^
+  |
+  = `count` is declared at main.gs:2:12
+  = help: if it can be null, write `number?` as its type
+
+=== a-variable-of-an-async-function
+async function f() {
+    let got: number = await later(1);
+    got = await later("two");
+}
+async function later(value) { return value; }
+await f();
+--- err
+type error: `got` has to be a number, got a string
+ --> main.gs:3:11
+  |
+3 |     got = await later("two");
+  |           ^^^^^^^^^^^^^^^^^^
+  |
+  = `got` is declared at main.gs:2:14
+  = in f(), awaited at main.gs:6:1
+
+=== a-switch-and-a-block
+switch (1) { case 1 { let x: string = "one"; console.log(x); } }
+{ a: 1 };
+if (true) { const x: list = [1]; console.log(x); }
+--- out
+one
+[1]
+
+=== typed-variables-can-be-exported
+import { count, add } from "./shapes";
+add(2);
+console.log(count);
+add("x");
++++ shapes.gs
+export let count: number = 1;
+export function add(by) { count = by; }
+--- out
+1
+--- err
+type error: `count` has to be a number, got a string
+ --> shapes.gs:2:35
+  |
+2 | export function add(by) { count = by; }
+  |                                   ^^
+  |
+  = `count` is declared at shapes.gs:1:19
+  = in add(), called at main.gs:4:1
+
+=== parameters-are-checked-when-called
+function f(a: number) { a = "text"; return a; }
+console.log(f(1));
+--- out
+text
+
+=== no-type-of-that-name-inside
+function f() { const two: numbr = 2; }
+--- err
+name error: there is no type called `numbr`
+ --> main.gs:1:27
+  |
+1 | function f() { const two: numbr = 2; }
+  |                           ^^^^^
+  |
+  = help: did you mean `number`?
+
+=== a-count-that-is-no-number
+let text: string = "a";
+const up = () => text++;
+up();
+--- err
+type error: can't use `++` on a string
+ --> main.gs:2:22
+  |
+2 | const up = () => text++;
+  |                      ^^
+  |
+  = `text` is the string "a"
+  = in up(), called at main.gs:3:1
+
+=== a-loop-variable-that-is-null
+for (let name: string? in ["Ada", null]) { console.log(name.length()); }
+--- out
+3
+--- err
+property error: `name` is null, so it has no `length()`
+ --> main.gs:1:61
+  |
+1 | for (let name: string? in ["Ada", null]) { console.log(name.length()); }
+  |                                                             ^^^^^^
+  |
+  = help: check it first, as in `if (name != null) { … }`, or write `name?.length()`

@@ -5,7 +5,9 @@
 
 use crate::names::Symbol;
 use crate::source::Span;
-use crate::tree::{Block, ExprId, ExprKind, Function, ModuleName, Name, Place, Stmt, Target, Tree};
+use crate::tree::{
+    Block, ExprId, ExprKind, Function, ModuleName, Name, Place, Stmt, Target, Tree, Type,
+};
 use std::cmp::Reverse;
 
 /// What a name was given to.
@@ -19,8 +21,9 @@ pub(crate) struct Binding<'a> {
 
 #[derive(Clone, Copy)]
 pub(crate) enum From<'a> {
-    /// `let` or `const`, with the value if it has one that is a single expression.
-    Value(Option<ExprId>),
+    /// `let` or `const`, with the value if it has one that is a single expression, and
+    /// with its type.
+    Value(Option<ExprId>, Option<&'a Type>),
     /// A parameter of a function, by its place.
     Parameter(&'a Function, usize),
     /// Anything else, about which there is no more to say.
@@ -92,6 +95,25 @@ impl Tree {
         self.blocks().into_iter().flat_map(|block| &block.statements).chain(steps).collect()
     }
 
+    /// Every type that is written after a variable, those of loops included.
+    pub(crate) fn types_of_variables(&self) -> Vec<&Type> {
+        let mut types = Vec::new();
+        for statement in self.statements() {
+            if let Stmt::Declare { wanted, .. } = statement {
+                types.extend(wanted);
+            }
+        }
+        for expression in &self.expressions {
+            match &expression.kind {
+                ExprKind::For(parts) => types.extend(&parts.wanted),
+                ExprKind::ForIn(parts) => types.extend(parts.wanted.iter().flatten()),
+                ExprKind::Type(declared) => types.push(&declared.wanted),
+                _ => {}
+            }
+        }
+        types
+    }
+
     /// Every function and method there is, and where its parameters can be used.
     pub(crate) fn functions(&self) -> Vec<(&Function, Span)> {
         let mut functions = Vec::new();
@@ -125,9 +147,11 @@ impl Tree {
             let mut bind =
                 |name: Name, from| bindings.push(Binding { name, scope: block.span, from });
             for statement in &block.statements {
-                let Stmt::Declare { target, value, .. } = statement else { continue };
+                let Stmt::Declare { target, value, wanted, .. } = statement else { continue };
                 match target {
-                    Target::Place(Place::Name(name)) => bind(*name, From::Value(*value)),
+                    Target::Place(Place::Name(name)) => {
+                        bind(*name, From::Value(*value, wanted.as_ref()));
+                    }
                     _ => target.names().into_iter().for_each(|name| bind(name, From::Other)),
                 }
             }
@@ -161,16 +185,30 @@ impl Tree {
                 ExprKind::Trait(declared) => bind(declared.name, around()),
                 ExprKind::Interface(declared) => bind(declared.name, around()),
                 ExprKind::Enum(declared) => bind(declared.name, around()),
+                ExprKind::Type(declared) => bind(declared.name, around()),
                 ExprKind::For(parts) => {
-                    if let Some((name, _)) = parts.start {
-                        bind(name, Some(expression.whole));
+                    if let Some((name, value)) = parts.start {
+                        let from = parts.wanted.as_ref();
+                        let from = from.map(|wanted| From::Value(Some(value), Some(wanted)));
+                        let from = from.unwrap_or(From::Other);
+                        bindings.push(Binding { name, scope: expression.whole, from });
                     }
                 }
                 ExprKind::ForIn(parts) => {
-                    let value = parts.pattern.as_ref();
-                    let value = value.map_or_else(|| vec![parts.value], Target::names);
-                    let names = parts.key.into_iter().chain(value);
-                    names.for_each(|name| bind(name, Some(expression.whole)));
+                    let [key, value] = &parts.wanted;
+                    let [key_type, value_type] = [key, value].map(|wanted| match wanted {
+                        Some(wanted) => From::Value(None, Some(wanted)),
+                        None => From::Other,
+                    });
+                    let names = match &parts.pattern {
+                        Some(pattern) => {
+                            pattern.names().into_iter().map(|name| (name, From::Other)).collect()
+                        }
+                        None => vec![(parts.value, value_type)],
+                    };
+                    let all = parts.key.map(|name| (name, key_type)).into_iter().chain(names);
+                    let scope = expression.whole;
+                    bindings.extend(all.map(|(name, from)| Binding { name, scope, from }));
                 }
                 ExprKind::Try(parts) => {
                     if let Some(name) = parts.error {

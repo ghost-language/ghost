@@ -5,19 +5,29 @@ use super::declaration::Words;
 use crate::names::Symbol;
 use crate::scanner::Scanner;
 use crate::source::Span;
-use crate::token::TokenKind;
+use crate::token::{Token, TokenKind};
 use crate::tree::{
-    Block, ExprId, ExprKind, Member, MemberKind, Name, Place, Sort, Stmt, Target, Type,
+    Block, Exact, ExprId, ExprKind, Member, MemberKind, Name, Place, Sort, Stmt, Target, Type,
+    TypeDeclaration, TypePart,
 };
 use crate::value::Kinds;
 
 /// Whether what follows is a type and then `=>`.
 pub(super) fn is_type_before_arrow(scanner: &mut Scanner<'_>) -> bool {
-    use TokenKind::{Arrow, Bar, Function, Name, Null, Question};
+    use TokenKind::{
+        Arrow, Bar, Colon, Comma, False, Function, Greater, LeftBrace, Less, Minus, Name, Null,
+        Number, Question, RightBrace, String, True,
+    };
+    let mut open = 0;
     loop {
         match scanner.token().kind {
-            Name | Null | Function | Bar | Question => {}
-            after => return after == Arrow,
+            Less | LeftBrace => open += 1,
+            Greater | RightBrace if open > 0 => open -= 1,
+            Colon | Comma if open > 0 => {}
+            Name | Null | Function | Bar | Question | String | Number | Minus | True | False => {}
+            // A key can be any word.
+            after if open > 0 && after.is_keyword() => {}
+            after => return after == Arrow && open == 0,
         }
     }
 }
@@ -37,52 +47,32 @@ impl Parser<'_> {
     /// Reads a type, starting on it and stopping on its last token.
     #[inline(never)]
     pub(super) fn type_here(&mut self) -> Option<Type> {
-        use TokenKind::{Bar, Function, LeftBracket, Less, Name, Null, Question};
+        use TokenKind::{Bar, Question};
         let start = self.current.span.start;
-        let mut names: Vec<crate::tree::Name> = Vec::new();
+        let mut parts: Vec<TypePart> = Vec::new();
         let mut or_null = false;
         loop {
-            if self.at(Question) && names.is_empty() {
+            if self.at(Question) && parts.is_empty() {
                 let place = self.current.span;
                 self.report(place, "the `?` of a type comes after it").help =
                     Some("write `Type?` for something that can be null".into());
                 return None;
             }
-            if !matches!(self.current.kind, Name | Null | Function) {
-                self.not_a_type();
-                return None;
+            // What is in a type can have a type with parts, and so on.
+            let part = if self.enter() { self.type_part() } else { None };
+            self.leave();
+            let part = part?;
+            let text = part.written(self.scanner.names());
+            if parts.iter().any(|known| known.written(self.scanner.names()) == text) {
+                self.report(part.span(), format!("`{text}` is in this type twice"));
             }
-            let name = self.name();
-            if names.iter().any(|known| known.symbol == name.symbol) {
-                let text = self.text(name.symbol);
-                self.report(name.span, format!("`{text}` is in this type twice"));
-            }
-            names.push(name);
-            if matches!(self.next.kind, LeftBracket | Less) && !self.next_starts_a_line() {
-                let list = self.text(name.symbol);
-                let help = match (self.next.kind, name.symbol) {
-                    (_, Symbol::LIST | Symbol::MAP) => format!("write `{list}`"),
-                    _ => "write `list`".into(),
-                };
-                self.report(self.next.span, "a type can't say what is in a list or a map").help =
-                    Some(help);
-                return None;
-            }
-            if self.next_is(TokenKind::Dot) {
-                self.advance();
-                let dot = self.current.span;
-                self.advance();
-                let name = self.name();
-                let text = self.text(name.symbol);
-                self.report(dot, "a type has to be a single name").help =
-                    Some(format!("import it by that: `import {{ {text} }} from …`"));
-                return None;
-            }
+            let is_null = matches!(part, TypePart::Name(name) if name.symbol == Symbol::NULL);
+            parts.push(part);
             if self.next_is(Question) {
                 self.advance();
                 self.notes.nullable.push(self.current.span.start);
                 or_null = true;
-                if name.symbol == Symbol::NULL {
+                if is_null {
                     self.report(self.current.span, "`null` can be null without a `?`");
                 }
                 if self.next_is(Bar) {
@@ -98,15 +88,182 @@ impl Parser<'_> {
             self.advance();
         }
         let span = Span { start, end: self.current.span.end };
-        if names.len() > 1 && names.iter().any(|name| name.symbol == Symbol::NULL) {
-            let mut others = Vec::new();
-            for name in names.iter().filter(|name| name.symbol != Symbol::NULL) {
-                others.push(self.text(name.symbol));
-            }
-            self.report(span, "a type that can be null is written with a `?`").help =
-                Some(format!("write `{}?`", others.join(" | ")));
+        let mut wanted = Type { parts, or_null, span };
+        if wanted.parts.len() > 1 && wanted.names().any(|name| name.symbol == Symbol::NULL) {
+            let is_null =
+                |part: &TypePart| matches!(part, TypePart::Name(n) if n.symbol == Symbol::NULL);
+            wanted.parts.retain(|part| !is_null(part));
+            wanted.or_null = true;
+            let help = format!("write `{}`", wanted.written(self.scanner.names()));
+            self.report(span, "a type that can be null is written with a `?`").help = Some(help);
         }
-        Some(Type { names, or_null, span })
+        Some(wanted)
+    }
+
+    /// Reads one of the things that a type allows.
+    fn type_part(&mut self) -> Option<TypePart> {
+        use TokenKind::{
+            Dot, False, Function, LeftBrace, LeftBracket, Less, Minus, Name, Null, Number, String,
+            True,
+        };
+        let span = self.current.span;
+        match self.current.kind {
+            Name | Null | Function => {}
+            String => return Some(TypePart::Exact(Exact::String(self.current.text), span)),
+            True | False => {
+                return Some(TypePart::Exact(Exact::Bool(self.at(True)), span));
+            }
+            Number => return self.exact_number(false),
+            Minus if self.next_is(Number) => {
+                self.advance();
+                return self.exact_number(true);
+            }
+            LeftBrace => return self.type_of_fields(),
+            _ => {
+                self.not_a_type();
+                return None;
+            }
+        }
+        let name = self.name();
+        if self.next_is(Dot) {
+            self.advance();
+            let dot = self.current.span;
+            self.advance();
+            let name = self.name();
+            let text = self.text(name.symbol);
+            self.report(dot, "a type has to be a single name").help =
+                Some(format!("import it by that: `import {{ {text} }} from …`"));
+            return None;
+        }
+        if self.next_is(LeftBracket) && !self.next_starts_a_line() {
+            let text = self.text(name.symbol);
+            let help = match name.symbol {
+                Symbol::LIST | Symbol::MAP | Symbol::SETS => format!("write `{text}<…>`"),
+                _ => format!("write `list<{text}>`"),
+            };
+            self.report(self.next.span, "what is in a list or a map goes in `<` and `>`").help =
+                Some(help);
+            return None;
+        }
+        if self.next_is(Less) && !self.next_starts_a_line() {
+            return self.type_with_parts(name);
+        }
+        Some(TypePart::Name(name))
+    }
+
+    /// Reads a number in a type, which is the only one that fits.
+    fn exact_number(&mut self, is_negative: bool) -> Option<TypePart> {
+        let mut span = self.current.span;
+        let read = self.number();
+        let exact = match *self.kind(read) {
+            ExprKind::Integer(value) if is_negative => Exact::Integer(-value),
+            ExprKind::Integer(value) => Exact::Integer(value),
+            ExprKind::Decimal(value) if is_negative => Exact::Decimal(-value),
+            ExprKind::Decimal(value) => Exact::Decimal(value),
+            _ => return None,
+        };
+        span.start -= u32::from(is_negative);
+        Some(TypePart::Exact(exact, span))
+    }
+
+    /// Reads `<number>` after `list`, and the same for a set and a map.
+    fn type_with_parts(&mut self, name: Name) -> Option<TypePart> {
+        use TokenKind::{Comma, Equal, Greater, GreaterEqual};
+        let wanted = match name.symbol {
+            Symbol::LIST | Symbol::SETS => 1,
+            Symbol::MAP => 2,
+            _ => {
+                let text = self.text(name.symbol);
+                let message = format!("`{text}` can't say what is in it");
+                self.report(self.next.span, message).help =
+                    Some("`list<…>`, `Set<…>` and `map<…, …>` can".into());
+                return None;
+            }
+        };
+        self.advance();
+        let open = self.current.span;
+        self.notes.angles.push(open.start);
+        self.advance();
+        let mut inner = Vec::new();
+        loop {
+            inner.push(self.type_here()?);
+            if !self.next_is(Comma) {
+                break;
+            }
+            self.advance();
+            self.advance();
+        }
+        // In `let a: list<number>= b` the scanner takes two of them for one.
+        if self.next_is(GreaterEqual) {
+            let Span { start, end } = self.next.span;
+            self.current =
+                Token { kind: Greater, span: Span { start, end: start + 1 }, ..self.next };
+            self.next = Token { kind: Equal, span: Span { start: start + 1, end }, ..self.next };
+        } else if !self.expect(Greater) {
+            // An editor asks about types that are not finished.
+            inner.resize(wanted, inner[0].clone());
+            return Some(TypePart::Filled(name, inner));
+        }
+        self.notes.angles.push(self.current.span.start);
+        if inner.len() != wanted {
+            let span = Span { start: open.start, end: self.current.span.end };
+            let text = self.text(name.symbol);
+            let (message, help) = match name.symbol {
+                Symbol::MAP => (
+                    "the type of a map says what its keys are, and then its values".into(),
+                    "write `map<string, number>`, or `{ x: number }` for keys that are known",
+                ),
+                _ => (format!("everything in a `{text}` has one type"), "use `|` for several"),
+            };
+            self.report(span, message).help = Some(help.into());
+            inner.resize(wanted, inner[0].clone());
+        }
+        Some(TypePart::Filled(name, inner))
+    }
+
+    /// Reads `{ x: number, y: number }`.
+    fn type_of_fields(&mut self) -> Option<TypePart> {
+        use TokenKind::{Colon, Comma, Name, Question, RightBrace, String};
+        let open = self.current.span;
+        let mut fields: Vec<(crate::tree::Name, Type)> = Vec::new();
+        self.advance();
+        while !self.at(RightBrace) {
+            let name = match self.current.kind {
+                String => crate::tree::Name { symbol: self.current.text, span: self.current.span },
+                kind if kind == Name || kind.is_keyword() => self.name(),
+                _ => {
+                    self.expected("the name of a key", self.current);
+                    return None;
+                }
+            };
+            if fields.iter().any(|known| known.0.symbol == name.symbol) {
+                let text = self.text(name.symbol);
+                self.report(name.span, format!("`{text}` is in this type twice"));
+            }
+            self.advance();
+            if self.at(Question) && self.next_is(Colon) {
+                self.question_before_type(name)?;
+            }
+            if !self.at(Colon) {
+                self.expected("`:` and the type of the key", self.current);
+                return None;
+            }
+            self.advance();
+            fields.push((name, self.type_here()?));
+            self.advance();
+            if self.at(Comma) {
+                self.advance();
+            } else if !self.at(RightBrace) {
+                self.expected("`,` or `}`", self.current);
+                break;
+            }
+        }
+        let span = Span { start: open.start, end: self.current.span.end };
+        if fields.is_empty() {
+            self.report(span, "this type says nothing about its map").help =
+                Some("write `map` for any of them".into());
+        }
+        Some(TypePart::Fields(fields, span))
     }
 
     /// Reports `name?: Type`, starting on the `?`.
@@ -135,10 +292,11 @@ impl Parser<'_> {
     /// Reports the current token for being no type.
     fn not_a_type(&mut self) {
         let help = match self.current.kind {
-            TokenKind::LeftBrace => Some("a map is a `map`, and a class can say what is in it"),
-            TokenKind::LeftBracket => Some("a list is a `list`"),
+            TokenKind::LeftBracket => Some("a list is a `list`, or `list<number>`"),
             TokenKind::LeftParen => Some("a function is a `function`"),
-            TokenKind::String => Some("an `enum` can say which texts are allowed"),
+            TokenKind::TemplateText | TokenKind::TemplateEnd => {
+                Some("a type can name a string in quotes, `\"easy\"`")
+            }
             TokenKind::Class => Some("leave the type out: a class can't be told from others here"),
             _ => None,
         };
@@ -168,20 +326,58 @@ impl Parser<'_> {
         Some(gives)
     }
 
-    /// Reports a type after a variable that `let` or `const` makes.
+    /// Reads `: Type` after a variable, if it is there.
     #[inline(never)]
-    pub(super) fn check_no_type(&mut self) {
-        if !self.next_is(TokenKind::Colon) || self.older {
+    pub(super) fn type_of_variable(&mut self) -> Option<Type> {
+        if self.next_is(TokenKind::Question) && !self.older {
+            let name = self.name();
+            self.advance();
+            return self.question_before_type(name).and(None);
+        }
+        self.result_type()
+    }
+
+    /// Reports a variable without a value that can't be null.
+    pub(super) fn check_first_value(&mut self, name: Name, wanted: &Type) {
+        if wanted.takes_null() {
             return;
         }
-        self.advance();
-        let colon = self.current.span;
-        self.advance();
-        if let Some(wanted) = self.type_here() {
-            let span = Span { start: colon.start, end: wanted.span.end };
-            self.report(span, "a variable has no type of its own").help =
-                Some("leave it out: parameters, fields and what a function gives back can".into());
+        let text = self.text(name.symbol);
+        let written = wanted.span.of(self.scanner.text()).to_string();
+        let message = format!("`{text}` has no value to begin with, and can't be null");
+        self.report(name.span, message).help =
+            Some(format!("give it one, or let it be null: `{text}: {written}?`"));
+    }
+
+    /// Reads `type Name = …`, starting on the word.
+    #[inline(never)]
+    pub(super) fn named_type(&mut self) -> Option<ExprKind> {
+        let name = self.new_name()?;
+        if self.next_is(TokenKind::Less) {
+            self.report(self.next.span, "a type of the program can't have parts of its own").help =
+                Some("write what is in it: `type Scores = list<number>;`".into());
+            while !matches!(self.next.kind, TokenKind::Semicolon | TokenKind::EndOfFile)
+                && !self.next_starts_a_line()
+            {
+                self.advance();
+            }
+            return None;
         }
+        if !self.expect(TokenKind::Equal) {
+            return None;
+        }
+        if Kinds::named(name.symbol).is_some() {
+            let text = self.text(name.symbol);
+            self.report(name.span, format!("`{text}` always means the type that Ghost has")).help =
+                Some("choose another name".into());
+        }
+        self.advance();
+        let wanted = self.type_here()?;
+        if wanted.only_name().is_some_and(|other| other.symbol == name.symbol) {
+            let text = self.text(name.symbol);
+            self.report(wanted.span, format!("`{text}` says nothing but its own name"));
+        }
+        Some(ExprKind::Type(Box::new(TypeDeclaration { name, wanted })))
     }
 
     /// Reports the fields that can't be null and yet would be, because nothing is sure to

@@ -4,7 +4,7 @@ use super::{Building, Compiler, Job};
 use crate::bytecode::{ClassPlan, MemberPlan, Op, Planned, Reg};
 use crate::names::Symbol;
 use crate::source::Span;
-use crate::tree::{ExprId, ExprKind, Function, Member, MemberKind, Name, Sort};
+use crate::tree::{ExprId, ExprKind, Function, Member, MemberKind, Name, Sort, Type};
 use crate::value::Value;
 
 /// The functions a body declares, in order, those without a body among them.
@@ -45,6 +45,8 @@ pub(crate) struct Declaration<'a> {
     pub parent: Option<Name>,
     pub interfaces: &'a [Name],
     pub members: &'a [Member],
+    /// What a name for a type stands for.
+    pub wanted: Option<&'a Type>,
 }
 
 impl<'a> Declaration<'a> {
@@ -56,6 +58,7 @@ impl<'a> Declaration<'a> {
                 parent: class.parent,
                 interfaces: &class.interfaces,
                 members: &class.members,
+                wanted: None,
             },
             ExprKind::Trait(found) => Declaration {
                 sort: Sort::Trait,
@@ -63,6 +66,7 @@ impl<'a> Declaration<'a> {
                 parent: None,
                 interfaces: &found.interfaces,
                 members: &found.members,
+                wanted: None,
             },
             ExprKind::Interface(found) => Declaration {
                 sort: Sort::Interface,
@@ -70,6 +74,7 @@ impl<'a> Declaration<'a> {
                 parent: None,
                 interfaces: &found.interfaces,
                 members: &found.members,
+                wanted: None,
             },
             ExprKind::Enum(found) => Declaration {
                 sort: Sort::Enum,
@@ -77,6 +82,15 @@ impl<'a> Declaration<'a> {
                 parent: None,
                 interfaces: &found.interfaces,
                 members: &found.members,
+                wanted: None,
+            },
+            ExprKind::Type(found) => Declaration {
+                sort: Sort::Type,
+                name: found.name,
+                parent: None,
+                interfaces: &[],
+                members: &[],
+                wanted: Some(&found.wanted),
             },
             _ => return None,
         })
@@ -92,7 +106,7 @@ impl Compiler<'_> {
     /// Compiles a class, a trait, an interface or an enum, with its name as a variable of
     /// this block.
     pub(super) fn class(&mut self, declared: &Declaration<'_>, whole: Span, span: Span) -> Reg {
-        let Declaration { sort, name, parent, interfaces, members } = *declared;
+        let Declaration { sort, name, parent, interfaces, members, wanted } = *declared;
         let used: Vec<Name> = traits(members).copied().collect();
         let first = self.reserve(2 + used.len() + interfaces.len());
         if let Some(parent) = parent {
@@ -141,7 +155,10 @@ impl Compiler<'_> {
             let Member { private, is_static, readonly, .. } = *member;
             compiled.push(MemberPlan { name, what, private, is_static, readonly, wanted: None });
         }
-        let types = self.field_types(members, &mut compiled);
+        let types = match wanted {
+            Some(wanted) => Some(self.named_type(wanted)),
+            None => self.field_types(members, &mut compiled),
+        };
         let initializer = self.initializer(members, false);
         let statics = self.initializer(members, true);
         let plan = ClassPlan {
@@ -168,6 +185,14 @@ impl Compiler<'_> {
         first
     }
 
+    /// Puts what a name for a type stands for in a function like the one that has the types
+    /// of fields, as the first of them.
+    fn named_type(&mut self, wanted: &Type) -> u32 {
+        self.functions.push(Building::new());
+        self.type_plan(wanted);
+        self.finish_inner_function()
+    }
+
     /// Gathers the types of the fields in a function that is never called, so that their
     /// names are found as those are that a method names.
     fn field_types(&mut self, members: &[Member], compiled: &mut [MemberPlan]) -> Option<u32> {
@@ -181,7 +206,10 @@ impl Compiler<'_> {
             let plan = self.type_plan(wanted);
             made.wanted = Some(plan);
             if let MemberKind::Field { name, value: Some(value) } = member.kind {
-                self.check_known(value, plan, name, "it begins as");
+                // What only shows once the program runs is looked at when it is put there.
+                if self.check_known(value, plan, name, "it begins as").is_none() {
+                    made.what = Planned::Field(None);
+                }
             }
         }
         Some(self.finish_inner_function())

@@ -104,6 +104,56 @@ fn what_was_changed_begins_again_and_the_rest_goes_on() {
 }
 
 #[test]
+fn a_type_can_say_something_else() {
+    let mut program = main_file(
+        "type Level = \"easy\" | \"hard\";
+         let level: Level = \"easy\";
+         function set(to) { level = to; }
+         function of(one: Level) { return one; }
+         function is_one(one) { return one is Level; }",
+    );
+    program.is("[is_one(\"none\"), is_one(\"hard\")]", "[false, true]");
+    program.is("set(\"hard\"); level", "hard");
+    program.change(
+        "main.gs",
+        "type Level = \"easy\" | \"none\";
+         let level: Level = \"easy\";
+         function set(to) { level = to; }
+         function of(one: Level) { return one; }
+         function is_one(one) { return one is Level; }",
+    );
+    program.is("[is_one(\"none\"), is_one(\"hard\"), of(\"none\")]", "[true, false, \"none\"]");
+    program.is("set(\"none\"); level", "none");
+    let failed = program.ghost.evaluate("prompt", "set(\"hard\")").unwrap_err();
+    assert_eq!(failed[0].message, "`level` has to be a `Level`, got \"hard\"");
+    // It can become a class, and be one again.
+    let class = "class Level {} function of(one: Level) { return \"fine\"; }";
+    program.change("main.gs", class);
+    program.is("of(new Level())", "fine");
+    program.change("main.gs", "type Level = 1; function of(one: Level) { return one; }");
+    program.is("of(1)", "1");
+}
+
+#[test]
+fn a_variable_can_get_another_type() {
+    let mut program = main_file(
+        "let score: number = 0; let name = null;
+         function set(to) { score = to; name = to; }",
+    );
+    program.is("set(3); score", "3");
+    program.change(
+        "main.gs",
+        "let score: number | string = 0; let name: string = \"Ada\";
+         function set(to) { score = to; name = to; }",
+    );
+    program.is("set(\"Grace\"); [score, name]", "[\"Grace\", \"Grace\"]");
+    let failed = program.ghost.evaluate("prompt", "set(5)").unwrap_err();
+    assert_eq!(failed[0].message, "`name` has to be a string, got a number");
+    program.change("main.gs", "let score = 0; let name = \"\"; function set(to) { name = to; }");
+    program.is("set([]); name", "[]");
+}
+
+#[test]
 fn a_constant_follows_the_ones_it_is_made_of() {
     let mut program = main_file(
         "const TILE = 16; const ACROSS = 20; const WIDTH = TILE * ACROSS; const ROOM = [WIDTH, 5];

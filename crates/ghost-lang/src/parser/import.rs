@@ -239,6 +239,7 @@ impl Parser<'_> {
                 ExprKind::Trait(declared) => Some(declared.name),
                 ExprKind::Interface(declared) => Some(declared.name),
                 ExprKind::Enum(declared) => Some(declared.name),
+                ExprKind::Type(declared) => Some(declared.name),
                 ExprKind::Function(function) => function.name,
                 _ => None,
             },

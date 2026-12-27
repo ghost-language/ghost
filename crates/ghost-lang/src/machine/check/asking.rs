@@ -256,7 +256,8 @@ impl<'a> Asked<'_, 'a> {
         let file = self.file();
         let is_here = |span: Span| contains(span, self.span);
         let is_type = |wanted: &Option<Type>| {
-            wanted.iter().flat_map(|it| &it.names).find(|name| is_here(name.span)).copied()
+            let names = wanted.iter().flat_map(Type::every_name);
+            names.into_iter().find(|name| is_here(name.span))
         };
         let mut plain = None;
         for expression in &file.tree.expressions {
@@ -317,6 +318,11 @@ impl<'a> Asked<'_, 'a> {
                 }
             }
         }
+        for wanted in file.tree.types_of_variables() {
+            if let Some(name) = wanted.every_name().into_iter().find(|name| is_here(name.span)) {
+                return Some(Spot::Type(name));
+            }
+        }
         for (function, _) in file.tree.functions() {
             let mut wanted = function.parameters.iter().map(|it| &it.wanted);
             if let Some(name) = wanted.find_map(is_type).or_else(|| is_type(&function.gives)) {
@@ -368,7 +374,8 @@ impl<'a> Asked<'_, 'a> {
             Some(Spot::Type(_)) => {
                 let mut names = self.names_here();
                 names.retain(|it| {
-                    matches!(it.sort, Sort::Class | Sort::Trait | Sort::Interface | Sort::Enum)
+                    use Sort::{Class, Enum, Interface, Trait, Type};
+                    matches!(it.sort, Class | Trait | Interface | Enum | Type)
                 });
                 names.extend(TYPES.iter().map(|name| kind(name)));
                 names
@@ -450,7 +457,7 @@ impl<'a> Asked<'_, 'a> {
         let is_known = |binding: &&Binding| {
             let name = binding.name.span;
             // A variable begins with its declaration.
-            let is_later = matches!(binding.from, From::Value(_)) && name.start > self.span.start;
+            let is_later = matches!(binding.from, From::Value(..)) && name.start > self.span.start;
             contains(binding.scope, self.span)
                 && !contains(name, self.span)
                 && !(is_later && around(name) == own)
@@ -637,6 +644,23 @@ impl<'a> Asked<'_, 'a> {
                     methods.map(|name| method_of_value(name, "map", self.arity(None, name))),
                 );
                 return members;
+            }
+            Known::Shaped(fields, file) => {
+                let field = |(name, wanted): &(Name, Type)| {
+                    let holds = self.shown(file, wanted.span);
+                    let text = self.text(name.symbol);
+                    Meaning {
+                        written: format!("{text}: {holds}"),
+                        holds,
+                        about: self.above(file, name.span),
+                        at: self.at(file, name.span),
+                        ..plain(text, Sort::Field, "")
+                    }
+                };
+                let methods = self.machine.methods.map.names();
+                let methods =
+                    methods.map(|name| method_of_value(name, "map", self.arity(None, name)));
+                return fields.iter().map(field).chain(methods).collect();
             }
             Known::Function(..) | Known::Native(_) | Known::Host(_) => Vec::new(),
         };
@@ -922,7 +946,7 @@ impl<'a> Asked<'_, 'a> {
             ..Meaning::default()
         };
         match binding.from {
-            From::Value(value) => {
+            From::Value(value, wanted) => {
                 let is_constant = declared.constants.contains(&start);
                 let word = if is_constant { "const" } else { "let" };
                 let (mut written, mut holds) = (format!("{word} {}", meaning.name), String::new());
@@ -933,8 +957,16 @@ impl<'a> Asked<'_, 'a> {
                         let holds = self.gives(file, function);
                         return Meaning { sort: Sort::Function, written, holds, ..meaning };
                     }
+                    if let Some(wanted) = wanted {
+                        written += &format!(": {}", self.shown(file, wanted.span));
+                    }
                     written += &format!(" = {}", self.shown(file, declared.tree[value].whole));
                     holds = self.holds(file, value);
+                } else if let Some(wanted) = wanted {
+                    written += &format!(": {}", self.shown(file, wanted.span));
+                }
+                if let Some(wanted) = wanted {
+                    holds = self.shown(file, wanted.span);
                 }
                 if holds.is_empty()
                     && let Some(known) =
@@ -1028,6 +1060,7 @@ impl<'a> Asked<'_, 'a> {
             Value::Trait(body) => {
                 let sort = match body.sort {
                     Kind::Interface => Sort::Interface,
+                    Kind::Type => Sort::Type,
                     _ => Sort::Trait,
                 };
                 plain(text, sort, "")
@@ -1069,7 +1102,11 @@ impl<'a> Asked<'_, 'a> {
         });
         let (kind, whole) = found.unwrap_or((Kind::Class, name.span));
         let text = whole.of(self.machine.sources.text(declared.source));
-        let heading = text.split('{').next().unwrap_or(text);
+        let heading = match kind {
+            // What it stands for is all there is to it.
+            Kind::Type => text,
+            _ => text.split('{').next().unwrap_or(text),
+        };
         Meaning {
             name: self.text(name.symbol),
             sort: match kind {
@@ -1077,6 +1114,7 @@ impl<'a> Asked<'_, 'a> {
                 Kind::Trait => Sort::Trait,
                 Kind::Interface => Sort::Interface,
                 Kind::Enum => Sort::Enum,
+                Kind::Type => Sort::Type,
             },
             written: one_line(heading, MOST_SHOWN * 2),
             about: self.above(file, name.span),
@@ -1190,7 +1228,7 @@ impl<'a> Asked<'_, 'a> {
             Known::This(inside) if !inside.is_static => inside.class.body.name.to_string(),
             Known::Object(class) => class.name.into(),
             Known::Like(value) => value.type_name().into(),
-            Known::Written(..) => "map".into(),
+            Known::Written(..) | Known::Shaped(..) => "map".into(),
             Known::Module(_) => "module".into(),
             Known::Function(..) | Known::Native(_) => "function".into(),
             Known::Class(_) | Known::This(_) | Known::Host(_) => "class".into(),

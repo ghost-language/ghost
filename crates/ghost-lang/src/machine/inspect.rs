@@ -199,6 +199,7 @@ impl Machine {
             (None, Name::Known(name)) => {
                 let (_, globals) = self.part(file).expect("the variable was found in it");
                 let place = globals.find(name).expect("it has a value");
+                self.check_variable(globals, place, value)?;
                 globals.set(&mut self.heap, place, value);
             }
             (Some(Value::List(list)), Name::Index(at)) => {

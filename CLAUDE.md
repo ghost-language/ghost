@@ -179,10 +179,14 @@ standard error is written by `Machine::complain`.
 
 A type is a `Type` in the tree and a `TypePlan` in the chunk of the function it is in: a set
 of `Kinds` and the classes it names. `Op::Expect` and `Op::ExpectType` check it, and
-`Op::ReturnKind` and `Op::ReturnType` do so while they return. `machine/types.rs` has the
+`Op::ReturnKind` and `Op::ReturnType` do so while they return. A variable is checked by `Op::ExpectHere` before
+it is assigned, unless `is_sure` in `compiler/types.rs` says that it fits. What a type says about the inside of a value,
+or which value it is, is a `Shape` of its plan, and `Look` goes through values with them. `type` makes a `Body` with
+`Sort::Type`, whose plan is the first in a function that is never called. `machine/types.rs` has the
 checks and their reports, `machine/check/types.rs` what `ghost check` makes of types, and
 `library/reflect.rs` is `ghost:reflect`. What a type costs is counted, so measure after
-changing these. `conformance/cases/types.cases`, `reflect.cases` and `docs/types.md` go with
+changing these. `conformance/cases/types.cases`, `typed-variables.cases`, `named-types.cases`,
+`types-with-parts.cases`, `reflect.cases` and `docs/types.md` go with
 them.
 
 `machine/wait.rs` has all that waits: `Promise`, `Paused` (the registers of an `async` function

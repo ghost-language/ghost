@@ -1,0 +1,456 @@
+=== a-type-has-a-name
+type Id = number | string;
+type Level = "easy" | "hard";
+function find(id: Id, level: Level = "easy"): Id { return `${id} ${level}`; }
+console.log(find(1), find("a", "hard"));
+find(null);
+--- out
+1 easy a hard
+--- err
+type error: `find()` expects `id` to be an `Id`, got null
+ --> main.gs:5:1
+  |
+5 | find(null);
+  | ^^^^
+  |
+  = `id` is declared at main.gs:3:19
+  = help: if it can be null, write `Id?` as its type
+
+=== a-type-of-exact-values
+type Level = "easy" | "hard";
+let level: Level = "easy";
+const other = "medium";
+level = other;
+--- err
+type error: `level` has to be a `Level`, got "medium"
+ --> main.gs:4:9
+  |
+4 | level = other;
+  |         ^^^^^
+  |
+  = `level` is declared at main.gs:2:12
+  = help: `Level` is `"easy" | "hard"`
+
+=== is-asks-for-a-type
+type Id = number | string;
+type Pair = list<Id>;
+console.log(1 is Id, null is Id, [1, "a"] is Pair, [null] is Pair, "x" is Pair);
+switch ([1]) { case is Id { console.log("id"); } case is Pair { console.log("pair"); } }
+--- out
+true false true false false
+pair
+
+=== type-is-still-a-function-and-a-name
+type Id = number;
+console.log(type(1), type(Id), Id);
+function f() {
+    let type = 3;
+    type = 4;
+    return type;
+}
+console.log(f(), { type: 1 }.type);
+--- out
+number type type Id
+4 1
+
+=== a-type-can-take-null
+type Name = string?;
+let name: Name = null;
+name = "a";
+let other: Name;
+--- err
+syntax error: `other` has no value to begin with, and can't be null
+ --> main.gs:4:5
+  |
+4 | let other: Name;
+  |     ^^^^^
+  |
+  = help: give it one, or let it be null: `other: Name?`
+
+=== a-type-made-of-others
+type Id = number | string;
+type Key = Id | boolean;
+type Keys = list<Key>?;
+let keys: Keys = [1, "a", true];
+keys = null;
+const wrong = [[]];
+keys = wrong;
+--- err
+type error: `keys` has to be a `Keys`, but `keys[0]` is a list, not a `Key`
+ --> main.gs:7:8
+  |
+7 | keys = wrong;
+  |        ^^^^^
+  |
+  = `keys` is declared at main.gs:4:11
+  = help: `Key` is `Id | boolean`
+
+=== a-type-inside-itself
+type Tree = { value: number, children: list<Tree> };
+const leaf = { value: 1, children: [] };
+let tree: Tree = { value: 2, children: [leaf, { value: 3, children: [leaf] }] };
+console.log(tree is Tree);
+const wrong = { value: 1, children: [leaf, { value: "x", children: [] }] };
+tree = wrong;
+--- out
+true
+--- err
+type error: `tree` has to be a `Tree`, but `tree.children[1].value` is a string, not a number
+ --> main.gs:6:8
+  |
+6 | tree = wrong;
+  |        ^^^^^
+  |
+  = `tree` is declared at main.gs:3:11
+
+=== a-value-inside-itself
+type Node = { next: Node? };
+const node = { next: null };
+node.next = node;
+console.log(node is Node);
+type Nested = list<Nested> | number;
+const list = [1]; list.push(list);
+console.log(list is Nested);
+list.push("x");
+console.log(list is Nested);
+--- out
+true
+true
+false
+
+=== types-that-only-name-each-other
+type A = B;
+type B = A;
+console.log(1 is A);
+let a: A = 1;
+--- out
+false
+--- err
+type error: `a` has to be an `A`, got a number
+ --> main.gs:4:12
+  |
+4 | let a: A = 1;
+  |            ^
+  |
+  = `a` is declared at main.gs:4:8
+  = help: `A` is `B`
+
+=== a-type-that-names-itself
+type A = A;
+--- err
+syntax error: `A` says nothing but its own name
+ --> main.gs:1:10
+  |
+1 | type A = A;
+  |          ^
+
+=== a-type-that-is-declared-later
+function f(a: Later) { return a; }
+type Later = number;
+console.log(f(1));
+let one: Never = 1;
+type Never = string;
+--- out
+1
+--- err
+name error: `Never` is used before it is declared
+ --> main.gs:4:10
+  |
+4 | let one: Never = 1;
+  |          ^^^^^
+  |
+  = help: a type has to be there by the time a value is checked for it
+
+=== a-type-in-a-block
+function f(value) {
+    type Local = 1 | 2;
+    let x: Local = 1;
+    const set = () => { x = value; };
+    set();
+    return x;
+}
+console.log(f(2));
+f(3);
+--- out
+2
+--- err
+type error: `x` has to be a `Local`, got 3
+ --> main.gs:4:29
+  |
+4 |     const set = () => { x = value; };
+  |                             ^^^^^
+  |
+  = `x` is declared at main.gs:3:12
+  = in set(), called at main.gs:5:5
+  = in f(), called at main.gs:9:1
+  = help: `Local` is `1 | 2`
+
+=== a-type-from-another-file
+import { Point, move } from "./shapes";
+let point: Point = { x: 1, y: 2 };
+point = move(point);
+console.log(point, point is Point);
+const wrong = { x: 1 };
+move(wrong);
++++ shapes.gs
+type Number = number;
+export type Point = { x: Number, y: Number };
+export function move(point: Point): Point { return { x: point.x + 1, y: point.y }; }
+--- out
+{x: 2, y: 2} true
+--- err
+type error: `move()` expects `point` to be a `Point`, but `point` has no `y`
+ --> main.gs:6:1
+  |
+6 | move(wrong);
+  | ^^^^
+  |
+  = `wrong` is the map {x: 1}
+  = `point` is declared at shapes.gs:3:29
+
+=== a-type-of-classes
+class Circle { r = 1; }
+class Square { side = 1; }
+type Shape = Circle | Square;
+function area(shape: Shape) { return shape is Circle ? "round" : "flat"; }
+console.log(area(new Circle()), area(new Square()));
+class Line {}
+area(new Line());
+--- out
+round flat
+--- err
+type error: `area()` expects `shape` to be a `Shape`, got an instance of `Line`
+ --> main.gs:7:1
+  |
+7 | area(new Line());
+  | ^^^^
+  |
+  = `shape` is declared at main.gs:4:22
+  = help: `Shape` is `Circle | Square`
+
+=== a-field-of-a-type
+type Level = "easy" | "hard";
+class Game { level: Level = "easy"; static best: Level? = null; }
+const game = new Game();
+game.level = "hard"; Game.best = "hard";
+console.log(game.level, Game.best);
+game.level = "none";
+--- out
+hard hard
+--- err
+type error: `level` has to be a `Level`, got "none"
+ --> main.gs:6:5
+  |
+6 | game.level = "none";
+  |     ^
+  |
+  = `level` is declared at main.gs:2:21
+  = help: `Level` is `"easy" | "hard"`
+
+=== a-first-value-of-a-field
+type Level = "easy" | "hard";
+class Game { level: Level = "none"; }
+new Game();
+--- err
+type error: `level` has to be a `Level`, got "none"
+ --> main.gs:2:14
+  |
+2 | class Game { level: Level = "none"; }
+  |              ^^^^^
+  |
+  = `level` is declared at main.gs:2:21
+  = help: `Level` is `"easy" | "hard"`
+
+=== a-type-is-no-class
+type Id = number;
+class A extends Id {}
+--- err
+type error: can't extend `Id`, which is a type, not a class
+ --> main.gs:2:17
+  |
+2 | class A extends Id {}
+  |                 ^^
+
+=== a-type-is-no-trait
+type Id = number;
+class A { use Id; }
+--- err
+type error: can't use `Id`, which is a type, not a trait
+ --> main.gs:2:15
+  |
+2 | class A { use Id; }
+  |               ^^
+
+=== a-type-is-no-interface
+type Id = number;
+class A implements Id {}
+--- err
+type error: can't implement `Id`, which is a type, not an interface
+ --> main.gs:2:20
+  |
+2 | class A implements Id {}
+  |                    ^^
+
+=== a-type-can-not-be-made
+type Id = number;
+new Id();
+--- err
+type error: can't make an instance of a type, which is not a class
+ --> main.gs:2:1
+  |
+2 | new Id();
+  | ^^^
+  |
+  = help: `new` needs a class, as in `new Point(1, 2)`
+
+=== a-type-has-no-members
+type Id = number;
+Id.parse("1");
+--- err
+property error: a type has no method `parse`
+ --> main.gs:2:4
+  |
+2 | Id.parse("1");
+  |    ^^^^^
+
+=== a-type-needs-a-value
+type Id;
+--- err
+syntax error: expected `=`, found `;`
+ --> main.gs:1:8
+  |
+1 | type Id;
+  |        ^
+
+=== a-type-ends-with-a-semicolon
+type Id = number
+console.log(1);
+--- err
+syntax error: this statement has to end with `;`
+ --> main.gs:1:17
+  |
+1 | type Id = number
+  |                 ^
+
+=== a-type-takes-no-parts
+type Box<T> = list<T>;
+--- err
+syntax error: a type of the program can't have parts of its own
+ --> main.gs:1:9
+  |
+1 | type Box<T> = list<T>;
+  |         ^
+  |
+  = help: write what is in it: `type Scores = list<number>;`
+
+=== a-type-can-not-have-the-name-of-one
+type number = string;
+--- err
+syntax error: `number` always means the type that Ghost has
+ --> main.gs:1:6
+  |
+1 | type number = string;
+  |      ^^^^^^
+  |
+  = help: choose another name
+
+=== a-type-that-names-a-value
+const size = 3;
+type Id = size | string;
+console.log("a" is Id);
+let id: Id = 3;
+--- out
+true
+--- err
+type error: `size` is a number, so it can't be a type
+ --> main.gs:2:11
+  |
+2 | type Id = size | string;
+  |           ^^^^
+  |
+  = help: a type is a class, a trait, an interface, an enum or a `type`
+
+=== a-type-that-names-nothing
+type Id = Nope | string;
+--- err
+name error: there is no type called `Nope`
+ --> main.gs:1:11
+  |
+1 | type Id = Nope | string;
+  |           ^^^^
+
+=== the-name-is-taken
+type Id = number;
+let Id = 3;
+--- err
+name error: `Id` is already declared in this block
+ --> main.gs:2:5
+  |
+2 | let Id = 3;
+  |     ^^
+  |
+  = help: leave out `let` to change it, or choose another name
+
+=== a-type-can-be-a-key
+type A = number; type B = number;
+const names = { [A]: "a", [B]: "b" };
+console.log(names[A], names[B], A == B, A == A);
+--- out
+a b false true
+
+=== methods-may-take-a-type
+type Id = number | string;
+interface Finder { find(id: Id): Id; }
+class Own implements Finder { find(id: Id): number { return 1; } }
+console.log(new Own().find("a"));
+--- out
+1
+
+=== the-largest-type
+type Json = null | boolean | number | string | list<Json> | map<string, Json>;
+--- err
+syntax error: a type that can be null is written with a `?`
+ --> main.gs:1:13
+  |
+1 | type Json = null | boolean | number | string | list<Json> | map<string, Json>;
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = help: write `boolean | number | string | list<Json> | map<string, Json>?`
+
+=== any-value-of-json
+import "ghost:json";
+type Json = boolean | number | string | list<Json> | map<string, Json>?;
+console.log(json.decode("{\"a\": [1, null, {\"b\": true}]}") is Json, { a: [console] } is Json);
+--- out
+true false
+
+=== a-first-value-of-a-static-field
+type Level = "easy" | "hard";
+class Game { static level: Level = "none"; }
+--- err
+type error: `level` has to be a `Level`, got "none"
+ --> main.gs:2:21
+  |
+2 | class Game { static level: Level = "none"; }
+  |                     ^^^^^
+  |
+  = `level` is declared at main.gs:2:28
+  = help: `Level` is `"easy" | "hard"`
+
+=== a-first-value-that-is-a-list
+type Level = "easy" | "hard";
+class Game { levels: list<Level> = ["easy"]; }
+console.log(new Game().levels);
+class Other { levels: list<Level> = ["easy", "none"]; }
+new Other();
+--- out
+["easy"]
+--- err
+type error: `levels` has to be a `list<Level>`, but `levels[1]` is "none", not a `Level`
+ --> main.gs:4:15
+  |
+4 | class Other { levels: list<Level> = ["easy", "none"]; }
+  |               ^^^^^^
+  |
+  = `levels` is declared at main.gs:4:23
+  = help: `Level` is `"easy" | "hard"`

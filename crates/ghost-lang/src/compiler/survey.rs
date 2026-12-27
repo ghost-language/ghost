@@ -8,13 +8,14 @@
 
 use super::Stars;
 use super::class::Declaration;
+use crate::bytecode::WrittenType;
 use crate::names::Symbol;
 use crate::source::Span;
 use crate::tree::{
     Block, ExprId, ExprKind, Function, Member, Name, Place, Stmt, Target, Tree, Type,
 };
-use crate::value::Kinds;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 /// Whether a variable has a value when its block begins.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,6 +38,8 @@ pub(super) struct Declared {
     pub shared: bool,
     /// Made with `const`.
     pub constant: bool,
+    /// What it has to be, if that is written.
+    pub wanted: Option<Rc<WrittenType>>,
     /// Made with `let` or `const`, so that nothing else can be.
     once: bool,
 }
@@ -63,6 +66,9 @@ pub(super) struct Survey {
     pub twice: Vec<(Symbol, Span)>,
     /// For each expression, whether working it out may assign to a variable.
     assigns: Vec<bool>,
+    /// The names of what has members, and of everything else that a type could name.
+    classes: HashSet<Symbol>,
+    others: HashSet<Symbol>,
 }
 
 impl Survey {
@@ -76,6 +82,8 @@ impl Survey {
                 runs_text: false,
                 twice: Vec::new(),
                 assigns: vec![false; tree.expressions.len()],
+                classes: HashSet::new(),
+                others: HashSet::new(),
             },
             looks_around: Vec::new(),
             declared: HashMap::new(),
@@ -91,6 +99,11 @@ impl Survey {
 
     pub fn assigns(&self, id: ExprId) -> bool {
         self.assigns[id.0 as usize]
+    }
+
+    /// Whether a name can only be that of a class, a trait, an interface or an enum.
+    pub fn is_class(&self, name: Symbol) -> bool {
+        self.classes.contains(&name) && !self.others.contains(&name)
     }
 }
 
@@ -134,7 +147,7 @@ impl Surveyor<'_> {
     }
 
     /// Declares what `let` or `const` makes.
-    fn make(&mut self, name: Name, constant: bool) {
+    fn make(&mut self, name: Name, constant: bool, wanted: Option<&Type>) {
         if self.declared.contains_key(&(self.scope, name.symbol)) {
             self.survey.twice.push((name.symbol, name.span));
         }
@@ -142,10 +155,23 @@ impl Surveyor<'_> {
         let index = self.declared[&(self.scope, name.symbol)];
         let made = &mut self.survey.scopes[self.scope].names[index];
         (made.constant, made.once) = (constant, true);
+        self.hold(name, wanted);
+    }
+
+    /// Notes what a variable has to be.
+    fn hold(&mut self, name: Name, wanted: Option<&Type>) {
+        let source = self.tree.source;
+        let wanted = wanted.map(|wanted| Rc::new(WrittenType { wanted: wanted.clone(), source }));
+        let index = self.declared[&(self.scope, name.symbol)];
+        self.survey.scopes[self.scope].names[index].wanted = wanted;
+        self.survey.others.insert(name.symbol);
     }
 
     /// Declares a function, a class, a trait or something imported.
-    fn define(&mut self, name: Symbol, span: Span) {
+    fn define(&mut self, name: Symbol, span: Span, is_class: bool) {
+        let sorts = &mut self.survey;
+        let sort = if is_class { &mut sorts.classes } else { &mut sorts.others };
+        sort.insert(name);
         let known = self.declared.get(&(self.scope, name));
         if known.is_some_and(|index| self.survey.scopes[self.scope].names[*index].once) {
             self.survey.twice.push((name, span));
@@ -162,6 +188,7 @@ impl Surveyor<'_> {
                 uncertain: false,
                 shared: false,
                 constant: false,
+                wanted: None,
                 once: false,
             });
             names.len() - 1
@@ -169,10 +196,12 @@ impl Surveyor<'_> {
         names[index].uncertain |= self.uncertain;
     }
 
-    fn declare_loop(&mut self, name: Name, constant: bool) {
+    fn declare_loop(&mut self, name: Name, constant: bool, wanted: Option<&Type>) {
         self.declare(name.symbol, Given::Always);
         let index = self.declared[&(self.scope, name.symbol)];
         self.survey.scopes[self.scope].names[index].constant = constant;
+        self.refer_type(wanted);
+        self.hold(name, wanted);
     }
 
     fn refer(&mut self, name: Symbol) {
@@ -236,11 +265,14 @@ impl Surveyor<'_> {
     fn statement(&mut self, statement: &Stmt) -> bool {
         match statement {
             Stmt::Expression(id) => self.expression(*id),
-            Stmt::Declare { target, value, constant } => {
+            Stmt::Declare { target, value, constant, wanted } => {
+                self.refer_type(wanted.as_ref());
                 if let Some(value) = value {
                     self.expression(*value);
                 }
-                target.names().into_iter().for_each(|name| self.make(name, *constant));
+                // That of a pattern is about the whole value.
+                let own = wanted.as_ref().filter(|_| matches!(target, Target::Place(_)));
+                target.names().into_iter().for_each(|name| self.make(name, *constant, own));
                 self.defaults(target);
                 true
             }
@@ -346,10 +378,8 @@ impl Surveyor<'_> {
     /// Notes that a function which begins here names a type. That is about what is around
     /// the function, whatever it declares itself.
     fn refer_type(&mut self, wanted: Option<&Type>) {
-        for name in wanted.iter().flat_map(|wanted| &wanted.names) {
-            if Kinds::named(name.symbol).is_none() {
-                self.types.push((name.symbol, self.scope));
-            }
+        for name in wanted.into_iter().flat_map(Type::classes) {
+            self.types.push((name.symbol, self.scope));
         }
     }
 
@@ -490,7 +520,7 @@ impl Surveyor<'_> {
                 }
                 let before = self.open(false);
                 if let Some((name, _)) = parts.start {
-                    self.declare_loop(name, parts.constant);
+                    self.declare_loop(name, parts.constant, parts.wanted.as_ref());
                 }
                 self.block(&parts.body);
                 self.uncertain = true;
@@ -506,11 +536,16 @@ impl Surveyor<'_> {
             ExprKind::ForIn(parts) => {
                 self.expression(parts.items);
                 let before = self.open(false);
-                for name in parts.key.iter().chain([&parts.value]) {
-                    self.declare_loop(*name, parts.constant);
+                let [key, value] = &parts.wanted;
+                if let Some(name) = parts.key {
+                    self.declare_loop(name, parts.constant, key.as_ref());
                 }
+                self.declare_loop(parts.value, parts.constant, value.as_ref());
                 if let Some(pattern) = &parts.pattern {
-                    pattern.names().into_iter().for_each(|name| self.make(name, parts.constant));
+                    pattern
+                        .names()
+                        .into_iter()
+                        .for_each(|name| self.make(name, parts.constant, None));
                     self.defaults(pattern);
                 }
                 self.block(&parts.body);
@@ -544,7 +579,7 @@ impl Surveyor<'_> {
             }
             ExprKind::Function(function) => {
                 if let Some(name) = function.name {
-                    self.define(name.symbol, name.span);
+                    self.define(name.symbol, name.span, false);
                 }
                 self.function(function, false);
                 function.name.is_some()
@@ -556,11 +591,14 @@ impl Surveyor<'_> {
             kind @ (ExprKind::Class(_)
             | ExprKind::Trait(_)
             | ExprKind::Interface(_)
-            | ExprKind::Enum(_)) => {
+            | ExprKind::Enum(_)
+            | ExprKind::Type(_)) => {
                 let declared = Declaration::of(kind).expect("it is one of them");
                 declared.uses().for_each(|name| self.refer(name.symbol));
+                self.refer_type(declared.wanted);
                 self.members(declared.members);
-                self.define(declared.name.symbol, declared.name.span);
+                let is_class = declared.wanted.is_none();
+                self.define(declared.name.symbol, declared.name.span, is_class);
                 true
             }
             ExprKind::Import(import) => {
@@ -568,7 +606,10 @@ impl Surveyor<'_> {
                 self.looks_around.extend(runs_text.map(|name| name.1.symbol));
                 let taken = import.names.iter().map(|(_, name)| (name.symbol, name.span));
                 let module = import.module_name().map(|name| (name, import.path_span));
-                module.into_iter().chain(taken).for_each(|(name, span)| self.define(name, span));
+                module
+                    .into_iter()
+                    .chain(taken)
+                    .for_each(|(name, span)| self.define(name, span, false));
                 if import.everything {
                     // A module may stop before it has given every name a value.
                     let before = std::mem::replace(&mut self.uncertain, true);

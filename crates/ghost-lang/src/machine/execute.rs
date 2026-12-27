@@ -5,15 +5,17 @@
 //! function of its own, which shares the variables there. A variable that is only
 //! in a register is lent to it: nothing else runs until the text has finished.
 
-use super::{Machine, cell};
-use crate::bytecode::{Location, Shared};
-use crate::compiler::Whole;
+use super::types::Place;
+use super::{Machine, Visible, cell};
+use crate::bytecode::{Location, Shared, TypePlan};
+use crate::compiler::{Outer, Whole};
 use crate::library::Args;
 use crate::names::Symbol;
 use crate::parser;
 use crate::value::{Function, Gc, Outcome, Value};
 use std::cell::Cell;
 use std::collections::HashSet;
+use std::rc::Rc;
 
 impl Machine {
     /// Runs some text for a function written in Rust, whose arguments are
@@ -28,7 +30,18 @@ impl Machine {
         self.files.belongs_with(source, function.chunk.source);
         let tree = parser::parse(&self.sources, source, &mut self.names)
             .map_err(|faults| Box::new(faults.into_iter().next().expect("there was a fault")))?;
-        let names: Vec<_> = variables.iter().map(|variable| (variable.0, variable.2)).collect();
+        let here = Place { function: &function, here: &self.stack[base..] };
+        let outer = |variable: &Visible| Outer {
+            name: variable.name,
+            constant: variable.constant,
+            wanted: variable.wanted.map(|plan| {
+                let plan = &function.chunk.types[plan as usize];
+                let source = plan.elsewhere.or(function.chunk.source);
+                let settled = plan.settled(&|wanted| here.stands_for(wanted));
+                Rc::new(TypePlan { elsewhere: source, ..settled })
+            }),
+        };
+        let names: Vec<_> = variables.iter().map(outer).collect();
         let whole = if inside { Whole::Inside(&names) } else { Whole::Text };
         // What the code around it can use, the text can.
         let around = function.chunk.outside.iter().copied();
@@ -41,7 +54,7 @@ impl Machine {
             let Shared::Register(index) = *shared else {
                 unreachable!("nothing is further out than what the text was given")
             };
-            cells.push(match variables[index as usize].1 {
+            cells.push(match variables[index as usize].location {
                 Location::Upvalue(index) => function.cells[index as usize],
                 Location::Cell(register) => cell(self.stack[base + register as usize]),
                 Location::Register(register) => {
@@ -70,15 +83,20 @@ impl Machine {
 
     /// The variables of functions and blocks that the call on top can use where
     /// it has got to, and whether it is inside one at all.
-    fn caller_variables(&self) -> (Vec<(Symbol, Location, bool)>, bool) {
+    fn caller_variables(&self) -> (Vec<Visible>, bool) {
         let chunk = &self.frames[self.frames.len() - 1].function.chunk;
         let (mut variables, inside) = self.visible_variables(self.reached());
-        variables.retain(|variable| variable.1 != Location::Outside);
+        variables.retain(|variable| variable.location != Location::Outside);
         if chunk.is_method {
-            variables.push((Symbol::THIS, Location::Register(0), false));
+            variables.push(Visible {
+                name: Symbol::THIS,
+                location: Location::Register(0),
+                constant: false,
+                wanted: None,
+            });
         }
         let mut seen = HashSet::new();
-        variables.retain(|variable| seen.insert(variable.0));
+        variables.retain(|variable| seen.insert(variable.name));
         (variables, inside)
     }
 
@@ -88,7 +106,7 @@ impl Machine {
         let (variables, _) = self.caller_variables();
         let globals: Gc<_> = self.frames[self.frames.len() - 1].function.globals;
         let set = (0..globals.len() as u32).filter(|place| globals.is_set(*place));
-        let names = variables.iter().map(|variable| variable.0);
+        let names = variables.iter().map(|variable| variable.name);
         let names = names.chain(set.map(|place| globals.name(place)));
         let mut seen = HashSet::from([Symbol::THIS]);
         let names: Vec<_> = names.filter(|name| seen.insert(*name)).collect();
