@@ -987,8 +987,8 @@ impl Parser<'_> {
         self.advance();
     }
 
-    /// Reports two members of one name that are not of the same kind. Two fields, or
-    /// two methods, are one replacing the other.
+    /// Reports two members of one name, unless they are a getter and its setter. Before 1.0
+    /// the second of two fields or two methods replaced the first.
     fn check_collision(&mut self, member: &Member, earlier: &[Member]) {
         let Some(name) = member.name() else { return };
         let sort = sort_of(&member.kind);
@@ -998,14 +998,21 @@ impl Parser<'_> {
         };
         let is_accessor = |sort| matches!(sort, "getter" | "setter");
         let is_given = matches!(member.kind, MemberKind::Given(_));
-        let clash =
-            earlier.iter().filter(is_same).map(|other| sort_of(&other.kind)).find(|other| {
-                is_given || *other != sort && !(is_accessor(other) && is_accessor(sort))
-            });
+        let goes_with = |other| {
+            if other == sort {
+                self.older && !is_given
+            } else {
+                is_accessor(other) && is_accessor(sort)
+            }
+        };
+        let mut sorts = earlier.iter().filter(is_same).map(|other| sort_of(&other.kind));
+        let clash = sorts.find(|other| !goes_with(other));
         let Some(other) = clash else { return };
         let text = self.text(name.symbol);
         let help = if is_given && other == sort {
             format!("leave one out: `{text}` in the constructor declares the field too")
+        } else if other == sort {
+            "leave one of them out; the second would replace the first".into()
         } else {
             clash_help(&text, sort, other)
         };

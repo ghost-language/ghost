@@ -796,6 +796,8 @@ known at run time there are maps.
   replace one and keep the other.
 - **A name is a field, a method or a getter and setter, not two of them,** in one
   body or together with what is inherited. Static members are apart from the rest.
+  One body declares it once: a second field or method of the name is a syntax error
+  (before 1.0 it replaced the first).
 - `public`, `private`, `static`, `readonly`, `get`, `set`, `abstract`, `interface`,
   `implements` and `is` are ordinary names wherever they could not mean this.
 - **`constructor(...)`** is a method with a name of its own. A class without one
