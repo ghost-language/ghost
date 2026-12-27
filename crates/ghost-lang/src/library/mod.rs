@@ -237,9 +237,12 @@ pub(crate) fn to_string(machine: &mut Machine, value: Value, args: Args) -> Outc
         let name = format!("{}.toString()", value.type_name());
         arguments::check_count(&name, Arity(0, 0), args.count)?;
     }
-    let mut text = String::new();
+    let mut text = std::mem::take(&mut machine.scratch);
+    text.clear();
     machine.write(args, &mut text, value)?;
-    machine.text(text)
+    let made = machine.copied(&text);
+    machine.keep_scratch(text);
+    made
 }
 
 /// The scheme of the library itself, as in `ghost:math`.

@@ -11,6 +11,7 @@ use crate::fault::{Fault, Kind};
 use crate::machine::Machine;
 use crate::ops::{self, MAX_TEXT, fault};
 use crate::value::{Arity, Gc, Instance, Key, List, Map, Outcome, Value};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt::Write;
 
@@ -56,9 +57,16 @@ struct Reader<'a> {
     machine: &'a mut Machine,
     /// The keys met so far. Records have the same ones over and over.
     keys: HashMap<Box<str>, Key>,
+    /// The last of them in the order they came, and which would be next if a record is like
+    /// the one before.
+    recent: Vec<Key>,
+    next: usize,
 }
 
-impl Reader<'_> {
+/// How many keys are remembered in order.
+const RECENT: usize = 32;
+
+impl<'a> Reader<'a> {
     fn document(&mut self) -> Read<Value> {
         let mut open = Vec::new();
         loop {
@@ -128,10 +136,10 @@ impl Reader<'_> {
     /// A value with nothing inside it.
     fn simple(&mut self) -> Read<Value> {
         match self.peek() {
-            Some(b'"') => {
-                let text = self.string()?;
-                Ok(self.machine.heap.string(text))
-            }
+            Some(b'"') => Ok(match self.string()? {
+                Cow::Borrowed(text) => self.machine.heap.string(text),
+                Cow::Owned(text) => self.machine.heap.string(text),
+            }),
             Some(b'-' | b'0'..=b'9') => self.number(),
             _ => {
                 let words = [
@@ -154,18 +162,19 @@ impl Reader<'_> {
             return Err(self.expected("a key in double quotes"));
         }
         let text = self.string()?;
-        let key = match self.keys.get(&*text) {
-            Some(key) => *key,
+        let key = match self.guess(&text) {
+            Some(key) => key,
             None => {
                 let machine = &mut *self.machine;
                 // A name that the program uses is the string it uses, which makes
                 // looking it up quicker.
                 let value = match machine.names.find(&text) {
                     Some(name) => machine.strings.get(name, &machine.names, &mut machine.heap),
-                    None => machine.heap.string(text.as_str()),
+                    None => machine.heap.string(&*text),
                 };
                 let key = Key::new(value).expect("a string is a key");
                 self.keys.insert(text.into(), key);
+                self.remember(key);
                 key
             }
         };
@@ -173,22 +182,59 @@ impl Reader<'_> {
         if self.eat(b':') { Ok(key) } else { Err(self.expected("`:`")) }
     }
 
-    fn string(&mut self) -> Read<String> {
+    /// A key that was there before. In most cases it is the one that came after the last one.
+    fn guess(&mut self, text: &str) -> Option<Key> {
+        for next in [self.next, 0] {
+            if let Some(key) = self.recent.get(next)
+                && matches!(key.value(), Value::String(known) if **known == *text)
+            {
+                self.next = next + 1;
+                return Some(*key);
+            }
+        }
+        let key = *self.keys.get(text)?;
+        let is_it = |known: &Key| match (known.value(), key.value()) {
+            (Value::String(known), Value::String(key)) => known == key,
+            _ => false,
+        };
+        let place = self.recent.iter().position(is_it);
+        match place {
+            Some(place) => self.next = place + 1,
+            None => self.remember(key),
+        }
+        Some(key)
+    }
+
+    fn remember(&mut self, key: Key) {
+        if self.recent.len() == RECENT {
+            self.recent.clear();
+        }
+        self.recent.push(key);
+        self.next = self.recent.len();
+    }
+
+    fn string(&mut self) -> Read<Cow<'a, str>> {
         self.at += 1;
         let mut text = String::new();
+        let whole = self.text;
         loop {
-            let rest = &self.text[self.at..];
+            let rest = &whole[self.at..];
             let stop = rest.bytes().position(|byte| matches!(byte, b'"' | b'\\' | ..b' '));
             let Some(stop) = stop else {
                 self.at = self.text.len();
                 return Err(self.expected("`\"`"));
             };
-            text.push_str(&rest[..stop]);
             self.at += stop;
+            let is_end = self.peek() == Some(b'"');
+            if is_end && text.is_empty() {
+                self.at += 1;
+                return Ok(Cow::Borrowed(&rest[..stop]));
+            }
+            text.push_str(&rest[..stop]);
             match self.peek() {
                 Some(b'"') => {
                     self.at += 1;
-                    return Ok(text);
+                    return Ok(Cow::Owned(text));
                 }
                 Some(b'\\') => text.push(self.escape()?),
                 _ => {
@@ -341,7 +387,8 @@ pub(crate) fn text(machine: &mut Machine, args: Args, value: Value) -> Outcome<S
 
 /// Any value that some text is as JSON. `name` is what reports say read it.
 pub(crate) fn read(machine: &mut Machine, name: &str, text: &str) -> Outcome {
-    let mut reader = Reader { text, at: 0, machine, keys: HashMap::new() };
+    let mut reader =
+        Reader { text, at: 0, machine, keys: HashMap::new(), recent: Vec::new(), next: 0 };
     reader.document().map_err(|wrong| {
         let (what, place) = (wrong.what, place_in(text, wrong.at));
         fault(Kind::Value, format!("`{name}` can't read this as JSON: {what}, {place}"))

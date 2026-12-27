@@ -87,11 +87,21 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
             return replace(machine, text, args);
         }
         let (from, to) = (machine.string(args, 0)?, machine.string(args, 1)?);
-        if to.len() > from.len() {
-            let added = text.matches(&**from).count().checked_mul(to.len() - from.len());
+        if from.is_empty() {
+            // It is between all characters.
+            let added = text.matches(&**from).count().checked_mul(to.len());
             check_length(added.and_then(|added| added.checked_add(text.len())))?;
+            return machine.text(text.replace(&**from, &to));
         }
-        machine.text(text.replace(&**from, &to))
+        let (mut made, mut done) = (String::with_capacity(text.len()), 0);
+        for (at, _) in text.match_indices(&**from) {
+            made.push_str(&text[done..at]);
+            made.push_str(&to);
+            done = at + from.len();
+            check_length(Some(made.len()))?;
+        }
+        made.push_str(&text[done..]);
+        machine.text(made)
     }),
     ("reverse", "string.reverse()", NONE, |machine, text, _| {
         machine.text(text.chars().rev().collect())

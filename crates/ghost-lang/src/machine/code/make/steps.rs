@@ -405,9 +405,16 @@ impl Making<'_> {
         let is_marking = self.builder.ins().uload8(I64, flags, self.engine, self.places.marking);
         let (tells, on) = (self.builder.create_block(), self.builder.create_block());
         self.builder.set_cold_block(tells);
-        self.builder.ins().brif(is_marking, tells, &[], on, &[]);
-        self.builder.switch_to_block(tells);
+        let looks = self.builder.create_block();
+        self.builder.set_cold_block(looks);
+        self.builder.ins().brif(is_marking, looks, &[], on, &[]);
+        self.builder.switch_to_block(looks);
+        // Numbers and the like are nothing to the heap.
         let kind = self.load(In::Heap, to, place);
+        let last = i64::from(kinds::DECIMAL.trailing_zeros());
+        let is_object = self.builder.ins().icmp_imm_u(IntCC::UnsignedGreaterThan, kind, last);
+        self.builder.ins().brif(is_object, tells, &[], on, &[]);
+        self.builder.switch_to_block(tells);
         let half = self.load(In::Heap, to, place + 8);
         self.help(help::lose as *const () as usize, &[self.engine, kind, half], &[]);
         self.builder.ins().jump(on, &[]);
@@ -494,6 +501,32 @@ impl Making<'_> {
         }
     }
 
+    /// Puts one string behind another.
+    fn join(&mut self, at: u32, to: Reg, a: Reg, b: Operand) {
+        let is_text = match b {
+            Operand::Register(b) => self.narrow(b, kinds::STRING, at, Why::Wrong),
+            Operand::Constant(value) => matches!(value, Value::String(_)),
+        };
+        if !is_text || !self.narrow(a, kinds::STRING, at, Why::Wrong) {
+            return self.slow_into(at, to, 1);
+        }
+        let (left, right) = (self.operand(Operand::Register(a)), self.operand(b));
+        let (left, right) = (self.half(left), self.half(right));
+        let given = [self.engine, left, right];
+        let joined = self.help(help::join as *const () as usize, &given, &[I64])[0];
+        let [fails, on] = [(); 2].map(|()| self.builder.create_block());
+        self.builder.set_cold_block(fails);
+        self.builder.ins().brif(joined, on, &[], fails, &[]);
+        self.builder.switch_to_block(fails);
+        let before = (self.slots.clone(), self.base);
+        // This says what is wrong.
+        self.slow(at);
+        self.builder.ins().jump(on, &[]);
+        (self.slots, self.base) = before;
+        self.builder.switch_to_block(on);
+        self.set(to, kinds::STRING, Held::Half(joined));
+    }
+
     fn as_decimal(&mut self, slot: Slot) -> ir::Value {
         if slot.kinds == kinds::INTEGER {
             let half = self.half(slot);
@@ -512,6 +545,9 @@ impl Making<'_> {
     fn sum(&mut self, at: u32, sum: Sum, to: Reg, a: Reg, b: Operand) {
         let (on, by) = (self.seen.on[at as usize], self.seen.by[at as usize]);
         let left = Operand::Register(a);
+        if sum == Sum::Add && on == kinds::STRING && by == kinds::STRING {
+            return self.join(at, to, a, b);
+        }
         if !(self.expect_number(at, left, on) && self.expect_number(at, b, by)) {
             self.slow_into(at, to, 1);
             return;
@@ -942,6 +978,16 @@ impl Making<'_> {
 
     fn get_index(&mut self, at: u32, to: Reg, object: Reg, index: Reg) {
         let (on, by) = (self.seen.on[at as usize], self.seen.by[at as usize]);
+        if self.is_plain_key(on, by)
+            && self.narrow(object, kinds::MAP, at, Why::Wrong)
+            && self.narrow(index, by, at, Why::Wrong)
+        {
+            let (map, key) = (self.hold(object), self.hold(index));
+            let given = [self.half(map), self.kind(key), self.bits(key)];
+            let found = self.help(help::look_up as *const () as usize, &given, &[I64, I64]);
+            self.set(to, kinds::ALL, Held::Both(found[0], found[1]));
+            return self.expect_answer(at, to, at + 1);
+        }
         let is_list = on == kinds::LIST && by == kinds::INTEGER;
         if !is_list
             || !self.narrow(object, kinds::LIST, at, Why::Wrong)
@@ -972,6 +1018,11 @@ impl Making<'_> {
         self.set(to, kinds::ALL, Held::Both(kind, half));
     }
 
+    /// Whether something was always the index of a map, and one that can only be found or not.
+    fn is_plain_key(&self, on: u32, by: u32) -> bool {
+        on == kinds::MAP && matches!(by, kinds::STRING | kinds::INTEGER)
+    }
+
     /// Where an item of a list is.
     fn item(&mut self, list: ir::Value, index: ir::Value) -> ir::Value {
         let first = self.load(In::Heap, list, self.places.list_first);
@@ -981,6 +1032,16 @@ impl Making<'_> {
 
     fn set_index(&mut self, at: u32, object: Reg, index: Reg, value: Reg) {
         let (on, by) = (self.seen.on[at as usize], self.seen.by[at as usize]);
+        if self.is_plain_key(on, by)
+            && self.narrow(object, kinds::MAP, at, Why::Wrong)
+            && self.narrow(index, by, at, Why::Wrong)
+        {
+            let (map, key, value) = (self.hold(object), self.hold(index), self.hold(value));
+            let (map, key) = (self.half(map), (self.kind(key), self.bits(key)));
+            let given = [self.engine, map, key.0, key.1, self.kind(value), self.bits(value)];
+            self.help(help::set_entry as *const () as usize, &given, &[]);
+            return;
+        }
         let is_list = on == kinds::LIST && by == kinds::INTEGER;
         if !is_list
             || !self.narrow(object, kinds::LIST, at, Why::Wrong)
@@ -1438,7 +1499,7 @@ impl Making<'_> {
 
     fn call_method(&mut self, at: u32, first: Reg, count: u16) {
         let on = self.seen.on[at as usize];
-        if matches!(on, kinds::LIST | kinds::STRING | kinds::SET) {
+        if matches!(on, kinds::INTEGER | kinds::LIST | kinds::STRING | kinds::SET) {
             if !self.quick_method(at, first, count, on) {
                 self.slow_call(at, first, 2);
             }
@@ -1756,6 +1817,23 @@ impl Making<'_> {
                 self.set(first, kinds::INTEGER, Held::Half(len));
                 return true;
             }
+            (kinds::STRING, "length", 0) => {
+                let text = self.hold(first);
+                let text = self.half(text);
+                let length = self.help(help::length as *const () as usize, &[text], &[I64])[0];
+                self.forget_from(first);
+                self.set(first, kinds::INTEGER, Held::Half(length));
+                return true;
+            }
+            (kinds::INTEGER, "toString", 0) => {
+                let number = self.hold(first);
+                let given = [self.engine, self.half(number)];
+                let made = self.help(help::digits as *const () as usize, &given, &[I64])[0];
+                self.forget_from(first);
+                self.set(first, kinds::STRING, Held::Half(made));
+                return true;
+            }
+            (kinds::INTEGER, ..) => return false,
             (kinds::LIST, "push", 1) => {
                 self.push(at, first);
                 return true;

@@ -121,10 +121,10 @@ impl Str {
 
     fn short([a, b]: [&str; 2]) -> Str {
         let mut short = [0; SHORT];
-        let len = a.len() + b.len();
-        short[..a.len()].copy_from_slice(a.as_bytes());
-        short[a.len()..len].copy_from_slice(b.as_bytes());
-        Str::with(len, 0, Bytes { short })
+        let (first, rest) = short.split_at_mut(a.len());
+        copy_few(first, a.as_bytes());
+        copy_few(&mut rest[..b.len()], b.as_bytes());
+        Str::with(a.len() + b.len(), 0, Bytes { short })
     }
 
     /// This one and another behind it. Both together must not be longer than a string can be.
@@ -209,10 +209,63 @@ impl Str {
     fn work_out_hash(&self) -> u32 {
         // Different in every process, so that nobody can send a server a
         // thousand names that all land in one place.
-        static KEYS: OnceLock<RandomState> = OnceLock::new();
-        let hash = KEYS.get_or_init(RandomState::new).hash_one(&**self) as u32;
+        static KEYS: OnceLock<[u64; 3]> = OnceLock::new();
+        let keys = KEYS.get_or_init(|| {
+            let random = RandomState::new();
+            [1, 2, 3].map(|number| random.hash_one(number))
+        });
+        let hash = hash_of(self.as_bytes(), keys);
         self.hash.set(hash.max(1));
         self.hash.get()
+    }
+}
+
+/// A number for some bytes, which nobody can foresee who doesn't know the keys. Every step
+/// multiplies to twice as many bits and folds the halves over each other, so that each bit of
+/// both has its part in all of the result.
+fn hash_of(bytes: &[u8], keys: &[u64; 3]) -> u32 {
+    let fold = |a: u64, b: u64| {
+        let product = u128::from(a) * u128::from(b);
+        product as u64 ^ (product >> 64) as u64
+    };
+    let eight = |bytes: &[u8]| u64::from_le_bytes(bytes.try_into().expect("there are eight"));
+    let len = bytes.len();
+    let mut state = keys[0] ^ len as u64;
+    let last = if len > 16 {
+        let (sixteens, _) = bytes.as_chunks::<16>();
+        for part in sixteens {
+            state = fold(eight(&part[..8]) ^ keys[1], eight(&part[8..]) ^ state);
+        }
+        // Some of these were in the last ones, which does no harm.
+        (eight(&bytes[len - 16..len - 8]), eight(&bytes[len - 8..]))
+    } else if len >= 8 {
+        (eight(&bytes[..8]), eight(&bytes[len - 8..]))
+    } else {
+        let mut few = [0; 8];
+        copy_few(&mut few, bytes);
+        (u64::from_le_bytes(few), 0)
+    };
+    let mixed = fold(last.0 ^ keys[1], last.1 ^ state);
+    let mixed = fold(mixed ^ keys[2], keys[1] | 1);
+    (mixed ^ (mixed >> 32)) as u32
+}
+
+/// Copies no more than fit into a short string, which takes less time than getting ready to
+/// copy many.
+#[inline(always)]
+fn copy_few(to: &mut [u8], from: &[u8]) {
+    let len = from.len();
+    debug_assert!(len <= SHORT);
+    if len >= 8 && to.len() == len {
+        // Two of these can lie over each other.
+        for at in [0, (len - 8).min(8), len - 8] {
+            let eight: [u8; 8] = from[at..at + 8].try_into().expect("there are eight");
+            to[at..at + 8].copy_from_slice(&eight);
+        }
+        return;
+    }
+    for (to, from) in to.iter_mut().zip(from) {
+        *to = *from;
     }
 }
 
@@ -276,6 +329,28 @@ mod tests {
                 assert_eq!(string.character(len / 2), text.chars().nth(len / 2));
             }
         }
+    }
+
+    #[test]
+    fn different_strings_have_different_hashes() {
+        let texts: Vec<String> = (0..4000_usize)
+            .map(|number| match number % 4 {
+                0 => format!("{number}"),
+                1 => format!("name{number:09}"),
+                2 => "x".repeat(number / 4),
+                _ => format!("{number}{}", "a longer string ".repeat(3)),
+            })
+            .collect();
+        let mut hashes: Vec<u32> = texts.iter().map(|text| Str::new(&**text).hash()).collect();
+        assert!(texts.iter().zip(&hashes).all(|(text, hash)| Str::new(&**text).hash() == *hash));
+        hashes.sort_unstable();
+        hashes.dedup();
+        // By chance, two of so many would be the same once in five hundred times.
+        assert!(hashes.len() >= texts.len() - 2);
+        // Those of a table are found by their lowest bits.
+        let mut places = [0; 64];
+        hashes.iter().for_each(|hash| places[*hash as usize % 64] += 1);
+        assert!(places.iter().all(|count| (20..120).contains(count)), "{places:?}");
     }
 
     #[test]

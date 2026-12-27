@@ -164,6 +164,8 @@ pub(crate) struct Machine {
     code: code::Engine,
     /// How many functions written in Rust are waiting for one they called.
     callbacks: usize,
+    /// What the next short string is put together in.
+    pub(crate) scratch: String,
     /// Where the machine's own stack was when the program started.
     stack_start: usize,
     /// What those are still using.
@@ -227,6 +229,7 @@ impl Machine {
             floor: 0,
             code: Default::default(),
             callbacks: 0,
+            scratch: String::new(),
             stack_start: 0,
             held: Vec::new(),
             renewal: None,
@@ -306,7 +309,11 @@ impl Machine {
         if start + given.len() > self.stack.len() {
             self.grow(start + given.len());
         }
-        self.stack[start..start + given.len()].copy_from_slice(given);
+        // There are one or two, for which copying all at once is slower.
+        for (place, value) in self.stack[start..].iter_mut().zip(given) {
+            // SAFETY: both are places for a value.
+            unsafe { Value::copy(value, place) };
+        }
         self.check_callbacks(caller)?;
         self.callbacks += 1;
         let answer = match callee {
@@ -371,7 +378,8 @@ impl Machine {
         if end > self.stack.len() {
             self.grow(end);
         }
-        if count != chunk.parameters || chunk.rest {
+        // More than it names are of no use to it, and are written over.
+        if count < chunk.parameters || chunk.rest {
             self.fit_arguments(chunk, base, count)?;
         }
         if !METHOD && chunk.is_method {
@@ -1264,15 +1272,17 @@ impl Machine {
             Value::String(text) => Some(text),
             _ => None,
         };
-        let mut text = String::new();
+        let mut text = std::mem::take(&mut self.scratch);
+        text.clear();
         for register in first + u16::from(whole.is_some())..first + count {
             self.write(args, &mut text, self.get(register))?;
         }
-        let text = match whole {
+        let made = match whole {
             Some(whole) => self.joined(whole, &text)?,
-            None => self.text(text)?,
+            None => self.copied(&text)?,
         };
-        self.set(to, text);
+        self.set(to, made);
+        self.keep_scratch(text);
         Ok(())
     }
 
@@ -1992,6 +2002,21 @@ impl Machine {
     fn entry(&mut self, map: Gc<Map>, name: Symbol) -> Option<Value> {
         let key = self.strings.get(name, &self.names, &mut self.heap);
         Key::new(key).and_then(|key| map.get(key))
+    }
+
+    /// The same, of text that somebody else keeps.
+    pub(crate) fn copied(&mut self, text: &str) -> Outcome {
+        if text.len() > ops::MAX_TEXT {
+            return Err(library::string::too_long());
+        }
+        Ok(self.heap.string(text))
+    }
+
+    /// Keeps what a string was put together in for the next one, unless it got large.
+    pub(crate) fn keep_scratch(&mut self, text: String) {
+        if text.capacity() <= 4096 {
+            self.scratch = text;
+        }
     }
 
     /// Two strings, one behind the other, if that is not absurdly long.

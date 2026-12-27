@@ -12,9 +12,10 @@ use crate::bytecode::{NO_REGISTER, Op, Reg};
 use crate::class::Class;
 use crate::fault::Fault;
 use crate::library::{Args, Method};
+use crate::map::Key;
 use crate::ops;
 use crate::tree::BinaryOp;
-use crate::value::{Gc, Instance, List, Native, Outcome, Value};
+use crate::value::{Gc, Instance, List, Map, Native, Outcome, Str, Value};
 use std::mem::MaybeUninit;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -174,6 +175,72 @@ code_fn! {
                 let outcome = machine.call_rust(native, args);
                 answered(machine, at, first, outcome)
             })
+        }
+    }
+}
+
+code_fn! {
+    /// Puts one string behind another. Answers with nothing if that is too long.
+    unsafe fn join(machine: *mut Machine, left: Gc<Str>, right: Gc<Str>) -> Option<Gc<Str>> {
+        if left.len() + right.len() > ops::MAX_TEXT {
+            return None;
+        }
+        // SAFETY: as above.
+        match unsafe { (*machine).heap.joined(left, &right) } {
+            Value::String(joined) => Some(joined),
+            _ => None,
+        }
+    }
+}
+
+code_fn! {
+    /// An integer as a string.
+    unsafe fn digits(machine: *mut Machine, number: i64) -> Option<Gc<Str>> {
+        // SAFETY: as above.
+        let machine = unsafe { &mut *machine };
+        machine.scratch.clear();
+        crate::display::integer(&mut machine.scratch, number);
+        match machine.heap.string(machine.scratch.as_str()) {
+            Value::String(made) => Some(made),
+            _ => None,
+        }
+    }
+}
+
+code_fn! {
+    /// How many characters a string has.
+    unsafe fn length(text: Gc<Str>) -> i64 { text.length() as i64 }
+}
+
+code_fn! {
+    /// `map[key]`, for a key that is an integer or a string.
+    unsafe fn look_up(map: Gc<Map>, kind: i64, payload: i64) -> Answer {
+        // SAFETY: it is a value in two halves.
+        let key = unsafe { std::mem::transmute::<Answer, Value>(Answer { kind, payload: MaybeUninit::new(payload) }) };
+        in_halves(Key::new(key).and_then(|key| map.get(key)).unwrap_or(Value::Null))
+    }
+}
+
+code_fn! {
+    /// `map[key] = value`, for a key that is an integer or a string.
+    unsafe fn set_entry(
+        machine: *mut Machine,
+        map: Gc<Map>,
+        key_kind: i64,
+        key: i64,
+        kind: i64,
+        payload: i64
+    ) {
+        // SAFETY: as above, and they are values in two halves.
+        let (machine, key, value) = unsafe {
+            let halves = [(key_kind, key), (kind, payload)];
+            let [key, value] = halves.map(|(kind, half)| {
+                std::mem::transmute::<Answer, Value>(Answer { kind, payload: MaybeUninit::new(half) })
+            });
+            (&mut *machine, key, value)
+        };
+        if let Some(key) = Key::new(key) {
+            map.set(&mut machine.heap, key, value);
         }
     }
 }
