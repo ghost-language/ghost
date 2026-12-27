@@ -11,6 +11,9 @@ console.log(name[0], name.length()); // A 3
 A string never changes: each of these methods answers a new one. Positions count letters from 0,
 whatever language they are of. A position that isn't there answers an empty string.
 
+`for (let letter in name)` goes through its letters, and `for (let index, letter in name)` through
+their positions as well.
+
 ## Asking
 
 ### `length(): number`

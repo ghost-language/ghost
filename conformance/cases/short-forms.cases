@@ -805,3 +805,12 @@ syntax error: `0b111111111111111111111111111111111111111111111111111111111111111
   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
   = help: this is outside the range Ghost can hold; the largest whole number is 9223372036854775807
+
+=== functions-on-both-sides-of-an-assignment
+const chosen = {};
+const pick = f => f(1);
+chosen[pick(x => "a" + "b")] = (x => x * 2)(4);
+chosen[pick(x => { let y = x; return `${y}`; })] = (({ a = 5 }) => a)({});
+console.log(chosen);
+--- out
+{ab: 8, "1": 5}

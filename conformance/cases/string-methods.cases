@@ -247,3 +247,58 @@ argument error: `string.contains()` expects 1 argument, got 0
 === string-method-errors-5
 "hello".find("(");
 --- fault value error at 1:9
+
+=== a-loop-over-a-string-has-each-letter-and-its-place
+for (let letter in "añ👻") { console.log(letter); }
+for (let index, letter in "añ👻") { console.log(index, letter); }
+for (let letter in "") { console.log("never"); }
+let word = "abc";
+for (let letter in word) { word += letter; }
+console.log(word);
+for (let letter in "a very long text that is nowhere near short") {
+	if (letter == "v") { break; }
+	console.log(`[${letter}]`);
+}
+--- out
+a
+ñ
+👻
+0 a
+1 ñ
+2 👻
+abcabc
+[a]
+[ ]
+
+=== strings-that-grow-leave-the-others-alone
+let whole = "";
+const kept = [];
+for (let i in 0..<200) {
+	whole += `${i},`;
+	if (i % 50 == 0) { kept.push(whole); }
+}
+console.log(whole.length(), kept.map(text => text.length()));
+const one = whole + "one";
+const two = whole + "two";
+console.log(one.endsWith("199,one"), two.endsWith("199,two"), whole.endsWith("199,"));
+whole = `${whole}${whole}👻`;
+console.log(whole.length(), whole.slice(1378), whole[600], one.length());
+let twice = "ab";
+for (let i in 0..<5) { twice += twice; }
+console.log(twice, twice.length());
+--- out
+690 [2, 143, 294, 494]
+true true true
+1381 9,👻 7 693
+abababababababababababababababababababababababababababababababab 64
+
+=== letters-are-found-in-any-text
+const plain = "abcdefghijklmnopqrstuvwxyz".repeat(3);
+const other = "äbcdefghijklmnopqrstuvwxyß".repeat(3);
+console.log(plain[77], plain[78], plain[-1], plain.slice(24, 28), plain.indexOf("z"));
+console.log(other[77], other[78], other[-1], other.slice(24, 28), other.indexOf("ß"));
+console.log(plain.length(), other.length(), plain.charAt(30), other.charAt(26));
+--- out
+z null null yzab 25
+ß null null yßäb 25
+78 78 e ä

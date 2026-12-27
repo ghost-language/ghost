@@ -464,8 +464,9 @@ impl Parser<'_> {
                 }
                 value = Some(id);
             }
-            if name.symbol == Symbol::CASES {
-                self.report(name.span, "a case can't be called `cases`").help =
+            if matches!(name.symbol, Symbol::CASES | Symbol::FROM) {
+                let problem = format!("a case can't be called `{}`", self.text(name.symbol));
+                self.report(name.span, problem).help =
                     Some("every enum has a method with that name".into());
             } else if known.iter().any(|case| case.0 == name.symbol) {
                 self.report(name.span, format!("there are two cases called `{text}`"));
@@ -539,8 +540,8 @@ impl Parser<'_> {
                 format!("every case has a `{text}` already"),
                 format!("give this one another name, or use `this.{text}` as it is"),
             ),
-            (_, Symbol::CASES) if member.is_static => (
-                "every enum has a method `cases` already".into(),
+            (_, Symbol::CASES | Symbol::FROM) if member.is_static => (
+                format!("every enum has a method `{text}` already"),
                 "give this one another name".into(),
             ),
             _ => return,
@@ -986,8 +987,8 @@ impl Parser<'_> {
         self.advance();
     }
 
-    /// Reports two members of one name that are not of the same kind. Two fields, or
-    /// two methods, are one replacing the other.
+    /// Reports two members of one name, unless they are a getter and its setter. Before 1.0
+    /// the second of two fields or two methods replaced the first.
     fn check_collision(&mut self, member: &Member, earlier: &[Member]) {
         let Some(name) = member.name() else { return };
         let sort = sort_of(&member.kind);
@@ -997,14 +998,21 @@ impl Parser<'_> {
         };
         let is_accessor = |sort| matches!(sort, "getter" | "setter");
         let is_given = matches!(member.kind, MemberKind::Given(_));
-        let clash =
-            earlier.iter().filter(is_same).map(|other| sort_of(&other.kind)).find(|other| {
-                is_given || *other != sort && !(is_accessor(other) && is_accessor(sort))
-            });
+        let goes_with = |other| {
+            if other == sort {
+                self.older && !is_given
+            } else {
+                is_accessor(other) && is_accessor(sort)
+            }
+        };
+        let mut sorts = earlier.iter().filter(is_same).map(|other| sort_of(&other.kind));
+        let clash = sorts.find(|other| !goes_with(other));
         let Some(other) = clash else { return };
         let text = self.text(name.symbol);
         let help = if is_given && other == sort {
             format!("leave one out: `{text}` in the constructor declares the field too")
+        } else if other == sort {
+            "leave one of them out; the second would replace the first".into()
         } else {
             clash_help(&text, sort, other)
         };

@@ -370,10 +370,11 @@ the version's release notes.
   interpolation (see §8.10). Interpolations nest (`` `${ `${x}` }` ``); the
   scanner tracks brace depth per open interpolation so a `}` belonging to a
   nested map literal or block does not close the interpolation early.
-- **Keywords** (34, case-sensitive, all lowercase): `and as assert break case catch class
-  const continue default else export extends false for from function if import in
+- **Keywords** (33, case-sensitive, all lowercase): `and as assert break case catch class
+  const continue default else export extends false for function if import in
   let new null or return super switch this throw trait true try use while`. Each is an
-  ordinary name after a `.` and as the key of a map.
+  ordinary name after a `.` and as the key of a map. `from` is a word only in an
+  `import`, before the path, and a name everywhere else (in Go it is a keyword).
   `print` is **not** a keyword — see §13.9.
 - **Statement separation:** a statement ends with `;` (`RUST.md` D17). One that
   ends with its own block needs none: `if`, `while`, `for`, `switch`, `try`, and a
@@ -573,8 +574,9 @@ asked, including a `map`'s values and a `list` nested inside either.
   the same as anywhere else an expression is allowed.
 - **`for (key, value in iterable) { }`** and **`for (value in iterable) { }`**
   — iterates a `list` (key = integer index) or a `map` (key = the map key, in
-  insertion order — §13.5, done). In Rust also a `set` and `bytes` (key = the
-  place). A `set` and `bytes` are walked as they were when the loop began.
+  insertion order — §13.5, done). In Rust also a `string`, letter by letter, a
+  `set` and `bytes` (key = the place). A `set` and `bytes` are walked as they were
+  when the loop began.
   Iterating anything else is a type error, whose help says what can be.
 - **`switch (value) { case a { } case b, c { } default { } }`** — this is a
   **match-expression**, not a C-style switch: there is no fallthrough, no
@@ -794,6 +796,8 @@ known at run time there are maps.
   replace one and keep the other.
 - **A name is a field, a method or a getter and setter, not two of them,** in one
   body or together with what is inherited. Static members are apart from the rest.
+  One body declares it once: a second field or method of the name is a syntax error
+  (before 1.0 it replaced the first).
 - `public`, `private`, `static`, `readonly`, `get`, `set`, `abstract`, `interface`,
   `implements` and `is` are ordinary names wherever they could not mean this.
 - **`constructor(...)`** is a method with a name of its own. A class without one

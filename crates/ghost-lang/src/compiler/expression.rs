@@ -10,6 +10,8 @@ use super::element::is_element;
 use super::{Compiler, attributes};
 use crate::bytecode::{Op, Reg, TagPlan};
 use crate::fault::Kind;
+use crate::map::FEW;
+use crate::names::Symbol;
 use crate::ops;
 use crate::source::Span;
 use crate::tree::{BinaryOp, Expr, ExprId, ExprKind, LogicalOp, MapKey, Place, UnaryOp};
@@ -439,6 +441,14 @@ impl Compiler<'_> {
             }
             ExprKind::Map(entries) => {
                 let map = self.temporary();
+                if let Some(record) = self.record(entries) {
+                    for (_, value) in entries {
+                        let register = self.temporary();
+                        self.value(*value, Some(register));
+                    }
+                    self.emit(Op::Record(map, entries.len() as u16, record), span);
+                    return self.settle(map, to, mark);
+                }
                 self.emit(Op::Map(map), span);
                 for (key, value) in entries {
                     let inner = self.mark();
@@ -595,6 +605,24 @@ impl Compiler<'_> {
         self.emit(Op::Tag(callee, index), at);
         self.emit(Op::Call(callee, 1), at);
         self.answered(callee, to)
+    }
+
+    /// The place of the names in a map that is written out, if they are few and all different.
+    fn record(&mut self, entries: &[(MapKey, ExprId)]) -> Option<u16> {
+        if entries.is_empty() || entries.len() > FEW {
+            return None;
+        }
+        let mut names: Vec<Symbol> = Vec::with_capacity(entries.len());
+        for (key, _) in entries {
+            match key {
+                MapKey::Name(name) if !names.contains(&name.symbol) => names.push(name.symbol),
+                _ => return None,
+            }
+        }
+        let index = u16::try_from(self.building().chunk.records.len()).ok()?;
+        let names = names.into_iter().map(|name| self.string(name)).collect();
+        self.building().chunk.records.push(names);
+        Some(index)
     }
 
     pub(super) fn loaded(&mut self, value: Value, to: Option<Reg>, span: Span) -> Reg {

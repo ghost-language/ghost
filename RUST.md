@@ -1156,6 +1156,15 @@ What the design does to reach them:
   `math.sin` or `canvas.rectangle` is looked up once per use, not per call.
 - **Looping over a range makes no list,** so `for (i in 0 .. n)` costs the same
   as a counting loop.
+- **A string that grows is not copied each time.** `text += more` used to copy all of
+  `text`, so building a page letter by letter took longer the longer it got. Strings of up to
+  24 bytes are kept in the object itself. A longer one that comes from joining two has room
+  to spare behind it, which the next one that is joined to it writes in, and both share. Each
+  string remembers whether all of it is plain ASCII, where a letter is found without
+  counting (`text.rs`).
+- **A small map that is written out is made in one step.** `{ x: 1, y: 2 }` puts its values
+  in registers, and one instruction makes the map of them, whose names were compared when it
+  was compiled. It takes half as long as adding them one after another.
 - **The host schedules collection.** Lumen calls `ghost.collect_for(budget)`
   after drawing.
 - **`unsafe` is confined** to the machine, value and collector modules, and
@@ -1187,15 +1196,22 @@ The real machine so far, best of 15, whole process. All eight meet the target:
 | `particles` | 55 ms | 82 ms | |
 | `text` | 28 ms | 34 ms | |
 
-Its collector over the 300 frames of each workload in `benchmarks/pauses/`, the
-worst of three runs:
+What its collector costs over the 300 frames of each workload in `benchmarks/pauses/`: the
+time of a whole frame, with a collector that sees to itself and with a host that gives it
+half a millisecond after each frame.
 
-| Workload | Longest pause | Usual pause | Memory | If nothing is reclaimed |
-|---|---|---|---|---|
-| `scene`: 100,000 nodes with parent links | 0.38 ms | 0.05 ms | 33 MB | 135 MB |
-| `level`: the same, all dropped at once | 0.33 ms | 0.04 ms | 29 MB | 50 MB |
-| `big-list`: one list of 100,000 | 0.26 ms | 0.03 ms | 24 MB | 28 MB |
-| `closures`: 50,000 callbacks | 0.29 ms | 0.04 ms | 22 MB | 58 MB |
+| Workload | Usual frame | Worst frame | Worst, with a host | Memory | If nothing is reclaimed |
+|---|---|---|---|---|---|
+| `scene`: 100,000 nodes with parent links | 0.36 ms | 2.0 ms | 1.6 ms | 33 MB | 135 MB |
+| `level`: the same, all dropped at once | 0.10 ms | 0.4 ms | 0.2 ms | 29 MB | 50 MB |
+| `big-list`: one list of 100,000 | 0.05 ms | 0.4 ms | 0.1 ms | 24 MB | 28 MB |
+| `closures`: 50,000 callbacks | 0.20 ms | 0.6 ms | 0.3 ms | 22 MB | 58 MB |
+
+These used to be the longest single pauses, all below 0.4 ms. That hid something: as a round
+began, all that had been allocated since the last one counted as work that was due, so the
+steps came one right after another until the round was over. In `scene` that was a frame of
+20 ms every 46 frames. What a round is for is not what it has to catch up with, and a test in
+`heap.rs` holds it to that.
 
 ### Machine code
 
@@ -1621,39 +1637,41 @@ represented.
 
 ## 9. Parity checklist
 
-`SPEC.md` §8–§10 is the full reference. This is the tally to tick off.
+`SPEC.md` §8–§10 is the full reference, and this the tally. All of it is there: what has
+changed since is in *Breaks* and in the decisions, and the names of every function and
+method that Go registers were compared with the pages in `docs/reference`.
 
 **Language**
-- [ ] The 27 reserved words, comments, optional semicolons, line continuation
-- [ ] Strings with escapes, template literals with nesting, integers and decimals
-- [ ] Every operator, elementwise list arithmetic with broadcasting, ranges, ternary
-- [ ] Block scopes, walking assignment, list and map destructuring
-- [ ] `if`, `while`, both `for` forms, `switch` with value lists, `break`, `continue`
-- [ ] Functions, closures, defaults, rest, spread
-- [ ] Classes, `extends`, `super`, traits, per-instance fields, member collision errors
-- [ ] All import forms, `scheme:name`, circular-import report
-- [ ] A 4,096-call limit
+- [x] The 27 reserved words, comments, optional semicolons, line continuation
+- [x] Strings with escapes, template literals with nesting, integers and decimals
+- [x] Every operator, elementwise list arithmetic with broadcasting, ranges, ternary
+- [x] Block scopes, walking assignment, list and map destructuring
+- [x] `if`, `while`, both `for` forms, `switch` with value lists, `break`, `continue`
+- [x] Functions, closures, defaults, rest, spread
+- [x] Classes, `extends`, `super`, traits, per-instance fields, member collision errors
+- [x] All import forms, `scheme:name`, circular-import report
+- [x] A 4,096-call limit
 
 **Errors**
-- [ ] Ten kinds, positions with widths, eight-frame trace with a count of the rest
-- [ ] Nearest-name suggestions, missing-import help, long-line windowing, tab handling
-- [ ] The colour rules: `NO_COLOR`, `TERM=dumb`, `FORCE_COLOR`, `CLICOLOR`, `CLICOLOR_FORCE`, real terminals, Windows
+- [x] Ten kinds, positions with widths, eight-frame trace with a count of the rest
+- [x] Nearest-name suggestions, missing-import help, long-line windowing, tab handling
+- [x] The colour rules: `NO_COLOR`, `TERM=dumb`, `FORCE_COLOR`, `CLICOLOR`, `CLICOLOR_FORCE`, real terminals, Windows
 
 **Values** — methods on
-- [ ] string, number, list, map, boolean, null, date, duration
+- [x] string, number, list, map, boolean, null, date, duration
 
 **Modules**
-- [ ] `console` (8) and `type`, the only globals
-- [ ] `math`: scalar, predicates, statistics, arrays, linear algebra, constants, noise
-- [ ] `date`: construction, zones, calendar arithmetic, differences, durations, boundaries, formatting
-- [ ] `random`, with one generator
-- [ ] `file` (11), relative to the script
-- [ ] `path`, `os`, `json`, `http`
-- [ ] `ghost`: `abort`, `execute`, `identifiers`, `version` (`extend` per D6)
+- [x] `console` (8) and `type`, the only globals
+- [x] `math`: scalar, predicates, statistics, arrays, linear algebra, constants, noise
+- [x] `date`: construction, zones, calendar arithmetic, differences, durations, boundaries, formatting
+- [x] `random`, with one generator
+- [x] `file` (11), relative to the script
+- [x] `path`, `os`, `json`, `http`
+- [x] `ghost`: `abort`, `execute`, `identifiers`, `version` (`extend` per D6)
 
 **Tooling and embedding**
-- [ ] `ghost`, `ghost file`, `-h`, `-v`, `-t`, `-i`; exit status 1 on failure
-- [ ] REPL with history and persistent state
-- [ ] Run, call, output and report writers, quiet mode, faults as data
-- [ ] Host functions, modules, properties and classes, under `ghost:` or a host's scheme
-- [ ] Setting the random seed from the host
+- [x] `ghost`, `ghost file`, `-h`, `-v`, `-t`, `-i`; exit status 1 on failure
+- [x] REPL with history and persistent state
+- [x] Run, call, output and report writers, quiet mode, faults as data
+- [x] Host functions, modules, properties and classes, under `ghost:` or a host's scheme
+- [x] Setting the random seed from the host

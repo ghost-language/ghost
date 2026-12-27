@@ -294,13 +294,13 @@ syntax error: a case can't be called `cases`
   |              ^^^^^
   |
   = help: every enum has a method with that name
-syntax error: expected the name of a case, found `from`
+syntax error: a case can't be called `from`
  --> main.gs:1:21
   |
 1 | enum State { cases, from, constructor }
   |                     ^^^^
   |
-  = help: `from` is a reserved word, so nothing can be declared with that name
+  = help: every enum has a method with that name
 
 === names-that-a-member-cannot-have
 enum State { Idle; cases() { } static cases() { } name() { } static name() { return 1; } get value() { } from() { return 1; } static from(v) { return "own"; } }
@@ -326,20 +326,13 @@ syntax error: every case has a `value` already
   |                                                  ^^^^^
   |
   = help: give this one another name, or use `this.value` as it is
-syntax error: expected a field, a method or `use`, found `from`
- --> main.gs:1:106
-  |
-1 | ...} static name() { return 1; } get value() { } from() { return 1; } static from(v) { return "own"...
-  |                                                  ^^^^
-  |
-  = help: `from` is a reserved word, so nothing can be declared with that name
-syntax error: expected a field, a method or `use`, found `from`
+syntax error: every enum has a method `from` already
  --> main.gs:1:134
   |
 1 | ...tic name() { return 1; } get value() { } from() { return 1; } static from(v) { return "own"; } }
   |                                                                         ^^^^
   |
-  = help: `from` is a reserved word, so nothing can be declared with that name
+  = help: give this one another name
 
 === an-enum-has-no-constructor-or-fields
 enum State { Idle; constructor() { } x = 1; f(); use T; }

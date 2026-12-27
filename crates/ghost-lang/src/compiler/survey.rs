@@ -245,13 +245,13 @@ impl Surveyor<'_> {
                 true
             }
             Stmt::Assign { target, value, .. } => {
-                self.expression(*value);
                 match target {
                     Target::Place(place) => {
                         self.place(place);
                     }
                     _ => target.names().iter().for_each(|name| self.refer(name.symbol)),
                 }
+                self.expression(*value);
                 true
             }
             Stmt::Compound { target, value, .. } => {

@@ -291,9 +291,14 @@ impl Marker {
 /// How much a program allocates between two steps.
 const PAUSE: isize = 16 << 10;
 
-/// How much work is done for each byte that was allocated. A round is a bit more
-/// than two for each byte in use, so this ends one well before memory doubles.
-const PACE: isize = 6;
+/// How much work is done for each byte that is allocated during a round. A round is a bit
+/// more than two for each byte in use when it begins, half of which is new by then. So it
+/// ends when there is about two and a half times as much as survived the last one, and a
+/// program that allocates 100 kB in a frame spends a fifth of a millisecond on it there.
+const PACE: isize = 4;
+
+/// How much is done as a round begins.
+const FIRST: isize = PACE * PAUSE;
 
 /// The most work in one step, which is well under half a millisecond. What is
 /// left over is done in the next, and so on until the program is even.
@@ -505,12 +510,17 @@ impl Heap {
     /// How much work is due, now that the machine is attending to it.
     pub fn due(&mut self) -> usize {
         self.signal.fetch_and(!COLLECT, Ordering::Relaxed);
-        let allocated = self.granted - self.room;
-        self.debt = if self.is_resting() { 0 } else { self.debt } + PACE * allocated.min(MAX_ROOM);
-        self.marker.live += allocated as usize;
-        (self.granted, self.room) = (PAUSE, PAUSE);
+        if !self.is_resting() {
+            let allocated = self.granted - self.room;
+            self.debt += PACE * allocated.min(MAX_ROOM);
+            self.marker.live += allocated as usize;
+            (self.granted, self.room) = (PAUSE, PAUSE);
+        }
         if cfg!(feature = "stress") {
             return self.any_amount();
+        }
+        if self.is_resting() {
+            return FIRST as usize;
         }
         self.debt.clamp(1, MAX_WORK) as usize
     }
@@ -538,6 +548,10 @@ impl Heap {
         self.marker.white ^= 1;
         self.marker.round += 1;
         self.marker.live = 0;
+        // What was allocated until now is what the round is for. Counting it as work that is
+        // due would mean doing the whole round at once.
+        self.debt = FIRST;
+        (self.granted, self.room) = (PAUSE, PAUSE);
         &mut self.marker
     }
 
@@ -678,6 +692,34 @@ mod tests {
             _ => panic!("not a list"),
         };
         list.snapshot().into_iter().map(number).collect()
+    }
+
+    #[test]
+    fn a_round_is_spread_over_what_is_allocated_during_it() {
+        let mut heap = Heap::default();
+        let mut world = Vec::new();
+        while heap.signal.load(Ordering::Relaxed) & COLLECT == 0 {
+            world.push(heap.list(vec![Value::Null; 4]));
+        }
+        let world = heap.list(world);
+        let mut steps = 0;
+        loop {
+            let due = heap.due();
+            assert!(due < 2 * FIRST as usize, "{due} is more than what was allocated asks for");
+            if heap.is_resting() {
+                assert_eq!(steps, 0);
+                heap.begin().value(world);
+            }
+            heap.work(due);
+            steps += 1;
+            if heap.is_resting() {
+                break;
+            }
+            while heap.signal.load(Ordering::Relaxed) & COLLECT == 0 {
+                heap.list(vec![Value::Null; 4]);
+            }
+        }
+        assert!(steps > 20, "it took only {steps} steps");
     }
 
     #[test]

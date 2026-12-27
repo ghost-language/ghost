@@ -618,7 +618,7 @@ import error: no module found at `math.gs`
 === import-statements-7
 import { pi, e from "math";
 --- err
-syntax error: expected a name to import, found `from`
+syntax error: expected `,` or `}`, found `from`
  --> main.gs:1:16
   |
 1 | import { pi, e from "math";
@@ -687,11 +687,11 @@ syntax error: `)` can't start an expression
 === parsing-always-terminates-1
 from "lib" import double;
 --- err
-syntax error: `from` can't start an expression
- --> main.gs:1:1
+syntax error: this statement has to end with `;`
+ --> main.gs:1:5
   |
 1 | from "lib" import double;
-  | ^^^^
+  |     ^
 syntax error: expected a name to import, found `;`
  --> main.gs:1:25
   |

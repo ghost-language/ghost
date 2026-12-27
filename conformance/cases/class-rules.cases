@@ -1831,3 +1831,46 @@ syntax error: a method has no `function` in front of it
   |            ^^^^^^^^
   |
   = help: leave it out: `sum(…) {…}`
+
+=== a-member-is-declared-once
+class Lamp {
+	oil = 1;
+	oil = 2;
+	light() { return 1; }
+	light() { return 2; }
+	static made = 0;
+	static made = 1;
+	get full() { return true; }
+	set full(oil) { }
+	get full() { return false; }
+	static light() { return "not the same one"; }
+}
+--- err
+syntax error: `oil` is already declared as a field in this body
+ --> main.gs:3:2
+  |
+3 |     oil = 2;
+  |     ^^^
+  |
+  = help: leave one of them out; the second would replace the first
+syntax error: `light` is already declared as a method in this body
+ --> main.gs:5:2
+  |
+5 |     light() { return 2; }
+  |     ^^^^^
+  |
+  = help: leave one of them out; the second would replace the first
+syntax error: `made` is already declared as a field in this body
+ --> main.gs:7:9
+  |
+7 |     static made = 1;
+  |            ^^^^
+  |
+  = help: leave one of them out; the second would replace the first
+syntax error: `full` is already declared as a getter in this body
+  --> main.gs:10:6
+   |
+10 |     get full() { return false; }
+   |         ^^^^
+   |
+   = help: leave one of them out; the second would replace the first

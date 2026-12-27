@@ -261,7 +261,9 @@ fn examples_that_are_apps_run() {
             }
             session.sees(HIDE_CURSOR);
             session.sees("\x1b[?2026l");
-            session.press("\x03");
+            // Some are over by themselves by now, and macOS takes no keys for a terminal that
+            // nobody has any more. How they ended is looked at either way.
+            let _ = session.keys.write_all(b"\x03");
             let status = session.ends();
             while let Ok(bytes) = session.written.recv_timeout(Duration::from_millis(500)) {
                 session.seen.push_str(&String::from_utf8_lossy(&bytes));

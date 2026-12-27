@@ -825,6 +825,10 @@ impl Machine {
                 }
                 Op::Map(to) => self.make_map(to),
                 Op::SetEntry(to, key, value) => attempt!(self.set_entry(to, key, value)),
+                Op::Record(to, _, index) => {
+                    let function = frame!().function;
+                    self.make_record(to, &function.chunk.records[index as usize]);
+                }
                 Op::GetIndex(to, object, index) => match (get!(object), get!(index)) {
                     (Value::List(list), Value::Integer(index)) => {
                         // A negative index becomes one far past the end.
@@ -1170,13 +1174,21 @@ impl Machine {
 
     #[inline(never)]
     fn template(&mut self, to: Reg, first: Reg, count: u16) -> Outcome<()> {
-        let mut text = String::new();
         let start = self.base() + first as usize;
         let args = Args { name: "a template", start, count: count.into() };
-        for register in first..first + count {
+        // What begins with a string may be one that grows.
+        let whole = match self.get(first) {
+            Value::String(text) => Some(text),
+            _ => None,
+        };
+        let mut text = String::new();
+        for register in first + u16::from(whole.is_some())..first + count {
             self.write(args, &mut text, self.get(register))?;
         }
-        let text = self.text(text)?;
+        let text = match whole {
+            Some(whole) => self.joined(whole, &text)?,
+            None => self.text(text)?,
+        };
         self.set(to, text);
         Ok(())
     }
@@ -1207,12 +1219,7 @@ impl Machine {
             answer.map_err(|fault| Box::new(fault.about(Part::Right, right)))?
         } else {
             match (operator, left, right) {
-                (BinaryOp::Add, Value::String(a), Value::String(b)) => {
-                    let mut text = String::with_capacity(a.len() + b.len());
-                    text.push_str(&a);
-                    text.push_str(&b);
-                    self.text(text)?
-                }
+                (BinaryOp::Add, Value::String(a), Value::String(b)) => self.joined(a, &b)?,
                 (_, Value::List(_), Value::List(_) | Value::Integer(_) | Value::Decimal(_))
                 | (_, Value::Integer(_) | Value::Decimal(_), Value::List(_)) => {
                     let complaint =
@@ -1324,6 +1331,16 @@ impl Machine {
         self.set(to, made);
     }
 
+    /// Makes a map of names and the values behind a register.
+    #[inline(never)]
+    fn make_record(&mut self, to: Reg, names: &[Value]) {
+        let first = self.base() + to as usize + 1;
+        let values = &self.stack[first..first + names.len()];
+        let pairs = names.iter().copied().zip(values.iter().copied()).collect();
+        let made = Value::Map(self.heap.add(Map::of_few(pairs)));
+        self.set(to, made);
+    }
+
     #[inline(never)]
     fn set_entry(&mut self, to: Reg, key: Reg, value: Reg) -> Outcome<()> {
         let Value::Map(map) = self.get(to) else { unreachable!("the register holds a map") };
@@ -1339,8 +1356,8 @@ impl Machine {
         let found = match object {
             Value::List(list) => position(object, index)?.and_then(|index| list.get(index)),
             Value::String(text) => position(object, index)?
-                .and_then(|index| text.chars().nth(index))
-                .map(|character| self.heap.string(character.to_string())),
+                .and_then(|index| text.character(index))
+                .map(|character| self.heap.character(character)),
             Value::Map(map) => map.get(map_key(index)?),
             Value::Bytes(bytes) => position(object, index)?
                 .and_then(|index| bytes.get(index))
@@ -1578,6 +1595,13 @@ impl Machine {
                 self.set(place + 2, Value::Integer(1));
                 return Ok(());
             }
+            // The last of the three is how far into the text it is.
+            text @ Value::String(_) => {
+                self.set(place, text);
+                self.set(place + 1, Value::Integer(0));
+                self.set(place + 2, Value::Integer(0));
+                return Ok(());
+            }
             Value::Map(map) => {
                 (map.snapshot().into_iter().flat_map(|(key, value)| [key, value]).collect(), 2)
             }
@@ -1590,7 +1614,7 @@ impl Machine {
             }
             other => {
                 let message = format!("can't loop over {}", other.described());
-                let help = "`for ... in` walks a list, a map, a set or bytes";
+                let help = "`for ... in` walks a list, a map, a set, a string or bytes";
                 let fault = Fault::new(Kind::Type, message).with_help(help);
                 let so = Clue::So("there is nothing to loop over".into());
                 return Err(Box::new(fault.about(Part::Operand, other).with_clue(so)));
@@ -1637,6 +1661,11 @@ impl Machine {
                     (_, item) => item.map(|value| (Value::Integer(index as i64), value)),
                 }
             }
+            Value::String(text) => text[count as usize..].chars().next().map(|character| {
+                self.set(place + 1, Value::Integer(index + 1));
+                self.set(place + 2, Value::Integer(count + character.len_utf8() as i64));
+                (Value::Integer(index), self.heap.character(character))
+            }),
             Value::Bytes(bytes) => {
                 self.set(place + 1, Value::Integer(index + 1));
                 let byte = bytes.get(index as usize);
@@ -1880,6 +1909,14 @@ impl Machine {
     fn entry(&mut self, map: Gc<Map>, name: Symbol) -> Option<Value> {
         let key = self.strings.get(name, &self.names, &mut self.heap);
         Key::new(key).and_then(|key| map.get(key))
+    }
+
+    /// Two strings, one behind the other, if that is not absurdly long.
+    fn joined(&mut self, left: Gc<Str>, right: &str) -> Outcome {
+        if left.len() + right.len() > ops::MAX_TEXT {
+            return Err(library::string::too_long());
+        }
+        Ok(self.heap.joined(left, right))
     }
 
     /// A string made by the program, if it is not absurdly long.
