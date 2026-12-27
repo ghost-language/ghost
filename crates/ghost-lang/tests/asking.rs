@@ -171,6 +171,16 @@ fn imports_are_completed() {
     }
 }
 
+/// `@vendor/package` is kept for packages, so a file in such a folder is written another way.
+#[test]
+fn an_import_of_a_file_is_not_that_of_a_package() {
+    let mut checker = checker();
+    checker.lend_text("@kaidesu/tween.gs", "export class Tween {}");
+    checker.add_text("other.gs", "import { Tween } from \"./@kaidesu/tween\"; new Tween();");
+    let found = checker.suggest("main.gs", "import \"\";", 8);
+    assert!(names(&found).contains(&"./@kaidesu/tween"), "{:?}", names(&found));
+}
+
 #[test]
 fn nothing_is_suggested_where_a_name_is_made() {
     for written in ["let |", "function |() {}", "// |", "let x = \"|\";", "function a(|) {}"] {

@@ -6,7 +6,7 @@
 
 use crate::machine::import::place;
 use crate::names::Names;
-use crate::parser::{self, scheme};
+use crate::parser::{self, is_package, scheme};
 use crate::source::{SourceId, Sources, Span};
 use crate::token::Token;
 use crate::tree::{ExprId, ExprKind, Import, MapKey, Member, MemberKind, Name, Stmt, Target, Tree};
@@ -169,6 +169,9 @@ type Known = HashMap<PathBuf, bool>;
 
 /// Whether importing a file does nothing but declare what is in it, and in what it imports.
 fn only_declares(from: &Path, name: &str, known: &mut Known) -> bool {
+    if is_package(name) {
+        return false;
+    }
     let path = place(from.parent().unwrap_or(Path::new("")), name);
     if let Some(&known) = known.get(&path) {
         return known;

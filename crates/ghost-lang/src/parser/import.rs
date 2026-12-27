@@ -314,3 +314,9 @@ pub(crate) fn scheme(path: &str) -> Option<(&str, &str)> {
         && scheme.chars().all(fine);
     is_scheme.then_some((scheme, name))
 }
+
+/// Whether a path is the name of a package, `@vendor/package`. Nothing can install one yet, and
+/// no file is looked for under such a name, so that it can't come to mean another thing later.
+pub(crate) fn is_package(path: &str) -> bool {
+    path.starts_with('@')
+}

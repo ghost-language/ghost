@@ -23,7 +23,7 @@ use crate::tree::{
 };
 pub(crate) use declaration::clash_help;
 use expression::Level;
-pub(crate) use import::scheme;
+pub(crate) use import::{is_package, scheme};
 
 /// How deeply expressions and blocks may nest. Each level uses the native
 /// stack, and a host may run Ghost on a thread with as little as 1 MB.

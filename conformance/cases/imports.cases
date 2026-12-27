@@ -413,6 +413,49 @@ import error: module `console` does not define `lgo`
   |
   = help: did you mean `log`?
 
+=== a-package
+// Such a name is kept, so not even a file that is there is found under it.
+import { Tween } from "@kaidesu/tween";
++++ @kaidesu/tween.gs
+export class Tween {}
+--- err
+import error: a path that begins with `@` is kept for packages, which Ghost can't install yet
+ --> main.gs:2:1
+  |
+2 | import { Tween } from "@kaidesu/tween";
+  | ^^^^^^
+  |
+  = help: write `./@kaidesu/tween` for a file of your own
+
+=== a-package-is-found-by-the-checker
+import * from "@kaidesu/tween";
++++ @kaidesu/tween.gs
+export class Tween {}
+--- args check main.gs
+--- out
+1 problem in 1 file
+--- err
+import error: a path that begins with `@` is kept for packages, which Ghost can't install yet
+ --> main.gs:1:1
+  |
+1 | import * from "@kaidesu/tween";
+  | ^^^^^^
+  |
+  = help: write `./@kaidesu/tween` for a file of your own
+
+=== a-file-in-a-folder-that-looks-like-a-package
+import { Tween } from "./@kaidesu/tween";
+import { Tween as Same } from "lib/again";
+console.log(new Tween() is Same);
++++ @kaidesu/tween.gs
+export class Tween {}
++++ lib/again.gs
+import { Tween } from "../@kaidesu/tween";
+
+export { Tween };
+--- out
+true
+
 === a-path-like-a-drive
 import "C:/lib";
 --- err

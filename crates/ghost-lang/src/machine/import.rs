@@ -13,7 +13,7 @@ use crate::heap::Marker;
 use crate::library::{self, Args, SCHEME};
 use crate::names::{Names, Symbol};
 use crate::ops::fault;
-use crate::parser::{self, scheme};
+use crate::parser::{self, is_package, scheme};
 use crate::source::{Position, SourceId};
 use crate::suggest::nearest;
 use crate::tree::Tree;
@@ -140,6 +140,9 @@ impl Files {
     /// The file an import means: the one next to the file importing it, or
     /// otherwise the one that would be next to the program.
     fn find(&mut self, from: Option<SourceId>, name: &str) -> Option<usize> {
+        if is_package(name) {
+            return None;
+        }
         self.root();
         let importer = from.and_then(|source| self.by_source.get(&source));
         let importer = importer.map(|file| self.all[*file].path.as_path());
@@ -633,6 +636,12 @@ fn standalone(scheme: &str, name: &str) -> Fault {
 }
 
 pub(super) fn not_found(name: &str) -> Box<Fault> {
+    if is_package(name) {
+        let message =
+            "a path that begins with `@` is kept for packages, which Ghost can't install yet";
+        let help = format!("write `./{name}` for a file of your own");
+        return Box::new(Fault::new(Kind::Import, message).with_help(help));
+    }
     let message = format!("no module found at `{name}.gs`");
     let help = match name.strip_suffix(".gs") {
         Some(name) => format!("leave out `.gs`: write `{name}`"),
