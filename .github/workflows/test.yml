@@ -21,6 +21,8 @@ concurrency:
 permissions:
   contents: read
 
+# Only on Linux, because Macs and Windows take several times as long. They are tried when a
+# release is built, in `release.yml`.
 jobs:
 
   # The programs in conformance/ are what Ghost is held to.
@@ -66,46 +68,10 @@ jobs:
         cargo build --locked --release -p ghost-cli --features ghost-lang/stress --target-dir target/stress
         cargo run --locked --release -p ghost-conformance -- target/stress/release/ghost
 
-  # Files, terminals and the network behave differently there.
-  platforms:
-    name: Test on
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
-    steps:
-
-    - name: Check out code
-      uses: actions/checkout@v4
-
-    # Colour on a Windows console, and Ctrl-C, are written against an operating
-    # system rather than the standard library.
-    - name: Lint
-      if: runner.os == 'Windows'
-      run: cargo clippy --locked -p ghost-cli -- -D warnings
-
-    - name: Test
-      run: cargo test --locked
-
-    - name: Run the suite
-      run: |
-        cargo build --locked --release -p ghost-cli
-        name=ghost
-        if [ "$RUNNER_OS" = Windows ]; then name=ghost.exe; fi
-        cargo run --locked --release -p ghost-conformance -- "target/release/$name" --light
-
   # What people run to get Ghost, so it has to work on what they have.
   installer:
     name: Installer
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
 
@@ -113,7 +79,6 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Lint
-      if: runner.os == 'Linux'
       run: shellcheck install.sh install_test.sh
 
     - name: Test
