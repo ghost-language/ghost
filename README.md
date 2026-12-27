@@ -38,6 +38,10 @@ console.log(listen(8000).url);
 
 ## Installation
 
+> **1.0 is not released yet.** Until it is, `install.sh` installs 1.0.0-beta.3 from August, which is the older
+> implementation and runs none of the programs shown here. Build Ghost [from source](#from-source) to try what this page
+> describes.
+
 ### macOS and Linux
 
 ```
