@@ -22,7 +22,7 @@ pub fn gathered(paths: &[String], ending: &str) -> Result<Vec<PathBuf>, ExitCode
     let mut files = Vec::new();
     for path in paths {
         if let Err(why) = gather(Path::new(path), ending, &mut files) {
-            complain(&format!("could not read {path}: {why}"));
+            complain(&format!("can't read `{path}`: {why}"));
             return Err(ExitCode::FAILURE);
         }
     }

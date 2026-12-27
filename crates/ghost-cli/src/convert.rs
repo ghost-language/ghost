@@ -46,7 +46,7 @@ pub fn convert(paths: &[String]) -> ExitCode {
             Ok((_, converted)) => match fs::write(path, converted.text) {
                 Ok(()) => changed += 1,
                 Err(why) => {
-                    complain(&format!("could not write {}: {why}", path.display()));
+                    complain(&format!("can't write `{}`: {why}", path.display()));
                     failed += 1;
                 }
             },

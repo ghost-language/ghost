@@ -3,10 +3,7 @@
 /// The candidate closest to a name, if one is close enough to mention. A wrong
 /// guess is worse than none, so a short name has to match almost exactly and a
 /// long one can survive a few slips.
-pub(crate) fn nearest<'a>(
-    name: &str,
-    candidates: impl IntoIterator<Item = &'a str>,
-) -> Option<&'a str> {
+pub fn nearest<'a>(name: &str, candidates: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
     let limit = (name.len() / 3).clamp(1, 3);
     let lower = name.to_lowercase();
     let length = lower.chars().count();

@@ -10,31 +10,23 @@ use std::process::ExitCode;
 
 /// Checks files, every program in folders, and what they import. `-` stands for standard
 /// input. With `--json` it answers what is wrong in a form for other programs.
-pub fn check(arguments: &[String]) -> ExitCode {
-    let mut paths = arguments.to_vec();
-    paths.retain(|path| path != "--json");
-    let for_programs = paths.len() < arguments.len();
-    if let Some(flag) = paths.iter().find(|path| path.len() > 1 && path.starts_with('-')) {
-        complain(&format!("unknown flag {flag}"));
-        return ExitCode::from(2);
-    }
-
+pub fn check(paths: &[String], for_programs: bool) -> ExitCode {
     let mut checker = Checker::new();
     if paths == ["-"] {
         let mut text = String::new();
         if let Err(why) = io::stdin().read_to_string(&mut text) {
-            complain(&format!("could not read the program: {why}"));
+            complain(&format!("can't read the program: {why}"));
             return ExitCode::FAILURE;
         }
         checker.add_text("stdin", &text);
     } else {
-        let files = match files::programs(&paths, "check") {
+        let files = match files::programs(paths, "check") {
             Ok(files) => files,
             Err(status) => return status,
         };
         for path in &files {
             if let Err(why) = checker.add_file(path) {
-                complain(&format!("could not read {}: {why}", path.display()));
+                complain(&format!("can't read `{}`: {why}", path.display()));
                 return ExitCode::FAILURE;
             }
         }

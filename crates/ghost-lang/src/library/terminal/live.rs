@@ -650,14 +650,11 @@ fn open(machine: &mut Machine, args: Args) -> Outcome {
         let message = "an app can't run without a terminal";
         return Err(Box::new(Fault::new(Kind::System, message).with_help(help)));
     };
-    let is_over = Arc::new(AtomicBool::new(false));
-    let (out, stop) = (machine.waits.sender(), is_over.clone());
     machine.take_terminal(manner, Some(raw));
     if let Some(live) = &mut machine.terminal.live {
-        live.is_over = is_over;
         live.events = std::mem::take(&mut machine.terminal.early);
-        live.listener = Some(thread::spawn(move || listen(&out, &stop)));
     }
+    machine.listen_for_keys();
     Ok(Value::Bool(keeps))
 }
 
@@ -745,11 +742,45 @@ impl Machine {
 
     /// Lets the shell go on until somebody wants this program again.
     fn suspend(&mut self) {
-        let mut out = String::new();
-        let Some(live) = &mut self.terminal.live else { return };
-        if live.raw.is_none() {
-            return;
+        self.without_terminal(tty::suspend);
+    }
+
+    /// Has a thread listen to the terminal, until `is_over` says that it is.
+    fn listen_for_keys(&mut self) {
+        let out = self.waits.sender();
+        if let Some(live) = &mut self.terminal.live {
+            live.is_over = Arc::default();
+            let is_over = live.is_over.clone();
+            live.listener = Some(thread::spawn(move || listen(&out, &is_over)));
         }
+    }
+
+    /// Whether what is on the screen is drawn again and again.
+    pub(crate) fn is_drawing(&self) -> bool {
+        self.terminal.live.is_some()
+    }
+
+    /// Whether an app has the terminal.
+    pub(crate) fn has_app(&self) -> bool {
+        self.terminal.live.as_ref().is_some_and(|live| live.raw.is_some())
+    }
+
+    /// Lets another program have the terminal that an app runs in. It answers null if none does.
+    pub(crate) fn lend_terminal<T>(&mut self, work: impl FnOnce() -> T) -> Option<T> {
+        let live = self.terminal.live.as_mut().filter(|live| live.raw.is_some())?;
+        live.is_over.store(true, Ordering::Relaxed);
+        if let Some(listener) = live.listener.take() {
+            let _ = listener.join();
+        }
+        let answer = self.without_terminal(|| tty::not_interrupted(work));
+        self.listen_for_keys();
+        answer
+    }
+
+    /// Does something while the terminal is as it was before an app has taken it.
+    fn without_terminal<T>(&mut self, work: impl FnOnce() -> T) -> Option<T> {
+        let mut out = String::new();
+        let live = self.terminal.live.as_mut().filter(|live| live.raw.is_some())?;
         if let Some(screen) = &mut live.screen {
             screen.leave(true, &mut out);
         }
@@ -758,7 +789,7 @@ impl Machine {
             // This sets the terminal as it was.
             live.raw = None;
         }
-        tty::suspend();
+        let answer = work();
         let raw = Raw::new();
         out.clear();
         if let Some(live) = &mut self.terminal.live {
@@ -769,6 +800,7 @@ impl Machine {
             }
         }
         self.show_now(&out);
+        Some(answer)
     }
 
     /// What an app answers for how it looks.

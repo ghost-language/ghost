@@ -25,6 +25,7 @@ pub(crate) mod options;
 mod os;
 mod path;
 pub(crate) mod pattern;
+pub(crate) mod process;
 pub(crate) mod promise;
 pub(crate) mod random;
 mod reflect;
@@ -46,14 +47,14 @@ use crate::machine::Machine;
 use crate::names::{Names, Symbol};
 use crate::ops::{self, fault};
 use crate::value::{
-    Arity, Bytes, Gc, Heap, List, Map, Member, Module, Native, Outcome, Run, Str, Value,
+    Arity, Bytes, Gc, Heap, Key, List, Map, Member, Module, Native, Outcome, Run, Str, Value,
 };
 use std::collections::HashMap;
 
 /// The modules a program can import as `ghost:name`.
-pub(crate) const MODULES: [&str; 19] = [
+pub(crate) const MODULES: [&str; 20] = [
     "base64", "console", "csv", "date", "file", "ghost", "hex", "http", "json", "math", "os",
-    "path", "random", "reflect", "terminal", "test", "timer", "toml", "url",
+    "path", "process", "random", "reflect", "terminal", "test", "timer", "toml", "url",
 ];
 
 /// What a method is called in Ghost that other languages have another name for.
@@ -108,10 +109,10 @@ pub(crate) fn moved(module: &str, name: &str) -> Option<&'static str> {
 pub(crate) const KEY_HELP: &str =
     "a map key has to be a string, a number, a boolean, a date, a class or an instance";
 
-/// Functions of a module: each one's name, what messages call it, how many
-/// arguments it takes, and what it does.
-type Functions =
-    &'static [(&'static str, &'static str, Arity, fn(&mut Machine, Args) -> Outcome)];
+/// A function of a module: its name, what messages call it, how many arguments it takes, and
+/// what it does.
+type Function = (&'static str, &'static str, Arity, fn(&mut Machine, Args) -> Outcome);
+type Functions = &'static [Function];
 
 /// What a module has besides: each one's name, and how to work it out.
 type Properties = &'static [(&'static str, fn(&mut Machine) -> Outcome)];
@@ -271,6 +272,7 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let json = module("json", &[json::METHODS], &[], heap, names);
     let os = module("os", &[os::METHODS], os::PROPERTIES, heap, names);
     let path = module("path", &[path::METHODS], &[], heap, names);
+    let process = module("process", &[], &[], heap, names);
     let reflect = module("reflect", &[reflect::METHODS], &[], heap, names);
     let terminal = module("terminal", &[terminal::METHODS], terminal::PROPERTIES, heap, names);
     let test = module("test", &[test::METHODS], &[], heap, names);
@@ -301,6 +303,7 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
         ("math", math),
         ("os", os),
         ("path", path),
+        ("process", process),
         ("random", random),
         ("reflect", reflect),
         ("terminal", terminal),
@@ -313,6 +316,36 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let globals =
         globals.iter().chain(&classes).map(|(name, value)| (names.intern(name), *value)).collect();
     (Scheme { name: SCHEME, entries }, globals)
+}
+
+/// Runs a part of the library that is written in Ghost, and answers the map of what it has.
+/// Only it can call `functions`, and `modules` are those that it needs no import for.
+fn written(
+    machine: &mut Machine,
+    code: &str,
+    functions: impl Iterator<Item = &'static Function>,
+    modules: &[&str],
+) -> Outcome<Gc<Map>> {
+    let mut helpers = machine.builtins.clone();
+    for &module in modules {
+        let entry = machine.schemes[0].entries.iter().find(|entry| entry.0 == module);
+        helpers.insert(machine.names.intern(module), entry.expect("it is there").1);
+    }
+    for &(name, full, arity, run) in functions {
+        let native = Native { name: full, arity, run: Run::Own(run) };
+        let native = Value::Native(machine.heap.add_permanent(native));
+        helpers.insert(machine.names.intern(name), native);
+    }
+    match machine.run_hidden_inside("parts", code, &helpers)? {
+        Value::Map(parts) => Ok(parts),
+        _ => unreachable!("it is a map"),
+    }
+}
+
+/// One of what [`written`] has answered.
+fn part(machine: &mut Machine, parts: Gc<Map>, name: &str) -> Value {
+    let name = Key::new(machine.heap.string(name)).expect("a string is a key");
+    parts.get(name).expect("every part is among them")
 }
 
 fn module(
@@ -330,6 +363,7 @@ fn module(
         "terminal" => terminal::PARTS,
         #[cfg(feature = "http")]
         "http" => http::PARTS,
+        "process" => process::PARTS,
         _ => &[],
     };
     let parts = parts.iter().map(|&(name, get)| (name, Member::Part(get)));

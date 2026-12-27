@@ -13,10 +13,11 @@ mod test;
 
 use ghost_lang::Interpreter;
 use ghost_lang::color::{Profile, Role};
+use ghost_lang::commands::Mistake;
 use ghost_lang::fault::Fault;
 use ghost_lang::render::{Layout, Look};
 use history::History;
-use options::Options;
+use options::Task;
 use std::io::IsTerminal;
 use std::path::Path;
 use std::process::ExitCode;
@@ -26,25 +27,15 @@ use std::{env, fs, io, panic, process};
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn main() -> ExitCode {
-    let arguments = env::args_os().skip(1).map(|arg| arg.to_string_lossy().into_owned());
-    let options = match Options::read(arguments) {
-        Ok(options) => options,
-        Err(option) => {
-            let profile = Profile::detect(&io::stderr());
-            complain(&format!("unknown flag {option}"));
-            let help = profile.paint(Role::Success, "help:");
-            eprintln!("  = {help} `ghost -h` lists the flags");
+    let given = env::args_os().skip(1).map(|arg| arg.to_string_lossy().into_owned());
+    let given: Vec<_> = given.collect();
+    let task = match options::read(&given, |name| Path::new(name).is_file()) {
+        Ok(task) => task,
+        Err(mistake) => {
+            eprint!("{}", mistake.render(Profile::detect(&io::stderr())));
             return ExitCode::from(2);
         }
     };
-    if options.version {
-        println!("ghost {VERSION}");
-        return ExitCode::SUCCESS;
-    }
-    if options.help {
-        print!("{}", options::HELP);
-        return ExitCode::SUCCESS;
-    }
 
     // A bug in Ghost is reported like any other fault. The details are for
     // whoever is looking for it.
@@ -52,26 +43,26 @@ fn main() -> ExitCode {
         panic::set_hook(Box::new(|_| {}));
     }
 
-    if let Some((command, files)) = options.rest.split_first()
-        && !Path::new(command).is_file()
-    {
-        match command.as_str() {
-            "check" => return check::check(files),
-            "convert" => return convert::convert(files),
-            "fmt" => return format::format(files),
-            "test" => return test::test(files),
-            _ => {}
+    let (time, interactive, given) = match task {
+        Task::Print(text) => {
+            print!("{text}");
+            return ExitCode::SUCCESS;
         }
-    }
+        Task::Check { paths, json } => return check::check(&paths, json),
+        Task::Format { paths, only_check } => return format::format(&paths, only_check),
+        Task::Test { paths, only, json } => return test::test(&paths, only.as_deref(), json),
+        Task::Convert { paths } => return convert::convert(&paths),
+        Task::Run { time, interactive, given } => (time, interactive, given),
+    };
 
     let mut ghost = Interpreter::new(io::stdout());
     ghost.set_profile(Profile::detect(&io::stdout()));
     ghost.set_reports(io::stderr(), look(Layout::Drawn));
     ghost.stop_serving_when(interrupt::is_asked);
-    ghost.set_arguments(options.rest.iter().cloned());
+    ghost.set_arguments(given.iter().cloned());
     ghost.set_terminal(io::stdout().is_terminal());
 
-    let Some(path) = options.rest.first() else {
+    let Some(path) = given.first() else {
         println!("Ghost ({VERSION})\nPress Ctrl + C to exit\n");
         return prompt(&mut ghost, "repl.gs");
     };
@@ -79,16 +70,18 @@ fn main() -> ExitCode {
     let text = match fs::read(path) {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         Err(why) => {
-            let why = match why.kind() {
-                io::ErrorKind::NotFound => format!("open {path}: no such file or directory"),
-                io::ErrorKind::IsADirectory => format!("read {path}: is a directory"),
-                // What Windows says of a folder.
-                io::ErrorKind::PermissionDenied if cfg!(windows) && Path::new(path).is_dir() => {
-                    format!("read {path}: is a directory")
-                }
-                _ => why.to_string(),
+            // What Windows says of a folder is that it can't be opened.
+            let message = if Path::new(path).is_dir() {
+                format!("`{path}` is a folder, and a program is a file")
+            } else if why.kind() == io::ErrorKind::NotFound {
+                format!("there is no file `{path}`")
+            } else {
+                format!("can't read `{path}`: {why}")
             };
-            complain(&format!("could not read {path}: {why}"));
+            let help =
+                options::meant(path).map(|command| format!("did you mean `ghost {command}`?"));
+            let mistake = Mistake { message, help };
+            eprint!("{}", mistake.render(Profile::detect(&io::stderr())));
             return ExitCode::FAILURE;
         }
     };
@@ -101,11 +94,11 @@ fn main() -> ExitCode {
     if let Err(faults) = &outcome {
         report(&ghost, faults, Layout::Drawn);
     }
-    if options.time {
+    if time {
         let time = format!("(executed in: {:?})", start.elapsed());
         println!("{}", Profile::detect(&io::stdout()).paint(Role::Success, &time));
     }
-    if options.interactive {
+    if interactive {
         return prompt(&mut ghost, &name);
     }
     if outcome.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
@@ -122,7 +115,7 @@ fn prompt(ghost: &mut Interpreter, name: &str) -> ExitCode {
             Ok(Some(line)) => line,
             Ok(None) => return ExitCode::SUCCESS,
             Err(why) => {
-                complain(&format!("could not read from the terminal: {why}"));
+                complain(&format!("can't read from the terminal: {why}"));
                 return ExitCode::FAILURE;
             }
         };
@@ -171,5 +164,6 @@ fn report(ghost: &Interpreter, faults: &[Fault], drawing: Layout) {
 
 /// Reports something that is wrong, but not with a program.
 fn complain(what: &str) {
-    eprintln!("{} {what}", Profile::detect(&io::stderr()).paint(Role::Error, "error:"));
+    let mistake = Mistake { message: what.into(), help: None };
+    eprint!("{}", mistake.render(Profile::detect(&io::stderr())));
 }

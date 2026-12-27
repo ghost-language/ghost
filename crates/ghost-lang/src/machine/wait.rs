@@ -880,6 +880,7 @@ impl Machine {
         self.close_terminal(true);
         #[cfg(feature = "http")]
         self.serving.close();
+        self.programs.stop();
         let clock = Clock::Real(Duration::ZERO, Instant::now());
         self.waits = Waits { clock, count: self.waits.count, ..Waits::default() };
         self.heap.failed.clear();

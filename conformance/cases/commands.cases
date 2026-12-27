@@ -1,0 +1,451 @@
+What a program can be told to do where it is started: `Command` of `ghost:terminal` (SPEC §9.15).
+
+=== a-name-of-its-own-for-help
+// `-h` is free to be something else, and so is `help` if a program has that.
+import { Command } from "ghost:terminal";
+Command.add("size {--h|height=} {--w|width=}", "", (given) => { console.log(given); });
+Command.add("help", "", () => { console.log("mine"); });
+await Command.run({ arguments: ["size", "-h", "5", "-w6"] });
+await Command.run({ arguments: ["help"] });
+await Command.run({ arguments: ["size", "--help"], name: "app" });
+--- out
+{height: "5", width: "6"}
+mine
+
+  app size
+
+  Usage
+    app size [options]
+
+  Options
+    -h, --height <value>
+    -w, --width <value>
+        --help             Shows this
+
+
+=== what-is-taken
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs add Buy -t=home
+--- out
+add {text: "Buy", tag: "home", pin: false}
+done
+
+=== what-is-left-out
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs add Milk
+--- out
+add {text: "Milk", tag: "misc", pin: false}
+done
+
+=== options-anywhere
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs add --pin Milk --tag home
+--- out
+add {text: "Milk", tag: "home", pin: true}
+done
+
+=== everything-that-is-left
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs remote remove a b c --dry-run
+--- out
+["a", "b", "c"] true
+done
+
+=== a-command-and-the-beginning-of-others
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs remote
+--- out
+remote
+done
+
+=== the-page-about-everything
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs
+--- out
+
+  notes 1.2.0
+  Keeps notes.
+
+  Usage
+    notes <command>
+
+  Commands
+    add <text>                 Writes a note
+    remote                     Shows where notes are kept besides
+    remote add <name> <url>    Keeps them somewhere else too, as often as
+                               anything about them is changed here, and until it
+                               is taken away again
+    remote remove <names...>   Takes some away
+
+  Options
+    -h, --help                 Shows this
+    -v, --version              Shows the version
+
+
+=== the-page-about-a-command
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs add --help
+--- out
+
+  notes add
+  Writes a note
+
+  Usage
+    notes add <text> [options]
+
+  Arguments
+    <text>              What it says
+
+  Options
+    -t, --tag <value>   What it is about [misc]
+        --pin           Keeps it at the top
+    -h, --help          Shows this
+
+
+=== the-page-about-some
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs help remote
+--- out
+
+  notes remote
+  Shows where notes are kept besides
+
+  Usage
+    notes remote
+    notes remote <command>
+
+  Commands
+    remote add <name> <url>    Keeps them somewhere else too, as often as
+                               anything about them is changed here, and until it
+                               is taken away again
+    remote remove <names...>   Takes some away
+
+  Options
+    -h, --help                 Shows this
+
+
+=== the-version-of-a-program
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs --version
+--- out
+notes 1.2.0
+
+=== a-command-that-there-is-not
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs ad x
+--- err
+error: `notes` has no command `ad`
+help: did you mean `notes add`?
+--- exit 2
+
+=== a-command-in-a-group-that-there-is-not
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs remote ad
+--- err
+error: `notes remote` has no command `ad`
+help: did you mean `notes remote add`?
+--- exit 2
+
+=== an-option-that-there-is-not
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs add x --pni
+--- err
+error: `notes add` has no option `--pni`
+help: did you mean `--pin`?
+--- exit 2
+
+=== something-is-missing
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs remote add home
+--- err
+error: `notes remote add` needs `<url>`
+help: `notes remote add --help` shows what it takes
+--- exit 2
+
+=== something-is-too-much
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs add a b
+--- err
+error: `notes add` takes one argument, and `b` is one more
+help: `notes add --help` shows what it takes
+--- exit 2
+
+=== a-value-is-missing
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs add a --tag
+--- err
+error: `--tag` needs a value after it
+help: `notes add --help` shows what it takes
+--- exit 2
+
+=== a-value-too-many
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs add a --pin=yes
+--- err
+error: `--pin` takes no value, but got `yes`
+help: `notes add --help` shows what it takes
+--- exit 2
+
+=== after-two-dashes
+import { Command } from "ghost:terminal";
+Command.add("add {text: What it says} {--t|tag=misc: What it is about} {--pin: Keeps it at the top}", "Writes a note",
+    (given) => { console.log("add", given); });
+Command.add("remote", "Shows where notes are kept besides", () => { console.log("remote"); });
+Command.add("remote add {name} {url: Where it is, with `https://` before it}", "Keeps them somewhere else too, as often as anything about them is changed here, and until it is taken away again",
+    ({ name, url }) => { console.log(name, url); });
+Command.add("remote remove {...names} {--dry-run: Only says what it would do}", "Takes some away",
+    ({ names, dryRun }) => { console.log(names, dryRun); });
+await Command.run({ name: "notes", version: "1.2.0", about: "Keeps notes." });
+console.log("done");
+--- args main.gs add -- --pin
+--- out
+add {text: "--pin", tag: "misc", pin: false}
+done
+
+=== a-program-that-does-one-thing
+import { Command } from "ghost:terminal";
+Command.add("{file} {width=80} {--scale=1.5} {--name=*}", "Makes a picture", (given) => given);
+for (let line in ["a.png", "a.png 20 --scale 2 --name x --name=y", "a.png -5 --scale=.5"]) {
+    console.log(await Command.run({ arguments: line.split(" ") }));
+}
+await Command.run({ arguments: ["a.png", "wide"] });
+--- out
+{file: "a.png", width: 80, scale: 1.5, name: []}
+{file: "a.png", width: 20, scale: 2, name: ["x", "y"]}
+{file: "a.png", width: -5, scale: 0.5, name: []}
+--- err
+error: `[width]` has to be a number, and `wide` is none
+help: `main --help` shows what it takes
+--- exit 2
+
+=== what-a-command-answers
+// And what it waits for, and what goes wrong in it.
+import "ghost:timer";
+import { Command } from "ghost:terminal";
+Command.add("wait {time=5}", "Waits", async ({ time }) => { await timer.wait(time); return time * 2; });
+Command.add("break", "Breaks", () => { throw new Error("broken"); });
+console.log(await Command.run({ arguments: ["wait", 7] }));
+await Command.run({ arguments: ["break"] });
+--- out
+14
+--- err
+error: broken
+ --> main.gs:5:40
+  |
+5 | Command.add("break", "Breaks", () => { throw new Error("broken"); });
+  |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in an anonymous function
+  = in Command.run(), awaited at main.gs:7:1
+
+=== a-command-gives-up
+import { Command } from "ghost:terminal";
+Command.add("find {name}", "Finds something", ({ name }) => {
+    try { Command.fail(`there is no \`${name}\``); } catch (error) { console.log("caught"); }
+});
+await Command.run({ arguments: ["find", "it"] });
+--- err
+error: there is no `it`
+
+=== descriptions-that-can-not-be-read
+import { Command } from "ghost:terminal";
+const nothing = () => null;
+for (let text in ["a!", "a {b", "a b} c", "a {} ", "a {b c}", "a {b} {--b}", "a {--x|b} {--x|c}", "a {--long|b}",
+    "a {...b} {c}", "a {b?} {c}", "a {...b=1}", "list", "a {b} c"]) {
+    try { Command.add(text, "", nothing); } catch (error) { console.log(error.message); }
+    if (text == "a {...b=1}") { Command.add("list", "", nothing); }
+}
+Command.add("a {b?} {c}", "Never", nothing);
+--- out
+`Command.add()` can't read this: a command can't be called `a!`
+`Command.add()` can't read this: there is no `}` for `{b`
+`Command.add()` can't read this: a command can't be called `b}`
+`Command.add()` can't read this: there is no name in `{}` in `a {}`
+`Command.add()` can't read this: nothing can be called `b c` here
+`Command.add()` can't read this: there are two of `b`
+`Command.add()` can't read this: there are two of `-x`
+`Command.add()` can't read this: `long` can't be short for `--b`
+`Command.add()` can't read this: `c` can't come after `...b`
+`Command.add()` can't read this: `c` can't come after `b`
+`Command.add()` can't read this: `...b` can't have a default
+`Command.add()` can't read this: there is a command `list` already
+`Command.add()` can't read this: `c` has to be in braces, or before them
+--- err
+value error: `Command.add()` can't read this: `c` can't come after `b`
+ --> main.gs:8:9
+  |
+8 | Command.add("a {b?} {c}", "Never", nothing);
+  |         ^^^
+  |
+  = help: what can be left out comes last
+
+=== nothing-to-run
+import { Command } from "ghost:terminal";
+await Command.run();
+--- err
+value error: there is no command that could be run
+ --> main.gs:2:1
+  |
+2 | await Command.run();
+  | ^^^^^
+  |
+  = in Command.run(), awaited at main.gs:2:1
+  = help: `Command.add()` adds one
+
+=== wrong-options
+import { Command } from "ghost:terminal";
+Command.add("a", "", () => null);
+async function attempt(options) { try { await Command.run(options); } catch (error) { console.log(error.message); } }
+await attempt({ title: "x" });
+await attempt({ name: 5 });
+await attempt({ arguments: "a b" });
+await attempt({ arguments: [null] });
+--- out
+`Command.run()` has no option `title`
+`Command.run()` expects `name` to be a string, got 5
+`Command.run()` expects `arguments` to be a list, got "a b"
+`Command.run()` expects `arguments` to be a list of strings and numbers, got null

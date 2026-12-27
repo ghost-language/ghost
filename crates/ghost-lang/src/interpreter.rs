@@ -100,11 +100,12 @@ impl Interpreter {
         self.machine.on_terminal = on_terminal;
     }
 
-    /// Says where to report a fault that does not stop the program, which is one
-    /// in a function that answers a request. It is standard error by default.
-    #[cfg(feature = "http")]
+    /// Says where problems go that do not stop the program: what it writes with
+    /// `console.error()` and `console.warn()`, and faults in what answers a request. Unless
+    /// this is called, the first go where everything else is printed, and faults to standard
+    /// error.
     pub fn set_reports(&mut self, out: impl Write + 'static, look: impl Into<Look>) {
-        self.machine.reports = (Box::new(out), look.into());
+        self.machine.reports = Some((Box::new(out), look.into()));
     }
 
     /// Lets a host end a program that serves requests, which otherwise goes on for ever.

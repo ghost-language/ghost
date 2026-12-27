@@ -16,24 +16,11 @@ const ENDING: &str = ".test.gs";
 /// A test that takes longer than this says so.
 const SLOW: Duration = Duration::from_millis(100);
 
-struct Options {
-    for_programs: bool,
-    only: Option<String>,
-    paths: Vec<String>,
-}
-
 /// Runs the tests in files, and in every `.test.gs` file in folders, or in the folder it
 /// is started in. With `--only` it runs those with some words in their name, and with
 /// `--json` it answers what came of them in a form for other programs.
-pub fn test(arguments: &[String]) -> ExitCode {
-    let options = match read(arguments) {
-        Ok(options) => options,
-        Err(why) => {
-            complain(&why);
-            return ExitCode::from(2);
-        }
-    };
-    let mut files = match files::gathered(&options.paths, ENDING) {
+pub fn test(paths: &[String], only: Option<&str>, for_programs: bool) -> ExitCode {
+    let mut files = match files::gathered(paths, ENDING) {
         Ok(files) => files,
         Err(status) => return status,
     };
@@ -59,19 +46,19 @@ pub fn test(arguments: &[String]) -> ExitCode {
         let text = match fs::read(path) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(why) => {
-                complain(&format!("could not read {name}: {why}"));
+                complain(&format!("can't read `{name}`: {why}"));
                 return ExitCode::FAILURE;
             }
         };
         let mut ghost = Interpreter::new(io::stdout());
-        if !options.for_programs {
+        if !for_programs {
             ghost.set_profile(list.look.profile);
         }
         ghost.stop_serving_when(interrupt::is_asked);
         ghost.set_directory(folder);
         ghost.set_arguments([name.clone()]);
-        let found = ghost.test(&name, &text, options.only.as_deref());
-        if options.for_programs {
+        let found = ghost.test(&name, &text, only);
+        if for_programs {
             list.count(&found);
             answers.push(ghost.tests_to_json(&name, &found));
         } else {
@@ -79,39 +66,19 @@ pub fn test(arguments: &[String]) -> ExitCode {
         }
     }
 
-    if options.for_programs {
+    if for_programs {
         println!("{{\"files\":[{}]}}", answers.join(","));
     } else {
         list.finish(started.elapsed());
     }
     if list.passed + list.failed == 0 {
-        complain(&match &options.only {
+        complain(&match &only {
             Some(words) => format!("no test has {words:?} in its name"),
             None => "there are no tests in there: `test()` of `ghost:test` makes one".into(),
         });
         return ExitCode::FAILURE;
     }
     if list.failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
-}
-
-fn read(arguments: &[String]) -> Result<Options, String> {
-    let mut options = Options { for_programs: false, only: None, paths: Vec::new() };
-    let mut arguments = arguments.iter();
-    while let Some(argument) = arguments.next() {
-        match argument.as_str() {
-            "--json" => options.for_programs = true,
-            "--only" => match arguments.next() {
-                Some(words) => options.only = Some(words.clone()),
-                None => return Err("`--only` needs some words of a test's name".into()),
-            },
-            flag if flag.starts_with('-') => return Err(format!("unknown flag {flag}")),
-            path => options.paths.push(path.into()),
-        }
-    }
-    if options.paths.is_empty() {
-        options.paths.push(".".into());
-    }
-    Ok(options)
 }
 
 /// What a file is called from the folder that Ghost was started in, and that folder. One

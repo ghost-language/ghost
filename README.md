@@ -122,7 +122,7 @@ $
 
 ### Interactive Mode
 
-Interactive mode allows you to execute a Ghost source file, and then immediately jump into a REPL session with the state of the source file still intact. To enter interactive mode, pass the `-i` flag to `ghost`.
+Interactive mode allows you to execute a Ghost source file, and then immediately jump into a REPL session with the state of the source file still intact. To enter interactive mode, pass the `-i` option to `ghost`. `ghost --help` lists everything else.
 
 ```
 $  ghost -i examples/fib.gs

@@ -179,6 +179,10 @@ await screen.press("y");
 console.log(screen.answer); // true
 ```
 
+## Commands
+
+`Command` says what a program can be told to do where it is started, and has a page of its own.
+
 ## The terminal itself
 
 ### `isDark: boolean`

@@ -442,7 +442,8 @@ deep/more.test.gs
 
 --- args test --fast
 --- err
-error: unknown flag --fast
+error: `ghost test` has no option `--fast`
+help: `ghost test --help` shows what it takes
 --- exit 2
 
 === only-without-words
@@ -451,7 +452,8 @@ error: unknown flag --fast
 
 --- args test --only
 --- err
-error: `--only` needs some words of a test's name
+error: `--only` needs a value after it
+help: `ghost test --help` shows what it takes
 --- exit 2
 
 === a-program-that-runs-its-own-tests

@@ -46,7 +46,11 @@ fn print_line(machine: &mut Machine, args: Args, label: Option<&str>) -> Outcome
     if let Some(label) = label
         && args.count > 0
     {
-        let profile = if machine.page.is_some() { Profile::Plain } else { machine.profile };
+        let profile = match label {
+            _ if machine.page.is_some() => Profile::Plain,
+            "info" => machine.profile,
+            _ => machine.problem_profile(),
+        };
         let label = match label {
             "error" => profile.paint(Role::Error, label),
             "warning" => profile.paint(Role::Warning, label),
@@ -55,7 +59,11 @@ fn print_line(machine: &mut Machine, args: Args, label: Option<&str>) -> Outcome
         line.insert_str(0, &format!("{label}: "));
     }
     line.push('\n');
-    machine.print(&line)
+    if matches!(label, Some("error" | "warning")) {
+        machine.complain(&line)
+    } else {
+        machine.print(&line)
+    }
 }
 
 /// `console.read(prompt)`: a line without its ending, or null after the last.
@@ -94,6 +102,26 @@ impl Machine {
         match self.out.write_all(text.as_bytes()) {
             Ok(()) => Ok(Value::Null),
             Err(why) => Err(fault(Kind::System, format!("can't write the output: {why}"))),
+        }
+    }
+
+    /// Whether what goes to where problems go is coloured.
+    pub(crate) fn problem_profile(&self) -> Profile {
+        let own = self.reports.as_ref().filter(|_| !self.is_drawing());
+        own.map_or(self.profile, |(_, look)| look.profile)
+    }
+
+    /// Writes to wherever problems go. An app that has the terminal shows them itself.
+    pub(crate) fn complain(&mut self, text: &str) -> Outcome {
+        self.flush();
+        let is_elsewhere = self.page.is_some() || self.is_drawing();
+        match &mut self.reports {
+            Some((out, _)) if !is_elsewhere => {
+                // Without anybody to read it there is nobody to tell.
+                let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
+                Ok(Value::Null)
+            }
+            _ => self.print(text),
         }
     }
 

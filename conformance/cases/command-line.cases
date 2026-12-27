@@ -23,78 +23,50 @@ ghost <version>
 console.log("ran");
 --- args -h
 --- out
-Usage:
 
-    ghost [flags] {file}
-    ghost check [--json] {files or folders}
-    ghost fmt [--check] {files or folders}
-    ghost convert {files or folders}
-    ghost test [--only words] [--json] {files or folders}
+  ghost <version>
+  A small language for games, servers and tools.
 
-Flags:
+  Usage
+    ghost [file] [arguments...] [options]
+    ghost <command>
 
-    -h  show help
-    -i  enter interactive mode after executing file
-    -t  display how long the program ran for
-    -v  show version
+  Arguments
+    [file]               A program. Without one, Ghost runs what you type
+    [arguments...]       What the program is given
 
-Examples:
+  Commands
+    check [paths...]     Looks for mistakes without running anything
+    fmt [paths...]       Writes programs in Ghost's own style
+    test [paths...]      Runs the tests in every `.test.gs` file
+    convert <paths...>   Rewrites programs from before Ghost 1.0
 
-    ghost
-
-            Start Ghost REPL
-
-    ghost example.gs
-
-            Execute source file (example.gs)
-
-    ghost -i example.gs
-
-            Execute source file (example.gs)
-            and enter interactive mode (REPL)
-            with the scripts environment intact
-
-    ghost check src
-
-            Look for mistakes in every program in src
-            without running them
-
-    ghost fmt src
-
-            Format every program in src. With --check,
-            only name those that are not formatted
-
-    ghost convert src
-
-            Rewrite every program in src that is older
-            than Ghost 1.0, with let and semicolons
-
-    ghost test
-
-            Run the tests in every .test.gs file here.
-            With --only and some words, run those
-            that have them in their name
+  Options
+    -i, --interactive    Goes on with what you type once the program has ended
+    -t, --time           Says how long the program has taken
+    -h, --help           Shows this
+    -v, --version        Shows the version
 
 
 === an-unknown-flag [T7]
 console.log("ran");
 --- args --nope
 --- err
-error: unknown flag --nope
-  = help: `ghost -h` lists the flags
+error: `ghost` has no option `--nope`
+help: `ghost --help` shows what it takes
 --- exit 2
 
 === a-missing-script
 console.log("ran");
 --- args missing.gs
 --- err
-error: could not read missing.gs: open missing.gs: no such file or directory
+error: there is no file `missing.gs`
 
 === a-directory
 console.log("ran");
 --- args .
 --- err
-error: could not read .: read .: is a directory
+error: `.` is a folder, and a program is a file
 
 === arguments-for-the-script
 import "ghost:os";
@@ -196,15 +168,38 @@ console.log(args[args.length() - 1]);
 --- out
 -v
 
-=== version-comes-before-help
+=== help-comes-before-the-version
 console.log("ran");
 --- args -h -v main.gs
 --- out
-ghost <version>
+
+  ghost <version>
+  A small language for games, servers and tools.
+
+  Usage
+    ghost [file] [arguments...] [options]
+    ghost <command>
+
+  Arguments
+    [file]               A program. Without one, Ghost runs what you type
+    [arguments...]       What the program is given
+
+  Commands
+    check [paths...]     Looks for mistakes without running anything
+    fmt [paths...]       Writes programs in Ghost's own style
+    test [paths...]      Runs the tests in every `.test.gs` file
+    convert <paths...>   Rewrites programs from before Ghost 1.0
+
+  Options
+    -i, --interactive    Goes on with what you type once the program has ended
+    -t, --time           Says how long the program has taken
+    -h, --help           Shows this
+    -v, --version        Shows the version
+
 
 === options-with-two-dashes
 console.log("ran");
---- args --t main.gs
+--- args --time main.gs
 --- out
 ran
 (executed in: <time>)
@@ -213,57 +208,29 @@ ran
 console.log("ran");
 --- args --help
 --- out
-Usage:
 
-    ghost [flags] {file}
-    ghost check [--json] {files or folders}
-    ghost fmt [--check] {files or folders}
-    ghost convert {files or folders}
-    ghost test [--only words] [--json] {files or folders}
+  ghost <version>
+  A small language for games, servers and tools.
 
-Flags:
+  Usage
+    ghost [file] [arguments...] [options]
+    ghost <command>
 
-    -h  show help
-    -i  enter interactive mode after executing file
-    -t  display how long the program ran for
-    -v  show version
+  Arguments
+    [file]               A program. Without one, Ghost runs what you type
+    [arguments...]       What the program is given
 
-Examples:
+  Commands
+    check [paths...]     Looks for mistakes without running anything
+    fmt [paths...]       Writes programs in Ghost's own style
+    test [paths...]      Runs the tests in every `.test.gs` file
+    convert <paths...>   Rewrites programs from before Ghost 1.0
 
-    ghost
-
-            Start Ghost REPL
-
-    ghost example.gs
-
-            Execute source file (example.gs)
-
-    ghost -i example.gs
-
-            Execute source file (example.gs)
-            and enter interactive mode (REPL)
-            with the scripts environment intact
-
-    ghost check src
-
-            Look for mistakes in every program in src
-            without running them
-
-    ghost fmt src
-
-            Format every program in src. With --check,
-            only name those that are not formatted
-
-    ghost convert src
-
-            Rewrite every program in src that is older
-            than Ghost 1.0, with let and semicolons
-
-    ghost test
-
-            Run the tests in every .test.gs file here.
-            With --only and some words, run those
-            that have them in their name
+  Options
+    -i, --interactive    Goes on with what you type once the program has ended
+    -t, --time           Says how long the program has taken
+    -h, --help           Shows this
+    -v, --version        Shows the version
 
 
 === interactive-after-a-failure
@@ -471,16 +438,69 @@ if(total){print('a')}
 --- out
 if (total) { print("a"); }
 
-=== formatting-nothing
-print("b");
+=== formatting-everything-here
+let  b = 1;
 --- args fmt
---- err
-error: there is nothing to format: name a file or a folder
---- exit 2
+--- out
+1 file formatted
 
 === formatting-with-an-unknown-flag
 print("b");
 --- args fmt --chekc main.gs
 --- err
-error: unknown flag --chekc
+error: `ghost fmt` has no option `--chekc`
+help: did you mean `--check`?
 --- exit 2
+
+=== a-command-that-was-meant
+--- args chek
+--- err
+error: there is no file `chek`
+help: did you mean `ghost check`?
+
+=== a-page-about-one-command
+--- args test --help
+--- out
+
+  ghost test
+  Runs the tests in every `.test.gs` file
+
+  Usage
+    ghost test [paths...] [options]
+
+  Arguments
+    [paths...]           Files and folders, or the current one
+
+  Options
+        --only <value>   Runs the tests with these words in their name
+        --json           Answers in a form for other programs
+    -h, --help           Shows this
+
+
+=== a-page-by-another-way
+--- args help convert
+--- out
+
+  ghost convert
+  Rewrites programs from before Ghost 1.0
+
+  Usage
+    ghost convert <paths...>
+
+  Arguments
+    <paths...>   Files and folders
+
+  Options
+    -h, --help   Shows this
+
+
+=== short-options-in-one
+console.log(1);
+--- args -ti main.gs
+--- stdin
+2 + 3
+--- out (no newline)
+1
+(executed in: <time>)
+>> 5
+>> 

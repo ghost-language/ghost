@@ -803,7 +803,8 @@ error: there is nothing to check: name a file or a folder
 console.log(1);
 --- args check --jsn main.gs
 --- err
-error: unknown flag --jsn
+error: `ghost check` has no option `--jsn`
+help: did you mean `--json`?
 --- exit 2
 
 === types-of-arguments

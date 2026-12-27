@@ -143,6 +143,15 @@ a fault. `routes.rs` finds a route, `message.rs` reads what others send, `server
 Whatever reads bytes of others has a test with damaged ones (`message::tests::damage`). `simulate()` tries routes without a
 network. `conformance/cases/serving.cases`, `docs/web.md`, SPEC §9.11 and `examples/web` go with it.
 
+`ghost:process` is `library/process.rs`, `process/running.rs` with the threads that read and write, and `process.gs`. A
+program with `terminal` gets it through `without_terminal` in `terminal/live.rs`. Its cases start `ghost` itself, which
+the suite puts first in `PATH`. `conformance/cases/processes.cases`, `docs/process.md` and SPEC §9.11 go with it.
+
+`commands.rs` reads what a program is given where it is started, and writes the page of help and the mistakes. `ghost`
+uses it in `ghost-cli/src/options.rs`, and programs through `Command`, which is `library/terminal/commands.rs` and
+`commands.gs`. `conformance/cases/commands.cases`, `command-line.cases` and `docs/commands.md` go with it. What goes to
+standard error is written by `Machine::complain`.
+
 A type is a `Type` in the tree and a `TypePlan` in the chunk of the function it is in: a set
 of `Kinds` and the classes it names. `Op::Expect` and `Op::ExpectType` check it, and
 `Op::ReturnKind` and `Op::ReturnType` do so while they return. `machine/types.rs` has the

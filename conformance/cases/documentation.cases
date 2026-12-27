@@ -547,8 +547,9 @@ console.clear();
 console.error("This is an error message");
 
 // >> error: This is an error message
---- out
+--- err
 error: This is an error message
+--- exit 0
 
 === console-3
 console.info("This is an info message");
@@ -582,8 +583,9 @@ Loading...
 console.warn("This is a warning message");
 
 // >> warning: This is a warning message
---- out
+--- err
 warning: This is a warning message
+--- exit 0
 
 === control-flow-1
 console.log(true and false); // >> false
@@ -4572,3 +4574,54 @@ if (response.isOk()) {
 --- args check main.gs
 --- out
 no problems in 1 file
+
+=== commands-page-1
+import { Command } from "ghost:terminal";
+
+Command.add("greet {name} {--loud}", "Says hello", ({ name, loud }) => {
+    const greeting = `Hello, ${name}!`;
+    console.log(if (loud) { greeting.toUpperCase(); } else { greeting; });
+});
+
+Command.add("wave {times=3}", "Waves", ({ times }) => console.log("~".repeat(times)));
+
+await Command.run({ name: "party", version: "1.0.0", about: "Makes people feel welcome." });
+--- out
+
+  party 1.0.0
+  Makes people feel welcome.
+
+  Usage
+    party <command>
+
+  Commands
+    greet <name>    Says hello
+    wave [times]    Waves
+
+  Options
+    -h, --help      Shows this
+    -v, --version   Shows the version
+
+
+=== commands-page-2
+import { Command } from "ghost:terminal";
+
+const signature = "
+    add {text: What it says}
+        {--t|tag=misc: What it is about}
+        {--pin: Keeps it at the top}
+";
+Command.add(signature, "Writes a note", ({ text, tag, pin }) => console.log(text, tag, pin));
+
+await Command.run({ arguments: ["add", "Buy milk", "-t", "home"] }); // Buy milk home false
+--- out
+Buy milk home false
+
+=== commands-page-3
+import { Command } from "ghost:terminal";
+
+Command.add("{file} {--width=80}", "Draws a picture", ({ file, width }) => console.log(file, width));
+
+await Command.run({ arguments: ["cat.png", "--width", 40] }); // cat.png 40
+--- out
+cat.png 40

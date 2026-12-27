@@ -252,3 +252,36 @@ I need a nap.
 == Hello, how are you feeling today?
 > == Are you sure you need {1}?
 > 
+
+=== notes-help
+--- copy examples
+--- args notes.gs
+--- out
+
+  notes 1.0.0
+  Keeps notes, and forgets none.
+
+  Usage
+    notes <command>
+
+  Commands
+    add <text>        Writes a note
+    list              Shows all notes
+    remove <number>   Takes a note away
+
+  Options
+    -h, --help        Shows this
+    -v, --version     Shows the version
+
+
+=== notes-add
+--- copy examples
+--- args notes.gs add Milk --tag home
+--- out
+Saved.
+
+=== notes-remove
+--- copy examples
+--- args notes.gs remove 7
+--- err
+error: there is no note 7
