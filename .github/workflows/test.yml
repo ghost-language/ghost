@@ -68,6 +68,22 @@ jobs:
         cargo build --locked --release -p ghost-cli --features ghost-lang/stress --target-dir target/stress
         cargo run --locked --release -p ghost-conformance -- target/stress/release/ghost
 
+  # Releases are also built for processors of 32 bits, where values lie differently in memory. That
+  # it compiles is enough here, and takes no linker: the release runs the suite on them.
+  small:
+    name: Compile for 32 bits
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+
+    - name: Check out code
+      uses: actions/checkout@v4
+
+    - name: Build
+      run: |
+        rustup target add i686-pc-windows-msvc
+        cargo build --locked -p ghost-lang --no-default-features --target i686-pc-windows-msvc
+
   # What people run to get Ghost, so it has to work on what they have.
   installer:
     name: Installer

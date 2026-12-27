@@ -34,7 +34,7 @@ use crate::class::Class;
 use crate::machine::reload::Renewal;
 use crate::machine::wait::Promise;
 use crate::value::{Instance, Value};
-use pool::Pool;
+use pool::{Pool, UNIT};
 use std::cell::Cell;
 use std::ops::Deref;
 use std::ptr::{self, NonNull};
@@ -412,7 +412,7 @@ impl Heap {
 
     #[inline(always)]
     fn make<T: Trace>(&mut self, body: T, next: *mut Header, color: Color) -> Gc<T> {
-        const { assert!(align_of::<Object<T>>() <= align_of::<Header>()) };
+        const { assert!(align_of::<Object<T>>() <= UNIT) };
         debug_assert!(body.behind() == 0);
         let next = Cell::new(next.map_addr(|next| next | color));
         let object = Object { header: Header { next, kind: &Object::<T>::KIND }, body };
@@ -436,7 +436,9 @@ impl Heap {
         // SAFETY: it is new, and there is room for all of this.
         unsafe {
             let fields = made.add(1).cast::<Cell<Value>>();
-            const { assert!(align_of::<Object<Instance>>() == align_of::<Value>()) };
+            // Both hold where a pointer has 32 bits too, and a value is more even than it.
+            const { assert!(align_of::<Value>() <= UNIT) };
+            const { assert!(size_of::<Object<Instance>>().is_multiple_of(align_of::<Value>())) };
             let from = NonNull::from(template).cast::<Cell<Value>>();
             fields.copy_from_nonoverlapping(from, template.len());
             let body = Instance::with(class, fields, template.len());

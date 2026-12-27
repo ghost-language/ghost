@@ -13,7 +13,7 @@ use std::alloc::{self, Layout};
 use std::ptr::{self, NonNull};
 
 /// Everything here is a multiple of this, and begins at one.
-const UNIT: usize = 8;
+pub(super) const UNIT: usize = 8;
 
 /// The largest piece that is cut from a block, in bytes.
 const MOST: usize = 512;
