@@ -115,6 +115,32 @@ fn what_was_never_seen_before_is_as_right_as_what_was() {
 }
 
 #[test]
+fn whole_numbers_and_decimals_are_compared_as_ever() {
+    let mut program = Program::run(
+        "function orders(a, b) {
+             return [a < b, a <= b, a > b, a >= b, a == b, a != b].map(it => it ? 1 : 0).join(\"\");
+         }
+         let both = [1, 1.5, 2, 2.0, -0.0, 0];
+         for (let i = 0; i < OFTEN; i++) { orders(both[i % 6], both[i % 5]); }",
+    );
+    let nan = "(math.infinity - math.infinity)";
+    program.is("import \"ghost:math\";", "null");
+    for (a, b, expected) in [
+        ("1", "1.5", "110001"),
+        ("2.0", "2", "010110"),
+        ("-0.0", "0", "010110"),
+        // As decimals these two would be the same.
+        ("9007199254740993", "9007199254740992", "001101"),
+        ("-3", "2", "110001"),
+        ("0.5", "0.25", "001101"),
+        (nan, "1", "000001"),
+        (nan, nan, "000001"),
+    ] {
+        program.is(&format!("orders({a}, {b})"), expected);
+    }
+}
+
+#[test]
 fn calls_that_never_end_are_stopped() {
     let mut program = Program::run(
         "function down(n) { if (n == 0) { return 0; } return down(n - 1) + 1; }

@@ -776,8 +776,9 @@ impl Making<'_> {
         let wanted = wanted != (order == Order::NotEqual);
         let holds = if self.expect_number(at, left, on) && self.expect_number(at, b, by) {
             let (left, right) = (self.operand(left), self.operand(b));
-            if left.kinds == kinds::INTEGER && right.kinds == kinds::INTEGER {
-                let (left, right) = (self.half(left), self.half(right));
+            let can_be_whole = left.can_be(kinds::INTEGER) && right.can_be(kinds::INTEGER);
+            let as_whole = can_be_whole.then(|| {
+                let (left, right) = (self.bits(left), self.bits(right));
                 let order = match order {
                     Order::Equal | Order::NotEqual => IntCC::Equal,
                     Order::Less => IntCC::SignedLessThan,
@@ -787,10 +788,8 @@ impl Making<'_> {
                 };
                 let order = if wanted { order } else { order.complement() };
                 self.builder.ins().icmp(order, left, right)
-            } else if left.is(kinds::DECIMAL)
-                || right.is(kinds::DECIMAL)
-                || (left.kinds | right.kinds) & kinds::DECIMAL == 0
-            {
+            });
+            let as_decimals = (left.kinds | right.kinds != kinds::INTEGER).then(|| {
                 let (left, right) = (self.as_decimal(left), self.as_decimal(right));
                 let order = match order {
                     Order::Equal | Order::NotEqual => FloatCC::Equal,
@@ -801,9 +800,19 @@ impl Making<'_> {
                 };
                 let holds = self.builder.ins().fcmp(order, left, right);
                 self.unless(holds, wanted)
-            } else {
-                // Two whole numbers are not always what they are as decimals.
-                self.test_operands(at, a, b)
+            });
+            match (as_whole, as_decimals) {
+                (Some(as_whole), Some(as_decimals)) => {
+                    // Two whole numbers are not always what they are as decimals. The number for a
+                    // decimal has a bit that the one for an integer has not.
+                    let (left, right) = (self.kind(left), self.kind(right));
+                    let either = self.builder.ins().bor(left, right);
+                    let has_decimal =
+                        self.builder.ins().icmp_imm_u(IntCC::UnsignedGreaterThan, either, 3);
+                    self.builder.ins().select(has_decimal, as_decimals, as_whole)
+                }
+                (Some(holds), None) | (None, Some(holds)) => holds,
+                (None, None) => unreachable!("both are numbers"),
             }
         } else if is_equality && let Some(holds) = self.same(at, a, b, wanted) {
             holds

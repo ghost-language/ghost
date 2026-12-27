@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 SUITE := cargo run --release -p ghost-conformance --
 
-.PHONY: run build test stress bench fmt lint check clean
+.PHONY: run build test suite-all stress bench fmt lint check clean
 
 run:
 	cargo run --release -p ghost-cli
@@ -13,6 +13,12 @@ build:
 test: build
 	cargo test
 	$(SUITE) target/release/ghost
+
+# The suite without machine code, and with machine code of everything that runs. `test` has it as it
+# usually is, where only what runs often is compiled.
+suite-all: build
+	GHOST_MACHINE_CODE=off $(SUITE) target/release/ghost
+	GHOST_MACHINE_CODE=eager $(SUITE) target/release/ghost
 
 # The same programs with a collector that never rests, which shows what is freed too early.
 stress:
@@ -29,7 +35,7 @@ lint:
 	cargo clippy --all-targets -- -D warnings
 	cargo clippy -p ghost-lang --no-default-features -- -D warnings
 
-check: fmt lint test stress
+check: fmt lint test suite-all stress
 
 clean:
 	cargo clean

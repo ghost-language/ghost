@@ -68,6 +68,8 @@ pub(super) struct Maker {
     worker: Option<Worker>,
     /// What was not left to the worker.
     finished: Vec<Done>,
+    /// Whether the system has refused to run memory that a program has written to, as some do.
+    pub is_refused: bool,
     builder: FunctionBuilderContext,
     places: Places,
 }
@@ -82,7 +84,10 @@ impl Maker {
             ("is_pic", "false"),
             ("use_colocated_libcalls", "false"),
             ("enable_verifier", if cfg!(debug_assertions) { "true" } else { "false" }),
-            ("enable_probestack", "false"),
+            // Windows only gives a stack more room when each page of it is touched in turn. This
+            // costs nothing for a function that needs less than one.
+            ("enable_probestack", "true"),
+            ("probestack_strategy", "inline"),
             ("unwind_info", "false"),
         ];
         for (name, value) in wishes {
@@ -96,7 +101,8 @@ impl Maker {
         let context = Box::new(module.make_context());
         let builder = FunctionBuilderContext::new();
         let (spare, finished) = (Vec::new(), Vec::new());
-        Some(Maker { module, context, spare, worker, finished, builder, places })
+        let is_refused = false;
+        Some(Maker { module, context, spare, worker, finished, is_refused, builder, places })
     }
 
     /// Plans the code for a unit. [`take`](Self::take) has it some time later.
@@ -146,7 +152,7 @@ impl Maker {
 
     /// Sees to it that a plan becomes code.
     fn hand_on(&mut self, number: u32) {
-        if std::env::var_os("GHOST_SHOW_CODE").is_some() {
+        if cfg!(debug_assertions) && std::env::var_os("GHOST_SHOW_CODE").is_some() {
             eprintln!("{}", self.context.func.display());
         }
         let next = self.spare.pop().unwrap_or_else(|| Box::new(self.module.make_context()));
@@ -167,7 +173,12 @@ impl Maker {
         let Done { number, code, mut context } = done;
         self.module.clear_context(&mut context);
         self.spare.push(context);
-        Some((number, code.and_then(|(bytes, alignment)| self.place(number, &bytes, alignment))))
+        let entry = code.and_then(|(bytes, alignment)| {
+            let entry = self.place(number, &bytes, alignment);
+            self.is_refused |= entry.is_none();
+            entry
+        });
+        Some((number, entry))
     }
 
     /// Puts code where it can run.

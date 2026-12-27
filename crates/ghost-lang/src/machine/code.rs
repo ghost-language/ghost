@@ -464,6 +464,9 @@ impl Machine {
                 own.entry.set(entry);
             }
         }
+        if self.code.maker.as_ref().is_some_and(|maker| maker.is_refused) {
+            self.code.is_off = true;
+        }
     }
 
     /// Runs the call on top, which has just begun, until it has returned, and answers its value.
