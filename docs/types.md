@@ -1,6 +1,6 @@
 # Types
 
-A type says what a value has to be. Write one after a parameter, after a field, or after the
+A type says what a value has to be. Write one after a variable, a parameter or a field, or after the
 brackets of a function for what it gives back:
 
 ```ghost
@@ -46,6 +46,11 @@ help: at the edges of a class, or where a mistake is hard to find.
 | `Enemy` | an instance of the class `Enemy`, or of one that extends it |
 | `Drawable` | an instance of a class that uses the trait, or implements the interface |
 | `State` | a case of the enum `State` |
+| `list<number>`, `Set<string>` | a list or a set in which everything is of that type |
+| `map<string, number>` | a map whose keys are strings, with a number for each |
+| `{ x: number, y: number }` | a map with these keys, and maybe others |
+| `"easy"`, `3`, `true` | only that value |
+| `Id` | what a [type of your own](#types-of-your-own) says |
 | `null` | only `null`, for a function that gives nothing back |
 
 `|` allows several, and a `?` at the end allows `null` too:
@@ -61,8 +66,106 @@ console.log(label(3, "km"), label("far", null)); // 3 km far
 Without the `?`, `null` is as wrong as any other value. That holds for the default too: write
 `unit: string? = null`.
 
-Nothing is converted. `"70"` is a string, even where a number is wanted. A type also can't say
-what is in a list or a map. Where that matters, a class says it better.
+Nothing is converted. `"70"` is a string, even where a number is wanted.
+
+## Variables
+
+A variable keeps its type for as long as it lives. What doesn't fit is a type error where it is
+assigned, and the variable stays as it was:
+
+```ghost
+let target: string? = null;
+const limit: number = 3;
+
+target = "dragon";
+target = limit; // type error: `target` has to be a string or null, got a number
+```
+
+Most variables need none, because their value is right there. A type helps where one begins as `null` or as
+an empty list, or gets its value from far away. The variables of a loop can have types as well, as in
+`for (let name: string, score: number in scores)`.
+
+## What is in a list or a map
+
+`<` and `>` say what is in a list, a set or a map, and `{ … }` names the keys that a map has to have:
+
+```ghost
+function total(prices: map<string, number>): number {
+    return prices.values().reduce((sum, price) => sum + price, 0);
+}
+
+function distance(from: { x: number, y: number }): number {
+    return from.x + from.y;
+}
+
+const tags: list<string> = ["new", "sale"];
+
+console.log(total({ tea: 3, cake: 4 }));               // 7
+console.log(distance({ x: 1, y: 2, name: "harbour" })); // 3
+distance({ x: 1 }); // type error: `distance()` expects `from` to be a `{ x: number, y: number }`, but `from` has no `y`
+```
+
+A key whose type takes `null` can be left out: `{ name: string, nickname: string? }`. An instance of a
+class is no map, so it doesn't fit, whatever fields it has.
+
+Two things are good to know:
+
+- **Everything in the value is looked at** each time it is passed or assigned. That is quick for a list of
+  a hundred, but takes a while for one of a million. In a function that is called all the time, `list` alone costs
+  nothing.
+- **The list itself remembers nothing.** `push()` and `tags[0] = …` can put anything in it, and that only shows when it is
+  next passed or assigned where a type is. Where it has to stay right, make a class that keeps the list to itself.
+
+## Certain values
+
+A string, a number, `true` or `false` in a type means that value and no other:
+
+```ghost
+function open(name: string, how: "read" | "write" = "read"): string {
+    return `${how} ${name}`;
+}
+
+console.log(open("notes.txt", "write")); // write notes.txt
+open("notes.txt", "wirte"); // type error: `open()` expects `how` to be "read" or "write", got "wirte"
+```
+
+An [enum](enums.md) does the same with names, and can have methods. It is the better choice for what a program is about, and
+this for a few words that a function takes.
+
+## Types of your own
+
+`type` gives a type a name:
+
+```ghost
+type Id = number | string;
+type Level = "easy" | "normal" | "hard";
+type Player = { name: string, level: Level, friends: list<Id> };
+
+const ada: Player = { name: "Ada", level: "hard", friends: [2, "grace"] };
+
+function find(id: Id): string {
+    return `player ${id}`;
+}
+
+console.log(find(ada.friends[1])); // player grace
+```
+
+It is declared like a class: at the top of a file or in a block, with `export` if other files need it. It can
+name itself, which is how to write a type for a tree:
+
+```ghost
+type Tree = { value: number, children: list<Tree> };
+
+const leaf = { value: 2, children: [] };
+
+console.log({ value: 1, children: [leaf] } is Tree); // true
+console.log({ value: 1, children: ["leaf"] } is Tree); // false
+```
+
+`is` asks whether a value is of such a type, which is a short way to look at what came from outside,
+such as from `json.decode()`. There is no `is list<number>`: give the type a name first.
+
+The function `type()` is still there and still tells what a value is, as `type(3)`.
 
 ## Fields
 
@@ -95,6 +198,11 @@ console.log(new Player("Ada").name); // Ada
 
 Parameters that become fields take their type with them, as in
 `constructor(private name: string) {}`.
+
+## Parameters
+
+A parameter is checked when the function is called. After that it is a variable like one without a type, so the
+function can put something else in it.
 
 ## Every argument of the rest
 
@@ -131,11 +239,6 @@ class Circle implements Shape {
 
 console.log(new Circle().grow("2").size); // 3
 ```
-
-## No types for variables
-
-`let` and `const` have none, because their value is right there. `ghost check` knows what it
-is anyway.
 
 ## Finding mistakes without running
 
@@ -181,7 +284,8 @@ type error: `aim()` expects `at` to be an `Enemy`, got a string
 `reflect.parameters()` takes a function, or a class for what `new` needs. It answers a map for
 each parameter, with its `name`, its `types`, and whether it is `nullable`, `optional` or the
 `rest`. A `default` is there too, if it is written out. The types are strings such as
-`"number"`, but a class is the class itself, so you can make one:
+`"number"`, but a class is the class itself, so you can make one, and so is a `type`. One that says
+more than a name is a map, such as `{ kind: "list", items: … }`:
 
 ```ghost
 import "ghost:reflect";
@@ -208,6 +312,7 @@ Classes, traits and interfaces can be the keys of a map. With that, a few more l
 what was made, or which class to use for an interface.
 
 `reflect.result()` answers the `types` a function gives back, and whether that is `nullable`.
+`reflect.type()` does so for a type of your own.
 `reflect.members()` lists the fields, methods, getters, setters and cases of a class, with
 those of its parents and traits:
 

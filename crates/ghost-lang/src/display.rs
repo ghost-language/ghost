@@ -72,6 +72,13 @@ pub(crate) fn brief(value: Value) -> String {
     text
 }
 
+/// A string as it could be written in a program.
+pub(crate) fn quoted(text: &str) -> String {
+    let mut out = String::new();
+    Writer { out: &mut out, open: Vec::new(), most: usize::MAX, own: None }.quoted(text);
+    out
+}
+
 /// A value as `toString()` answers it.
 pub(crate) fn text(value: Value) -> String {
     let mut text = String::new();

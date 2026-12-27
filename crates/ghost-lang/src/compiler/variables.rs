@@ -1,14 +1,16 @@
 //! Which variable a name means, and reading and assigning it.
 
 use super::survey::Given;
+use super::types::{At, Holds};
 use super::{Compiler, Unknown};
-use crate::bytecode::{Location, Op, Reg, Scope, Subject, Wanted};
+use crate::bytecode::{Location, Op, Reg, Scope, Subject, TypePlan, Wanted};
 use crate::fault::{Clue, Fault, Kind};
 use crate::names::Symbol;
 use crate::source::Span;
 use crate::suggest::nearest;
 use crate::tree::{BinaryOp, ExprId, Name, Target};
-use crate::value::Value;
+use crate::value::{Kinds, Value};
+use std::rc::Rc;
 
 /// What is known about a variable at one point in a program.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,6 +32,8 @@ pub(super) struct Variable {
     uncertain: bool,
     constant: bool,
     state: State,
+    /// What it has to be, if that is written.
+    wanted: Option<Holds>,
 }
 
 /// A block being compiled.
@@ -51,14 +55,29 @@ enum Access {
     Global(u32),
 }
 
+/// The type of a variable, and where the names in it are looked for.
+pub(super) type Held = (Holds, Option<At>);
+
+/// A variable around some text that a program runs.
+pub(crate) struct Outer {
+    pub name: Symbol,
+    pub constant: bool,
+    pub wanted: Option<Rc<TypePlan>>,
+}
+
 /// What a name means at one point in a program.
 enum Meaning {
     /// A variable. If it is not certain to be set, that has to be looked at.
-    Variable { access: Access, is_set: bool, constant: bool },
+    Variable { access: Access, is_set: bool, constant: bool, held: Option<Held> },
     /// Something this function has not declared yet.
     Later,
     /// Nothing that the program declares.
     Nothing,
+}
+
+/// Whether a type is only of some kinds, and so is what is given.
+fn plan_is(wanted: Kinds, kinds: Kinds, given: Option<Kinds>) -> bool {
+    wanted == kinds && given.is_some_and(|given| kinds.has(given))
 }
 
 impl Compiler<'_> {
@@ -75,17 +94,18 @@ impl Compiler<'_> {
 
     /// Begins what is around some text that a program runs: a function that has
     /// only the variables the text can use.
-    pub(super) fn open_outside(&mut self, names: &[(Symbol, bool)]) {
-        let variables = names.iter().enumerate().map(|(index, (name, constant))| Variable {
-            name: *name,
-            constant: *constant,
+    pub(super) fn open_outside(&mut self, names: &[Outer]) {
+        let variables = names.iter().enumerate().map(|(index, outer)| Variable {
+            name: outer.name,
+            constant: outer.constant,
             register: index as Reg,
             shared: true,
             uncertain: false,
             state: State::Set,
+            wanted: outer.wanted.clone().map(Holds::Known),
         });
         let variables = variables.collect();
-        self.building().chunk.is_method = names.iter().any(|name| name.0 == Symbol::THIS);
+        self.building().chunk.is_method = names.iter().any(|outer| outer.name == Symbol::THIS);
         self.building().scopes.push(OpenScope { variables, record: None, outer: None, mark: 1 });
     }
 
@@ -116,6 +136,7 @@ impl Compiler<'_> {
                     Given::Sometimes => State::Maybe,
                     Given::No => State::Unset,
                 },
+                wanted: declared.wanted.map(Holds::Written),
             });
         }
 
@@ -129,7 +150,7 @@ impl Compiler<'_> {
         };
         let here = self.here() as u32;
         let chunk = &mut self.building().chunk;
-        chunk.scopes.push(Scope { outer: around, names: Vec::new(), constants: Vec::new() });
+        chunk.scopes.push(Scope { outer: around, ..Scope::default() });
         let record = Some(chunk.scopes.len() as u32 - 1);
         chunk.scope_starts.push((here, record));
         let outer = self.building().scopes.last().and_then(|scope| scope.record);
@@ -215,6 +236,13 @@ impl Compiler<'_> {
             if constant {
                 scope.constants.push(name);
             }
+            // Text that is run can assign to it as well.
+            if let Some(holds) = self.innermost()[index].wanted.clone() {
+                let at = self.at_here();
+                let plan = self.type_of_variable(&holds, at);
+                let scope = &mut self.building().chunk.scopes[record as usize];
+                scope.typed.push((name, plan));
+            }
         }
     }
 
@@ -227,21 +255,27 @@ impl Compiler<'_> {
     /// Shares every variable of the functions around with the one just begun, and
     /// answers where each is, the nearest first.
     pub(super) fn everything_outside(&mut self) -> Scope {
-        let (mut names, mut constants) = (Vec::new(), Vec::new());
+        let (mut names, mut constants, mut typed) = (Vec::new(), Vec::new(), Vec::new());
         for level in (0..self.functions.len() - 1).rev() {
             for scope in (0..self.functions[level].scopes.len()).rev() {
                 let variables = &self.functions[level].scopes[scope].variables;
-                let found =
-                    variables.iter().map(|known| (known.name, known.register, known.constant));
-                for (name, register, constant) in found.collect::<Vec<_>>() {
-                    if constant && !names.iter().any(|known: &(Symbol, _, _)| known.0 == name) {
+                let found = variables.iter().map(|known| {
+                    (known.name, known.register, known.constant, known.wanted.clone())
+                });
+                for (name, register, constant, wanted) in found.collect::<Vec<_>>() {
+                    let is_nearest = !names.iter().any(|known: &(Symbol, _, _)| known.0 == name);
+                    if constant && is_nearest {
                         constants.push(name);
+                    }
+                    if let Some(holds) = wanted.filter(|_| is_nearest) {
+                        let at = Some(At { level, scopes: scope + 1 });
+                        typed.push((name, self.type_of_variable(&holds, at)));
                     }
                     names.push((name, Location::Upvalue(self.upvalue(level, register)), 0));
                 }
             }
         }
-        Scope { outer: None, names, constants }
+        Scope { outer: None, names, constants, typed }
     }
 
     /// What a name means here: the nearest thing declared with it, whether that has
@@ -255,6 +289,8 @@ impl Compiler<'_> {
                     continue;
                 };
                 let Variable { register, shared, state, constant, .. } = *found;
+                let at = Some(At { level, scopes: scope + 1 });
+                let held = found.wanted.clone().map(|holds| (holds, at));
                 let access = if level < innermost {
                     // A function runs later, and may find set what is not yet.
                     debug_assert!(shared, "a closure uses a variable that is not shared");
@@ -266,7 +302,7 @@ impl Compiler<'_> {
                 } else {
                     Access::Register(register)
                 };
-                return Meaning::Variable { access, is_set: state == State::Set, constant };
+                return Meaning::Variable { access, is_set: state == State::Set, constant, held };
             }
         }
         let place = match self.globals.find(name) {
@@ -283,7 +319,17 @@ impl Compiler<'_> {
             return Meaning::Later;
         }
         let constant = self.globals.is_constant(place);
-        Meaning::Variable { access: Access::Global(place), is_set: state == State::Set, constant }
+        let held = self.globals.wanted(place).map(|wanted| (Holds::Written(wanted), None));
+        let access = Access::Global(place);
+        Meaning::Variable { access, is_set: state == State::Set, constant, held }
+    }
+
+    /// What the variable of a name has to be, if it is one and that is written.
+    pub(super) fn held_by(&mut self, name: Symbol) -> Option<Held> {
+        match self.meaning(name) {
+            Meaning::Variable { held, .. } => held,
+            _ => None,
+        }
     }
 
     /// Reports a name that is used before the line that declares it.
@@ -389,7 +435,9 @@ impl Compiler<'_> {
     /// be set. Reports it if there is none, or none that can change.
     fn changeable(&mut self, name: Symbol, span: Span) -> Option<(Access, bool)> {
         match self.meaning(name) {
-            Meaning::Variable { access, is_set, constant: false } => return Some((access, is_set)),
+            Meaning::Variable { access, is_set, constant: false, .. } => {
+                return Some((access, is_set));
+            }
             Meaning::Variable { .. } => {
                 let text = self.around.names.text(name);
                 let message = format!("`{text}` is a `const`, so it can't be assigned to again");
@@ -447,6 +495,7 @@ impl Compiler<'_> {
                 access: Access::Register(register),
                 is_set: true,
                 constant: false,
+                ..
             } => Some(register),
             _ => None,
         }
@@ -458,6 +507,7 @@ impl Compiler<'_> {
             Access::Register(register) => Some(register),
             _ => None,
         };
+        let held = value.and_then(|value| Some((value, self.own_type(name.symbol)?)));
         let value = match value {
             Some(value) => self.value(value, own),
             None => {
@@ -466,9 +516,74 @@ impl Compiler<'_> {
                 to
             }
         };
+        if let Some((given, held)) = held {
+            self.check_first(name, &held, value, given);
+        }
         match own {
             Some(_) => self.declared(name.symbol, State::Set),
             None => self.declare(name.symbol, value, name.span),
+        }
+    }
+
+    /// The type of a variable that the innermost block declares.
+    fn own_type(&mut self, name: Symbol) -> Option<Held> {
+        match self.innermost().iter().position(|variable| variable.name == name) {
+            Some(index) => {
+                let holds = self.innermost()[index].wanted.clone()?;
+                Some((holds, self.at_here()))
+            }
+            None => {
+                let place = self.globals.find(name)?;
+                self.globals.wanted(place).map(|wanted| (Holds::Written(wanted), None))
+            }
+        }
+    }
+
+    /// Checks the first value of a variable.
+    fn check_first(&mut self, name: Name, held: &Held, register: Reg, value: ExprId) {
+        let plan = self.type_of_variable(&held.0, held.1);
+        self.check_known(value, plan, name, "it begins as");
+        self.expect_held(name.symbol, held, register, value);
+    }
+
+    /// Checks a variable of the innermost block that a loop has given a value, which is
+    /// that of an expression if there is one.
+    pub(super) fn check_turn(&mut self, name: Name, span: Span, value: Option<ExprId>) {
+        let Some(held) = self.own_type(name.symbol) else { return };
+        let mark = self.mark();
+        let index = self.innermost().iter().position(|variable| variable.name == name.symbol);
+        let register = match self.own_at(index.expect("the loop declares it")) {
+            Access::Register(register) => register,
+            other => {
+                let register = self.temporary();
+                self.fetch(other, register, Span::default());
+                register
+            }
+        };
+        match value {
+            Some(value) => self.check_first(name, &held, register, value),
+            None => {
+                let plan = self.type_of_variable(&held.0, held.1);
+                self.expect(register, plan, Subject::Variable, name.symbol, span);
+            }
+        }
+        self.release(mark);
+    }
+
+    /// Whether a variable may refuse a number that comes of another by `++`.
+    pub(super) fn is_choosy(&mut self, name: Symbol) -> bool {
+        let Some((holds, at)) = self.held_by(name) else { return false };
+        let plan = self.type_of_variable(&holds, at);
+        !self.building().chunk.types[plan as usize].kinds.has(Kinds::NUMBER)
+    }
+
+    /// Checks what `++` or `--` has made of a variable, before that is put there.
+    pub(super) fn expect_stepped(&mut self, name: Symbol, register: Reg, span: Span) {
+        if self.is_choosy(name)
+            && let Some((holds, at)) = self.held_by(name)
+        {
+            let plan = self.type_of_variable(&holds, at);
+            self.expect(register, plan, Subject::Variable, name, span);
         }
     }
 
@@ -537,16 +652,21 @@ impl Compiler<'_> {
         self.release(mark);
     }
 
-    /// Where a type finds what a name in it stands for: outside of the function that is
-    /// being compiled, whose own names are no part of what others see of it.
-    pub(super) fn wanted(&mut self, name: Symbol) -> Option<Wanted> {
+    /// Where a type finds what a name in it stands for.
+    pub(super) fn wanted(&mut self, name: Symbol, at: Option<At>) -> Option<Wanted> {
         let innermost = self.functions.len() - 1;
-        for level in (0..innermost).rev() {
-            for scope in self.functions[level].scopes.iter().rev() {
+        for level in at.iter().flat_map(|at| (0..=at.level).rev()) {
+            let scopes = &self.functions[level].scopes;
+            let count = at.filter(|at| at.level == level).map_or(scopes.len(), |at| at.scopes);
+            for scope in scopes[..count].iter().rev() {
                 let found = scope.variables.iter().find(|variable| variable.name == name);
-                if let Some(Variable { register, .. }) = found {
-                    let register = *register;
-                    return Some(Wanted::Upvalue(self.upvalue(level, register)));
+                if let Some(&Variable { register, shared, .. }) = found {
+                    debug_assert!(shared, "a type uses a variable that is not shared");
+                    return Some(if level == innermost {
+                        Wanted::Cell(register)
+                    } else {
+                        Wanted::Upvalue(self.upvalue(level, register))
+                    });
                 }
             }
         }
@@ -571,9 +691,28 @@ impl Compiler<'_> {
         }
     }
 
-    /// `name = value`
-    pub(super) fn assign_name(&mut self, name: Symbol, value: Reg, span: Span) {
+    /// `name = value`, where the value comes from an expression if there is one.
+    pub(super) fn assign_name(
+        &mut self,
+        name: Symbol,
+        value: Reg,
+        span: Span,
+        given: Option<ExprId>,
+    ) {
         let Some((access, is_set)) = self.changeable(name, span) else { return };
+        if let Some(held) = self.held_by(name) {
+            match given {
+                Some(given) => {
+                    let plan = self.type_of_variable(&held.0, held.1);
+                    self.check_known(given, plan, Name { symbol: name, span }, "it is given");
+                    self.expect_held(name, &held, value, given);
+                }
+                None => {
+                    let plan = self.type_of_variable(&held.0, held.1);
+                    self.expect(value, plan, Subject::Variable, name, span);
+                }
+            }
+        }
         if is_set {
             return self.store(access, value, span);
         }
@@ -641,6 +780,19 @@ impl Compiler<'_> {
         self.declared_at(index, State::Set);
     }
 
+    /// Whether a variable is sure to be of its type after `operator=`, as a number is that
+    /// another is added to.
+    fn is_steady(&mut self, name: Symbol, operator: BinaryOp, value: ExprId) -> bool {
+        let Some((holds, at)) = self.held_by(name) else { return true };
+        let plan = self.type_of_variable(&holds, at);
+        let plan = &self.building().chunk.types[plan as usize];
+        let is_adding = operator == BinaryOp::Add;
+        let kinds = plan.kinds;
+        let given = self.sure_kinds(value, 8);
+        plan_is(kinds, Kinds::NUMBER, given)
+            || is_adding && Kinds::named(Symbol::STRING).is_some_and(|s| plan_is(kinds, s, given))
+    }
+
     /// `name += value`
     pub(super) fn compound_name(
         &mut self,
@@ -656,12 +808,19 @@ impl Compiler<'_> {
         if (left as usize) < mark {
             // The variable's own register, which can be changed in place unless
             // working out the value changes it first.
-            if !self.survey.assigns(value) {
+            let is_checked = self.held_by(name).is_some() && !self.is_steady(name, operator, value);
+            if !self.survey.assigns(value) && !is_checked {
                 return self.binary(operator, left, value, left, span);
             }
             left = self.copy(left);
         }
         self.binary(operator, left, value, left, span);
+        if !self.is_steady(name, operator, value)
+            && let Some((holds, at)) = self.held_by(name)
+        {
+            let plan = self.type_of_variable(&holds, at);
+            self.expect(left, plan, Subject::Variable, name, span);
+        }
         self.assign_known(name, left, name_span);
     }
 }

@@ -14,7 +14,7 @@ use crate::names::Symbol;
 use crate::source::{Position, Span};
 use crate::tree::{
     BinaryOp, ExprId, ExprKind, Function, LogicalOp, MapKey, Member, MemberKind, Name, Place, Stmt,
-    Target, Tree, UnaryOp,
+    Target, Tree, Type, TypePart, UnaryOp,
 };
 use crate::value::{Gc, Member as ModuleMember, Module, Native, Value};
 use std::collections::HashMap;
@@ -572,6 +572,10 @@ impl<'c, 'a> Guess<'c, 'a> {
                             .any(|put| put.object.is_some() && put.name.symbol == name)
                 }
             }
+            Known::Shaped(fields, _) => {
+                let is_field = fields.iter().any(|(own, _)| own.symbol == name);
+                is_field || self.machine.methods.map.get(name).is_some()
+            }
             Known::Like(value) => {
                 name == Symbol::TO_STRING || self.machine.methods.arity(value, name).is_some()
             }
@@ -1011,7 +1015,10 @@ impl<'c, 'a> Guess<'c, 'a> {
         }
         let text = self.machine.names.text(name.symbol);
         let is_list = matches!(known, None | Some(Known::Like(Value::List(_))));
-        let is_map = matches!(known, None | Some(Known::Like(Value::Map(_)) | Known::Written(..)));
+        let is_map = matches!(
+            known,
+            None | Some(Known::Like(Value::Map(_)) | Known::Written(..) | Known::Shaped(..))
+        );
         let inside = |step: Step, then: Steps<'_>, take: Take<'_, 'a>| {
             self.expression(file, object, Some(&Way { step, then }), steps, take)
         };
@@ -1071,7 +1078,7 @@ impl<'c, 'a> Guess<'c, 'a> {
         match known {
             Some(Known::Module(module)) => self.said(&self.path_of(module), name.symbol),
             Some(Known::Object(class)) => self.said(class.name, name.symbol),
-            Some(Known::Written(..)) => self.said("map", name.symbol),
+            Some(Known::Written(..) | Known::Shaped(..)) => self.said("map", name.symbol),
             Some(Known::Like(value)) => self.said(value.type_name(), name.symbol),
             _ => None,
         }
@@ -1106,6 +1113,65 @@ impl<'c, 'a> Guess<'c, 'a> {
 
     // Where values come from
 
+    /// Whether what a type says about the end of some steps into a value is enough. If it says
+    /// nothing about that, where the value comes from does.
+    fn typed(
+        &self,
+        file: &'c Declared<'a>,
+        wanted: &'a Type,
+        way: Steps<'_>,
+        steps: usize,
+        take: Take<'_, 'a>,
+    ) -> Option<bool> {
+        let steps = steps.checked_sub(1).filter(|_| self.code.burn())?;
+        let mut said = None;
+        for part in &wanted.parts {
+            let is_enough = match (part, way) {
+                (TypePart::Name(name), _) if file.stands_for(self.code, name.symbol).is_some() => {
+                    let (other, wanted) = file.stands_for(self.code, name.symbol)?;
+                    self.typed(other, wanted, way, steps, take)
+                }
+                (TypePart::Fields(fields, _), None) => {
+                    let known = self.code.index_of(file).map(|of| Known::Shaped(fields, of));
+                    known.map(&mut *take)
+                }
+                (_, None) => file.of_part(self.code, self.machine, part, steps).map(&mut *take),
+                (TypePart::Fields(fields, _), Some(way)) => {
+                    let is_it = |name: Name| match way.step {
+                        Step::Key(key) => key == name.symbol,
+                        Step::Each => true,
+                        Step::At(_) => false,
+                    };
+                    let mut said = None;
+                    for (_, wanted) in fields.iter().filter(|field| is_it(field.0)) {
+                        let is_enough = self.typed(file, wanted, way.then, steps, take);
+                        said = is_enough.or(said);
+                        if said == Some(true) {
+                            break;
+                        }
+                    }
+                    said
+                }
+                (TypePart::Filled(_, inner), Some(way)) => {
+                    let wanted = inner.last()?;
+                    self.typed(file, wanted, way.then, steps, take)
+                }
+                (TypePart::Name(_), Some(Way { step: Step::Key(name), then })) => {
+                    let known = file.of_part(self.code, self.machine, part, steps);
+                    known.and_then(|known| known.class()).map(|(class, is_static)| {
+                        self.member(class, is_static, *name, *then, steps, take)
+                    })
+                }
+                _ => None,
+            };
+            said = is_enough.or(said);
+            if said == Some(true) {
+                break;
+            }
+        }
+        said
+    }
+
     fn binding(
         &self,
         file: &'c Declared<'a>,
@@ -1115,14 +1181,17 @@ impl<'c, 'a> Guess<'c, 'a> {
         take: Take<'_, 'a>,
     ) -> bool {
         let name = binding.name;
+        if let From::Value(_, Some(wanted)) = binding.from
+            && let Some(is_enough) = self.typed(file, wanted, way, steps, take)
+        {
+            return is_enough;
+        }
         let is_enough = match binding.from {
-            From::Value(value) => {
-                value.is_some_and(|value| self.follow(file, value, way, steps, take))
-            }
+            From::Value(Some(value), _) => self.follow(file, value, way, steps, take),
             From::Parameter(function, index) => {
                 self.parameter(file, function, index, way, steps, take)
             }
-            From::Other => match file.notes.origins.get(&name.span.start) {
+            _ => match file.notes.origins.get(&name.span.start) {
                 Some(Origin::Within(value, inside)) => {
                     self.along(file, *value, inside, way, steps, take)
                 }
@@ -1132,9 +1201,9 @@ impl<'c, 'a> Guess<'c, 'a> {
                 }
                 Some(Origin::Key(items)) if way.is_none() => {
                     match self.resolve(file, *items, steps) {
-                        Some(Known::Written(..) | Known::Like(Value::Map(_))) => {
-                            take(Known::Like(self.code.string))
-                        }
+                        Some(
+                            Known::Written(..) | Known::Shaped(..) | Known::Like(Value::Map(_)),
+                        ) => take(Known::Like(self.code.string)),
                         Some(Known::Like(Value::List(_))) => take(Known::Like(Value::Integer(0))),
                         _ => false,
                     }
@@ -1224,19 +1293,16 @@ impl<'c, 'a> Guess<'c, 'a> {
         let Some(steps) = steps.checked_sub(1).filter(|_| self.code.burn()) else { return false };
         let parameter = &function.parameters[index];
         let is_rest = function.rest && index + 1 == function.parameters.len();
-        if let Some(wanted) = &parameter.wanted
-            && !is_rest
-        {
-            let known = file.of_type(self.code, self.machine, wanted, steps);
-            return match (known, way) {
-                (Some(known), None) => take(known),
-                (Some(known), Some(Way { step: Step::Key(name), then })) => {
-                    known.class().is_some_and(|(class, is_static)| {
-                        self.member(class, is_static, *name, *then, steps, take)
-                    })
-                }
-                _ => false,
+        if let Some(wanted) = &parameter.wanted {
+            let said = match way {
+                _ if !is_rest => self.typed(file, wanted, way, steps, take),
+                // It is the type of each that is given.
+                Some(way) => self.typed(file, wanted, way.then, steps, take),
+                None => None,
             };
+            if let Some(is_enough) = said {
+                return is_enough;
+            }
         }
         if parameter.default.is_some_and(|value| self.follow(file, value, way, steps, take)) {
             return true;
@@ -1451,11 +1517,10 @@ impl<'c, 'a> Guess<'c, 'a> {
         take: Take<'_, 'a>,
     ) -> bool {
         let Some(name) = member.name().map(|name| name.symbol) else { return false };
-        if let Some(wanted) = &member.wanted {
-            let known = file.of_type(self.code, self.machine, wanted, steps);
-            if way.is_none() {
-                return known.is_some_and(take);
-            }
+        if let Some(wanted) = &member.wanted
+            && let Some(is_enough) = self.typed(file, wanted, way, steps, take)
+        {
+            return is_enough;
         }
         let is_enough = match &member.kind {
             MemberKind::Get(function) => return self.answer(file, function, way, steps, take),
@@ -1573,9 +1638,9 @@ impl<'c, 'a> Guess<'c, 'a> {
             return false;
         }
         if let Some(gives) = &function.gives
-            && way.is_none()
+            && let Some(is_enough) = self.typed(file, gives, way, steps, take)
         {
-            return file.of_type(self.code, self.machine, gives, steps).is_some_and(take);
+            return is_enough;
         }
         let whole = function.body.span;
         let is_inner = |inner: &Span, at: Span| {
@@ -1669,6 +1734,7 @@ fn is_same(one: Known, other: Known) -> bool {
         }
         (Known::Object(one), Known::Object(other)) => one == other,
         (Known::Written(one, file), Known::Written(other, of)) => (one, file) == (other, of),
+        (Known::Shaped(one, _), Known::Shaped(other, _)) => std::ptr::eq(one, other),
         (Known::Like(one), Known::Like(other)) => one.type_name() == other.type_name(),
         _ => false,
     }
@@ -1702,7 +1768,7 @@ impl<'a> Declared<'a> {
     /// Whether a name is a variable, and not something that is declared.
     pub(super) fn has_origin(&self, binding: &Binding) -> bool {
         self.notes.has(binding.name)
-            || matches!(binding.from, From::Value(_) | From::Parameter(..))
+            || matches!(binding.from, From::Value(..) | From::Parameter(..))
                 && !self.functions.contains_key(&binding.name.span.start)
     }
 

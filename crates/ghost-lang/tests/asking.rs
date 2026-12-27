@@ -104,6 +104,11 @@ fn members_are_those_of_what_it_is() {
         "let all = [];\nall.push(ada);\nfor (let one in all) { one.| }",
         "let all = [new Player(1)];\nall[0].|",
         "let all = [new Player(1)];\nall.first().|",
+        "function draw(who: Player) { who.| }",
+        "let who: Player? = null;\nwho.|",
+        "function find() {}\nconst who: Player = find();\nwho.|",
+        "type Who = Player;\nfunction draw(who: Who) { who.| }",
+        "function draw(all: list<Player>) { for (let who in all) { who.| } }",
     ] {
         assert_eq!(members(written), OF_PLAYER, "{written}");
     }
@@ -152,6 +157,14 @@ fn values_are_followed_to_where_they_come_from() {
         "function meet(who: Player?) { who.| }",
         "async function find() { return ada; }\n(await find()).|",
         "const make = { it: () => ada };\nmake.it().|",
+        // What a type says about the inside of a value.
+        "function all(): map<string, list<Player>> { return load(); }\nall()[\"a\"][0].|",
+        "function draw(all: list<Player>) { all.filter((it) => it.x > 1).each((it) => it.|); }",
+        "function draw(...all: Player) { all[0].| }",
+        "type Pair = { a: Player, b: number };\nfunction draw(it: Pair) { it.a.| }",
+        "type Pair = { a: Player };\nfunction draw({ a }: Pair) { a.| }",
+        "class Team { all: list<Player> = []; show() { this.all[0].| } }",
+        "for (let one: Player in load()) { one.| }",
     ] {
         assert!(has(written, "walk") && has(written, "speed"), "{written}");
     }
@@ -198,6 +211,26 @@ fn a_map_can_be_one_of_several() {
                  function make(kind) { return KINDS[kind]; }\n";
     assert!(has(&format!("{kinds}make(\"b\").|"), "armour"));
     assert!(has(&format!("{kinds}make(\"b\").|"), "health"));
+}
+
+#[test]
+fn a_type_says_what_is_in_a_map() {
+    let point = "type Point = {\n    /// From the left.\n    x: number,\n    y: number?\n};\n";
+    for written in [
+        "function draw(at: Point) { at.| }",
+        "let at: Point? = null;\nat.|",
+        "let all: list<Point> = [];\nall.first().|",
+        "function draw(at: { x: number, y: number }) { at.| }",
+        "class Dot { at: Point? = null; draw() { this.at.| } }",
+    ] {
+        let found = suggested(&format!("{point}{written}"));
+        assert_eq!(names(&found)[..2], ["x", "y"], "{written}");
+        assert!(found.iter().any(|it| it.name == "keys"), "{written}");
+    }
+    let x = about(&format!("{point}function draw(at: Point) {{ return at.|x; }}"));
+    assert_eq!((x.written.as_str(), x.holds.as_str()), ("x: number", "number"));
+    assert_eq!(x.about, "From the left.");
+    assert!(has(&format!("{point}function draw(at: Point) {{ at.x.| }}"), "round"));
 }
 
 /// The file that is asked about is the one that others import, and not what it was before.
@@ -255,6 +288,18 @@ fn names_are_those_that_can_be_used() {
     assert!(
         found.iter().any(|it| it.name == "number") && found.iter().any(|it| it.name == "Player")
     );
+    for written in [
+        "type Id = number;\nlet one: |",
+        "type Id = number;\nlet all: list<|",
+        "type Id = number;\ntype Ids = map<string, |>;",
+        "type Id = number;\nfunction f(a: { x: | }) {}",
+    ] {
+        let found = suggested(written);
+        for name in ["number", "Player", "Id"] {
+            assert!(found.iter().any(|it| it.name == name), "{name} in {written}");
+        }
+        assert!(!found.iter().any(|it| it.name == "ada"), "{written}");
+    }
     let found = suggested("class Old extends |{ }");
     assert!(found.iter().any(|it| it.name == "Player") && !found.iter().any(|it| it.name == "ada"));
 }
@@ -340,6 +385,14 @@ fn a_name_says_what_it_is() {
     assert_eq!((file.sort, file.about.as_str()), (Sort::File, "Where everybody lives."));
     let given = about("function a(one|: string) {}");
     assert_eq!((given.written.as_str(), given.sort), ("one: string", Sort::Parameter));
+    let typed = "/// How hard it is.\ntype Level = \"easy\";\n";
+    for at in ["let now: Lev|el? = null;", "const all: list<Lev|el> = [];", "1 is Leve|l;"] {
+        let level = about(&format!("{typed}{at}"));
+        assert_eq!((level.sort, level.about.as_str()), (Sort::Type, "How hard it is."), "{at}");
+        assert!(level.written.starts_with("type Level = \"easy\""), "{}", level.written);
+    }
+    let now = about(&format!("{typed}let no|w: Level? = null;"));
+    assert_eq!((now.written.as_str(), now.holds.as_str()), ("let now: Level? = null", "Level?"));
 }
 
 fn call(written: &str) -> Option<(String, usize)> {
@@ -404,6 +457,17 @@ fn every_beginning_of_a_program_can_be_asked_about() {
         checker.call_at("main.gs", &GAME[..at], at);
         checker.outline("main.gs", &GAME[..at]);
         assert_eq!(count.load(Ordering::Relaxed), 0, "{}", &GAME[..at]);
+    }
+    let typed = "type Tree = { value: -1 | \"a\", children: list<Tree> }?;\n\
+                 let all: map<string, Tree> = {};\n\
+                 for (let key: string, one: Tree in all) { all[key] = one; }\n";
+    for at in 0..typed.len() {
+        let mut checker = checker();
+        checker.suggest("main.gs", &typed[..at], at);
+        checker.about("main.gs", &typed[..at], at / 2);
+        checker.call_at("main.gs", &typed[..at], at);
+        checker.outline("main.gs", &typed[..at]);
+        assert_eq!(count.load(Ordering::Relaxed), 0, "{}", &typed[..at]);
     }
 }
 

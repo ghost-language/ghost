@@ -10,7 +10,7 @@
 //! finished before anything else can run.
 #![allow(unsafe_code)]
 
-use crate::bytecode::Chunk;
+use crate::bytecode::{Chunk, WrittenType};
 pub(crate) use crate::bytes::Bytes;
 use crate::class::{Body, CASE_NAME, Class};
 use crate::date::{Date, Duration};
@@ -142,6 +142,7 @@ impl Value {
             Value::Class(class) if class.is_enum() => "enum",
             Value::Class(_) | Value::Maker(_) => "class",
             Value::Trait(body) if body.sort == Sort::Interface => "interface",
+            Value::Trait(body) if body.sort == Sort::Type => "type",
             Value::Trait(_) => "trait",
             Value::Instance(_) => "instance",
             Value::Date(_) => "date",
@@ -219,6 +220,9 @@ impl Kinds {
         )
     }
 
+    pub const LIST: Kinds = Kinds(1 << 6);
+    pub const MAP: Kinds = Kinds(1 << 7);
+    pub const NUMBER: Kinds = Kinds(1 << 3 | 1 << 4);
     pub const SET: Kinds = Kinds(1 << 22);
     pub const BYTES: Kinds = Kinds(1 << 23);
     pub const PATTERN: Kinds = Kinds(1 << 24);
@@ -814,6 +818,8 @@ pub(crate) struct Globals {
     values: UnsafeCell<Vec<Value>>,
     /// The places that something declares, and whether that was a `const`.
     declared: RefCell<HashMap<u32, bool>>,
+    /// The types of those that have one.
+    types: RefCell<HashMap<u32, Rc<WrittenType>>>,
 }
 
 impl Globals {
@@ -822,8 +828,18 @@ impl Globals {
     pub(crate) const VALUES: usize = std::mem::offset_of!(Globals, values);
 
     /// Notes a declaration, for text that comes later.
-    pub fn declare(&self, place: u32, constant: bool) {
+    pub fn declare(&self, place: u32, constant: bool, wanted: Option<Rc<WrittenType>>) {
         self.declared.borrow_mut().insert(place, constant);
+        let mut types = self.types.borrow_mut();
+        match wanted {
+            Some(wanted) => types.insert(place, wanted),
+            None => types.remove(&place),
+        };
+    }
+
+    /// What a variable has to be, if that is written.
+    pub fn wanted(&self, place: u32) -> Option<Rc<WrittenType>> {
+        self.types.borrow().get(&place).cloned()
     }
 
     pub fn is_declared(&self, place: u32) -> bool {

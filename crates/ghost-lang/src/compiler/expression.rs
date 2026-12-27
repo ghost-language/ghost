@@ -520,6 +520,7 @@ impl Compiler<'_> {
                 self.read(name.symbol, name.span, Some(old));
                 let new = self.copy(old);
                 self.emit(Op::Step(new, *increase), span);
+                self.expect_stepped(name.symbol, new, span);
                 self.assign_known(name.symbol, new, name.span);
                 self.settle(old, to, mark)
             }
@@ -570,7 +571,8 @@ impl Compiler<'_> {
             ExprKind::Class(_)
             | ExprKind::Trait(_)
             | ExprKind::Interface(_)
-            | ExprKind::Enum(_) => {
+            | ExprKind::Enum(_)
+            | ExprKind::Type(_) => {
                 let declared = Declaration::of(kind).expect("it is one of them");
                 let made = self.class(&declared, tree[id].whole, span);
                 self.settle(made, to, mark)
@@ -669,8 +671,12 @@ impl Compiler<'_> {
             // Nobody looks at the old value, so there is no need to keep it.
             ExprKind::Step { target: Place::Name(name), increase } => {
                 self.check_changeable(name.symbol, name.span);
-                let register = self.read(name.symbol, name.span, None);
+                let mut register = self.read(name.symbol, name.span, None);
+                if (register as usize) < mark && self.is_choosy(name.symbol) {
+                    register = self.copy(register);
+                }
                 self.emit(Op::Step(register, *increase), *span);
+                self.expect_stepped(name.symbol, register, *span);
                 if register as usize >= mark {
                     self.assign_known(name.symbol, register, name.span);
                 }

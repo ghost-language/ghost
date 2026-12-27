@@ -655,7 +655,7 @@ name error: `Later` is used before it is declared
   |               ^^^^^
   |
   = in f(), called at main.gs:2:1
-  = help: a type has to be there by the time the function is called
+  = help: a type has to be there by the time a value is checked for it
 
 === a-class-inside-a-function
 function f() { class Inner {} function g(a: Inner) { return "fine"; } console.log(g(new Inner())); g(3); }
@@ -717,7 +717,7 @@ type error: `size` is a number, so it can't be a type
   |               ^^^^
   |
   = in f(), called at main.gs:3:1
-  = help: a type is a class, a trait, an interface or an enum
+  = help: a type is a class, a trait, an interface, an enum or a `type`
 
 === a-type-stands-for-what-it-does-then
 class A {}
@@ -908,25 +908,6 @@ type error: `f()` expects `a` to be a number, got a string
   |
   = `a` is declared at main.gs:1:15
 
-=== a-variable-has-no-type
-let x: number = 3;
-const y: string = "a";
---- err
-syntax error: a variable has no type of its own
- --> main.gs:1:6
-  |
-1 | let x: number = 3;
-  |      ^^^^^^^^
-  |
-  = help: leave it out: parameters, fields and what a function gives back can
-syntax error: a variable has no type of its own
- --> main.gs:2:8
-  |
-2 | const y: string = "a";
-  |        ^^^^^^^^
-  |
-  = help: leave it out: parameters, fields and what a function gives back can
-
 === a-constructor-has-no-type
 class A { constructor(): A {} }
 --- err
@@ -980,24 +961,24 @@ syntax error: `string` is in this type twice
 1 | function f(a: string | string) {}
   |                        ^^^^^^
 
-=== types-have-no-parts
+=== brackets-are-not-for-types
 function f(a: list[number]) {}
 function g(a: {}) {}
 --- err
-syntax error: a type can't say what is in a list or a map
+syntax error: what is in a list or a map goes in `<` and `>`
  --> main.gs:1:19
   |
 1 | function f(a: list[number]) {}
   |                   ^
   |
-  = help: write `list`
-syntax error: expected a type, found `{`
+  = help: write `list<…>`
+syntax error: this type says nothing about its map
  --> main.gs:2:15
   |
 2 | function g(a: {}) {}
-  |               ^
+  |               ^^
   |
-  = help: a map is a `map`, and a class can say what is in it
+  = help: write `map` for any of them
 
 === a-type-is-a-single-name
 import "./shapes";
@@ -1030,17 +1011,6 @@ syntax error: expected a type, found `)`
   |
 1 | function f(a: ) {}
   |               ^
-
-=== a-text-is-no-type
-function f(a: "left") {}
---- err
-syntax error: expected a type, found `left`
- --> main.gs:1:15
-  |
-1 | function f(a: "left") {}
-  |               ^^^^^^
-  |
-  = help: an `enum` can say which texts are allowed
 
 === a-field-with-a-type-of-its-own-kind
 class A { x?: number; }

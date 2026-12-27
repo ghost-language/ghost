@@ -68,6 +68,7 @@ fn is_word(name: Symbol) -> bool {
             | Symbol::READONLY
             | Symbol::SET
             | Symbol::STATIC
+            | Symbol::TYPE
     )
 }
 

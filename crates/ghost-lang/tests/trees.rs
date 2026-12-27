@@ -6,8 +6,8 @@ use ghost_lang::names::{Names, Symbol};
 use ghost_lang::parser::{self, MAX_NESTING};
 use ghost_lang::source::Sources;
 use ghost_lang::tree::{
-    BinaryOp, Block, Case, ExprId, ExprKind, Item, LogicalOp, MapKey, Member, MemberKind, Name,
-    Place, Stmt, Target, Test, Tree, Type, UnaryOp,
+    BinaryOp, Block, Case, Exact, ExprId, ExprKind, Item, LogicalOp, MapKey, Member, MemberKind,
+    Name, Place, Stmt, Target, Test, Tree, Type, TypePart, UnaryOp,
 };
 
 struct Printer<'a> {
@@ -31,10 +31,11 @@ impl Printer<'_> {
     fn statement(&self, statement: &Stmt) -> String {
         match statement {
             Stmt::Expression(value) => self.expression(*value),
-            Stmt::Declare { target, value, constant } => {
+            Stmt::Declare { target, value, constant, wanted } => {
                 let word = if *constant { "const" } else { "let" };
                 let value = value.map(|value| format!(" := {}", self.expression(value)));
-                format!("{word} {}{}", self.target(target), value.unwrap_or_default())
+                let value = value.unwrap_or_default();
+                format!("{word} {}{}{value}", self.target(target), self.typed(wanted))
             }
             Stmt::Assign { target, value, .. } => {
                 format!("{} := {}", self.target(target), self.expression(*value))
@@ -201,7 +202,8 @@ impl Printer<'_> {
             }
             ExprKind::For(parts) => {
                 let start = parts.start.map(|(name, value)| {
-                    format!("{} := {}", self.text(name.symbol), self.expression(value))
+                    let wanted = self.typed(&parts.wanted);
+                    format!("{}{wanted} := {}", self.text(name.symbol), self.expression(value))
                 });
                 let condition = parts.condition.map(|condition| self.expression(condition));
                 let step = parts.step.as_ref().map(|step| self.statement(step));
@@ -213,9 +215,10 @@ impl Printer<'_> {
                     Some(pattern) => self.target(pattern),
                     None => self.text(parts.value.symbol).to_string(),
                 };
-                let key = parts.key.map(|key| format!("{}, ", self.text(key.symbol)));
+                let [key, wanted] = parts.wanted.each_ref().map(|wanted| self.typed(wanted));
+                let key = parts.key.map(|name| format!("{}{key}, ", self.text(name.symbol)));
                 let (key, items) = (key.unwrap_or_default(), self.expression(parts.items));
-                format!("for {key}{value} in {items} {{{}}}", self.block(&parts.body))
+                format!("for {key}{value}{wanted} in {items} {{{}}}", self.block(&parts.body))
             }
             ExprKind::Switch { subject, cases } => {
                 let case = |case: &Case| {
@@ -242,6 +245,13 @@ impl Printer<'_> {
                 let members: Vec<_> = declared.members.iter().map(member).collect();
                 format!("enum {} {{{}}}", self.text(declared.name.symbol), members.join(", "))
             }
+            ExprKind::Type(declared) => {
+                format!(
+                    "type {} = {}",
+                    self.text(declared.name.symbol),
+                    self.wanted(&declared.wanted)
+                )
+            }
             ExprKind::Await(value) => format!("(await {})", self.expression(*value)),
             other => panic!("the printer cannot show {other:?}"),
         }
@@ -250,8 +260,32 @@ impl Printer<'_> {
 
 impl Printer<'_> {
     fn wanted(&self, wanted: &Type) -> String {
-        let names: Vec<_> = wanted.names.iter().map(|name| self.text(name.symbol)).collect();
-        format!("{}{}", names.join("|"), if wanted.or_null { "?" } else { "" })
+        let parts: Vec<_> = wanted.parts.iter().map(|part| self.part(part)).collect();
+        format!("{}{}", parts.join("|"), if wanted.or_null { "?" } else { "" })
+    }
+
+    fn part(&self, part: &TypePart) -> String {
+        match part {
+            TypePart::Name(name) => self.text(name.symbol).to_string(),
+            TypePart::Exact(Exact::String(text), _) => format!("{:?}", self.text(*text)),
+            TypePart::Exact(Exact::Integer(value), _) => value.to_string(),
+            TypePart::Exact(Exact::Decimal(value), _) => format!("{value:?}"),
+            TypePart::Exact(Exact::Bool(value), _) => value.to_string(),
+            TypePart::Filled(name, inner) => {
+                let inner: Vec<_> = inner.iter().map(|inner| self.wanted(inner)).collect();
+                format!("{}<{}>", self.text(name.symbol), inner.join(", "))
+            }
+            TypePart::Fields(fields, _) => {
+                let field = |(name, wanted): &(Name, Type)| {
+                    format!("{}: {}", self.text(name.symbol), self.wanted(wanted))
+                };
+                format!("{{{}}}", fields.iter().map(field).collect::<Vec<_>>().join(", "))
+            }
+        }
+    }
+
+    fn typed(&self, wanted: &Option<Type>) -> String {
+        wanted.as_ref().map_or(String::new(), |wanted| format!(": {}", self.wanted(wanted)))
     }
 }
 
@@ -610,6 +644,30 @@ fn types_belong_to_what_is_before_them() {
         ("a ? b ? (c) : d : (e): f => g", "(a ? (b ? c : d) : (e: f => {return g}))"),
         ("a ? [(b): c => d] : e", "(a ? [(b: c => {return d})] : e)"),
         ("a ? (b: c) => d : e", "(a ? (b: c => {return d}) : e)"),
+    ]);
+}
+
+#[test]
+fn types_can_say_what_is_in_a_value() {
+    check(&[
+        ("(a): map<b, list<c?>>? => d", "(a: map<b, list<c?>>? => {return d})"),
+        (
+            "a ? ((b): { x: 1, if: \"c\" | -2.5 } => d) : e",
+            "(a ? (b: {x: 1, if: \"c\"|-2.5} => {return d}) : e)",
+        ),
+        ("[a ? (b) : c < d, e => f]", "[(a ? b : (c < d)), (e => {return f})]"),
+        ("a ? (b) : c < d", "(a ? b : (c < d))"),
+        ("a ? (b) : [c > d]", "(a ? b : [(c > d)])"),
+        ("let a: Set<b>= c", "let a: Set<b> := c"),
+        ("let a: number? = 1", "let a: number? := 1"),
+        ("const a: true | false? = b", "const a: true|false? := b"),
+        ("const { a }: { a: b } = c", "const {a: a}: {a: b} := c"),
+        ("for (let a: b, { c }: d in e) {}", "for a: b, {c: c}: d in e {}"),
+        ("for (let a: b = 1; ; ) {}", "for a: b := 1; ;  {}"),
+        ("type a = b | 1", "type a = b|1"),
+        ("type(a)", "type(a)"),
+        ("type = a", "type := a"),
+        ("type; a", "type; a"),
     ]);
 }
 

@@ -264,6 +264,7 @@ impl Parser<'_> {
             _ if self.older => None,
             (Name, Symbol::ABSTRACT) if self.next_is(Class) => Some(Sort::Abstract),
             (Name, Symbol::ENUM) if self.next_is(Name) => Some(Sort::Enum),
+            (Name, Symbol::TYPE) if self.next_is(Name) => Some(Sort::Type),
             (Name, Symbol::INTERFACE) if matches!(self.next.kind, Name | LeftBrace) => {
                 Some(Sort::Interface)
             }
@@ -274,6 +275,12 @@ impl Parser<'_> {
     /// Reads a class, a trait, an interface or an enum.
     pub(super) fn declared_type(&mut self, sort: Sort) -> ExprId {
         let span = self.current.span;
+        if sort == Sort::Type {
+            return match self.named_type() {
+                Some(kind) => self.add(kind, span),
+                None => self.missing(),
+            };
+        }
         match self.type_declaration(sort) {
             Some(kind) => {
                 // It was read to its `}`, whatever was wrong in it.
@@ -304,6 +311,7 @@ impl Parser<'_> {
                 ExprKind::Interface(Box::new(Interface { name, interfaces, members }))
             }
             Sort::Enum => ExprKind::Enum(Box::new(Enum { name, interfaces, members })),
+            Sort::Type => unreachable!("it has no members"),
         })
     }
 

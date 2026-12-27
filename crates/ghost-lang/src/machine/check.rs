@@ -678,6 +678,7 @@ fn outline(tree: &Tree, ids: &[ExprId]) -> Tree {
             ExprKind::Trait(declared) => &mut declared.members,
             ExprKind::Interface(declared) => &mut declared.members,
             ExprKind::Enum(declared) => &mut declared.members,
+            ExprKind::Type(_) => &mut Vec::new(),
             _ => unreachable!("only these are asked for"),
         };
         for member in members {
@@ -748,6 +749,8 @@ enum Known<'a> {
     Object(Gc<HostClass>),
     /// A map that is written out, and the file it is in.
     Written(ExprId, usize),
+    /// A map whose type says what is in it, and the file that is written in.
+    Shaped(&'a [(Name, crate::tree::Type)], usize),
 }
 
 impl Known<'_> {
@@ -1141,9 +1144,7 @@ impl<'a> Declared<'a> {
         at: Span,
         steps: usize,
     ) -> Option<Known<'a>> {
-        if self.changed.contains(&name) && !code.is_asking {
-            return None;
-        }
+        let is_changed = self.changed.contains(&name) && !code.is_asking;
         let top = self.tree.body.span;
         let at_top = at == Span::default();
         let can_be = |binding: &&Binding| {
@@ -1153,24 +1154,42 @@ impl<'a> Declared<'a> {
         let mut nearest: Vec<&Binding> = all.filter(can_be).collect();
         let size = nearest.iter().map(|b| b.scope.end - b.scope.start).min();
         nearest.retain(|binding| Some(binding.scope.end - binding.scope.start) == size);
+        // Whatever it is given later is of its type as well.
+        if let [Binding { from: From::Value(value, Some(wanted)), .. }] = nearest[..] {
+            let first = value.filter(|_| !is_changed && !self.changed.contains(&name));
+            let first =
+                first.and_then(|value| self.resolve(code, machine, value, steps.checked_sub(1)?));
+            let known =
+                first.or_else(|| self.of_type(code, machine, wanted, steps.checked_sub(1)?));
+            if known.is_some() || !code.is_asking {
+                return known;
+            }
+        }
+        if is_changed {
+            return None;
+        }
         let scope = match nearest[..] {
             [] => top,
             [binding] => {
-                let is_plain = matches!(binding.from, From::Value(_) | From::Parameter(..))
+                let is_plain = matches!(binding.from, From::Value(..) | From::Parameter(..))
                     || self.notes.has(binding.name);
                 let is_import = binding.scope == top && !is_plain;
                 if code.is_asking
                     && !is_import
                     && !self.functions.contains_key(&binding.name.span.start)
                 {
+                    // Of those that take all the rest, it is the type of each.
                     if let From::Parameter(function, index) = binding.from
                         && let Some(wanted) = &function.parameters[index].wanted
+                        && !(function.rest && index + 1 == function.parameters.len())
+                        && let Some(known) =
+                            self.of_type(code, machine, wanted, steps.checked_sub(1)?)
                     {
-                        return self.of_type(code, machine, wanted, steps.checked_sub(1)?);
+                        return Some(known);
                     }
                     return self.guess_binding(code, machine, binding, steps);
                 }
-                if let From::Value(value) = binding.from {
+                if let From::Value(value, _) = binding.from {
                     return self.resolve(code, machine, value?, steps);
                 }
                 if let From::Parameter(function, index) = binding.from {

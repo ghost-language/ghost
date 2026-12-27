@@ -59,6 +59,9 @@ known! {
     DURATION "duration" 31
     // What is in a tag, among its attributes.
     CHILDREN "children" 32
+    // A word as those above are, and what a type calls a set.
+    TYPE "type" 33
+    SETS "Set" 34
 }
 
 impl Symbol {

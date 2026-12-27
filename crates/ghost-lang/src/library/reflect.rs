@@ -1,17 +1,19 @@
 //! `ghost:reflect`: what functions and classes say about themselves.
 
 use super::{Args, Functions};
-use crate::bytecode::Nature;
+use crate::bytecode::{Nature, Shape, TypePlan};
 use crate::class::{Body, Declared, What};
 use crate::fault::Fault;
 use crate::machine::Machine;
 use crate::names::Symbol;
+use crate::tree::{Sort, TypePart};
 use crate::value::{Arity, Function, Gc, Key, Kinds, Map, Outcome, Value};
 
 pub(super) const METHODS: Functions = &[
     ("members", "reflect.members()", Arity(1, 1), members),
     ("parameters", "reflect.parameters()", Arity(1, 1), parameters),
     ("result", "reflect.result()", Arity(1, 1), result),
+    ("type", "reflect.type()", Arity(1, 1), named_type),
 ];
 
 fn refuse(args: Args, wanted: &str, value: Value) -> Box<Fault> {
@@ -45,6 +47,19 @@ fn result(machine: &mut Machine, args: Args) -> Outcome {
     Ok(Value::Map(entry))
 }
 
+/// `reflect.type(what)`: what a type stands for that the program has made.
+fn named_type(machine: &mut Machine, args: Args) -> Outcome {
+    let found = machine.argument(args, 0);
+    let types = match found {
+        Value::Trait(body) if body.sort == Sort::Type => body.types,
+        _ => None,
+    };
+    let Some(types) = types else { return Err(args.refuse(0, "a type of the program", found)) };
+    let entry = machine.heap.add(Map::default());
+    machine.put_type(entry, Some((types, 0)))?;
+    Ok(Value::Map(entry))
+}
+
 /// `reflect.members(what)`: what a class and everything it is built on declare, or a
 /// trait, an interface or an enum.
 fn members(machine: &mut Machine, args: Args) -> Outcome {
@@ -65,7 +80,7 @@ fn members(machine: &mut Machine, args: Args) -> Outcome {
             }
             bodies
         }
-        Value::Trait(body) => vec![body],
+        Value::Trait(body) if body.sort != Sort::Type => vec![body],
         other => {
             return Err(args.refuse(0, "a class, a trait, an interface or an enum", other));
         }
@@ -187,18 +202,69 @@ impl Machine {
 
     /// Says what a type takes: the classes themselves, and the names of everything else.
     fn put_type(&mut self, entry: Gc<Map>, wanted: Option<(Gc<Function>, u32)>) -> Outcome<()> {
-        let mut types = Vec::new();
-        let mut or_null = true;
-        if let Some((function, plan)) = wanted {
-            let plan = &function.chunk.types[plan as usize];
-            or_null = plan.kinds.has(Kinds::NULL);
-            for name in &plan.written.names {
-                types.push(match Kinds::named(name.symbol) {
-                    Some(_) => self.name_of(name.symbol),
-                    None => self.type_named(&function, plan, name.symbol)?,
-                });
+        match wanted {
+            Some((function, plan)) => {
+                self.put_plan(entry, &function, &function.chunk.types[plan as usize])
+            }
+            None => {
+                let types = self.heap.list(Vec::new());
+                self.put_entry(entry, "types", types);
+                self.put_entry(entry, "nullable", Value::Bool(true));
+                Ok(())
             }
         }
+    }
+
+    fn put_plan(&mut self, entry: Gc<Map>, function: &Function, plan: &TypePlan) -> Outcome<()> {
+        let mut types = Vec::new();
+        // The shapes are in the order that their parts are written in.
+        let mut shapes = plan.shapes.iter();
+        for part in &plan.written.parts {
+            if let TypePart::Name(name) = part {
+                types.push(match Kinds::named(name.symbol) {
+                    Some(_) => self.name_of(name.symbol),
+                    None => self.type_named(function, plan, name.symbol)?,
+                });
+                continue;
+            }
+            let made = self.heap.add(Map::default());
+            let kind = |shape: &Shape| match shape {
+                Shape::Exact(_) => "exact",
+                Shape::List(_) => "list",
+                Shape::Set(_) => "Set",
+                Shape::Map(_) | Shape::Fields(_) => "map",
+            };
+            let shape = shapes.next().expect("each other part has a shape");
+            let name = self.names.intern(kind(shape));
+            let name = self.name_of(name);
+            self.put_entry(made, "kind", name);
+            let mut inner = |key: &str, plan: &TypePlan| -> Outcome<()> {
+                let inside = self.heap.add(Map::default());
+                self.put_plan(inside, function, plan)?;
+                self.put_entry(made, key, Value::Map(inside));
+                Ok(())
+            };
+            match shape {
+                Shape::Exact(value) => self.put_entry(made, "value", *value),
+                Shape::List(items) | Shape::Set(items) => inner("items", items)?,
+                Shape::Map(both) => {
+                    inner("keys", &both[0])?;
+                    inner("values", &both[1])?;
+                }
+                Shape::Fields(fields) => {
+                    let all = self.heap.add(Map::default());
+                    for field in fields {
+                        let inside = self.heap.add(Map::default());
+                        self.put_plan(inside, function, &field.wanted)?;
+                        let key = Key::new(field.key).expect("a string is a key");
+                        all.set(&mut self.heap, key, Value::Map(inside));
+                    }
+                    self.put_entry(made, "fields", Value::Map(all));
+                }
+            }
+            types.push(Value::Map(made));
+        }
+        let or_null = plan.kinds.has(Kinds::NULL);
         let types = self.heap.list(types);
         self.put_entry(entry, "types", types);
         self.put_entry(entry, "nullable", Value::Bool(or_null));

@@ -8,9 +8,11 @@
 //! A `span` is what a report about the node underlines, which is not always the
 //! whole of it: for an operator it is the operator.
 
+use crate::display;
 use crate::names::{Names, Symbol};
+use crate::ops;
 use crate::source::{SourceId, Span};
-use crate::value::Kinds;
+use crate::value::{Kinds, Value};
 use std::ops::Index;
 
 /// A program that was read without a fault.
@@ -95,6 +97,8 @@ pub enum Stmt {
         value: Option<ExprId>,
         /// Whether they can never be assigned to again.
         constant: bool,
+        /// What the value has to be, now and later.
+        wanted: Option<Type>,
     },
     /// `target = value`
     Assign {
@@ -383,6 +387,8 @@ pub enum ExprKind {
     Interface(Box<Interface>),
     /// An enum.
     Enum(Box<Enum>),
+    /// `type Name = …`
+    Type(Box<TypeDeclaration>),
     /// An import of any form.
     Import(Box<Import>),
 }
@@ -454,6 +460,8 @@ pub struct Try {
 pub struct For {
     /// The variable and its first value.
     pub start: Option<(Name, ExprId)>,
+    /// What the variable has to be.
+    pub wanted: Option<Type>,
     /// Whether the variable was made with `const`.
     pub constant: bool,
     /// Checked before each turn. Without one the loop runs until `break`.
@@ -473,6 +481,8 @@ pub struct ForIn {
     pub value: Name,
     /// What it is taken apart into. Then `value` is not a name of the program.
     pub pattern: Option<Target>,
+    /// What the key and the value have to be.
+    pub wanted: [Option<Type>; 2],
     /// Whether the variables were made with `const`.
     pub constant: bool,
     /// What is walked.
@@ -561,23 +571,124 @@ impl Parameter {
 #[derive(Clone, Debug)]
 pub struct Type {
     /// Everything it can be. `null` is only there by itself.
-    pub names: Vec<Name>,
+    pub parts: Vec<TypePart>,
     /// Whether it can be null as well, which is written with a `?`.
     pub or_null: bool,
     /// All of it.
     pub span: Span,
 }
 
+/// One of the things that a value can be.
+#[derive(Clone, Debug)]
+pub enum TypePart {
+    /// `number` or `Enemy`
+    Name(Name),
+    /// `"easy"`, `3` or `true`: that value and no other.
+    Exact(Exact, Span),
+    /// `list<number>`, `Set<string>` or `map<string, number>`
+    Filled(Name, Vec<Type>),
+    /// `{ x: number, y: number }`: a map with at least those.
+    Fields(Vec<(Name, Type)>, Span),
+}
+
+/// A value that is written out in a type.
+#[derive(Clone, Copy, Debug)]
+pub enum Exact {
+    /// A string.
+    String(Symbol),
+    /// A whole number.
+    Integer(i64),
+    /// Any other number.
+    Decimal(f64),
+    /// `true` or `false`
+    Bool(bool),
+}
+
+impl Exact {
+    /// Whether it is worth the same as another.
+    pub(crate) fn is_same(self, other: Exact) -> bool {
+        match (self, other) {
+            (Exact::String(text), Exact::String(other)) => text == other,
+            (Exact::Bool(value), Exact::Bool(other)) => value == other,
+            (Exact::Integer(value), Exact::Integer(other)) => value == other,
+            (Exact::Decimal(value), Exact::Decimal(other)) => value == other,
+            (Exact::Integer(whole), Exact::Decimal(value))
+            | (Exact::Decimal(value), Exact::Integer(whole)) => {
+                ops::same(Value::Integer(whole), Value::Decimal(value))
+            }
+            _ => false,
+        }
+    }
+
+    /// It as it is written.
+    pub(crate) fn written(self, names: &Names) -> String {
+        match self {
+            Exact::String(text) => display::quoted(names.text(text)),
+            Exact::Integer(value) => value.to_string(),
+            Exact::Decimal(value) => display::brief(Value::Decimal(value)),
+            Exact::Bool(value) => value.to_string(),
+        }
+    }
+}
+
 impl Type {
     /// Whether null is one of the things it can be.
     pub(crate) fn takes_null(&self) -> bool {
-        self.or_null || self.names.iter().any(|name| name.symbol == Symbol::NULL)
+        self.or_null || self.names().any(|name| name.symbol == Symbol::NULL)
+    }
+
+    /// Those of its parts that are only a name.
+    pub(crate) fn names(&self) -> impl Iterator<Item = Name> {
+        self.parts.iter().filter_map(|part| match part {
+            TypePart::Name(name) => Some(*name),
+            _ => None,
+        })
+    }
+
+    /// The name that is all there is to it, apart from a `?`.
+    pub(crate) fn only_name(&self) -> Option<Name> {
+        match self.parts[..] {
+            [TypePart::Name(name)] => Some(name),
+            _ => None,
+        }
+    }
+
+    /// The names of classes and the like in it and in all of its parts.
+    pub(crate) fn classes(&self) -> Vec<Name> {
+        let mut found = self.every_name();
+        found.retain(|name| Kinds::named(name.symbol).is_none());
+        found
+    }
+
+    /// Every name in it that stands for a type.
+    pub(crate) fn every_name(&self) -> Vec<Name> {
+        let mut found = Vec::new();
+        let mut waiting = vec![self];
+        while let Some(wanted) = waiting.pop() {
+            for part in &wanted.parts {
+                match part {
+                    TypePart::Name(name) => found.push(*name),
+                    TypePart::Exact(..) => {}
+                    TypePart::Filled(_, inner) => waiting.extend(inner),
+                    TypePart::Fields(fields, _) => waiting.extend(fields.iter().map(|f| &f.1)),
+                }
+            }
+        }
+        found
     }
 
     /// What it is, as a sentence says it: `a number or a string`.
     pub(crate) fn said(&self, names: &Names) -> String {
         let mut parts: Vec<String> = Vec::new();
-        for name in &self.names {
+        for part in &self.parts {
+            let TypePart::Name(name) = part else {
+                let text = part.written(names);
+                parts.push(match part {
+                    TypePart::Exact(..) => text,
+                    _ => format!("a `{text}`"),
+                });
+                continue;
+            };
             let text = names.text(name.symbol);
             let article = if text.starts_with(['A', 'E', 'I', 'O', 'U']) { "an" } else { "a" };
             parts.push(match Kinds::named(name.symbol) {
@@ -593,12 +704,46 @@ impl Type {
         let last = parts.pop().unwrap_or_default();
         if parts.is_empty() { last } else { format!("{} or {last}", parts.join(", ")) }
     }
+
+    /// It as a program writes it: `number | string?`.
+    pub(crate) fn written(&self, names: &Names) -> String {
+        let parts: Vec<_> = self.parts.iter().map(|part| part.written(names)).collect();
+        format!("{}{}", parts.join(" | "), if self.or_null { "?" } else { "" })
+    }
+}
+
+impl TypePart {
+    /// Where it is, or where it begins.
+    pub(crate) fn span(&self) -> Span {
+        match self {
+            TypePart::Name(name) | TypePart::Filled(name, _) => name.span,
+            TypePart::Exact(_, span) | TypePart::Fields(_, span) => *span,
+        }
+    }
+
+    pub(crate) fn written(&self, names: &Names) -> String {
+        match self {
+            TypePart::Name(name) => names.text(name.symbol).into(),
+            TypePart::Exact(exact, _) => exact.written(names),
+            TypePart::Filled(name, inner) => {
+                let inner: Vec<_> = inner.iter().map(|inner| inner.written(names)).collect();
+                format!("{}<{}>", names.text(name.symbol), inner.join(", "))
+            }
+            TypePart::Fields(fields, _) => {
+                let field = |(name, wanted): &(Name, Type)| {
+                    format!("{}: {}", names.text(name.symbol), wanted.written(names))
+                };
+                let fields: Vec<_> = fields.iter().map(field).collect();
+                format!("{{ {} }}", fields.join(", "))
+            }
+        }
+    }
 }
 
 impl Tree {
     /// The names in all the types that a program names, as far as they are no kinds.
     pub(crate) fn type_names(&self) -> Vec<Symbol> {
-        let mut types: Vec<&Type> = Vec::new();
+        let mut types = self.types_of_variables();
         for (function, _) in self.functions() {
             types.extend(function.parameters.iter().filter_map(|given| given.wanted.as_ref()));
             types.extend(&function.gives);
@@ -619,12 +764,11 @@ impl Tree {
                 }
             }
         }
-        let names = types.into_iter().flat_map(|wanted| &wanted.names).map(|name| name.symbol);
-        names.filter(|name| Kinds::named(*name).is_none()).collect()
+        types.into_iter().flat_map(Type::classes).map(|name| name.symbol).collect()
     }
 }
 
-/// The five that have members.
+/// What declares a class or something like it. All but the last have members.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Sort {
     Class,
@@ -632,6 +776,17 @@ pub(crate) enum Sort {
     Trait,
     Interface,
     Enum,
+    /// A name for a type.
+    Type,
+}
+
+/// A type that a program gives a name.
+#[derive(Clone, Debug)]
+pub struct TypeDeclaration {
+    /// Its name.
+    pub name: Name,
+    /// What it stands for.
+    pub wanted: Type,
 }
 
 /// A class.

@@ -11,6 +11,7 @@
 
 use crate::class::Class;
 use crate::class::Site;
+use crate::heap::Marker;
 use crate::names::Symbol;
 use crate::source::{Position, SourceId, Span};
 use crate::tree::{BinaryOp, Name, Sort, Type};
@@ -170,6 +171,8 @@ pub(crate) enum Op {
     Expect(Reg, Kinds),
     /// The same for one of the chunk's types, which has names of classes in it.
     ExpectType(Reg, u32),
+    /// The same if something that the type names is in a register of this call.
+    ExpectHere(Reg, u32),
     /// The same for every item of a list.
     ExpectAll(Reg, u32),
     /// `Expect` and then `Return`.
@@ -272,6 +275,8 @@ pub(crate) struct Scope {
     pub names: Vec<(Symbol, Location, u32)>,
     /// Which of them cannot be assigned to.
     pub constants: Vec<Symbol>,
+    /// Which of the chunk's types each of them has, if it has one.
+    pub typed: Vec<(Symbol, u32)>,
 }
 
 /// A compiled function.
@@ -425,17 +430,122 @@ impl Planned {
 }
 
 /// A type, as a function or a class names it.
+#[derive(Clone)]
 pub(crate) struct TypePlan {
     /// The kinds of value that fit, whatever else there is to know about them.
     pub kinds: Kinds,
     pub written: Type,
     /// Those of the names that stand for classes and the like, and where that is found.
     pub classes: Vec<(Symbol, Wanted)>,
+    /// What else fits, which takes a look inside of the value.
+    pub shapes: Vec<Shape>,
+    /// Whether one of the names stands for something in the same call.
+    pub is_here: bool,
+    /// The source that it is written in, if that is not the function's own.
+    pub elsewhere: Option<SourceId>,
     pub met: Met,
 }
 
+/// Values that are told by what they are, or by what is in them.
+#[derive(Clone)]
+pub(crate) enum Shape {
+    Exact(Value),
+    /// Everything in the list is of a type.
+    List(TypePlan),
+    Set(TypePlan),
+    /// The keys of the map and its values are.
+    Map(Box<[TypePlan; 2]>),
+    /// The map has these keys. A key that is missing counts as one with null.
+    Fields(Vec<Field>),
+}
+
+/// A key that a type names.
+#[derive(Clone)]
+pub(crate) struct Field {
+    pub name: Symbol,
+    pub key: Value,
+    pub wanted: TypePlan,
+}
+
+impl Shape {
+    /// The kinds that its values are among.
+    pub fn kinds(&self) -> Kinds {
+        match self {
+            Shape::Exact(value) if Kinds::NUMBER.has(Kinds::of(value)) => Kinds::NUMBER,
+            Shape::Exact(value) => Kinds::of(value),
+            Shape::List(_) => Kinds::LIST,
+            Shape::Set(_) => Kinds::SET,
+            Shape::Map(_) | Shape::Fields(_) => Kinds::MAP,
+        }
+    }
+
+    /// The types in it.
+    pub fn parts(&self) -> Vec<&TypePlan> {
+        match self {
+            Shape::Exact(_) => Vec::new(),
+            Shape::List(inner) | Shape::Set(inner) => vec![inner],
+            Shape::Map(both) => both.iter().collect(),
+            Shape::Fields(fields) => fields.iter().map(|field| &field.wanted).collect(),
+        }
+    }
+}
+
+impl TypePlan {
+    /// Whether the kind of a value says whether it fits.
+    pub fn is_plain(&self) -> bool {
+        self.classes.is_empty() && self.shapes.is_empty()
+    }
+
+    /// Marks what it remembers, and the values that it was given.
+    pub fn trace(&self, marker: &mut Marker) {
+        marker.mark_all(&self.met.class.get());
+        marker.mark_all(&self.met.known.get());
+        for (_, wanted) in &self.classes {
+            if let Wanted::Known(value) = wanted {
+                marker.value(*value);
+            }
+        }
+        for shape in &self.shapes {
+            shape.parts().into_iter().for_each(|part| part.trace(marker));
+        }
+    }
+
+    /// It with every name in it standing for what it does now.
+    pub fn settled(&self, stands_for: &impl Fn(Wanted) -> Value) -> TypePlan {
+        let inside = |part: &TypePlan| part.settled(stands_for);
+        let shapes = self.shapes.iter().map(|shape| match shape {
+            Shape::Exact(value) => Shape::Exact(*value),
+            Shape::List(inner) => Shape::List(inside(inner)),
+            Shape::Set(inner) => Shape::Set(inside(inner)),
+            Shape::Map(both) => Shape::Map(Box::new([inside(&both[0]), inside(&both[1])])),
+            Shape::Fields(fields) => {
+                let settled = |field: &Field| Field { wanted: inside(&field.wanted), ..*field };
+                Shape::Fields(fields.iter().map(settled).collect())
+            }
+        });
+        let settled =
+            |(name, wanted): &(Symbol, Wanted)| (*name, Wanted::Known(stands_for(*wanted)));
+        TypePlan {
+            kinds: self.kinds,
+            written: self.written.clone(),
+            classes: self.classes.iter().map(settled).collect(),
+            shapes: shapes.collect(),
+            is_here: false,
+            elsewhere: self.elsewhere,
+            met: Met::default(),
+        }
+    }
+}
+
+/// The type of a variable as it is written, and in which source.
+#[derive(Debug)]
+pub(crate) struct WrittenType {
+    pub wanted: Type,
+    pub source: SourceId,
+}
+
 /// What the last instance was that fitted a type.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Met {
     pub class: Cell<Option<Gc<Class>>>,
     /// What the name that it fitted stood for, and which place that is of a file.
@@ -449,6 +559,8 @@ pub(crate) enum Wanted {
     Global(u32),
     /// Shared by a function around it.
     Upvalue(u16),
+    /// In a cell that a register of the same call has.
+    Cell(Reg),
     /// Something that needs no import.
     Known(Value),
 }
@@ -466,6 +578,8 @@ pub(crate) enum Subject {
     Answer,
     /// That it gives something back at all.
     End,
+    /// What a variable is given.
+    Variable,
 }
 
 /// A parameter, as a function declares it.
@@ -656,13 +770,17 @@ impl Chunk {
                 Op::Fail(index) if index as usize >= self.failures.len() => {
                     return wrong(at, "no such failure");
                 }
-                Op::ExpectType(_, index) | Op::ExpectAll(_, index) | Op::ReturnType(_, index)
+                Op::ExpectType(_, index)
+                | Op::ExpectHere(_, index)
+                | Op::ExpectAll(_, index)
+                | Op::ReturnType(_, index)
                     if index as usize >= self.types.len() =>
                 {
                     return wrong(at, "no such type");
                 }
                 Op::Expect(..)
                 | Op::ExpectType(..)
+                | Op::ExpectHere(..)
                 | Op::ExpectAll(..)
                 | Op::ReturnKind(..)
                 | Op::ReturnType(..)
@@ -762,6 +880,7 @@ impl Op {
             | Op::ExpectMap(a)
             | Op::Expect(a, _)
             | Op::ExpectType(a, _)
+            | Op::ExpectHere(a, _)
             | Op::ExpectAll(a, _)
             | Op::Begin(a)
             | Op::Generate(a)

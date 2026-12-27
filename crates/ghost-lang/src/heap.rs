@@ -78,6 +78,16 @@ impl<T> Deref for Gc<T> {
 }
 
 impl<T> Gc<T> {
+    /// It for as long as somebody needs it.
+    ///
+    /// # Safety
+    ///
+    /// Nothing may be freed until then, or something else has to keep it.
+    pub unsafe fn kept<'a>(self) -> &'a T {
+        // SAFETY: up to the caller.
+        unsafe { &(*self.0.as_ptr()).body }
+    }
+
     /// A number that no other object has while this one is there.
     pub fn address(self) -> usize {
         self.0.addr().get()
@@ -296,8 +306,7 @@ impl Marker {
         chunk.sites.iter().for_each(|site| site.trace(self));
         chunk.functions.iter().for_each(|inner| self.chunk(inner));
         for plan in &chunk.types {
-            self.mark_all(&plan.met.class.get());
-            self.mark_all(&plan.met.known.get());
+            plan.trace(self);
         }
         chunk.own_code.trace(self);
         true

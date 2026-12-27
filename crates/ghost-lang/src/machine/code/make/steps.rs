@@ -329,6 +329,7 @@ impl Making<'_> {
             | Op::Undefined(_)
             | Op::Fail(_) => return None,
             Op::TrySetGlobal(..)
+            | Op::ExpectHere(..)
             | Op::Begin(_)
             | Op::Generate(_)
             | Op::Await(..)

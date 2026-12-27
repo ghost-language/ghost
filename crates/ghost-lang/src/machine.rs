@@ -71,7 +71,7 @@ use std::io::Write;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{self, AtomicU8};
-use types::fits;
+use types::{Place, fits};
 use wait::{Page, Waited, Waits};
 
 /// Finds the first number of a range and how many there are.
@@ -994,7 +994,12 @@ impl Machine {
                 Op::ExpectType(register, plan) => {
                     let function = frame!().function;
                     let plan = unsafe { function.chunk.types.get_unchecked(plan as usize) };
-                    if !fits(&function, plan, get!(register)) {
+                    if !fits(Place::of(&function), plan, get!(register)) {
+                        break None;
+                    }
+                }
+                Op::ExpectHere(register, plan) => {
+                    if !self.fits_here(register, plan) {
                         break None;
                     }
                 }
@@ -1090,7 +1095,7 @@ impl Machine {
                 Op::ReturnType(from, plan) => {
                     let function = frame!().function;
                     let plan = unsafe { function.chunk.types.get_unchecked(plan as usize) };
-                    if !fits(&function, plan, get!(from)) {
+                    if !fits(Place::of(&function), plan, get!(from)) {
                         break None;
                     }
                     copy!(0, at!(from));
@@ -2274,7 +2279,7 @@ impl Machine {
         // SAFETY: `at` is the instruction the call has got to.
         let at = unsafe { at.offset_from(chunk.code.as_ptr()) } as u32;
         let (known, _) = self.visible_variables(at);
-        let mut visible: Vec<_> = known.into_iter().map(|variable| variable.0).collect();
+        let mut visible: Vec<_> = known.into_iter().map(|variable| variable.name).collect();
         visible.retain(|name| *name != Symbol::THIS);
 
         let globals = frame.function.globals;
@@ -2287,7 +2292,7 @@ impl Machine {
     /// The variables of functions and blocks that an instruction of the call on
     /// top could use, the nearest first, and which are constant. Also whether it is
     /// inside one at all.
-    fn visible_variables(&self, at: u32) -> (Vec<(Symbol, Location, bool)>, bool) {
+    fn visible_variables(&self, at: u32) -> (Vec<Visible>, bool) {
         let frame = &self.frames[self.frames.len() - 1];
         let chunk = &frame.function.chunk;
         let mut visible = Vec::new();
@@ -2313,13 +2318,25 @@ impl Machine {
                     },
                 };
                 if is_set {
-                    visible.push((name, location, found.constants.contains(&name)));
+                    let constant = found.constants.contains(&name);
+                    let wanted = found.typed.iter().find(|known| known.0 == name);
+                    let wanted = wanted.map(|known| known.1);
+                    visible.push(Visible { name, location, constant, wanted });
                 }
             }
             scope = found.outer;
         }
         (visible, inside)
     }
+}
+
+/// A variable that an instruction could use.
+pub(crate) struct Visible {
+    pub name: Symbol,
+    pub location: Location,
+    pub constant: bool,
+    /// Which of the chunk's types it has.
+    pub wanted: Option<u32>,
 }
 
 /// Compares two values that are not both whole numbers or both decimals.

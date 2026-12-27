@@ -486,7 +486,7 @@ impl Parser<'_> {
         self.add(ExprKind::Await(promise), span)
     }
 
-    fn number(&mut self) -> ExprId {
+    pub(super) fn number(&mut self) -> ExprId {
         let span = self.current.span;
         let written = span.of(self.scanner.text());
         if let Err(help) = check_number(written) {

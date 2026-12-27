@@ -2,7 +2,7 @@
 //! what a parameter or an answer is that has a type.
 
 use super::{Code, Declared, Known, MAX_STEPS};
-use crate::bindings::contains;
+use crate::bindings::{From, contains};
 use crate::bytecode::Subject;
 use crate::class::{Class, Member as ClassMember};
 use crate::fault::{Fault, Kind};
@@ -10,7 +10,10 @@ use crate::machine::Machine;
 use crate::machine::check::Checker;
 use crate::names::Symbol;
 use crate::source::{Position, Span};
-use crate::tree::{ExprId, ExprKind, Function, Member, MemberKind, Stmt, Type};
+use crate::tree::{
+    Exact, ExprId, ExprKind, Function, Member, MemberKind, Name, Place, Sort, Stmt, Target, Tree,
+    Type, TypePart, UnaryOp,
+};
 use crate::value::{Gc, Kinds, Outcome, Value};
 
 /// What is known of a value.
@@ -19,6 +22,18 @@ struct Thing {
     /// The class of an instance, and whether it could be one that extends that.
     class: Option<(Gc<Class>, bool)>,
     said: String,
+    /// What it is, if it is a value that types can name and is written out.
+    exact: Option<Exact>,
+}
+
+/// Whether something is of the kind of a value.
+fn is_near(exact: &Exact, thing: &Thing) -> bool {
+    let kind = match exact {
+        Exact::String(_) => Kinds::named(Symbol::STRING),
+        Exact::Bool(_) => Kinds::named(Symbol::BOOLEAN),
+        Exact::Integer(_) | Exact::Decimal(_) => Some(Kinds::NUMBER),
+    };
+    kind.is_some_and(|kind| kind.has(thing.kinds) || thing.kinds.has(kind))
 }
 
 /// What a call gives to each parameter, if that is known.
@@ -36,12 +51,41 @@ impl<'a> Declared<'a> {
         wanted: &Type,
         steps: usize,
     ) -> Option<Known<'a>> {
-        let name = match wanted.names[..] {
-            [name] if !wanted.or_null || code.is_asking => name,
+        if let [part] = &wanted.parts[..]
+            && (!wanted.or_null || code.is_asking)
+        {
             // Whoever writes a program does something with it when it isn't null.
-            [first, ..] if code.is_asking => first,
+            return self.of_part(code, machine, part, steps);
+        }
+        // Values that are written out are all of one kind most of the time.
+        let is_string = |part: &TypePart| matches!(part, TypePart::Exact(Exact::String(_), _));
+        let is_sure = !wanted.or_null && !wanted.parts.is_empty();
+        (is_sure && wanted.parts.iter().all(is_string)).then_some(Known::Like(code.string))
+    }
+
+    /// The same for one of the things that a type allows.
+    pub(super) fn of_part(
+        &self,
+        code: &Code<'a>,
+        machine: &Machine,
+        part: &TypePart,
+        steps: usize,
+    ) -> Option<Known<'a>> {
+        let name = match part {
+            TypePart::Name(name) => name,
+            TypePart::Filled(name, _) => name,
+            TypePart::Exact(Exact::String(_), _) => return Some(Known::Like(code.string)),
+            TypePart::Exact(Exact::Bool(value), _) if code.is_asking => {
+                return Some(Known::Like(Value::Bool(*value)));
+            }
+            TypePart::Exact(Exact::Integer(_) | Exact::Decimal(_), _) if code.is_asking => {
+                return Some(Known::Like(Value::Integer(0)));
+            }
             _ => return None,
         };
+        if let Some((file, wanted)) = self.stands_for(code, name.symbol) {
+            return file.of_type(code, machine, wanted, steps.checked_sub(1)?);
+        }
         Some(match name.symbol {
             Symbol::MAP if code.is_asking => Known::Like(code.map),
             Symbol::STRING => Known::Like(code.string),
@@ -58,6 +102,26 @@ impl<'a> Declared<'a> {
                 },
                 _ => return None,
             },
+        })
+    }
+
+    /// What a name stands for that was made with `type`, and in which file.
+    pub(super) fn stands_for<'c>(
+        &self,
+        code: &'c Code<'a>,
+        name: Symbol,
+    ) -> Option<(&'c Declared<'a>, &'a Type)> {
+        let (body, chunk) = match self.globals.known(name)? {
+            Value::Trait(body) if body.sort == Sort::Type => (body, &body.types?.chunk),
+            _ => return None,
+        };
+        let file = code.files.iter().find(|file| Some(file.source) == chunk.source)?;
+        let tree: &'a Tree = file.tree;
+        tree.expressions.iter().find_map(|expression| match &expression.kind {
+            ExprKind::Type(declared) if expression.whole == body.at?.span => {
+                Some((file, &declared.wanted))
+            }
+            _ => None,
         })
     }
 
@@ -98,10 +162,35 @@ impl<'a> Declared<'a> {
 
     /// What there is to say about the value of an expression.
     fn thing(&self, code: &Code<'a>, machine: &Machine, id: ExprId) -> Option<Thing> {
-        let plain =
-            |value: Value| Thing { kinds: Kinds::of(&value), class: None, said: value.described() };
+        let exact = self.exact(id);
+        self.thing_of(code, machine, id).map(|thing| Thing { exact, ..thing })
+    }
+
+    /// A value that is written out.
+    fn exact(&self, id: ExprId) -> Option<Exact> {
+        Some(match self.tree[id].kind {
+            ExprKind::String(text) => Exact::String(text),
+            ExprKind::Bool(value) => Exact::Bool(value),
+            ExprKind::Integer(value) => Exact::Integer(value),
+            ExprKind::Decimal(value) => Exact::Decimal(value),
+            ExprKind::Unary(UnaryOp::Negate, inner) => match self.exact(inner)? {
+                Exact::Integer(value) => Exact::Integer(value.checked_neg()?),
+                Exact::Decimal(value) => Exact::Decimal(-value),
+                _ => return None,
+            },
+            _ => return None,
+        })
+    }
+
+    fn thing_of(&self, code: &Code<'a>, machine: &Machine, id: ExprId) -> Option<Thing> {
+        let plain = |value: Value| Thing {
+            kinds: Kinds::of(&value),
+            class: None,
+            said: value.described(),
+            exact: None,
+        };
         let kind = |name: Symbol, said: &str| {
-            Some(Thing { kinds: Kinds::named(name)?, class: None, said: said.into() })
+            Some(Thing { kinds: Kinds::named(name)?, class: None, said: said.into(), exact: None })
         };
         let of_class = |class: Gc<Class>, may_extend| {
             let sort = if class.is_enum() { "a case" } else { "an instance" };
@@ -110,7 +199,7 @@ impl<'a> Declared<'a> {
                 known if known == machine.generator => "a generator".into(),
                 _ => format!("{sort} of `{}`", class.body.name),
             };
-            Thing { kinds: Kinds::NONE, class: Some((class, may_extend)), said }
+            Thing { kinds: Kinds::NONE, class: Some((class, may_extend)), said, exact: None }
         };
         match self.tree[id].kind {
             ExprKind::Null => return Some(plain(Value::Null)),
@@ -133,23 +222,100 @@ impl<'a> Declared<'a> {
             Known::This(inside) if inside.is_static => plain(Value::Class(inside.class)),
             Known::This(inside) => of_class(inside.class, true),
             Known::Host(class) => plain(Value::Maker(class)),
-            Known::Object(_) | Known::Written(..) => return None,
+            Known::Object(_) | Known::Written(..) | Known::Shaped(..) => return None,
+        })
+    }
+
+    /// What a report calls something that is not of a type. If the type has values of that kind,
+    /// it matters which one it is.
+    fn told(&self, code: &Code<'a>, machine: &Machine, thing: &Thing, wanted: &Type) -> String {
+        match &thing.exact {
+            Some(exact) if self.has_near(code, thing, wanted, MAX_STEPS) => {
+                exact.written(&machine.names)
+            }
+            _ => thing.said.clone(),
+        }
+    }
+
+    /// Whether a type names a value of the kind of something.
+    fn has_near(&self, code: &Code<'a>, thing: &Thing, wanted: &Type, steps: usize) -> bool {
+        wanted.parts.iter().any(|part| match part {
+            TypePart::Exact(exact, _) => is_near(exact, thing),
+            TypePart::Name(name) => {
+                self.stands_for(code, name.symbol).is_some_and(|(file, wanted)| {
+                    steps > 0 && file.has_near(code, thing, wanted, steps - 1)
+                })
+            }
+            _ => false,
         })
     }
 
     /// Whether something is sure not to be of a type that this file names.
     fn is_misfit(&self, code: &Code<'a>, machine: &Machine, thing: &Thing, wanted: &Type) -> bool {
-        if thing.kinds == Kinds::NULL {
-            return !wanted.takes_null();
+        self.is_misfit_of(code, machine, thing, wanted, MAX_STEPS)
+    }
+
+    fn is_misfit_of(
+        &self,
+        code: &Code<'a>,
+        machine: &Machine,
+        thing: &Thing,
+        wanted: &Type,
+        steps: usize,
+    ) -> bool {
+        if wanted.takes_null() && thing.class.is_none() && thing.kinds == Kinds::NULL {
+            return false;
         }
-        for name in &wanted.names {
+        for part in &wanted.parts {
+            let name = match part {
+                TypePart::Name(name) => name,
+                // What is in a value is not looked at.
+                TypePart::Filled(name, _) if name.symbol == Symbol::SETS => {
+                    if thing.class.is_none() && thing.kinds.has(Kinds::SET) {
+                        return false;
+                    }
+                    continue;
+                }
+                TypePart::Filled(name, _) => name,
+                TypePart::Fields(..) => {
+                    if thing.class.is_none() && thing.kinds.has(Kinds::MAP) {
+                        return false;
+                    }
+                    continue;
+                }
+                TypePart::Exact(exact, _) => {
+                    if let Some(known) = &thing.exact {
+                        if exact.is_same(*known) {
+                            return false;
+                        }
+                        continue;
+                    }
+                    if thing.class.is_none() && is_near(exact, thing) {
+                        return false;
+                    }
+                    continue;
+                }
+            };
             if let Some(kinds) = Kinds::named(name.symbol) {
                 if thing.class.is_none() && kinds.has(thing.kinds) {
                     return false;
                 }
                 continue;
             }
+            if let Some((file, wanted)) = self.stands_for(code, name.symbol) {
+                let Some(steps) = steps.checked_sub(1) else { return false };
+                if !file.is_misfit_of(code, machine, thing, wanted, steps) {
+                    return false;
+                }
+                continue;
+            }
             let named = self.named(code, machine, name.symbol, name.span, MAX_STEPS);
+            let is_class = matches!(named, Some(Known::Class(_) | Known::Host(_)))
+                || matches!(self.globals.known(name.symbol), Some(Value::Trait(_)));
+            if !is_class {
+                // It may be a name for any type.
+                return false;
+            }
             if let Some(Known::Host(class)) = named {
                 match class.own {
                     Some(own) if thing.class.is_some() || !own.kinds().has(thing.kinds) => continue,
@@ -238,8 +404,11 @@ impl<'a> Declared<'a> {
                 _ => format!("`{text}`"),
             };
             let said = wanted.said(&machine.names);
-            let message =
-                format!("`{}` expects {shown} to be {said}, got {}", given.called, thing.said);
+            let message = format!(
+                "`{}` expects {shown} to be {said}, got {}",
+                given.called,
+                of.told(code, machine, &thing, wanted)
+            );
             let mut fault = Fault::new(Kind::Type, message);
             let at = Position { source: of.source, span: wanted.span };
             fault.origin = (name != Symbol::ARGUMENT).then(|| machine.typed_at(text, at));
@@ -273,7 +442,8 @@ impl<'a> Declared<'a> {
             Some(thing) if of.is_misfit(code, machine, &thing, wanted) => {
                 let text = machine.names.text(name);
                 let said = wanted.said(&machine.names);
-                let message = format!("`{text}` has to be {said}, got {}", thing.said);
+                let told = of.told(code, machine, &thing, wanted);
+                let message = format!("`{text}` has to be {said}, got {told}");
                 let mut fault = Fault::new(Kind::Type, message);
                 let at = Position { source: of.source, span: wanted.span };
                 fault.origin = Some(machine.typed_at(text, at));
@@ -295,8 +465,44 @@ impl<'a> Declared<'a> {
                 && self.is_misfit(code, machine, &thing, wanted)
             {
                 let (text, said) = (names.text(name.symbol), wanted.said(names));
-                let message = format!("`{text}` has to be {said}, got {}", thing.said);
+                let message = format!(
+                    "`{text}` has to be {said}, got {}",
+                    self.told(code, machine, &thing, wanted)
+                );
                 found.push((self.tree[value].whole, Fault::new(Kind::Type, message)));
+            }
+        }
+        for statement in self.tree.statements() {
+            let (name, wanted, value) = match statement {
+                Stmt::Declare { target, value: Some(value), wanted: Some(wanted), .. } => {
+                    let name = match target {
+                        Target::Place(Place::Name(name)) => Some(*name),
+                        _ => None,
+                    };
+                    (name, wanted, *value)
+                }
+                Stmt::Assign { target: Target::Place(Place::Name(name)), value, .. } => {
+                    let Some(wanted) = self.type_of_variable(*name) else { continue };
+                    (Some(*name), wanted, *value)
+                }
+                _ => continue,
+            };
+            if let Some(thing) = self.thing(code, machine, value)
+                && self.is_misfit(code, machine, &thing, wanted)
+            {
+                let shown = name.map(|name| format!("`{}`", names.text(name.symbol)));
+                let shown = shown.unwrap_or_else(|| "what is taken apart".into());
+                let message = format!(
+                    "{shown} has to be {}, got {}",
+                    wanted.said(names),
+                    self.told(code, machine, &thing, wanted)
+                );
+                let mut fault = Fault::new(Kind::Type, message);
+                if let Some(name) = name {
+                    let at = Position { source: self.source, span: wanted.span };
+                    fault.origin = Some(machine.typed_at(names.text(name.symbol), at));
+                }
+                found.push((self.tree[value].whole, fault));
             }
         }
         let functions = self.tree.functions();
@@ -328,7 +534,10 @@ impl<'a> Declared<'a> {
                 let said = wanted.said(names);
                 let verb = if function.yields { "yield" } else { "give back" };
                 let called = self.called(machine, function);
-                let message = format!("{called} has to {verb} {said}, got {}", thing.said);
+                let message = format!(
+                    "{called} has to {verb} {said}, got {}",
+                    self.told(code, machine, &thing, wanted)
+                );
                 found.push((self.tree[*value].whole, Fault::new(Kind::Type, message)));
             }
         }
@@ -355,6 +564,16 @@ impl<'a> Declared<'a> {
                 continue;
             }
             checker.note(self.source, span, Box::new(fault));
+        }
+    }
+
+    /// The type of the variable that a name is at some place, if it has one.
+    fn type_of_variable(&self, name: Name) -> Option<&'a Type> {
+        let all = self.bindings.get(&name.symbol)?.iter();
+        let near = all.filter(|binding| contains(binding.scope, name.span));
+        match near.min_by_key(|binding| binding.scope.end - binding.scope.start)?.from {
+            From::Value(_, wanted) => wanted,
+            _ => None,
         }
     }
 

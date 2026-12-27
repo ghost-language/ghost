@@ -217,6 +217,9 @@ impl Compiler<'_> {
             register
         });
         self.open_scope(first);
+        if let Some((name, value)) = parts.start {
+            self.check_turn(name, name.span, Some(value));
+        }
         self.begin_loop();
         let test = self.emit_jump();
         let top = self.here();
@@ -269,6 +272,9 @@ impl Compiler<'_> {
         self.open_scope(None);
         let value = self.register_of(parts.value.symbol);
         let key = parts.key.map_or(NO_REGISTER, |key| self.register_of(key.symbol));
+        for name in parts.key.iter().chain([&parts.value]) {
+            self.check_turn(*name, tree[parts.items].whole, None);
+        }
         if let Some(pattern) = &parts.pattern {
             self.take_argument(usize::from(parts.key.is_some()), pattern);
         }

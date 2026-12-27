@@ -12,7 +12,7 @@
 #![allow(unsafe_code)]
 
 use super::Machine;
-use crate::bytecode::Chunk;
+use crate::bytecode::{Chunk, WrittenType};
 use crate::class::{Body, Class, Declared, Member, What};
 use crate::compiler::{self, Declaration, Whole};
 use crate::fault::{Fault, Kind};
@@ -686,12 +686,18 @@ impl Machine {
     /// Notes what a file declares, for the code that is compiled before that.
     fn declare_all(&mut self, tree: &Tree, globals: Gc<Globals>) {
         for statement in &tree.body.statements {
-            let constant = match statement {
-                Stmt::Declare { constant, .. } => *constant,
-                _ => false,
+            let (constant, wanted) = match statement {
+                Stmt::Declare { target, constant, wanted, .. } => {
+                    let is_plain = matches!(target, Target::Place(_));
+                    (*constant, wanted.as_ref().filter(|_| is_plain))
+                }
+                _ => (false, None),
             };
+            let source = tree.source;
+            let wanted =
+                wanted.map(|wanted| Rc::new(WrittenType { wanted: wanted.clone(), source }));
             for name in declared(tree, statement) {
-                globals.declare(globals.place(name), constant);
+                globals.declare(globals.place(name), constant, wanted.clone());
             }
         }
     }
@@ -814,7 +820,7 @@ fn begins_again(
     [old, new]: [&Spelling; 2],
     changed: &HashSet<Symbol>,
 ) -> bool {
-    let Stmt::Declare { target, value, constant } = statement else { return true };
+    let Stmt::Declare { target, value, constant, .. } = statement else { return true };
     let names = symbols(target);
     old.variables.get(&names) != new.variables.get(&names)
         || names.iter().any(|name| globals.known(*name).is_none())

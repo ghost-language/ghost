@@ -5,7 +5,7 @@
 
 use super::super::class::Called;
 use super::super::frames::Frame;
-use super::super::types::fits;
+use super::super::types::{Place, fits};
 use super::super::{Flow, Machine, compare, stack_address};
 use super::{Answer, FAILED, GAVE_UP, code_fn};
 use crate::bytecode::{NO_REGISTER, Op, Reg};
@@ -653,7 +653,11 @@ impl Machine {
                 return Ok(self.next(place, value, key));
             }
             Op::ExpectType(register, plan) | Op::ReturnType(register, plan) => {
-                return Ok(fits(&function, &chunk.types[plan as usize], self.get(register)));
+                return Ok(fits(
+                    Place::of(&function),
+                    &chunk.types[plan as usize],
+                    self.get(register),
+                ));
             }
             Op::ExpectAll(register, plan) => return Ok(self.are_fit(register, plan)),
             _ => unreachable!("nothing else is a question"),

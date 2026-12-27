@@ -4,7 +4,7 @@ use super::{Level, Parser};
 use crate::names::Symbol;
 use crate::source::Span;
 use crate::token::TokenKind;
-use crate::tree::{Block, Case, ExprId, ExprKind, For, ForIn, Name, Stmt, Target, Test, Try};
+use crate::tree::{Block, Case, ExprId, ExprKind, For, ForIn, Name, Stmt, Target, Test, Try, Type};
 
 impl Parser<'_> {
     /// Reads `(condition) {`, starting before the `(` and stopping on the `{`.
@@ -168,10 +168,11 @@ impl Parser<'_> {
             self.advance();
         }
         let read = if !made && self.next_is(TokenKind::Semicolon) {
-            self.counting_loop(None, false)
+            self.counting_loop(None, None, false)
         } else if made && self.next_is_pattern() {
-            self.loop_variable()
-                .and_then(|(name, pattern)| self.loop_over_items(name, pattern, constant))
+            self.loop_variable().and_then(|(name, pattern, wanted)| {
+                self.loop_over_items(name, pattern, wanted, constant)
+            })
         } else if self.expect(TokenKind::Name) {
             let name = self.name();
             if !made && self.older {
@@ -181,13 +182,17 @@ impl Parser<'_> {
                 self.report(name.span, "the variable of a loop needs `let` or `const`").help =
                     Some(format!("write `for (let {text} …`"));
             }
-            if self.next_is(TokenKind::Equal) {
+            let reported = self.faults.len();
+            let wanted = self.type_of_variable();
+            if self.faults.len() > reported {
+                None
+            } else if self.next_is(TokenKind::Equal) {
                 self.advance();
                 self.advance();
                 let first = self.expression(Level::Lowest);
-                self.counting_loop(Some((name, first)), constant)
+                self.counting_loop(Some((name, first)), wanted, constant)
             } else {
-                self.loop_over_items(name, None, constant)
+                self.loop_over_items(name, None, wanted, constant)
             }
         } else {
             None
@@ -199,7 +204,12 @@ impl Parser<'_> {
     }
 
     /// Reads the rest of `for (let i = 0; i < 3; i++) {…}`, from the first `;` on.
-    fn counting_loop(&mut self, start: Option<(Name, ExprId)>, constant: bool) -> Option<ExprKind> {
+    fn counting_loop(
+        &mut self,
+        start: Option<(Name, ExprId)>,
+        wanted: Option<Type>,
+        constant: bool,
+    ) -> Option<ExprKind> {
         if !self.expect(TokenKind::Semicolon) {
             return None;
         }
@@ -234,17 +244,21 @@ impl Parser<'_> {
             return None;
         }
         let body = self.loop_body();
-        Some(ExprKind::For(Box::new(For { start, constant, condition, step, body })))
+        Some(ExprKind::For(Box::new(For { start, wanted, constant, condition, step, body })))
     }
 
-    /// Reads a name, or a pattern in its place.
-    fn loop_variable(&mut self) -> Option<(Name, Option<Target>)> {
-        if !self.next_is_pattern() {
-            return self.expect(TokenKind::Name).then(|| (self.name(), None));
-        }
-        self.advance();
-        let name = Name { symbol: Symbol::ARGUMENT, span: self.current.span };
-        self.pattern().map(|pattern| (name, Some(pattern)))
+    /// Reads a name, or a pattern in its place, and its type.
+    fn loop_variable(&mut self) -> Option<(Name, Option<Target>, Option<Type>)> {
+        let (name, pattern) = if self.next_is_pattern() {
+            self.advance();
+            let name = Name { symbol: Symbol::ARGUMENT, span: self.current.span };
+            (name, Some(self.pattern()?))
+        } else {
+            self.expect(TokenKind::Name).then(|| (self.name(), None))?
+        };
+        let reported = self.faults.len();
+        let wanted = self.type_of_variable();
+        (self.faults.len() == reported).then_some((name, pattern, wanted))
     }
 
     /// Reads the rest of `for (let key, value in items) {…}`, from the first name on.
@@ -252,13 +266,16 @@ impl Parser<'_> {
         &mut self,
         first: Name,
         mut pattern: Option<Target>,
+        mut wanted: Option<Type>,
         constant: bool,
     ) -> Option<ExprKind> {
         let (mut key, mut value) = (None, first);
+        let mut key_wanted = None;
         if self.next_is(TokenKind::Comma) && pattern.is_none() {
             self.advance();
             key = Some(first);
-            (value, pattern) = self.loop_variable()?;
+            key_wanted = wanted.take();
+            (value, pattern, wanted) = self.loop_variable()?;
         } else if pattern.is_none() && !self.next_is(TokenKind::In) {
             self.expected("`=` or `in` after the loop's variable", self.next);
             return None;
@@ -272,7 +289,16 @@ impl Parser<'_> {
             return None;
         }
         let body = self.loop_body();
-        Some(ExprKind::ForIn(Box::new(ForIn { key, value, pattern, constant, items, body })))
+        let wanted = [key_wanted, wanted];
+        Some(ExprKind::ForIn(Box::new(ForIn {
+            key,
+            value,
+            pattern,
+            wanted,
+            constant,
+            items,
+            body,
+        })))
     }
 
     pub(super) fn switch(&mut self) -> ExprId {

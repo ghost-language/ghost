@@ -1330,3 +1330,112 @@ name error: there is no variable called `totl`
   |            ^^^^
   |
   = help: did you mean `total`?
+
+=== typed-variables
+let count: number = 1;
+const text = "a";
+function never() { count = text; let other: string = count; }
+function twice(pair: { x: number }) { for (let key: number in [text]) { return pair; } }
+--- args check main.gs
+--- out
+3 problems in 1 file
+--- err
+type error: `count` has to be a number, got a string
+ --> main.gs:3:28
+  |
+3 | function never() { count = text; let other: string = count; }
+  |                            ^^^^
+  |
+  = `count` is declared at main.gs:1:12
+unused: `other` is declared, but never used
+ --> main.gs:3:38
+  |
+3 | function never() { count = text; let other: string = count; }
+  |                                      ^^^^^
+type error: `other` has to be a string, got a number
+ --> main.gs:3:54
+  |
+3 | function never() { count = text; let other: string = count; }
+  |                                                      ^^^^^
+  |
+  = `other` is declared at main.gs:3:45
+
+=== a-word-that-a-type-does-not-have
+type Level = "easy" | "hard";
+class Game { level: Level = "easy"; next(): Level { return "nxt"; } }
+function open(name, how: "read" | "write" = "read") {}
+function never() {
+    open("a.txt", "wirte");
+    new Game().level = "heavy";
+    new Game().level = "hard";
+}
+--- args check main.gs
+--- out
+3 problems in 1 file
+--- err
+type error: `Game.next()` has to give back a `Level`, got "nxt"
+ --> main.gs:2:60
+  |
+2 | class Game { level: Level = "easy"; next(): Level { return "nxt"; } }
+  |                                                            ^^^^^
+type error: `open()` expects `how` to be "read" or "write", got "wirte"
+ --> main.gs:5:5
+  |
+5 |     open("a.txt", "wirte");
+  |     ^^^^
+  |
+  = `how` is declared at main.gs:3:26
+type error: `level` has to be a `Level`, got "heavy"
+ --> main.gs:6:16
+  |
+6 |     new Game().level = "heavy";
+  |                ^^^^^
+  |
+  = `level` is declared at main.gs:2:21
+
+=== members-of-what-a-type-says
+class Enemy { health = 1; }
+type Foe = Enemy;
+function never(foe: Foe, all: list<Enemy>) {
+    let next: Enemy = all[0];
+    foe.helth; next.helth;
+}
+--- args check main.gs
+--- out
+1 problem in 1 file, 2 places in all
+--- err
+property error: class `Enemy` has no property `helth`
+ --> main.gs:5:9
+  |
+5 |     foe.helth; next.helth;
+  |         ^^^^^
+  |
+  = help: did you mean `health`?
+
+=== a-type-that-is-never-used
+type Outside = number;
+function f() {
+    type Inner = string;
+    type Used = 1 | 2;
+    let one: Used = 1;
+    return one;
+}
+--- args check main.gs
+--- out
+1 problem in 1 file
+--- err
+unused: `Inner` is declared, but never used
+ --> main.gs:3:10
+  |
+3 |     type Inner = string;
+  |          ^^^^^
+
+=== a-type-takes-what-it-says
+type Tree = { value: number, children: list<Tree> };
+type Shape = Tree | "none" | list<number>?;
+let shape: Shape = null;
+function set() { shape = { value: 1, children: [] }; shape = [1]; shape = "none"; }
+function get(): Shape { return shape; }
+--- args check main.gs
+--- out
+no problems in 1 file

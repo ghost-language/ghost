@@ -188,3 +188,34 @@ fn many_interpreters_can_come_and_go() {
         program.is(&format!("sum({round} + 100)"), &((99 + round) * (100 + round) / 2).to_string());
     }
 }
+
+#[test]
+fn a_variable_with_a_type_is_held_to_it() {
+    let mut program = Program::run(
+        "type Small = 0 | 1 | 2;
+         let last: Small | string = 0;
+         function often(values) {
+             let count: number = 0;
+             let sum: number | string = 0;
+             for (let i: number = 0; i < OFTEN; i++) {
+                 const value: Small = values[i % values.length()];
+                 count += value; sum = value; last = value;
+             }
+             return [count > 0, sum, last];
+         }
+         function add(times, step) {
+             let count: number = 0;
+             for (let i = 0; i < times; i++) { count = step(count); }
+             return count;
+         }",
+    );
+    program.is("often([1, 2])", "[true, 2, 2]");
+    program.is("often([1, 2.0])", "[true, 2, 2]");
+    program.is("often([1, 3])", "`value` has to be a `Small`, got 3");
+    program.is("last", "1");
+    program.is("add(OFTEN, n => n + 1)", OFTEN);
+    program.is(
+        "add(OFTEN, n => n + 1 < OFTEN ? n + 1 : null)",
+        "`count` has to be a number, got null",
+    );
+}

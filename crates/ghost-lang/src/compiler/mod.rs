@@ -14,7 +14,9 @@ mod survey;
 mod types;
 mod variables;
 
-use crate::bytecode::{Chunk, Given, ImportPlan, MAX_REGISTERS, Nature, Op, Reg, Scope, Shared};
+use crate::bytecode::{
+    Chunk, Given, ImportPlan, MAX_REGISTERS, Nature, Op, Reg, Scope, Shared, WrittenType,
+};
 use crate::class::Site;
 use crate::fault::{Clue, Fault, Kind};
 use crate::names::{Names, Symbol, Symbols};
@@ -28,6 +30,9 @@ pub(crate) use class::Declaration;
 use std::collections::HashMap;
 use std::rc::Rc;
 use survey::Survey;
+use types::Holds;
+pub(crate) use types::{Around, plan_of};
+pub(crate) use variables::Outer;
 use variables::{OpenScope, State};
 
 /// What a program is compiled against.
@@ -101,7 +106,7 @@ pub(crate) enum Whole<'a> {
     /// The same for inside a function or block, with the names of the variables
     /// there, and whether they are constant. Each one it uses is shared with it, by its place among them. What it
     /// declares is its own.
-    Inside(&'a [(Symbol, bool)]),
+    Inside(&'a [Outer]),
 }
 
 /// Compiles a file or some text, adding the names it declares to `globals`.
@@ -124,7 +129,7 @@ pub(crate) fn compile(
         if place >= states.len() {
             states.push(unset);
         }
-        globals.declare(place as u32, declared.constant);
+        globals.declare(place as u32, declared.constant, declared.wanted.clone());
         if declared.uncertain && states[place] == State::Unset {
             states[place] = State::Maybe;
         }
@@ -266,6 +271,8 @@ struct Building {
     attempts: usize,
     /// Which of the chunk's types is that of what it gives back.
     gives: Option<u32>,
+    /// Which of them are those of variables.
+    held: Vec<(Holds, u32)>,
 }
 
 /// The jumps out of a loop, waiting to learn where they go.
@@ -288,6 +295,7 @@ impl Building {
             skips: Vec::new(),
             attempts: 0,
             gives: None,
+            held: Vec::new(),
         }
     }
 }
@@ -475,11 +483,21 @@ impl Compiler<'_> {
             Stmt::Declare { target: Target::Place(Place::Name(name)), value, .. } => {
                 self.declare_value(*name, *value);
             }
-            Stmt::Declare { target, value, .. } => {
+            Stmt::Declare { target, value, wanted, .. } => {
                 let value = value.expect("the parser wants one for a pattern");
-                self.assign(target, value, true);
+                // One of the names may be the variable it is in.
+                let whole = self.temporary();
+                self.value(value, Some(whole));
+                if let Some(wanted) = wanted {
+                    let source = self.tree.source;
+                    let written = Rc::new(WrittenType { wanted: wanted.clone(), source });
+                    let at = self.at_here();
+                    let holds = (Holds::Written(written), at);
+                    self.expect_held(Symbol::ARGUMENT, &holds, whole, value);
+                }
+                self.take_apart(target, whole, true);
             }
-            Stmt::Assign { target, value, .. } => self.assign(target, *value, false),
+            Stmt::Assign { target, value, .. } => self.assign(target, *value),
             Stmt::Compound { target, operator, value, span } => {
                 self.compound(target, *operator, *value, *span);
             }
@@ -549,7 +567,7 @@ impl Compiler<'_> {
         }
     }
 
-    fn assign(&mut self, target: &Target, value: ExprId, is_new: bool) {
+    fn assign(&mut self, target: &Target, value: ExprId) {
         match target {
             Target::Place(Place::Name(name)) => {
                 // Something may be put there before the value is known, which nobody
@@ -557,9 +575,14 @@ impl Compiler<'_> {
                 let is_safe = self.building().attempts == 0;
                 if let Some(register) = self.plain_target(name.symbol).filter(|_| is_safe) {
                     self.value(value, Some(register));
+                    if let Some(held) = self.held_by(name.symbol) {
+                        let plan = self.type_of_variable(&held.0, held.1);
+                        self.check_known(value, plan, *name, "it is given");
+                        self.expect_held(name.symbol, &held, register, value);
+                    }
                 } else {
-                    let value = self.value(value, None);
-                    self.assign_name(name.symbol, value, name.span);
+                    let register = self.value(value, None);
+                    self.assign_name(name.symbol, register, name.span, Some(value));
                 }
             }
             Target::Place(Place::Property { object, name, span }) => {
@@ -578,7 +601,7 @@ impl Compiler<'_> {
                 // One of the names may be the variable it is in.
                 let whole = self.temporary();
                 self.value(value, Some(whole));
-                self.take_apart(target, whole, is_new);
+                self.take_apart(target, whole, false);
             }
         }
     }
@@ -631,7 +654,7 @@ impl Compiler<'_> {
         if is_new {
             self.declare(name.symbol, value, name.span);
         } else {
-            self.assign_name(name.symbol, value, name.span);
+            self.assign_name(name.symbol, value, name.span, None);
         }
     }
 
@@ -810,6 +833,6 @@ impl Compiler<'_> {
             .filter(|variable| !matches!(variable.name, Symbol::THIS | Symbol::ARGUMENT))
             .map(|variable| (variable.name, crate::bytecode::Location::Outside, 0))
             .collect();
-        Scope { outer: None, names, constants: Vec::new() }
+        Scope { names, ..Scope::default() }
     }
 }

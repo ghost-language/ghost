@@ -217,7 +217,7 @@ fn is_plain(tree: &Tree, id: ExprId) -> bool {
         }),
         ExprKind::Class(class) => class.members.iter().all(|member| is_quiet(tree, member)),
         ExprKind::Trait(declared) => declared.members.iter().all(|member| is_quiet(tree, member)),
-        ExprKind::Interface(_) | ExprKind::Enum(_) => true,
+        ExprKind::Interface(_) | ExprKind::Enum(_) | ExprKind::Type(_) => true,
         _ => false,
     }
 }

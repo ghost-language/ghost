@@ -588,15 +588,16 @@ impl<'a> Program<'a> {
             value: String::new(),
         };
         match binding.from {
-            From::Value(Some(value)) if matches!(self.tree[value].kind, ExprKind::Null) => {
+            From::Value(Some(value), _) if matches!(self.tree[value].kind, ExprKind::Null) => {
                 let label = label(binding.name.span, String::new());
                 Some(Origin { name, what: "was made null", label })
             }
-            From::Value(Some(value)) => {
+            From::Value(Some(value), _) => {
                 let label = label(self.tree[value].whole, self.why_null(value));
                 Some(Origin { name, what: "got its value", label })
             }
-            From::Value(None) => {
+            // A loop gives its variable a value, and only its type says so here.
+            From::Value(None, _) if !self.is_of_loop(binding.name) => {
                 let label = label(binding.name.span, "without a value".into());
                 Some(Origin { name, what: "was made", label })
             }
@@ -619,6 +620,17 @@ impl<'a> Program<'a> {
             }
             _ => None,
         }
+    }
+
+    /// Whether a name is what a loop calls each value it is at.
+    fn is_of_loop(&self, name: Name) -> bool {
+        self.tree.expressions.iter().any(|expression| match &expression.kind {
+            ExprKind::ForIn(parts) => {
+                let mut names = parts.key.iter().chain([&parts.value]);
+                names.any(|own| own.span == name.span)
+            }
+            _ => false,
+        })
     }
 
     /// What a call at a place gives as an argument.

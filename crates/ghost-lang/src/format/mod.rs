@@ -406,6 +406,7 @@ struct Printer<'a> {
     cases: HashSet<u32>,
     case_names: HashSet<u32>,
     nullable: HashSet<u32>,
+    angles: HashSet<u32>,
     /// Where each function, class and method over several lines begins.
     tall: HashSet<u32>,
     lines: Vec<Line<'a>>,
@@ -435,6 +436,7 @@ impl<'a> Printer<'a> {
             cases: set(&notes.cases),
             case_names: set(&notes.case_names),
             nullable: set(&notes.nullable),
+            angles: set(&notes.angles),
             tall: tall(pieces, &notes.declared),
             lines: Vec::new(),
             frames: vec![file],
@@ -480,7 +482,11 @@ impl<'a> Printer<'a> {
             (frame.sort, frame.is_long, frame.outside, frame.inside)
         };
         let is_template = matches!(kind, TemplateText | TemplateEnd);
+        // The `<` and the `>` of a type hold what is in between. The `>` can have a `=` on it.
+        let is_angle = matches!(kind, Less | Greater | GreaterEqual)
+            && piece.start.is_some_and(|at| self.angles.contains(&at));
         let ends_frame = closes(kind)
+            || is_angle && kind != Less
             || is_template && piece.text.starts_with('}')
             || matches!(kind, TagEnd | TagDone | TagClose);
         let is_statement =
@@ -605,6 +611,7 @@ impl<'a> Printer<'a> {
                 self.push(" ");
             }
         } else if !is_nullable
+            && !is_angle
             && !matches!(sort, Sort::Children | Sort::Closing)
             && !(sort == Sort::Tag
                 && (after == Equal || !matches!(kind, Name | LeftBrace | TagDone)))
@@ -649,8 +656,10 @@ impl<'a> Printer<'a> {
                     | Super
                     | TagDone
             )
+            || is_angle && kind == Greater
             || kind == TagEnd && sort == Sort::Closing;
         let opens = matches!(kind, LeftParen | LeftBracket | LeftBrace | TemplateText)
+            || is_angle && kind == Less
             || kind == TagEnd && sort == Sort::Tag;
         if matches!(kind, TagStart | TagClose) {
             let sort = if kind == TagStart { Sort::Tag } else { Sort::Closing };
@@ -716,6 +725,7 @@ impl<'a> Printer<'a> {
         match piece.kind {
             TokenKind::TemplateText => Sort::Template,
             TokenKind::TagEnd => Sort::Children,
+            TokenKind::Less => Sort::Other,
             TokenKind::LeftBrace if self.frame().sort.is_tag() => Sort::Held,
             TokenKind::LeftBrace => {
                 let is_block = piece.start.is_some_and(|at| self.blocks.contains(&at));

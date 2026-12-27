@@ -159,3 +159,27 @@ fn a_value_that_is_kept_in_the_code_is_what_instances_have() {
     let found = ghost.written("main.gs", &path).unwrap();
     assert_eq!((&*found.text, found.value), ("8", 8.into()));
 }
+
+#[test]
+fn a_variable_with_a_type_only_takes_what_fits() {
+    let mut ghost = Interpreter::new(std::io::sink());
+    let program = "class Enemy {} type Level = \"easy\" | \"hard\";
+                   let level: Level = \"easy\"; let speeds: list<number>? = [1]; let enemy: Enemy = new Enemy();";
+    ghost.run("main.gs", program).unwrap();
+    assert_eq!(shown(&mut ghost, &[]), ["level \"easy\"", "speeds+ [1]", "enemy Enemy"]);
+    let mut set = |path: &[&str], value: Value| {
+        ghost.set_variable("main.gs", path, value).map_err(|fault| fault.message)
+    };
+    assert_eq!(set(&["level"], "hard".into()), Ok(true));
+    let wrong = "`level` has to be a `Level`, got \"none\"";
+    assert_eq!(set(&["level"], "none".into()), Err(wrong.into()));
+    assert_eq!(set(&["speeds"], Value::Null), Ok(true));
+    assert_eq!(set(&["speeds"], Value::List(vec![2.into(), 3.into()])), Ok(true));
+    let wrong =
+        "`speeds` has to be a `list<number>` or null, but `speeds[0]` is a string, not a number";
+    assert_eq!(set(&["speeds"], Value::List(vec!["a".into()])), Err(wrong.into()));
+    let wrong = "`enemy` has to be an `Enemy`, got null";
+    assert_eq!(set(&["enemy"], Value::Null), Err(wrong.into()));
+    let found = ghost.evaluate("prompt", "[level, speeds, enemy is Enemy]").unwrap().unwrap();
+    assert_eq!(found, "[\"hard\", [2, 3], true]");
+}

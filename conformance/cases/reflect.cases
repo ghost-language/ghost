@@ -152,7 +152,7 @@ name error: `Later` is used before it is declared
 2 | function f(a: Later) {}
   |               ^^^^^
   |
-  = help: a type has to be there by the time the function is called
+  = help: a type has to be there by the time a value is checked for it
 
 === not-a-class
 import "ghost:reflect";
@@ -216,4 +216,47 @@ argument error: `reflect.members()` expects 1 argument, got 2
  --> main.gs:2:9
   |
 2 | reflect.members(1, 2);
+  |         ^^^^^^^
+
+=== types-with-parts
+import "ghost:reflect";
+class Enemy {}
+function f(a: list<number>, b: Set<Enemy>?, c: map<string, number | string>, d: { x: number, y: Enemy? }, e: "a" | -1 | true) {}
+for (let parameter in reflect.parameters(f)) { console.log(parameter.types, parameter.nullable); }
+--- out
+[{kind: "list", items: {types: ["number"], nullable: false}}] false
+[{kind: "Set", items: {types: [class Enemy], nullable: false}}] true
+[{kind: "map", keys: {types: ["string"], nullable: false}, values: {types: ["number", "string"], nullable: false}}] false
+[{kind: "map", fields: {x: {types: ["number"], nullable: false}, y: {types: [class Enemy], nullable: true}}}] false
+[{kind: "exact", value: "a"}, {kind: "exact", value: -1}, {kind: "exact", value: true}] false
+
+=== a-type-of-the-program
+import "ghost:reflect";
+type Level = "easy" | "hard";
+type Levels = list<Level>?;
+console.log(reflect.type(Level));
+console.log(reflect.type(Levels));
+function f(a: Level) {}
+console.log(reflect.parameters(f)[0].types[0] == Level);
+reflect.type(5);
+--- out
+{types: [{kind: "exact", value: "easy"}, {kind: "exact", value: "hard"}], nullable: false}
+{types: [{kind: "list", items: {types: [type Level], nullable: false}}], nullable: true}
+true
+--- err
+argument error: `reflect.type()` expects argument 1 to be a type of the program, got a number
+ --> main.gs:8:9
+  |
+8 | reflect.type(5);
+  |         ^^^^
+
+=== a-type-has-no-members-to-list
+import "ghost:reflect";
+type Level = 1;
+reflect.members(Level);
+--- err
+argument error: `reflect.members()` expects argument 1 to be a class, a trait, an interface or an enum, got a type
+ --> main.gs:3:9
+  |
+3 | reflect.members(Level);
   |         ^^^^^^^
