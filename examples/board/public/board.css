@@ -1,0 +1,5 @@
+body { margin: 0; overflow: hidden; font: 1rem/1.5 system-ui, sans-serif; color: #444; }
+canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none;
+    background: radial-gradient(#d8d8d8 1px, transparent 1px) 0 0 / 24px 24px #fcfcfc; }
+p { position: fixed; top: 1rem; right: 1rem; margin: 0; padding: 0.3rem 0.8rem; border-radius: 2rem;
+    background: #fff; border: 1px solid #ddd; }

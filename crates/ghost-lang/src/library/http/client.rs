@@ -6,6 +6,9 @@ use super::body::{self, Body};
 use super::flow::Flow;
 use super::gzip::Waiting;
 use super::message::{self, BAD, Headers, MAX_HEAD, Trouble, has, read_headers, read_line, values};
+use super::socket::{self, Side, Talk};
+use super::wire::Wire;
+use crate::ops::MAX_TEXT;
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::{Arc, Mutex, Weak};
@@ -64,6 +67,16 @@ impl Url {
         let start = if target.starts_with('/') { "" } else { "/" };
         let target = format!("{start}{}", written(target));
         Ok(Url { is_secure, host: host.into(), target, user })
+    }
+
+    /// The address of a web socket, which is asked for as a page is. That of a page will do.
+    pub fn of_socket(text: &str) -> Result<Url, &'static str> {
+        match text.split_once("://") {
+            Some(("ws", rest)) => Url::read(&format!("http://{rest}")),
+            Some(("wss", rest)) => Url::read(&format!("https://{rest}")),
+            Some(("http" | "https", _)) => Url::read(text),
+            _ => Err("it has to begin with `ws://` or `wss://`"),
+        }
     }
 
     /// Where an answer sends on to, as it writes that.
@@ -179,50 +192,6 @@ struct Line {
     since: Instant,
 }
 
-enum Wire {
-    Plain(TcpStream),
-    #[cfg(feature = "https")]
-    Secure(Box<rustls::StreamOwned<rustls::ClientConnection, TcpStream>>),
-}
-
-impl Wire {
-    fn socket(&self) -> &TcpStream {
-        match self {
-            Wire::Plain(stream) => stream,
-            #[cfg(feature = "https")]
-            Wire::Secure(stream) => &stream.sock,
-        }
-    }
-}
-
-impl Read for Wire {
-    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
-        match self {
-            Wire::Plain(stream) => stream.read(into),
-            #[cfg(feature = "https")]
-            Wire::Secure(stream) => stream.read(into),
-        }
-    }
-}
-
-impl Write for Wire {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        match self {
-            Wire::Plain(stream) => stream.write(bytes),
-            #[cfg(feature = "https")]
-            Wire::Secure(stream) => stream.write(bytes),
-        }
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        match self {
-            Wire::Plain(stream) => stream.flush(),
-            #[cfg(feature = "https")]
-            Wire::Secure(stream) => stream.flush(),
-        }
-    }
-}
-
 /// The connections that nobody is using.
 static IDLE: Mutex<Vec<Line>> = Mutex::new(Vec::new());
 
@@ -279,8 +248,56 @@ fn exchange(question: &Question) -> Result<Reply, String> {
             outcome => return outcome.map_err(|failure| failure.why),
         }
     }
-    let line = connect(question, proxy.as_ref(), key)?;
+    let mut line = connect(question, proxy.as_ref(), false)?;
+    line.key = key;
     talk(line, question, &bytes).map_err(|failure| failure.why)
+}
+
+/// Asks a server for a web socket. What it answers comes to `greet`, and unless that is why it
+/// can't be, this goes on until the socket is closed.
+pub(super) fn join(
+    mut question: Question,
+    talk: Talk,
+    greet: impl FnOnce(Result<Headers, String>),
+) {
+    let key = socket::key();
+    let mut put = |name: &str, value: &str| question.headers.push((name.into(), value.into()));
+    put("upgrade", "websocket");
+    put("sec-websocket-version", "13");
+    put("sec-websocket-key", &key);
+    match knock(&question, &key) {
+        Ok((mut line, headers)) => {
+            let Ok(wire) = line.reader.get_ref().try_clone() else {
+                return greet(Err("there are too many connections".into()));
+            };
+            greet(Ok(headers));
+            let side = Side { is_server: false, most: MAX_TEXT, closing: None };
+            socket::run(&mut line.reader, wire, talk, side);
+        }
+        Err(why) => greet(Err(why)),
+    }
+}
+
+/// Asks for a socket, and answers the connection it is on.
+fn knock(question: &Question, key: &str) -> Result<(Line, Headers), String> {
+    let proxy = Proxy::for_url(&question.url)?;
+    let mut line = connect(question, proxy.as_ref(), true)?;
+    let bytes = written_whole(question, None);
+    let patience = question.patience;
+    line.reader.get_mut().write_all(&bytes).map_err(|why| told(&why, patience))?;
+    let head = read_head(&mut line.reader, "GET").map_err(|trouble| match trouble {
+        Trouble::Lost(why) => told(&why, patience),
+        Trouble::Refused(_) => "what it answered is not HTTP".into(),
+    })?;
+    if head.status != 101 {
+        let (status, title) = (head.status, message::title(head.status));
+        return Err(format!("it answered `{status} {title}`"));
+    }
+    let answer = values(&head.headers, "sec-websocket-accept").next();
+    if answer != Some(&socket::answer_to(key)) {
+        return Err("it doesn't know web sockets".into());
+    }
+    Ok((line, head.headers))
 }
 
 /// The request as it is sent.
@@ -296,7 +313,12 @@ fn written_whole(question: &Question, proxy: Option<&Proxy>) -> Vec<u8> {
     put("host", &url.host);
     put("user-agent", concat!("ghost/", env!("CARGO_PKG_VERSION")));
     put("accept", "*/*");
-    put("accept-encoding", "gzip");
+    let is_socket = values(headers, "sec-websocket-key").next().is_some();
+    if is_socket {
+        put("connection", "Upgrade")
+    } else {
+        put("accept-encoding", "gzip")
+    }
     if let Some((user, password)) = &url.user {
         put("authorization", &basic(user, password));
     }
@@ -479,18 +501,19 @@ fn told(why: &io::Error, patience: Duration) -> String {
     }
 }
 
-/// Connects to a server, or to what stands in between.
-fn connect(question: &Question, proxy: Option<&Proxy>, key: String) -> Result<Line, String> {
+/// Connects to a server, or to what stands in between. `is_through` says that this may not
+/// understand what is said.
+fn connect(question: &Question, proxy: Option<&Proxy>, is_through: bool) -> Result<Line, String> {
     let Question { url, patience, .. } = question;
     let to = proxy.map_or(url, |proxy| &proxy.url);
     let mut stream = open(to, *patience)?;
     if let Some(proxy) = proxy
-        && url.is_secure
+        && (url.is_secure || is_through)
     {
         proxy.tunnel(&mut stream, url, *patience)?;
     }
-    let wire = if url.is_secure { secured(stream, url, *patience)? } else { Wire::Plain(stream) };
-    Ok(Line { key, reader: BufReader::new(wire), since: Instant::now() })
+    let wire = if url.is_secure { secured(stream, url, *patience)? } else { Wire::plain(stream) };
+    Ok(Line { key: String::new(), reader: BufReader::new(wire), since: Instant::now() })
 }
 
 /// Connects to the first address of a host that answers.
@@ -595,15 +618,11 @@ fn secured(stream: TcpStream, url: &Url, patience: Duration) -> Result<Wire, Str
     let name = name.map_err(|_| format!("`{host}` is not the name of a host"))?;
     let config = secure::config()?;
     let line = rustls::ClientConnection::new(config, name).map_err(|why| why.to_string())?;
-    let mut stream = rustls::StreamOwned::new(line, stream);
     // The first letter goes out once both sides know who the other is.
-    while stream.conn.is_handshaking() {
-        stream.conn.complete_io(&mut stream.sock).map_err(|why| {
-            let inner = why.get_ref().and_then(|inner| inner.downcast_ref::<rustls::Error>());
-            inner.map_or_else(|| told(&why, patience), secure::told)
-        })?;
-    }
-    Ok(Wire::Secure(Box::new(stream)))
+    Wire::secret(stream, line).map_err(|why| {
+        let inner = why.get_ref().and_then(|inner| inner.downcast_ref::<rustls::Error>());
+        inner.map_or_else(|| told(&why, patience), secure::told)
+    })
 }
 
 /// Whom to believe.

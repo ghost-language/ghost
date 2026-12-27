@@ -16,7 +16,7 @@ missing_docs = "warn"
 default = ["http", "https", "time-zones"]
 # The module `ghost:http`: its server, and `fetch()`.
 http = []
-# Lets `fetch()` ask servers for `https`. About a megabyte.
+# Lets `fetch()` ask servers for `https`, and servers be asked for it. About a megabyte.
 https = ["http", "dep:rustls", "dep:webpki-roots"]
 # For testing: collects all the time, and spoils what it frees.
 stress = []

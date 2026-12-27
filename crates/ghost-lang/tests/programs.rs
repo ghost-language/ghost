@@ -618,18 +618,23 @@ fn a_file_that_is_not_text_is_refused() {
 
 /// Sends a request on a connection of its own and reads all of the answer.
 fn ask(port: u16, request: &str) -> String {
-    let started = std::time::Instant::now();
-    let mut stream = loop {
-        match TcpStream::connect(("localhost", port)) {
-            Ok(stream) => break stream,
-            Err(why) if started.elapsed() > Duration::from_secs(20) => panic!("{why}"),
-            Err(_) => thread::sleep(Duration::from_millis(5)),
-        }
-    };
+    let mut stream = connect(port);
     stream.write_all(request.as_bytes()).unwrap();
     let mut answer = String::new();
     stream.read_to_string(&mut answer).unwrap();
     answer
+}
+
+/// Connects to a server that may still have to begin.
+fn connect(port: u16) -> TcpStream {
+    let started = std::time::Instant::now();
+    loop {
+        match TcpStream::connect(("localhost", port)) {
+            Ok(stream) => return stream,
+            Err(why) if started.elapsed() > Duration::from_secs(20) => panic!("{why}"),
+            Err(_) => thread::sleep(Duration::from_millis(5)),
+        }
+    }
 }
 
 /// Listens as a server does: on every address, those of IPv6 if there are any.
@@ -730,6 +735,47 @@ fn answers_in_pieces_go_over_the_network() {
     let old = part();
     assert!(old.starts_with("http/1.0 200") && !is_marked(&old), "{answers}");
     assert_eq!((part().as_str(), parts.next()), ("onetwo!", None));
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "there is no network")]
+fn a_socket_is_agreed_on_first() {
+    let port = free_port();
+    let is_over = Arc::new(AtomicBool::new(false));
+    let done = is_over.clone();
+    let client = thread::spawn(move || {
+        // The example of the RFC, §1.3, and after it the word "Hello" and a goodbye, both masked.
+        let head = "GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+            Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n";
+        let words = "\u{1}\u{5}\0\0\0\0Hello\u{8}\0\0\0\0\0";
+        let mut bytes = (head.to_owned() + words).into_bytes();
+        // What begins a message, and what says that it is masked, are no characters.
+        for place in [0, 1, 11, 12] {
+            bytes[head.len() + place] |= 0x80;
+        }
+        let mut stream = connect(port);
+        stream.write_all(&bytes).unwrap();
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).unwrap();
+        done.store(true, Ordering::Relaxed);
+        answer
+    });
+
+    let mut ghost = Interpreter::new(Output::default());
+    ghost.stop_serving_when(move || is_over.load(Ordering::Relaxed));
+    let program = format!(
+        "import {{ Route, listen, socket }} from \"ghost:http\";
+        Route.get(\"/\", () => socket(async (client) => {{ await client.read(); }}));
+        listen({port});"
+    );
+    ghost.run("main.gs", &program).unwrap();
+
+    let answer = client.join().unwrap();
+    let text = String::from_utf8_lossy(&answer).to_ascii_lowercase();
+    assert!(text.starts_with("http/1.1 101 switching protocols\r\n"), "{text}");
+    assert!(text.contains("\r\nconnection: upgrade\r\n"), "{text}");
+    assert!(text.contains("\r\nsec-websocket-accept: s3pplmbitxaq9kygzzhzrbk+xoo=\r\n"), "{text}");
+    assert!(answer.ends_with(b"\r\n\r\n\x88\0") || answer.ends_with(b"\x88\x02\x03\xe8"), "{text}");
 }
 
 #[test]
