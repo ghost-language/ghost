@@ -614,12 +614,12 @@ What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`
 | | `Set`, and `sortBy`, `groupBy`, `sum` and others on lists *(done)* | What every program ends up writing |
 | | `base64`, `hex`, `url`, `csv`, `toml` *(done)* | Beside `json`, and like it with `encode` and `decode` each |
 | | `timer` *(done)* | `wait`, `every`, `after`, and `now` to measure with |
-| **2. Servers and the web** | `http` *(done)* | `fetch`; a server with status, headers, cookies, routes, queries and files |
+| **2. Servers and the web** | `http` *(done)* | `fetch`; a server with status, headers, cookies, routes, queries, files and web sockets |
 | | `html` *(done, as part of the language)* | Pages made of *Tags*, below, with everything escaped that is put in |
 | **3. Tools** | `process` *(done)* | Run other programs, read what they print |
 | | `terminal` *(done)* | *Programs in the terminal*, below. It comes first |
 | | `test` *(done)* | For `ghost test` |
-| **After 1.0** (D26) | `socket` | Web sockets, and plain TCP and UDP |
+| **After 1.0** (D26) | `socket` | Plain TCP and UDP |
 | | `crypto` | Hashes, signatures, passwords, unguessable numbers |
 | | `database` | SQLite first, one set of functions for any other later |
 | | `archive` | Zip and gzip |
