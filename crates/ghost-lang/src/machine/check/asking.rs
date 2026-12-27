@@ -14,6 +14,7 @@ use crate::host::HostClass;
 use crate::library::terminal;
 use crate::machine::Machine;
 use crate::names::Symbol;
+use crate::parser::is_package;
 use crate::scanner::Scanner;
 use crate::source::{Position, SourceId, Span};
 use crate::token::{Token, TokenKind};
@@ -502,7 +503,8 @@ impl<'a> Asked<'_, 'a> {
         let path = &self.paths[index];
         let near = path.strip_prefix(folder).and_then(|rest| rest.strip_prefix('/'));
         let path = near.unwrap_or(path);
-        path.strip_suffix(".gs").unwrap_or(path).to_owned()
+        let path = path.strip_suffix(".gs").unwrap_or(path);
+        if is_package(path) { format!("./{path}") } else { path.to_owned() }
     }
 
     fn paths_to_import(&self) -> Vec<Meaning> {

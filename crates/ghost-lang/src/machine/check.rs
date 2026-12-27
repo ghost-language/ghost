@@ -34,7 +34,7 @@ use crate::library::{options, terminal};
 use crate::map::Key;
 use crate::names::Symbol;
 use crate::ops::fault;
-use crate::parser::{self, scheme};
+use crate::parser::{self, is_package, scheme};
 use crate::render::Look;
 use crate::source::{Position, SourceId, Span};
 use crate::tree::{
@@ -493,6 +493,9 @@ impl Checker {
 
     /// The file that an import in another one is about.
     fn locate(&self, index: usize, asked: &str) -> Option<PathBuf> {
+        if is_package(asked) {
+            return None;
+        }
         let from = &self.files[index].path;
         // One file can be a part of several programs, and each looks in its own folder
         // after that of the file. Which that is can't be known.

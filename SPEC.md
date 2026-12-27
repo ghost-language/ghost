@@ -67,8 +67,8 @@ Ghost borrows on purpose, and it is more useful to name the sources than to spea
 ## 4. What Ghost leaves out
 
 - **A package manager, for now.** `import` reads a file next to the importing one or a
-  module of a scheme such as `ghost:` (§8.9). Nothing is fetched. The schemes leave room
-  for one later.
+  module of a scheme such as `ghost:` (§8.9). Nothing is fetched. Names like
+  `@vendor/package` are kept for packages, so that they can come in a `1.x`.
 - **Threads in the language itself.** Everything of a program runs on one thread, and other
   code only gets its turn at an `await` (§8.12), so nothing needs a lock.
 - **Macros and decorators.** A program is what it says, to whoever reads it.
@@ -664,7 +664,7 @@ Suit.from("S");    // Suit.Spades
 
 ### 8.9 Modules and Imports
 
-Two things can appear on the right of an `import`, told apart by scheme:
+Two things can appear on the right of an `import`, told apart by scheme, and a third is to come:
 
 ```ghost
 import "helpers";                         // a .gs file, whole-file import for side effects
@@ -687,7 +687,7 @@ image.something();                                // the whole module, same as `
 new Spritesheet("sheet.png");                     // the named export, same as `import { Spritesheet } from ...`
 ```
 
-**File imports** (no scheme — any other string) name a `.gs` file:
+**File imports** (any other string) name a `.gs` file:
 
 - A path counts from **the file that imports it**, and if nothing is there, from the program that was
   started. Under `ghost test` the folders around the test are looked through as well.
@@ -697,9 +697,8 @@ new Spritesheet("sheet.png");                     // the named export, same as `
   says which import brought it in.
 - A file offers only what it marks with `export`, as in TypeScript:
   `export let x = 1;`, `export const`, `export function`, `export class`,
-  `export trait`, `export { a, b as c };`, and from another file
-  `export { a } from "path";` or `export * from "path";`. There is no
-  `export default`.
+  `export trait`, `export interface`, `export enum` and `export { a, b as c };`. What a file imports it can
+  export as well, in a second statement. There is no `export default`.
 - `import { name } from "..."` for a name the module does not export suggests
   the nearest name it does, the same typo-correction machinery used
   everywhere else (§8.11).
@@ -723,6 +722,12 @@ schemes of its own (§10.3), such as `lumen:`, and their modules work the same w
   `from` form the module does not actually export, gets the same
   nearest-match suggestion as every other unresolved name in Ghost (§8.11).
 - A scheme that there is not is an `Import` fault of its own.
+
+**A path that begins with `@`** is the name of a package, `"@vendor/package"`, of a file in one,
+`"@vendor/package/name"`, or a shorter name that a program gives to one of these, `"@name"`. Ghost can't install packages yet, so importing one is an `Import` fault, also if a file
+of the program has that place: a later `1.x` can then add them without changing what any program means. A folder of
+one's own whose name begins with `@` is reached by `"./@name/file"`. A `:` always means what the program that runs
+Ghost brings along, so packages and modules of a host can't get in each other's way.
 
 ### 8.10 Template Literals
 
