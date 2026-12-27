@@ -634,7 +634,10 @@ fn standalone(scheme: &str, name: &str) -> Fault {
 
 pub(super) fn not_found(name: &str) -> Box<Fault> {
     let message = format!("no module found at `{name}.gs`");
-    let help = "modules are looked for next to the file importing them";
+    let help = match name.strip_suffix(".gs") {
+        Some(name) => format!("leave out `.gs`: write `{name}`"),
+        None => "modules are looked for next to the file importing them".into(),
+    };
     Box::new(Fault::new(Kind::Import, message).with_help(help))
 }
 

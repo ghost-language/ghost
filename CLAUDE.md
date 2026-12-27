@@ -17,7 +17,7 @@ Ghost is moving from Go to Rust. `RUST.md` is the plan, and its bug ledger lists
 what Go gets wrong. `crates/ghost-lang` is the Rust implementation: so far the
 scanner, parser, compiler, bytecode machine, error reports, colour, classes,
 imports, the methods of values, every module, `try` and `catch`, and a collector.
-Tags such as `<Row>…</Row>`, `let`, `const`, `;`, `export`, `try`, `async`, `yield`, `enum`, `x => …`, `?.`, `??`, `..<`, `...` and `[key]:` in a
+Tags such as `<Row>…</Row>` and `<p>…</p>`, `let`, `const`, `;`, `export`, `try`, `async`, `yield`, `enum`, `x => …`, `?.`, `??`, `..<`, `...` and `[key]:` in a
 map, defaults in patterns and most of what classes can do are only in Rust:
 Go stays as it was, and the two no longer read the same programs.
 `crates/ghost-cli` is the `ghost` command, its prompt and line editor.
@@ -127,6 +127,19 @@ decides whether a `<` begins one, as `format.rs` and `highlight.rs` read tokens 
 stands before the call and `machine/tag.rs` has what it checks, once for each chunk a tag meets: a
 function that takes its parameter apart (`Chunk::takes`) refuses what it doesn't take. A pattern has a
 `rest`. `conformance/cases/tags.cases`, `docs/tags.md` and SPEC §8.13 go with these.
+
+A tag with a small letter is an element of HTML: `ExprKind::Element` in the place of what is called.
+`compiler/element.rs` makes one `Op::Page` of an element and those in it, with all that never changes as text, and
+`machine/html.rs` writes the values in between. `html.rs` knows the elements, the attributes and how a value is escaped in
+each place; nothing else may put text into a page. `Value::Html` is what comes out. `conformance/cases/html.cases` and
+`docs/html.md` go with this.
+
+`ghost:http` is `library/http.rs` and the folder beside it. `http.gs` has the classes, the middleware and what becomes of
+a fault. `routes.rs` finds a route, `message.rs` reads what others send, `server.rs` has a thread for each connection,
+`files.rs` sends files, and `client.rs` is `fetch()`, with `rustls` behind the feature `https`. A request comes as an
+`Arrival::Request` in `machine/wait.rs`, which hands it to `serve()` in `http.gs`, and `send()` gives the answer back.
+Whatever reads bytes of others has a test with damaged ones (`message::tests::damage`). `simulate()` tries routes without a
+network. `conformance/cases/serving.cases`, `docs/web.md`, SPEC §9.11 and `examples/web` go with it.
 
 A type is a `Type` in the tree and a `TypePlan` in the chunk of the function it is in: a set
 of `Kinds` and the classes it names. `Op::Expect` and `Op::ExpectType` check it, and

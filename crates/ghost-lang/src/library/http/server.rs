@@ -1,0 +1,564 @@
+//! The part of the server that knows nothing of the program.
+//!
+//! Each connection has a thread that only reads requests and writes answers. The program
+//! runs on the machine's own thread and on no other, one function after another. While one
+//! waits for a promise the others go on.
+
+use super::files::{self, Found};
+use super::message::{
+    self, BAD, Headers, MAX_HEAD, Trouble, has, is_token, read_headers, read_line, read_pieces,
+    title, values,
+};
+use crate::date::{Civil, Date};
+use crate::machine::wait::Arrival;
+use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{Sender, channel};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+/// How long an acceptor rests that can do nothing.
+const NAP: Duration = Duration::from_millis(20);
+/// How long an idle connection may take to notice that the server has stopped.
+const IDLE: Duration = Duration::from_millis(250);
+/// How long a client may leave a request unfinished, or an answer unread.
+const PATIENCE: Duration = Duration::from_secs(30);
+/// How many connections are served at once. Others wait their turn.
+const MAX_CONNECTIONS: usize = 512;
+
+/// A request, and where its answer goes.
+pub(crate) struct Job {
+    pub(super) request: Request,
+    pub(super) reply: Sender<Answer>,
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct Request {
+    pub method: String,
+    /// The path and the query, as they were sent.
+    pub target: String,
+    pub host: String,
+    pub headers: Headers,
+    pub body: Vec<u8>,
+    /// Who asks.
+    pub ip: String,
+    /// The second half of the version, which begins with 1.
+    minor: u8,
+    /// Whether another may come on this connection.
+    stays: bool,
+}
+
+pub(super) struct Answer {
+    pub status: u16,
+    pub headers: Headers,
+    pub body: Body,
+}
+
+pub(super) enum Body {
+    Bytes(Vec<u8>),
+    File(PathBuf),
+}
+
+impl Answer {
+    /// The answer to something that is not a request.
+    fn refusal(status: u16) -> Answer {
+        let text = format!("{status} {}\n", title(status));
+        let kind = ("content-type".into(), "text/plain; charset=utf-8".into());
+        Answer { status, headers: vec![kind], body: Body::Bytes(text.into_bytes()) }
+    }
+}
+
+/// What has to be known of a request to write its answer.
+struct Asked {
+    method: String,
+    minor: u8,
+    stays: bool,
+    headers: Headers,
+}
+
+impl Answer {
+    /// Writes it as one, so that no part has to wait for another. It answers whether another
+    /// request may follow.
+    fn write(mut self, asked: &Asked, stays: bool, out: &mut TcpStream) -> io::Result<bool> {
+        let mut found = None;
+        let mut bytes = Vec::new();
+        match std::mem::replace(&mut self.body, Body::Bytes(Vec::new())) {
+            Body::Bytes(body) => bytes = body,
+            // It may have gone since the program looked.
+            Body::File(path) => match files::open(&path, &asked.headers, &mut self.headers) {
+                Some(Found::Same) => self.status = 304,
+                Some(Found::Beyond) => self.status = 416,
+                Some(Found::Whole(file, length)) => found = Some((file, length)),
+                Some(Found::Part(file, length)) => {
+                    self.status = 206;
+                    found = Some((file, length));
+                }
+                None => {
+                    self = Answer::refusal(404);
+                    if let Body::Bytes(body) = &mut self.body {
+                        bytes = std::mem::take(body);
+                    }
+                }
+            },
+        }
+        let length = found.as_ref().map_or(bytes.len() as u64, |found| found.1);
+        let mut head = format!("HTTP/1.{} {} {}\r\n", asked.minor, self.status, title(self.status));
+        head += &format!("Date: {}\r\n", now());
+        let has_body = !matches!(self.status, 100..=199 | 204 | 304);
+        if has_body {
+            head += &format!("Content-Length: {length}\r\n");
+        }
+        for (name, value) in &self.headers {
+            // These are not the program's to say.
+            if matches!(
+                name.as_str(),
+                "content-length" | "transfer-encoding" | "connection" | "date"
+            ) {
+                continue;
+            }
+            head.extend([&capital(name), ": ", value, "\r\n"]);
+        }
+        // Each version has the other for its custom.
+        match (asked.minor, stays) {
+            (0, true) => head += "Connection: keep-alive\r\n",
+            (1.., false) => head += "Connection: close\r\n",
+            _ => {}
+        }
+        head += "\r\n";
+        let is_shown = has_body && asked.method != "HEAD";
+        let mut whole = head.into_bytes();
+        if !is_shown {
+            found = None;
+        } else if found.is_none() {
+            whole.append(&mut bytes);
+        }
+        out.write_all(&whole)?;
+        if let Some((mut file, length)) = found {
+            // One that has become shorter would leave the client waiting for the rest.
+            let sent = io::copy(&mut Read::by_ref(&mut file).take(length), out)?;
+            return Ok(stays && sent == length);
+        }
+        Ok(stays)
+    }
+}
+
+/// A name as people write it, such as `Content-Type`.
+fn capital(name: &str) -> String {
+    let mut starts = true;
+    let letter = |letter: char| {
+        let letter = if starts { letter.to_ascii_uppercase() } else { letter };
+        starts = letter == '-';
+        letter
+    };
+    name.chars().map(letter).collect()
+}
+
+/// The time as HTTP writes it.
+fn now() -> String {
+    Date::now().map(|date| written(&date)).unwrap_or_default()
+}
+
+/// A time as HTTP writes it. It has to be in the zone of Greenwich.
+pub(super) fn written(date: &Date) -> String {
+    let Civil { year, month, day, hour, minute, second } = date.read();
+    let weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][date.weekday() as usize];
+    let month = &"JanFebMarAprMayJunJulAugSepOctNovDec"[month as usize * 3 - 3..][..3];
+    format!("{weekday}, {day:02} {month} {year} {hour:02}:{minute:02}:{second:02} GMT")
+}
+
+/// What the threads of one server share.
+#[derive(Clone)]
+struct Shared {
+    /// The most bytes a body may have.
+    most: usize,
+    closing: Arc<AtomicBool>,
+    /// How many requests have been begun and not yet answered.
+    busy: Arc<AtomicUsize>,
+    jobs: Sender<Arrival>,
+}
+
+/// A server that is open.
+pub(super) struct Server {
+    pub number: u64,
+    port: u16,
+    /// Where it can be reached from here.
+    doors: Vec<IpAddr>,
+    closing: Arc<AtomicBool>,
+    busy: Arc<AtomicUsize>,
+    threads: Vec<JoinHandle<()>>,
+}
+
+impl Server {
+    /// Begins to listen. Port 0 stands for any that is free.
+    pub fn open(
+        host: &str,
+        port: u16,
+        most: usize,
+        number: u64,
+        jobs: Sender<Arrival>,
+    ) -> io::Result<(Server, u16)> {
+        let listeners = bind(host, port)?;
+        let port = listeners[0].local_addr()?.port();
+        let (closing, busy) = (Arc::default(), Arc::default());
+        let shared = Shared { most, closing, busy, jobs };
+        let (closing, busy) = (shared.closing.clone(), shared.busy.clone());
+        let mut doors = Vec::new();
+        let mut threads = Vec::new();
+        for listener in listeners {
+            doors.push(match listener.local_addr()?.ip() {
+                IpAddr::V4(ip) if ip.is_unspecified() => Ipv4Addr::LOCALHOST.into(),
+                IpAddr::V6(ip) if ip.is_unspecified() => Ipv6Addr::LOCALHOST.into(),
+                ip => ip,
+            });
+            let shared = shared.clone();
+            threads.push(thread::Builder::new().spawn(move || accept(&listener, &shared))?);
+        }
+        Ok((Server { number, port, doors, closing, busy, threads }, port))
+    }
+
+    /// Takes no more connections. Requests that have been begun are still answered.
+    pub fn close(&self) {
+        self.closing.store(true, Ordering::Relaxed);
+        // Each is waiting for one more connection.
+        for ip in &self.doors {
+            let _ = TcpStream::connect_timeout(&SocketAddr::new(*ip, self.port), IDLE);
+        }
+    }
+
+    /// Waits until everyone has an answer. After this the port is free.
+    pub fn wait(self) {
+        for thread in self.threads {
+            let _ = thread.join();
+        }
+        let start = Instant::now();
+        while self.busy.load(Ordering::Relaxed) > 0 && start.elapsed() < PATIENCE {
+            thread::sleep(NAP / 4);
+        }
+    }
+}
+
+/// Listens at an address. `localhost` is this computer alone, by both of its addresses, and
+/// `0.0.0.0` everyone who can reach it.
+fn bind(host: &str, port: u16) -> io::Result<Vec<TcpListener>> {
+    match host {
+        "localhost" => {
+            if port > 0 && is_taken(port) {
+                return Err(taken());
+            }
+            loop {
+                let first = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
+                // With port 0 both have to get the same one.
+                let same = first.local_addr()?.port();
+                match TcpListener::bind((Ipv6Addr::LOCALHOST, same)) {
+                    Ok(second) => return Ok(vec![first, second]),
+                    Err(why) if why.kind() != io::ErrorKind::AddrInUse => return Ok(vec![first]),
+                    // Whoever asks for `localhost` would get the other one's answers.
+                    Err(why) if port > 0 => return Err(why),
+                    Err(_) => {}
+                }
+            }
+        }
+        "0.0.0.0" => Ok(vec![TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))?]),
+        _ => Ok(vec![TcpListener::bind((host.trim_matches(['[', ']']), port))?]),
+    }
+}
+
+/// Whether somebody answers at a port of this computer. Windows and macOS let a program have
+/// one at `localhost` that another has for everyone, who then hears nothing from here.
+fn is_taken(port: u16) -> bool {
+    // Windows tries for two seconds where nobody answers.
+    const MOMENT: Duration = Duration::from_millis(50);
+    let answers = |ip: IpAddr| TcpStream::connect_timeout(&(ip, port).into(), MOMENT).is_ok();
+    cfg!(any(windows, target_vendor = "apple"))
+        && (answers(Ipv4Addr::LOCALHOST.into()) || answers(Ipv6Addr::LOCALHOST.into()))
+}
+
+fn taken() -> io::Error {
+    // Said by its number, it has the words of the system.
+    match cfg!(target_vendor = "apple") {
+        true => io::Error::from_raw_os_error(48),
+        false => io::ErrorKind::AddrInUse.into(),
+    }
+}
+
+/// Gives every connection a thread, until the server closes.
+fn accept(listener: &TcpListener, server: &Shared) {
+    let open = Arc::new(AtomicUsize::new(0));
+    loop {
+        let stream = listener.accept();
+        if server.closing.load(Ordering::Relaxed) {
+            return;
+        }
+        let Ok((stream, from)) = stream else {
+            // Most likely there are too many files open. That passes.
+            thread::sleep(NAP);
+            continue;
+        };
+        while open.load(Ordering::Relaxed) >= MAX_CONNECTIONS {
+            if server.closing.load(Ordering::Relaxed) {
+                return;
+            }
+            thread::sleep(NAP);
+        }
+        open.fetch_add(1, Ordering::Relaxed);
+        let (server, count) = (server.clone(), open.clone());
+        let started = thread::Builder::new().spawn(move || {
+            // An error means the client has left.
+            let _ = converse(stream, from.ip(), &server);
+            count.fetch_sub(1, Ordering::Relaxed);
+        });
+        if started.is_err() {
+            open.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Answers the requests of one connection, one after another.
+fn converse(mut stream: TcpStream, from: IpAddr, server: &Shared) -> io::Result<()> {
+    stream.set_nodelay(true)?;
+    stream.set_write_timeout(Some(PATIENCE))?;
+    let from = from.to_canonical().to_string();
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut is_first = true;
+    loop {
+        stream.set_read_timeout(Some(IDLE))?;
+        let start = Instant::now();
+        let is_over = loop {
+            match reader.fill_buf() {
+                // Whoever asks again once it is closed gets no answer from it.
+                Ok(bytes) => {
+                    let is_late = !is_first && server.closing.load(Ordering::Relaxed);
+                    break bytes.is_empty() || is_late;
+                }
+                Err(why) if matches!(why.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                    // One that says nothing would keep others out.
+                    if server.closing.load(Ordering::Relaxed) || start.elapsed() > 2 * PATIENCE {
+                        break true;
+                    }
+                }
+                Err(why) if why.kind() == ErrorKind::Interrupted => {}
+                Err(why) => return Err(why),
+            }
+        };
+        if is_over {
+            return Ok(());
+        }
+        is_first = false;
+        stream.set_read_timeout(Some(PATIENCE))?;
+        server.busy.fetch_add(1, Ordering::Relaxed);
+        let stays = exchange(&mut stream, &mut reader, &from, server);
+        server.busy.fetch_sub(1, Ordering::Relaxed);
+        if !stays? {
+            return Ok(());
+        }
+    }
+}
+
+/// Reads one request and answers it. Answers whether there may be another.
+fn exchange(
+    stream: &mut TcpStream,
+    reader: &mut impl BufRead,
+    from: &str,
+    server: &Shared,
+) -> io::Result<bool> {
+    let go_on = || stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n");
+    let mut request = match read_request(reader, server.most, go_on) {
+        Ok(request) => request,
+        Err(Trouble::Lost(why)) => return Err(why),
+        Err(Trouble::Refused(status)) => {
+            let asked = Asked { method: "GET".into(), minor: 1, stays: false, headers: vec![] };
+            Answer::refusal(status).write(&asked, false, stream)?;
+            // Hanging up on what it still sends would lose it the answer.
+            let _ = stream.shutdown(std::net::Shutdown::Write);
+            let _ = io::copy(&mut reader.take(server.most as u64), &mut io::sink());
+            return Ok(false);
+        }
+    };
+    request.ip = from.into();
+    let headers = request.headers.iter();
+    let headers = headers.filter(|header| files::looks_at(&header.0)).cloned().collect();
+    let (method, minor, stays) = (request.method.clone(), request.minor, request.stays);
+    let asked = Asked { method, minor, stays, headers };
+    let answer = if request.target == "*" {
+        // Asks about the server and not about a page.
+        let status = if request.method == "OPTIONS" { 204 } else { 400 };
+        Answer::refusal(status)
+    } else {
+        let (reply, answer) = channel();
+        let job = Job { request, reply };
+        let _ = server.jobs.send(Arrival::Request(job));
+        // There is none if the program has ended.
+        let Ok(answer) = answer.recv() else { return Ok(false) };
+        answer
+    };
+    let stays = asked.stays && !server.closing.load(Ordering::Relaxed);
+    answer.write(&asked, stays, stream)
+}
+
+/// Reads a whole request. `go_on` tells a client that waits to be told to send the body.
+fn read_request(
+    reader: &mut impl BufRead,
+    most: usize,
+    go_on: impl FnOnce() -> io::Result<()>,
+) -> Result<Request, Trouble> {
+    let mut room = MAX_HEAD;
+    let mut line = read_line(reader, &mut room)?;
+    if line.is_empty() {
+        // Some clients end a body with a line that does not belong to it.
+        line = read_line(reader, &mut room)?;
+    }
+    let (method, rest) = line.split_once(' ').ok_or(BAD)?;
+    let (target, version) = rest.split_once(' ').ok_or(BAD)?;
+    if !is_token(method) || target.bytes().any(|byte| byte <= b' ' || byte == 0x7f) {
+        return Err(BAD);
+    }
+    let minor = match version.strip_prefix("HTTP/").map(str::as_bytes) {
+        Some([b'1', b'.', minor @ b'0'..=b'9']) => minor - b'0',
+        Some([b'0'..=b'9', b'.', b'0'..=b'9']) => return Err(Trouble::Refused(505)),
+        _ => return Err(BAD),
+    };
+    let headers = read_headers(reader, &mut room)?;
+    let mut request = Request { method: method.into(), minor, ..Request::default() };
+    request.stays = match minor {
+        0 => has(&headers, "connection", "keep-alive"),
+        _ => !has(&headers, "connection", "close"),
+    };
+
+    let (host, target) = match target.split_once("://") {
+        Some((scheme, rest)) if is_token(scheme) => {
+            let end = rest.find(['/', '?']).unwrap_or(rest.len());
+            (Some(&rest[..end]), &rest[end..])
+        }
+        _ => (None, target),
+    };
+    let hosts: Vec<_> = values(&headers, "host").collect();
+    if hosts.len() > 1 || (hosts.is_empty() && minor > 0) {
+        return Err(BAD);
+    }
+    request.host = host.or(hosts.first().copied()).unwrap_or_default().to_owned();
+    if !request.host.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-._:[]".contains(&byte)) {
+        return Err(BAD);
+    }
+    request.target = match target {
+        _ if target == "*" || target.starts_with('/') => target.to_owned(),
+        _ if host.is_some() => format!("/{target}"),
+        _ => return Err(BAD),
+    };
+
+    let mut pieces = values(&headers, "transfer-encoding");
+    let is_pieces = match (pieces.next(), pieces.next()) {
+        (None, _) => false,
+        (Some(coding), None) if coding.eq_ignore_ascii_case("chunked") => true,
+        (Some(_), None) => return Err(Trouble::Refused(501)),
+        _ => return Err(BAD),
+    };
+    let length = message::length(&headers)?;
+    // Two servers could disagree on where such a request ends.
+    if is_pieces && length.is_some() {
+        return Err(BAD);
+    }
+    let length = length.unwrap_or(0);
+    if length > most as u64 {
+        return Err(Trouble::Refused(413));
+    }
+    if (is_pieces || length > 0) && has(&headers, "expect", "100-continue") {
+        go_on()?;
+    }
+    if is_pieces {
+        request.body = read_pieces(reader, most)?;
+    } else {
+        reader.by_ref().take(length).read_to_end(&mut request.body)?;
+        if request.body.len() as u64 != length {
+            return Err(BAD);
+        }
+    }
+    drop(pieces);
+    request.headers = headers;
+    Ok(request)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a request is read as, or the number it is refused with.
+    fn read(text: &str) -> Result<Request, u16> {
+        read_request(&mut text.as_bytes(), 1 << 20, || Ok(())).map_err(|trouble| match trouble {
+            Trouble::Refused(status) => status,
+            Trouble::Lost(why) => panic!("{why}"),
+        })
+    }
+
+    #[test]
+    fn requests_are_read_whole() {
+        let request = read("GET /a%20b?c=%20 HTTP/1.1\r\nHOST: x:80\r\n\r\nmore").unwrap();
+        let want = Request {
+            method: "GET".into(),
+            target: "/a%20b?c=%20".into(),
+            host: "x:80".into(),
+            headers: vec![("host".into(), "x:80".into())],
+            minor: 1,
+            stays: true,
+            ..Request::default()
+        };
+        assert_eq!(request, want);
+        let post = |headers: &str, body: &str| {
+            read(&format!("POST / HTTP/1.1\nHost: x\n{headers}\n\n{body}"))
+                .map(|request| String::from_utf8(request.body).unwrap())
+        };
+        assert_eq!(post("Content-Length: 3", "abcdef"), Ok("abc".into()));
+        assert_eq!(post("Content-Length: 3", "ab"), Err(400));
+        assert_eq!(post("Content-Length: +3", "abc"), Err(400));
+        assert_eq!(post("Content-Length: 3\nContent-Length: 4", "abcd"), Err(400));
+        assert_eq!(post("Content-Length: 9999999999", ""), Err(413));
+        let pieces = "Transfer-Encoding: chunked";
+        assert_eq!(
+            post(pieces, "3;a=b\r\nabc\r\nA\n0123456789\n0\nX: y\n\n"),
+            Ok("abc0123456789".into())
+        );
+        assert_eq!(post(pieces, "3\nabcd\n0\n\n"), Err(400));
+        assert_eq!(post(pieces, "fffffffffffffffffff\n"), Err(413));
+        assert_eq!(post(pieces, "-1\n"), Err(400));
+        assert_eq!(post(&format!("{pieces}\nContent-Length: 3"), "abc"), Err(400));
+        assert_eq!(post(&format!("{pieces}\n{pieces}"), "0\n\n"), Err(400));
+        assert_eq!(post("Transfer-Encoding: gzip", ""), Err(501));
+        let target = |line: &str| read(&format!("{line} HTTP/1.0\n\n")).map(|it| it.target);
+        assert_eq!(target("GET http://a.b?c"), Ok("/?c".into()));
+        assert_eq!(target("OPTIONS *"), Ok("*".into()));
+    }
+
+    #[test]
+    fn what_is_not_a_request_is_refused() {
+        for (text, status) in [
+            ("", 400),
+            ("GET\r\n\r\n", 400),
+            ("GET /\r\n\r\n", 400),
+            ("GET / HTTP/1.1\r\n\r\n", 400),
+            ("GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n", 400),
+            ("GET / HTTP/1.1\r\nHost: a/b\r\n\r\n", 400),
+            ("GET / HTTP/1.1\r\nHost : a\r\n\r\n", 400),
+            ("GET / HTTP/1.1\r\nHost: a\r\n", 400),
+            ("GET a HTTP/1.1\r\nHost: a\r\n\r\n", 400),
+            ("G@T / HTTP/1.1\r\nHost: a\r\n\r\n", 400),
+            ("GET / HTTP/2.0\r\n\r\n", 505),
+        ] {
+            assert_eq!(read(text), Err(status), "{text:?}");
+        }
+        assert_eq!(read(&format!("GET /{} HTTP/1.1\r\n", "a".repeat(MAX_HEAD))), Err(431));
+    }
+
+    #[test]
+    fn damaged_requests_are_no_trouble() {
+        let whole = b"POST /a%20b?c HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\
+            Transfer-Encoding: chunked\r\nExpect: 100-continue\r\n\r\n3\r\nabc\r\n0\r\n\r\n";
+        super::super::message::tests::damage(whole, |mut request| {
+            if let Ok(request) = read_request(&mut request, 100, || Ok(())) {
+                assert!(request.body.len() <= 100);
+                assert!(request.target.starts_with('/') || request.target == "*");
+            }
+        });
+    }
+}

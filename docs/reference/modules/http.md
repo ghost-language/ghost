@@ -1,23 +1,49 @@
 # ghost:http
 
-Answers requests from a browser.
+Answers requests from browsers, and asks other servers.
 
 ```ghost
-import "ghost:http";
+import { Route, listen } from "ghost:http";
 
-http.handle("/hello", (request) => {
-    console.log("Hello from Ghost");
-});
+Route.get("/hello/{name}", (request, name) => (<h1>Hello {name}</h1>));
 
-http.listen(8080, () => console.log("http://localhost:8080/hello"));
+listen(3000);
 ```
 
-### `handle(path: string, answer: function)`
+[On the web](../../web.md) shows how it all goes together. `Route`, `Request`, `Response`, `Upload`,
+`HttpError` and `Server` have pages of their own.
 
-Calls a function for requests to a path. What it writes with `console` is the answer. It gets a map with
-`method`, `host`, `body`, `contentLength`, `protocol`, `protocolMajor` and `protocolMinor`. It can be
-`async`, and others are answered while it waits.
+### `listen(port: number, options?: map): Server`
 
-### `listen(port: number, ready?: function)`
+Begins to answer requests, and goes on until the program is stopped. Port `0` is any that is free, and
+`server.port` says which.
 
-Begins to answer, and goes on until the program is ended. `ready` is called once it has begun.
+Options: `host`, which is `"localhost"`, and `maxBody`, how many bytes a request may bring.
+
+### `redirect(url: string, options?: map): Response`
+
+An answer that sends the browser on to another address. `{ status: 301 }` says that it is so for good.
+
+### `abort(status: number, message?: string)`
+
+Ends the request with this status, from 400 to 599. It throws an `HttpError`.
+
+### `fetch(url: string, options?: map): Promise`
+
+Asks a server, and is a promise of the `Response`. Any status is an answer; it fails if there is none.
+
+Options: `method`, `headers`, `query`, `body`, `form`, `timeout` in milliseconds, and `follow: false` to stay
+where a redirect leads on.
+
+### `simulate(method: string, url: string, options?: map): Promise`
+
+Answers a request as the server would, without a network, for tests. The options are those of `new Request()`.
+
+```ghost
+import { Route, simulate } from "ghost:http";
+
+Route.get("/", () => "Hello");
+
+const response = await simulate("GET", "/");
+console.log(response.status, response.text()); // 200 Hello
+```

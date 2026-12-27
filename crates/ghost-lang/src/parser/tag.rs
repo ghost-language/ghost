@@ -64,9 +64,14 @@ impl Parser<'_> {
         self.add(ExprKind::Call { callee, arguments: vec![map], is_tag: true }, name)
     }
 
-    /// The function that a tag calls, which may be one of a module, as in `<ui.Row>`.
+    /// The function that a tag calls, which may be one of a module, as in `<ui.Row>`. A small
+    /// letter begins the name of an element.
     fn tag_name(&mut self) -> Option<ExprId> {
         let name = self.name();
+        let is_small = name.span.of(self.scanner.text()).starts_with(char::is_lowercase);
+        if is_small && !self.next_is(TokenKind::Dot) {
+            return Some(self.add(ExprKind::Element(name.symbol), name.span));
+        }
         let mut callee = self.add(ExprKind::Name(name.symbol), name.span);
         while self.next_is(TokenKind::Dot) {
             self.advance();
@@ -134,9 +139,9 @@ impl Parser<'_> {
     fn children(&mut self, start: Span, tag: &str) -> Option<ExprId> {
         use TokenKind::{EndOfFile, LeftBrace, Name, RightBrace, TagClose, TagEnd, TagText};
         let opened = self.current.span;
-        let (mut parts, mut runs) = (Vec::new(), Vec::new());
-        // Where the last one ends, whether any of its run is text, and how many are in it.
-        let (mut end, mut has_text, mut run) = (opened.end, false, Vec::new());
+        let (mut parts, mut lines) = (Vec::new(), Vec::new());
+        // Where the last one ends, and how many have touched since a line ended.
+        let (mut end, mut line) = (opened.end, 0);
         while !self.next_is(TagClose) {
             self.advance();
             let begins = self.current.span.start;
@@ -165,19 +170,16 @@ impl Parser<'_> {
             };
             // What a line ends between does not touch.
             let between = &self.scanner.text()[end as usize..begins as usize];
-            if between.contains('\n') {
-                end_run(&mut parts, &mut runs, &mut run, has_text);
-                has_text = false;
+            if between.contains('\n') && line > 0 {
+                lines.push(std::mem::take(&mut line));
             }
             end = self.current.span.end;
-            // One in braces is text as well: `{" "}{name}`.
-            let is_text = |part: ExprId| {
-                matches!(self.kind(part), ExprKind::String(_) | ExprKind::Template { .. })
-            };
-            has_text |= part.is_some_and(is_text);
-            run.extend(part);
+            line += u32::from(part.is_some());
+            parts.extend(part);
         }
-        end_run(&mut parts, &mut runs, &mut run, has_text);
+        if line > 0 {
+            lines.push(line);
+        }
         self.advance();
         let close = self.current.span.start;
         while self.next_is(Name) || self.next_is(TokenKind::Dot) {
@@ -194,7 +196,7 @@ impl Parser<'_> {
             self.report(whole, message).help = Some(format!("write `</{tag}>`"));
             return None;
         }
-        Some(self.add(ExprKind::Children { parts, runs }, opened))
+        Some(self.add(ExprKind::Children { parts, lines }, opened))
     }
 
     /// Reads the value between two braces.
@@ -226,15 +228,4 @@ impl Parser<'_> {
         self.report(shown, "a tag that is given back needs brackets around it").help =
             Some(format!("write `{before}` before it and `)` after it, on lines of their own"));
     }
-}
-
-/// Files the parts that touch each other. They only belong together if any of them is text:
-/// two tags beside each other are two things, wherever a line ends.
-fn end_run(parts: &mut Vec<ExprId>, runs: &mut Vec<u32>, run: &mut Vec<ExprId>, has_text: bool) {
-    if has_text && !run.is_empty() {
-        runs.push(run.len() as u32);
-    } else {
-        runs.extend(run.iter().map(|_| 1));
-    }
-    parts.append(run);
 }

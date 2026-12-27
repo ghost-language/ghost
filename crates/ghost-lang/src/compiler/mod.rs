@@ -8,6 +8,7 @@
 
 mod class;
 mod control;
+mod element;
 mod expression;
 mod survey;
 mod types;

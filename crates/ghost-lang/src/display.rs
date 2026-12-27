@@ -12,7 +12,7 @@ const MAX_DEPTH: usize = 100;
 /// Writes a value the way a program sees it. A string is its own text.
 pub(crate) fn write(out: &mut String, value: Value) {
     match value {
-        Value::String(text) => out.push_str(&text),
+        Value::String(text) | Value::Html(text) => out.push_str(&text),
         _ => {
             let written =
                 Writer { out, open: Vec::new(), most: usize::MAX, own: None }.nested(value);
@@ -169,6 +169,7 @@ impl Writer<'_> {
                 write!(self.out, "{}", *duration).expect("writing to a string does not fail");
             }
             Value::Pattern(pattern) => self.out.push_str(&pattern.text),
+            Value::Html(page) => self.out.push_str(&page),
             Value::Bytes(bytes) => {
                 self.out.push_str("Bytes [");
                 let bytes = bytes.read();

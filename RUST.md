@@ -78,7 +78,9 @@ and §6 are chosen for frame time over simplicity.
 | **D23** | **Macros?** | No. Functions, classes and types cover what they would be for, and a program that rewrites itself is harder to read. |
 | **D24** | **Is Ghost typed?** | As PHP is: a type can be written for a parameter, a field and what a function gives back, and holds while the program runs. Code without types works as it does now. See *Types* in §6. |
 | **D25** | **Is markup part of the language?** Layouts are calls inside calls, with their options at the end. | Yes, as tags like those of JSX: each is a call of a function with one map. State stays in objects, so nothing like hooks comes with it. Tried on real programs, and kept. `row()`, `column()`, `box()` and `overlay()` made way for it. See *Tags* in §6. |
-| **D26** | **What has to wait until after 1.0?** | What only adds something and stands on nothing that 1.0 freezes: `socket`, `crypto`, `database`, `archive` and `log`, and machine code. Before it come `http` with `fetch` and `html`, `process`, the flags of command-line programs, Lumen and hardening. Machine code comes first after all if Lumen's games turn out to need it. |
+| **D26** | **What has to wait until after 1.0?** | What only adds something and stands on nothing that 1.0 freezes: `socket`, `crypto`, `database`, `archive` and `log`, and machine code. Before it come `http` with `fetch` and `html`, `process`, the style of `ghost fmt` (D27), the flags of command-line programs, Lumen and hardening. Machine code comes first after all if Lumen's games turn out to need it. |
+| **D27** | **What style does `ghost fmt` write?** | Laravel's, with an eye for how code looks: imports go by the length of their line, and more of that kind. It comes before 1.0, because a new style rewrites every file there is. Importing a file runs it, so only what makes no difference to a program is ever sorted. `ghost check` tells of what is never used. |
+| **D28** | **Is there a web framework?** | Yes, after Laravel and written in Ghost, as a program of its own next to `ghost`, as Lumen is. It comes after 1.0, because it needs `database` and `crypto`. `ghost:http` stays the small part that it stands on: routes, requests, answers, files and `fetch`. |
 
 ## 3. What parity means
 
@@ -573,7 +575,7 @@ const [tea, cake] = await Promise.all([price("tea"), price("cake")]);
   gives waiting functions a turn each frame, so a scene can be written from
   top to bottom: `await say("Hello"); await wait(2);`.
 
-This is built, but for `fetch`, which comes with the library (4f). SPEC §8.12 has the rules.
+This is built, and `fetch` came with the library (4f). SPEC §8.12 has the rules.
 What was decided on the way:
 
 - **No `then`.** `await` says the same, and one way is enough. `new Promise()` takes no
@@ -607,8 +609,8 @@ What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`
 | | `Set`, and `sortBy`, `groupBy`, `sum` and others on lists *(done)* | What every program ends up writing |
 | | `base64`, `hex`, `url`, `csv`, `toml` *(done)* | Beside `json`, and like it with `encode` and `decode` each |
 | | `timer` *(done)* | `wait`, `every`, `after`, and `now` to measure with |
-| **2. Servers and the web** | `http` | `fetch`; a server with status, headers, cookies, routes, queries and files |
-| | `html` | Pages made of *Tags*, below, with everything escaped that is put in |
+| **2. Servers and the web** | `http` *(done)* | `fetch`; a server with status, headers, cookies, routes, queries and files |
+| | `html` *(done, as part of the language)* | Pages made of *Tags*, below, with everything escaped that is put in |
 | **3. Tools** | `process` | Run other programs, read what they print |
 | | `terminal` | *Programs in the terminal*, below. It comes first |
 | | `test` *(done)* | For `ghost test` |
@@ -636,16 +638,29 @@ What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`
 
 **Routes** are written as in Laravel: in a file of their own, `routes/web.gs`, with a
 class whose static methods name what answers each address. Not with marks on methods.
-A sketch, to be settled when `http` is reached:
+This is built, with the methods themselves in place of their names:
 
 ```ghost
-Route.get("/towers", TowerController, "index");
+Route.get("/", Home.index);
+Route.resource("/towers", Towers);
 Route.get("/towers/{id}", (request, id) => Tower.find(id));
 
-Route.group({ prefix: "/admin", middleware: [SignedIn] }, () => {
-    Route.post("/towers", TowerController, "store");
+Route.group({ prefix: "/admin", middleware: signedIn }, () => {
+    Route.post("/towers", Towers.store);
 });
 ```
+
+What was decided on the way, beside SPEC §9.11:
+
+- **What a function gives back is the answer,** and no longer what it prints. That breaks every program with
+  `http.handle`, which there are few of.
+- **`listen()` doesn't wait.** The program goes on, and ends once its servers do. So it takes no function to call when
+  it is ready.
+- **`localhost` unless told otherwise.** Go listened to everybody.
+- **The part in Ghost is in `http.gs`:** routes, middleware and what becomes of a fault. Rust has the network and
+  whatever reads bytes. It costs 30 µs for a request in all, and 12 MB for the whole program.
+- **Left for later,** and possible without breaking anything: names for routes, sessions, answers in pieces, web
+  sockets, compression and HTTP/2. The first two belong to the framework (D28).
 
 ### Programs in the terminal
 
@@ -806,7 +821,7 @@ tree and no library behind it that the language would have to know.
 | Written | Means |
 |---|---|
 | `<Row>…</Row>`, `<Rule />` | A name with a capital is the function in scope. `<ui.Row>` is one of a module |
-| `<p>…</p>` | A small letter is an element of HTML, as in JSX. Needs `ghost:html`, below |
+| `<p>…</p>` | A small letter is an element of HTML, as in JSX. Below |
 | `gap={2}`, `title="Kills"`, `isOpen` | A value, a text, and `true` |
 | `{...look}` | All that a map has. The later one counts, as in a map |
 | `class`, `for`, `data-id` | Any word is an attribute, as any word is a key |
@@ -856,8 +871,8 @@ look is given on the spot, `<Box border="rounded" padding={1}>`, or kept under a
 of a value stays a function: `table(rows)`, `bars(…)`, `markdown(…)`, `wrap(…)`. An `App` that is a child
 draws itself, without `.view()`.
 
-**Web pages** are the best reason for tags, because HTML is made of nothing else. `ghost:html` comes with
-the new `http`:
+**Web pages** are the best reason for tags, because HTML is made of nothing else. This is built, and
+needs no import:
 
 ```ghost
 Route.get("/towers", () => (
@@ -870,7 +885,7 @@ Route.get("/towers", () => (
 ```
 
 - **What is put in is escaped,** so a name with `<script>` in it is only a strange name. `Html` is a type
-  of its own, and only that goes in as it is. `raw(text)` makes one of a text that the program vouches for.
+  of its own, and only that goes in as it is. `new Html(text)` makes one of a text that the program vouches for.
 - **A tag that HTML does not have is a fault,** but for those with a `-`, which a page can make itself.
 - **What never changes is one piece of text** when it is compiled, so a page costs about what a
   template does.
@@ -929,7 +944,7 @@ something needs it.
 | **1. Try it** *(done, but for Rune, where Lumen's port will show it)* | The language part, and `Row`, `Column` and `Box`, without documents. `examples/gloss.gs` and five of the apps are written both ways and put side by side. The counter above and a list that can be edited run on Rune without a window, as pictures, so that tags are not made for the terminal alone. | The three questions have answers. **This is where it can still be dropped**: if the programs don't read better, it is. |
 | **2. The language** *(done)* | Reports, `fmt`, `check`, the prompt, changing a program while it runs. SPEC, cases and a page. | Every rule has a case. Damaged programs with tags neither panic nor hang. Programs without tags are as fast as before. |
 | **3. The terminal** *(done)* | The tags, apps as children, all examples and pages. | Every example draws what it drew before. |
-| **4. The web** | `ghost:html`, together with the new `http`. | A page with a thousand rows costs at most half as much again as the same template. Nothing that is put in gets out unescaped, tried with damaged input. |
+| **4. The web** *(done)* | Elements of HTML, together with the new `http`. | A page with a thousand rows costs at most half as much again as the same template. It costs a little less, and a fifth more with a function for each row. Nothing that is put in gets out unescaped, tried with damaged input. |
 
 ### Classes
 
@@ -1469,6 +1484,7 @@ if all of these hold:
 |---|---|---|---|
 | `regex` | `ghost-lang` | 4 more | Never slow on any pattern, as in Go. An engine that is both that and fast is years of work. |
 | `jiff` | `ghost-lang`, optional | 2 more | Time zones and their history. The rules change several times a year. |
+| `rustls` with `ring`, and `webpki-roots` | `ghost-lang`, optional (`https`) | 17 more | `https` for `fetch()`: encryption, and whom to believe. Nobody should write that alone. It makes the program 1.6 MB bigger. `rustls` recommends `aws-lc-rs` instead of `ring`, which is ready for quantum computers and costs 2 MB more: a change of one line, once that matters. |
 | Cranelift | `ghost-lang`, optional | about 30 more | Machine code for two kinds of processor. **To be decided in Phase 6**: *plain* machine code is simple enough to write ourselves, and would save 4.3 MB. Cranelift is then what ours is checked against. |
 | Rune | Lumen | 2 or 3 from outside Rune | Windows, text, sound and the GPU on every platform. |
 | `gilrs` | Lumen | 9 to 20 | Every gamepad numbers its buttons differently, on three systems, and testing that takes the gamepads. To be replaced once Lumen runs and there are some to test with. |
@@ -1478,8 +1494,8 @@ more. `ghost-cli` has its own instead (`editor.rs`): moving in the line, history
 searching it with Ctrl-R, and pasting several lines at once, over four calls to
 the terminal. The Windows console already edits lines, so it is left to that.
 
-The front end, the machine, the collector, random numbers, JSON and the HTTP
-server are written on `std` alone.
+The front end, the machine, the collector, random numbers, JSON, and HTTP on both
+sides are written on `std` alone.
 
 ## 7. Conformance suite
 
@@ -1544,7 +1560,7 @@ Each phase ends on a check that either passes or does not.
 | **4d½. Types** *(done)* | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** *(done)* | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
 | **4f. The library** *(begun: `ghost:terminal` is done but for its flags, and step 1 is)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
-| **4g. Tags** *(done but for step 4)* | *Tags* in §6. Its steps 1 to 3 come after step 1 of the library and before step 2, since `http` gives back pages that are made of them. Step 4 is part of that. | As each of its steps says. |
+| **4g. Tags** *(done)* | *Tags* in §6. Its steps 1 to 3 come after step 1 of the library and before step 2, since `http` gives back pages that are made of them. Step 4 is part of that. | As each of its steps says. |
 | **5. Embedding** *(done, but for trying a sound card and a gamepad)* | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** *(after 1.0, D26)* | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |
 | **7. Lumen** *(everything that the Go build has; not tilemaps, particles and collision, which are new)* | The rest of the engine, in its own repository: audio, fonts, tilemaps, particles, collision, filesystem, `build` and `package`, the error screen. | Every bundled example runs headless as `make examples` does today, and looks the same as the Go build. A packaged game runs on all three platforms. |

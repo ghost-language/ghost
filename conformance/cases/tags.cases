@@ -215,16 +215,16 @@ type error: `List` is a class, and a tag calls a function
   = help: keep a `new List()` in a variable or a field, and put that in: `{…}`
 
 === a-value-is-no-tag
-const five = 5;
-<five />;
+const Five = 5;
+<Five />;
 --- err
 type error: can't call a number, which is not a function
  --> main.gs:2:2
   |
-2 | <five />;
+2 | <Five />;
   |  ^^^^
   |
-  = `five` is the number 5
+  = `Five` is the number 5
 
 === a-tag-that-there-is-not
 function Card() { }

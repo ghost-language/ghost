@@ -240,15 +240,15 @@ console.log(await price("tea")); // 3
 
 ## Servers
 
-A handler can be `async`. While one request waits, the server answers others.
+A function that answers requests can be `async`. While one request waits, the server answers others.
 
 ```ghost
-import "ghost:http";
+import { Route } from "ghost:http";
 import "ghost:timer";
 
-http.handle("/slow", async (request) => {
+Route.get("/slow", async (request) => {
     await timer.wait(1000);
-    console.log("That took a while.");
+    return "That took a while.";
 });
 ```
 

@@ -1438,11 +1438,13 @@ import "ghost:json";
 class Point { toString() { return "point"; } }
 json.encode(new Point());
 --- err
-argument error: `json.encode()` expects argument 1 to be a list or a map, got an instance of `Point`
+type error: `json.encode()` can't encode an instance of `Point`
  --> main.gs:3:6
   |
 3 | json.encode(new Point());
   |      ^^^^^^
+  |
+  = help: give its class a method `toJson()` that answers a map
 
 === words-that-are-names-elsewhere
 let interface = 1; let abstract = 2; let is = 3; let get = 4; let static = 5;

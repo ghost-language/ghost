@@ -308,7 +308,7 @@ impl Waits {
         }
     }
 
-    fn number(&mut self) -> u64 {
+    pub fn number(&mut self) -> u64 {
         self.count += 1;
         self.count
     }
@@ -465,8 +465,12 @@ impl Machine {
         // It may have been waited for by others, and been through more calls there.
         fault.trace.truncate(passed);
         if let Some(maker) = promise.maker {
-            let frame = TraceFrame::awaited(self.called(maker), self.position());
-            *fault = fault.with_frame(frame);
+            let position = self.position();
+            // How the library waits for itself is nothing to see.
+            if maker.chunk.source.is_some() || position.is_some() {
+                let frame = TraceFrame::awaited(self.called(maker), position);
+                *fault = fault.with_frame(frame);
+            }
         }
         fault
     }
@@ -874,6 +878,8 @@ impl Machine {
     /// Forgets everything that another program was waiting for.
     pub fn forget_waits(&mut self) {
         self.close_terminal(true);
+        #[cfg(feature = "http")]
+        self.serving.close();
         let clock = Clock::Real(Duration::ZERO, Instant::now());
         self.waits = Waits { clock, count: self.waits.count, ..Waits::default() };
         self.heap.failed.clear();
@@ -916,6 +922,10 @@ impl Machine {
 
     /// Whether nothing is going to happen by itself.
     fn is_idle(&self) -> bool {
+        #[cfg(feature = "http")]
+        if self.serving.is_open() {
+            return false;
+        }
         self.waits.timed.is_empty() && self.waits.jobs.is_empty() && !self.is_listening()
     }
 
@@ -981,13 +991,28 @@ impl Machine {
     /// Goes on with everything that can, until there is nothing that does.
     fn go_through(&mut self, above: usize) -> Outcome<()> {
         loop {
-            if let Some(fault) = self.unheard() {
+            #[cfg_attr(not(feature = "http"), expect(clippy::never_loop))]
+            while let Some(fault) = self.unheard() {
+                // One mistake shouldn't take a server away from everybody else.
+                #[cfg(feature = "http")]
+                if self.serving.is_open() && !fault.is_final {
+                    self.report(*fault);
+                    continue;
+                }
                 return Err(fault);
             }
             if self.is_signalled() && self.attend() {
                 return Err(stopped());
             }
             self.tidy(Args { name: "promise.stop()", start: above, count: 0 })?;
+            #[cfg(feature = "http")]
+            {
+                if self.serving.is_watched() && self.is_told_to_end() {
+                    self.exit = Some(0);
+                    return Err(fault(Kind::System, "the program was ended").finally());
+                }
+                self.serve(above)?;
+            }
             let Some((paused, promise)) = self.waits.ready.pop_front() else { return Ok(()) };
             self.resume(paused, promise, above)?;
             self.stir();
@@ -1039,18 +1064,6 @@ impl Machine {
     fn look_at_later(&mut self) {
         let later = std::mem::take(&mut self.waits.later);
         self.waits.timers.extend(later.into_iter().map(Reverse));
-    }
-
-    /// Does what can be done now and up to `NAP` of nothing, for a function written in Rust
-    /// that goes on for long.
-    #[cfg(feature = "http")]
-    pub fn idle(&mut self, caller: Args) -> Outcome<()> {
-        let above = caller.start + caller.count;
-        self.go_through(above)?;
-        if !(self.receive(Duration::ZERO) | self.ring()) {
-            self.rest(NAP);
-        }
-        self.go_through(above)
     }
 
     /// Goes on with what can by now, for a function written in Rust.
@@ -1150,12 +1163,6 @@ impl Machine {
                 return Ok(!self.is_idle());
             }
         }
-    }
-
-    /// Takes in all that threads have told already.
-    #[cfg(feature = "http")]
-    pub fn take_in_all(&mut self) {
-        while self.receive_now() {}
     }
 
     fn receive_now(&mut self) -> bool {

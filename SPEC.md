@@ -1184,6 +1184,23 @@ Card({ title: "Frost", stars: 3, children: [`slows ${kind} down`] }); // the sam
   a function has no `children` for. What comes from `{...map}` is not looked at.
 - A tag that names a class is a `Type` error: what keeps something is made with `new` and put in as a value.
 
+**Elements.** A tag that begins with a small letter is an element of HTML and calls nothing. `docs/html.md` is the
+page, `conformance/cases/html.cases` has the cases.
+
+- It makes a value of the type `html`, which is `Html` where a type is written. That is no string, and has only
+  `toString()`. `new Html(text)` makes one of text that the program vouches for. Two are equal if their text is.
+- **Every value that is put in is escaped** for the place it is in, but for `Html`: between tags, in an
+  attribute, in a `<script>` as JSON, in a `<style>`. In an attribute that leads somewhere, an address with `javascript:`
+  or `vbscript:` gets `unsafe:` in front.
+- Between tags stand strings, numbers, booleans, dates, `Html`, lists of these, and instances by their
+  `toString()`. `null` is nothing, any other value a `Type` error.
+- An attribute that is `null` or `false` is left out, and one that is `true` has only its name, except for
+  those that begin with `aria-` or `data-` and `draggable`, `spellcheck` and `contenteditable`, where it is written. `class` takes a list, and `style` a map.
+- An element that HTML does not have is a `Name` error before anything runs, unless its name has a `-`. An attribute of
+  React's, such as `className`, is an error that names the right one.
+- What touches in the program touches on the page, and what stands on a line of its own does so there. `<html>` has its
+  `<!DOCTYPE html>` before it.
+
 ---
 
 ## 9. Standard Library Reference
@@ -1202,7 +1219,7 @@ can use without one.
 ### 9.1 What's Global
 
 Two names, and in Rust the classes `Error` (§8.11), `Promise`, `Generator`
-(§8.12), `Set`, `Bytes` and `Pattern` (§9.2), are reachable with no `import` at all — everything else in the
+(§8.12), `Set`, `Bytes`, `Pattern` (§9.2) and `Html` (§8.13), are reachable with no `import` at all — everything else in the
 standard library is import-only (§8.9), a deliberate change from earlier
 0.x releases where the whole standard library sat in global scope. `console`
 and `type` stay global because they are used constantly enough, and small
@@ -1810,16 +1827,40 @@ there is not is an `Argument` error, and text that can't be read a `Value` error
 
 Import: `import "ghost:http"` (§8.9).
 
-| Method | Arity | Behavior |
-|---|---|---|
-| `handle(path, callback)` | 2 | Registers `callback(request)` for `path` via Go's `net/http.HandleFunc`. `request` is a `map` with `method`, `host`, `contentLength`, `protocol`, `protocolMajor`, `protocolMinor`, `body` (the raw request body as a string). **The callback's own output writer is redirected to the HTTP response** — so a handler produces its response body by calling `console.log`/etc. *inside* the callback, not by returning a value or calling a dedicated "respond" function. A handler that fails is reported and answered with a 500, rather than taking the whole server down. It can be `async`: others are answered while it waits, and its own answer is sent once it is done (§8.12). |
-| `listen(port[, ready])` | 1–2 | Starts the server (blocking) on `port` (1–65535); `ready`, if given, is called once binding is confirmed set up (before the blocking call, in practice — see note below). Handles `SIGINT` for graceful shutdown (30s timeout). A port that cannot be bound is a `System` error, not a silent hang. |
+Only in Rust as it stands here. `docs/web.md` is the page, `docs/reference/modules/http.md` and those of its
+classes have every member, and `conformance/cases/serving.cases` the cases. Go has `http.handle(path, callback)`
+and `http.listen(port, ready)`, whose answer is what the callback prints; both are gone.
 
-This module is, and stays, intentionally minimal for 1.0 (§14): a script
-cannot set a response status code, set a header, read query-string
-parameters, read cookies, or parse a route parameter (`/:id`) —
-everything beyond "handle a path, write a body" is out of scope for this
-release.
+| Name | What it is |
+|---|---|
+| `Route` | `get`, `post`, `put`, `patch`, `delete`, `options` `(path, answer)`, `group(options, routes)`, `resource(path, controller)`, `files(path, folder)`, `middleware(...functions)`, `error(answer)`, all static |
+| `listen(port[, options])` | Opens a server and answers at once with a `Server`: `host`, `port`, `url`, `stop()`. Options: `host` (`"localhost"`), `maxBody` (16 MiB) |
+| `fetch(url[, options])` | A promise of a `Response`. Options: `method`, `headers`, `query`, `body`, `form`, `timeout`, `follow` |
+| `simulate(method, url[, options])` | A promise of what the routes answer, without a network |
+| `Request`, `Response`, `Upload` | What is asked, what is answered, and a file in a form |
+| `abort(status[, message])`, `HttpError` | Ends a request with a status |
+| `redirect(url[, options])` | A `Response` that leads on, with 303 |
+
+- **A path** has parts that are written out, `{name}` for any one part, and `{...name}` at its end for all that is left.
+  Which of two routes counts is not a matter of their order: at each `/` a part that is written out goes before a
+  name, and that before the rest. What the names stand for is decoded and given to the function after the request.
+- **Each page has one address.** `//`, `.`, `..` and a `/` at the end are answered with a 308 to the address without
+  them, if there is a route. An address in which one of these is escaped to hide it is a 400.
+- A path with other methods only is a 405 with `Allow`. `HEAD` is answered as `GET` is, without the body.
+- **What a function answers** is a `Response`, or what one is made of: a string is text, `Html` or a list with some
+  is a page, `Bytes` are bytes, `null` is nothing with a 204, and all else is JSON. An instance is JSON by its method
+  `toJson()`, which `json.encode()` asks for as well.
+- **Middleware** gets the request and `next`, and answers itself or with a promise of `next()`. That of every request
+  comes first, then that of the groups from the outside in. A fault is an answer to the middleware around it, so
+  `next()` never fails.
+- **A fault** other than an `HttpError` is reported and answered with 500 and none of its words. The program goes on,
+  and so it does after the fault of a promise that nobody waits for, as long as a server is open.
+- **A program with an open server doesn't end.** Ctrl-C closes all of them, waits for the requests that have begun,
+  and ends the program with status 0. When it ends otherwise, by a fault or `os.exit()`, everybody is hung up on.
+- **Requests are answered in turns** on the one thread that runs the program, and others while one waits (§8.12).
+- **`fetch()`** keeps connections for more than one question, goes through the proxies in `HTTP_PROXY`,
+  `HTTPS_PROXY` and `NO_PROXY`, follows up to ten redirects, and takes `Authorization` and cookies of the program to
+  no other host. It trusts the usual authorities, or those in the file `SSL_CERT_FILE`.
 
 ### 9.12 `ghost`
 

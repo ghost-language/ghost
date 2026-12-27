@@ -5,12 +5,12 @@
 
 use super::options::Options;
 use super::{Args, place_in};
-use crate::class::CASE_VALUE;
+use crate::class::{CASE_VALUE, Member};
 use crate::display;
 use crate::fault::{Fault, Kind};
 use crate::machine::Machine;
 use crate::ops::{self, MAX_TEXT, fault};
-use crate::value::{Arity, Gc, Key, List, Map, Outcome, Value};
+use crate::value::{Arity, Gc, Instance, Key, List, Map, Outcome, Value};
 use std::collections::HashMap;
 use std::fmt::Write;
 
@@ -25,11 +25,7 @@ const MAX_DEPTH: usize = 10_000;
 /// `json.decode(text)`: a list or a map.
 fn decode(machine: &mut Machine, args: Args) -> Outcome {
     let text = machine.string(args, 0)?;
-    let mut reader = Reader { text: &text, at: 0, machine, keys: HashMap::new() };
-    let value = reader.document().map_err(|wrong| {
-        let (what, place) = (wrong.what, place_in(&text, wrong.at));
-        fault(Kind::Value, format!("`{}` can't read this as JSON: {what}, {place}", args.name))
-    })?;
+    let value = read(machine, args.name, &text)?;
     if matches!(value, Value::List(_) | Value::Map(_)) {
         return Ok(value);
     }
@@ -321,40 +317,77 @@ impl Reader<'_> {
     }
 }
 
-/// `json.encode(value, options)`, of a list, a map or a set.
+/// `json.encode(value, options)`, of a list, a map, a set or what has a `toJson()`.
 fn encode(machine: &mut Machine, args: Args) -> Outcome {
     let value = machine.argument(args, 0);
-    if !matches!(value, Value::List(_) | Value::Map(_) | Value::Set(_)) {
+    let is_fine = match value {
+        Value::List(_) | Value::Map(_) | Value::Set(_) => true,
+        Value::Instance(instance) => !instance.class.is_enum(),
+        _ => false,
+    };
+    if !is_fine {
         return Err(args.refuse(0, "a list or a map", value));
     }
     let options = Options::new(machine, args, 1, &["indent"])?;
     let indent = options.number(machine, "indent", 0)?.unwrap_or(0);
-    let mut writer = Writer { name: args.name, out: String::new(), open: Vec::new(), indent };
-    writer.value(value)?;
-    while let Some(part) = writer.open.last_mut() {
-        let (next, first) = part.next();
-        let Some((key, value)) = next else {
-            let end = part.end();
-            writer.open.pop();
-            if !first {
-                writer.next_line();
-            }
-            writer.out.push(end);
-            continue;
-        };
-        if !first {
-            writer.out.push(',');
-        }
-        writer.next_line();
-        if let Some((map, key)) = key {
-            writer.key(map, key)?;
-        }
+    let text = written(machine, args, value, indent)?;
+    machine.text(text)
+}
+
+/// Any value as JSON.
+pub(crate) fn text(machine: &mut Machine, args: Args, value: Value) -> Outcome<String> {
+    written(machine, args, value, 0)
+}
+
+/// Any value that some text is as JSON. `name` is what reports say read it.
+pub(crate) fn read(machine: &mut Machine, name: &str, text: &str) -> Outcome {
+    let mut reader = Reader { text, at: 0, machine, keys: HashMap::new() };
+    reader.document().map_err(|wrong| {
+        let (what, place) = (wrong.what, place_in(text, wrong.at));
+        fault(Kind::Value, format!("`{name}` can't read this as JSON: {what}, {place}"))
+    })
+}
+
+fn written(machine: &mut Machine, args: Args, value: Value, indent: usize) -> Outcome<String> {
+    let name = args.name;
+    // What instances answer is only in here until it is written.
+    let held = machine.held.len();
+    let mut writer = Writer { machine, args, name, out: String::new(), open: Vec::new(), indent };
+    let outcome = writer.whole(value);
+    let out = std::mem::take(&mut writer.out);
+    machine.held.truncate(held);
+    outcome.map(|()| out)
+}
+
+impl Writer<'_> {
+    fn whole(&mut self, value: Value) -> Outcome<()> {
+        let writer = self;
         writer.value(value)?;
-        if writer.out.len() > MAX_TEXT {
-            break;
+        while let Some(part) = writer.open.last_mut() {
+            let (next, first) = part.next();
+            let Some((key, value)) = next else {
+                let end = part.end();
+                writer.open.pop();
+                if !first {
+                    writer.next_line();
+                }
+                writer.out.push(end);
+                continue;
+            };
+            if !first {
+                writer.out.push(',');
+            }
+            writer.next_line();
+            if let Some((map, key)) = key {
+                writer.key(map, key)?;
+            }
+            writer.value(value)?;
+            if writer.out.len() > MAX_TEXT {
+                break;
+            }
         }
+        Ok(())
     }
-    machine.text(writer.out)
 }
 
 /// A list or map that is being written, and how far that is.
@@ -398,7 +431,9 @@ impl Part {
     }
 }
 
-struct Writer {
+struct Writer<'a> {
+    machine: &'a mut Machine,
+    args: Args,
     name: &'static str,
     out: String,
     open: Vec<Part>,
@@ -407,7 +442,7 @@ struct Writer {
     indent: usize,
 }
 
-impl Writer {
+impl Writer<'_> {
     fn next_line(&mut self) {
         if self.indent > 0 {
             self.out.push('\n');
@@ -421,7 +456,7 @@ impl Writer {
             Value::Null => self.out.push_str("null"),
             Value::Bool(_) | Value::Integer(_) => display::write(&mut self.out, value),
             Value::Decimal(value) => self.number(value)?,
-            Value::String(text) => self.string(&text),
+            Value::String(text) | Value::Html(text) => self.string(&text),
             Value::Date(_) | Value::Duration(_) => self.string(&display::text(value)),
             Value::List(list) => {
                 self.out.push('[');
@@ -439,10 +474,26 @@ impl Writer {
             Value::Instance(case) if case.class.is_enum() => {
                 return self.value(case.get(CASE_VALUE));
             }
+            Value::Instance(instance) if let Some(method) = self.method_of(instance) => {
+                if self.open.len() >= MAX_DEPTH {
+                    return Err(self.too_deep());
+                }
+                let args = Args { name: "toJson()", ..self.args };
+                let value = self.machine.call(args, method, &[])?;
+                self.machine.held.push(value);
+                if matches!(value, Value::Instance(it) if !it.class.is_enum()) {
+                    let (name, got) = (&instance.class.body.name, value.described());
+                    let message = format!("`{name}.toJson()` can't answer {got}");
+                    let help = "answer a map, a list, text, a number, a boolean or null";
+                    return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
+                }
+                return self.value(value);
+            }
             _ => {
                 let message = format!("`{}` can't encode {}", self.name, value.described());
                 let help = match value {
                     Value::Bytes(_) => "JSON is text; `bytes.toList()` makes a list of them",
+                    Value::Instance(_) => "give its class a method `toJson()` that answers a map",
                     _ => "JSON has lists, maps, strings, numbers, booleans and null",
                 };
                 return Err(Box::new(Fault::new(Kind::Type, message).with_help(help)));
@@ -459,11 +510,28 @@ impl Writer {
             return Err(fault(Kind::Value, message));
         }
         if self.open.len() >= MAX_DEPTH {
-            let message = format!("`{name}` can't encode values nested more than {MAX_DEPTH} deep");
-            return Err(fault(Kind::Value, message));
+            return Err(self.too_deep());
         }
         self.open.push(part);
         Ok(())
+    }
+
+    #[cold]
+    fn too_deep(&self) -> Box<Fault> {
+        let name = self.name;
+        let message = format!("`{name}` can't encode values nested more than {MAX_DEPTH} deep");
+        fault(Kind::Value, message)
+    }
+
+    /// What an instance has to say how it is written.
+    fn method_of(&mut self, instance: Gc<Instance>) -> Option<Value> {
+        let name = self.machine.names.find("toJson")?;
+        match instance.class.members.get(&name) {
+            Some(&Member::Method { function, by }) if !by.private => {
+                Some(self.machine.bind(function, Value::Instance(instance)))
+            }
+            _ => None,
+        }
     }
 
     /// Writes a key and its colon. JSON only has strings for keys, so anything else

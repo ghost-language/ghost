@@ -107,9 +107,9 @@ impl Interpreter {
         self.machine.reports = (Box::new(out), look.into());
     }
 
-    /// Lets a host end `http.listen()`, which otherwise never returns. `is_over`
-    /// is called again and again while a program serves requests. Once it answers
-    /// true the server finishes the requests it has, and the program goes on.
+    /// Lets a host end a program that serves requests, which otherwise goes on for ever.
+    /// `is_over` is called again and again while it does. Once it answers true, those that
+    /// have asked for something get their answer, and the program ends as with `os.exit(0)`.
     #[cfg(feature = "http")]
     pub fn stop_serving_when(&mut self, is_over: impl FnMut() -> bool + 'static) {
         self.machine.serving.stop = Some(Box::new(is_over));

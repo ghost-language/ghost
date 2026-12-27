@@ -18,6 +18,12 @@ pub(super) const METHODS: super::Functions = &[
     }),
 ];
 
+/// Bytes as most programs write them.
+#[cfg(feature = "http")]
+pub(crate) fn usual(bytes: &[u8]) -> String {
+    written(bytes, b"+/", true)
+}
+
 /// Three bytes are four letters. `last` has the two that differ between the ways to write it.
 fn written(bytes: &[u8], last: &[u8; 2], is_filled: bool) -> String {
     let letter = |number: u32| match (number & 63) as u8 {

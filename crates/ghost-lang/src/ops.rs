@@ -309,6 +309,7 @@ fn same_alone(left: Value, right: Value) -> Option<bool> {
         }
         (Value::Bytes(a), Value::Bytes(b)) => a == b || *a == *b,
         (Value::Pattern(a), Value::Pattern(b)) => a.text == b.text,
+        (Value::Html(a), Value::Html(b)) => **a == **b,
         (Value::List(_), Value::List(_)) | (Value::Map(_), Value::Map(_)) => return None,
         _ => decimals(left, right).is_some_and(|(a, b)| a == b),
     })

@@ -1,0 +1,761 @@
+Servers, routes and `fetch()` (SPEC §9.11). `simulate()` answers as a server does, without a
+network. Those with a `request` go through a real one.
+
+=== what-a-route-answers
+import { Route, Response, simulate } from "ghost:http";
+async function soon() { return "later"; }
+Route.get("/text", () => "text");
+Route.get("/page", () => (<p>{"<b>"}</p>));
+Route.get("/pages", () => (<><p>1</p><p>2</p></>));
+Route.get("/map", () => ({ list: [1, null, true] }));
+Route.get("/list", () => [1, "a"]);
+Route.get("/number", () => 1.5);
+Route.get("/bytes", () => new Bytes([1, 2]));
+Route.get("/nothing", () => null);
+Route.get("/none", () => {});
+Route.get("/later", async () => await soon());
+Route.get("/own", () => new Response("made", { status: 201, headers: { "X-Kind": "tea" } }));
+for (let path in ["text", "page", "pages", "map", "list", "number", "bytes", "nothing", "none", "later", "own"]) {
+	const response = await simulate("GET", "/" + path);
+	console.log(path, response.status, response.headers, response.text().length() > 2 and response.text());
+	console.log(response.text());
+}
+--- out
+text 200 {"content-type": "text/plain; charset=utf-8"} true
+text
+page 200 {"content-type": "text/html; charset=utf-8"} true
+<p>&lt;b&gt;</p>
+pages 200 {"content-type": "text/html; charset=utf-8"} true
+<p>1</p>
+<p>2</p>
+map 200 {"content-type": "application/json"} true
+{"list":[1,null,true]}
+list 200 {"content-type": "application/json"} true
+[1,"a"]
+number 200 {"content-type": "application/json"} true
+1.5
+bytes 200 {"content-type": "application/octet-stream"} false
+
+nothing 204 {} false
+
+none 204 {} false
+
+later 200 {"content-type": "text/plain; charset=utf-8"} true
+later
+own 201 {"x-kind": "tea", "content-type": "text/plain; charset=utf-8"} true
+made
+
+=== parts-of-a-path
+import { Route, simulate } from "ghost:http";
+Route.get("/", () => "root");
+Route.get("/towers", () => "all");
+Route.get("/towers/new", () => "new");
+Route.get("/towers/{id}", (request, id) => `one ${id} ${request.parameters}`);
+Route.get("/towers/{id}/levels/{level}", (request, id, level) => `${id}: ${level}`);
+Route.get("/files/{...path}", (request, path) => `files ${path}`);
+Route.get("/a b", () => "space");
+for (let path in ["", "/", "/towers", "/towers/new", "/towers/7", "/towers/a%20%2Fb", "/towers/7/levels/2",
+	"/files/a/b/c.txt", "/files", "/files/", "/a%20b", "/towers/7/levels", "/nothing", "/towers?x=/y", "/%zz"]) {
+	const url = if (path == "") { "http://ghost.test"; } else { path; };
+	const response = await simulate("GET", url);
+	console.log(url, response.status, response.text().trim());
+}
+--- out
+http://ghost.test 200 root
+/ 200 root
+/towers 200 all
+/towers/new 200 new
+/towers/7 200 one 7 {id: "7"}
+/towers/a%20%2Fb 200 one a /b {id: "a /b"}
+/towers/7/levels/2 200 7: 2
+/files/a/b/c.txt 200 files a/b/c.txt
+/files 200 files
+/files/ 200 files
+/a%20b 200 space
+/towers/7/levels 404 404 Not Found
+/nothing 404 404 Not Found
+/towers?x=/y 200 all
+/%zz 404 404 Not Found
+
+=== a-page-has-one-address
+import { Route, simulate } from "ghost:http";
+Route.get("/towers", () => "all");
+Route.get("/towers/{id}", (request, id) => id);
+for (let path in ["/towers/", "//towers", "/towers/./7", "/x/../towers", "/towers/?page=2", "/towers/7/", "/nothing/", "/../../towers"]) {
+	const response = await simulate("GET", path);
+	console.log(path, response.status, response.header("location"));
+}
+--- out
+/towers/ 308 /towers
+//towers 308 /towers
+/towers/./7 308 /towers/7
+/x/../towers 308 /towers
+/towers/?page=2 308 /towers?page=2
+/towers/7/ 308 /towers/7
+/nothing/ 404 null
+/../../towers 308 /towers
+
+=== a-path-never-leads-up-once-it-is-read
+import { Route, simulate } from "ghost:http";
+Route.get("/{...path}", (request, path) => path);
+for (let path in ["/%2e%2e/a", "/a/%2E./b", "/..%2fa", "/a%5c..%5cb", "/a%00b", "/a%2Fb", "/..a/b..", "/%2e%2e%2e"]) {
+	const response = await simulate("GET", path);
+	console.log(path, response.status, response.text().trim());
+}
+--- out
+/%2e%2e/a 400 400 Bad Request
+/a/%2E./b 400 400 Bad Request
+/..%2fa 400 400 Bad Request
+/a%5c..%5cb 400 400 Bad Request
+/a%00b 400 400 Bad Request
+/a%2Fb 200 a/b
+/..a/b.. 200 ..a/b..
+/%2e%2e%2e 200 ...
+
+=== methods-of-a-route
+import { Route, simulate } from "ghost:http";
+Route.get("/a", () => "get");
+Route.post("/a", () => "post");
+Route.put("/b", () => "put");
+Route.patch("/b", () => "patch");
+Route.delete("/b", () => "delete");
+Route.options("/b", () => "options");
+for (let [method, path] in [["GET", "/a"], ["HEAD", "/a"], ["POST", "/a"], ["PUT", "/a"], ["OPTIONS", "/a"], ["get", "/a"],
+	["PUT", "/b"], ["PATCH", "/b"], ["DELETE", "/b"], ["OPTIONS", "/b"], ["GET", "/b"], ["BREW", "/b"], ["OPTIONS", "/c"]]) {
+	const response = await simulate(method, path);
+	console.log(method, path, response.status, response.header("allow"), response.text().trim());
+}
+--- out
+GET /a 200 null get
+HEAD /a 200 null get
+POST /a 200 null post
+PUT /a 405 GET, POST, HEAD, OPTIONS 405 Method Not Allowed
+OPTIONS /a 204 GET, POST, HEAD, OPTIONS 
+get /a 200 null get
+PUT /b 200 null put
+PATCH /b 200 null patch
+DELETE /b 200 null delete
+OPTIONS /b 200 null options
+GET /b 405 PUT, PATCH, DELETE, OPTIONS 405 Method Not Allowed
+BREW /b 405 PUT, PATCH, DELETE, OPTIONS 405 Method Not Allowed
+OPTIONS /c 404 null 404 Not Found
+
+=== groups-and-middleware
+import { Route, abort, simulate } from "ghost:http";
+Route.middleware(async (request, next) => {
+	const response = await next();
+	return response.header("x-all", `${request.method} ${response.status}`);
+});
+function named(name) {
+	return async (request, next) => {
+		request.context[name] = true;
+		const response = await next();
+		response.header("x-order", name + (response.header("x-order") ?? ""));
+		return response;
+	};
+}
+function signedIn(request, next) {
+	if (request.header("authorization") == null) { abort(401); }
+	return next();
+}
+Route.group({ prefix: "/admin/", middleware: [named("a"), signedIn] }, () => {
+	Route.get("/", (request) => request.context);
+	Route.group({ middleware: named("b") }, () => {
+		Route.get("/towers/{id}", (request, id) => `${id} ${request.context}`);
+	});
+	Route.get("/after", (request) => request.context);
+});
+Route.get("/open", (request) => request.context);
+for (let path in ["/admin", "/admin/towers/7", "/admin/after", "/open", "/nothing"]) {
+	const response = await simulate("GET", path, { headers: { Authorization: "yes" } });
+	console.log(path, response.status, response.text().trim(), response.header("x-order"), response.header("x-all"));
+}
+const refused = await simulate("GET", "/admin");
+console.log(refused.status, refused.header("x-order"), refused.header("x-all"));
+--- out
+/admin 200 {"a":true} a GET 200
+/admin/towers/7 200 7 {a: true, b: true} ab GET 200
+/admin/after 200 {"a":true} a GET 200
+/open 200 {} null GET 200
+/nothing 404 404 Not Found null GET 404
+401 a GET 401
+
+=== middleware-can-answer-or-hand-on-another-request
+import { Request, Route, simulate } from "ghost:http";
+Route.middleware((request, next) => {
+	if (request.path == "/closed") { return "closed"; }
+	if (request.path == "/old") { return next(new Request("GET", "/new")); }
+	return next();
+});
+Route.get("/new", () => "new");
+for (let path in ["/closed", "/old", "/new"]) { console.log((await simulate("GET", path)).text()); }
+--- out
+closed
+new
+new
+
+=== a-group-that-fails-is-over
+import { Route, simulate } from "ghost:http";
+try {
+	Route.group({ prefix: "/a" }, () => { throw new Error("no"); });
+} catch (error) { console.log(error.message); }
+Route.get("/b", () => "b");
+console.log((await simulate("GET", "/b")).text());
+--- out
+no
+b
+
+=== resources
+import { Route, simulate } from "ghost:http";
+class Towers {
+	private static found = ["Arrow", "Frost"];
+	static index(request) { return this.found; }
+	static show(request, id) { return `show ${id}`; }
+	static create() { return "create"; }
+	static store(request) { return "store"; }
+	static edit(request, id) { return `edit ${id}`; }
+	static update(request, id) { return `${request.method} ${id}`; }
+	static destroy(request, id) { return `destroy ${id}`; }
+}
+class Levels {
+	static show(request, id, level) { return `${id} ${level}`; }
+	private static index() { return "hidden"; }
+}
+Route.resource("/towers", Towers);
+Route.resource("/games/{game}/levels", Levels);
+for (let line in ["GET /towers", "GET /towers/create", "POST /towers", "GET /towers/7", "GET /towers/7/edit",
+	"PUT /towers/7", "PATCH /towers/7", "DELETE /towers/7", "GET /games/1/levels/2", "GET /games/1/levels"]) {
+	const [method, path] = line.split(" ");
+	const response = await simulate(method, path);
+	console.log(line, response.status, response.text().trim());
+}
+--- out
+GET /towers 200 ["Arrow","Frost"]
+GET /towers/create 200 create
+POST /towers 200 store
+GET /towers/7 200 show 7
+GET /towers/7/edit 200 edit 7
+PUT /towers/7 200 PUT 7
+PATCH /towers/7 200 PATCH 7
+DELETE /towers/7 200 destroy 7
+GET /games/1/levels/2 200 1 2
+GET /games/1/levels 404 404 Not Found
+
+=== what-a-request-says
+import { Request } from "ghost:http";
+const request = new Request("post", "/towers/%C3%A9?page=2&tag=a&tag=b&one[]=1&empty&plus=a+b%26#there", {
+	headers: { Accept: "text/html, */*", Cookie: "a=1; b=\"x y\"; c=%C3%A9", "X-Two": ["1", 2] },
+	body: { name: "Arrow" },
+});
+console.log(request.method, request.path, request.ip);
+console.log(request.url);
+console.log(request.query);
+console.log(request.cookies, request.cookie("a"), request.cookie("z"));
+console.log(request.header("ACCEPT"), request.header("x-two"), request.header("content-type"), request.header("z"));
+console.log(request.json(), request.text(), request.bytes().length());
+console.log(request.accepts("text/html"), request.accepts("json"));
+console.log(request.parameters, request.context);
+console.log(new Request("GET", "http://ghost.test").path, new Request("GET", "http://ghost.test?a").query);
+--- out
+POST /towers/é 127.0.0.1
+http://localhost/towers/%C3%A9?page=2&tag=a&tag=b&one[]=1&empty&plus=a+b%26#there
+{page: "2", tag: ["a", "b"], one: ["1"], empty: "", plus: "a b&"}
+{a: "1", b: "x y", c: "é"} 1 null
+text/html, */* 1, 2 application/json null
+{name: "Arrow"} {"name":"Arrow"} 16
+true false
+{} {}
+/ {a: ""}
+
+=== forms
+import { Request, Upload } from "ghost:http";
+const plain = new Request("POST", "/", { form: { name: "é & =", tags: ["a", "b"], count: 2, left: null } });
+console.log(plain.text(), plain.header("content-type"));
+console.log(plain.form());
+const files = new Request("POST", "/", { form: { name: "a\r\nb", file: new Upload("a \"b\".txt", "hi\r\n--there"), "more[]": new Upload("x", new Bytes([0, 255]), "image/png") } });
+const { name, file, more } = files.form();
+console.log([name], file.name, file.type, file.size, [file.text()]);
+console.log(more.length(), more[0].name, more[0].type, more[0].bytes());
+console.log(files.form() == files.form());
+console.log(new Request("POST", "/", { body: "a=1&a=2&=3&%zz=%&b" }).form());
+--- out
+name=%C3%A9%20%26%20%3D&tags=a&tags=b&count=2 application/x-www-form-urlencoded
+{name: "é & =", tags: ["a", "b"], count: "2"}
+["a\r\nb"] a "b".txt text/plain; charset=utf-8 11 ["hi\r\n--there"]
+1 x image/png Bytes [00 ff]
+true
+{}
+
+=== forms-that-are-not-whole
+import { Request } from "ghost:http";
+const type = { "Content-Type": "multipart/form-data; boundary=x" };
+for (let body in ["", "--x", "--x--", "--x\r\n\r\n", "--x\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n1", "--x\r\nContent-Disposition: form-data\r\n\r\n1\r\n--x--", "--x\r\nContent-Disposition: form-data; name=a\r\n\r\n1\r\n--x--", "--x\r\ncontent-disposition: form-data; name=\"a\"; filename=\"\"\r\n\r\n\r\n--x--"]) {
+	const request = new Request("POST", "/", { headers: type, body });
+	try { console.log(request.form()); } catch (error) { console.log(error.status, error.message); }
+}
+for (let type in ["multipart/form-data", "application/json", ""]) {
+	const request = new Request("POST", "/", { headers: { "Content-Type": type }, body: "{}" });
+	try { console.log(request.form()); } catch (error) { console.log(error.status, error.message); }
+}
+--- out
+400 `Request.form()` can't read this form: a part of it is missing
+400 `Request.form()` can't read this form: a part of it is missing
+{}
+400 `Request.form()` can't read this form: a part of it is missing
+400 `Request.form()` can't read this form: a part of it is missing
+400 `Request.form()` can't read this form: a part of it is missing
+{a: "1"}
+{}
+400 `Request.form()` can't read this form: a part of it is missing
+{}
+{"{}": ""}
+
+=== a-file-that-was-sent-is-kept
+import { Upload } from "ghost:http";
+import "ghost:file";
+new Upload("a.txt", "hello").save("kept.txt");
+console.log(file.read("kept.txt"));
+new Upload("a.txt", "hello").save("nowhere/kept.txt");
+--- out
+hello
+--- err
+system error: `Upload.save()` failed: write <dir>/nowhere/kept.txt: no such file or directory
+ --> main.gs:5:30
+  |
+5 | new Upload("a.txt", "hello").save("nowhere/kept.txt");
+  |                              ^^^^
+
+=== json-that-can-not-be-read-is-the-clients-fault
+import { Route, simulate } from "ghost:http";
+Route.post("/", (request) => request.json());
+console.log((await simulate("POST", "/", { body: "{" })).status);
+console.log((await simulate("POST", "/", { body: "[1]" })).json());
+--- out
+400
+[1]
+
+=== headers-and-cookies-of-an-answer
+import { Response } from "ghost:http";
+import "ghost:date";
+const response = new Response("x", { headers: { "content-type": "text/css", Accept: ["a", "b"] } });
+console.log(response.header("X-One", 1).header("x-one"), response.header("X-One", null).header("x-one"));
+response.cookie("plain", "a b;é").cookie("gone", null)
+	.cookie("all", "1", { maxAge: 60, path: "/a", domain: "ghost.test", httpOnly: false, secure: true, sameSite: "strict" })
+	.cookie("none", "1", { sameSite: "none", expires: date.parseISO("2030-01-02T03:04:05Z") });
+for (let line in response.headers["set-cookie"]) { console.log(line); }
+console.log(response.headers.keys(), response.header("accept"));
+console.log(new Response().status, new Response(null, { status: 200 }).status, new Response("").status, new Response("", { status: 404 }).isOk());
+--- out
+1 null
+plain=a%20b%3B%C3%A9; Path=/; HttpOnly; SameSite=Lax
+gone=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax
+all=1; Path=/a; Domain=ghost.test; Max-Age=60; Secure; SameSite=Strict
+none=1; Path=/; Expires=Wed, 02 Jan 2030 03:04:05 GMT; HttpOnly; Secure; SameSite=None
+["content-type", "accept", "set-cookie"] a, b
+204 200 200 false
+
+=== redirects
+import { redirect } from "ghost:http";
+for (let response in [redirect("/towers"), redirect("https://ghostlang.org/a b?é=\r\nX: 1"), redirect("/", { status: 301 })]) {
+	console.log(response.status, response.header("location"));
+}
+--- out
+303 /towers
+303 https://ghostlang.org/a%20b?%C3%A9=%0D%0AX:%201
+301 /
+
+=== what-has-a-toJson-says-how-it-is-written
+import { Route, simulate } from "ghost:http";
+import "ghost:json";
+class Point { x = 1; y = 2; toJson() { return { x: this.x, y: this.y }; } }
+class Line { ends = [new Point(), new Point()]; toJson() { return this.ends; } }
+enum Kind { Arrow = "arrow", Frost = "frost" }
+Route.get("/", () => new Line());
+console.log((await simulate("GET", "/")).text());
+console.log(json.encode({ point: new Point(), kind: Kind.Frost }));
+class Endless { toJson() { return { again: new Endless() }; } }
+try { json.encode(new Endless()); } catch (error) { console.log(error.message); }
+class Text { toJson() { return "text"; } }
+console.log(json.encode([new Text()]));
+class Same { toJson() { return this; } }
+json.encode(new Same());
+--- out
+[{"x":1,"y":2},{"x":1,"y":2}]
+{"point":{"x":1,"y":2},"kind":"frost"}
+`json.encode()` can't encode values nested more than 10000 deep
+["text"]
+--- err
+type error: `Same.toJson()` can't answer an instance of `Same`
+  --> main.gs:14:6
+   |
+14 | json.encode(new Same());
+   |      ^^^^^^
+   |
+   = help: answer a map, a list, text, a number, a boolean or null
+
+=== what-went-wrong-in-a-route
+import { HttpError, Route, abort, simulate } from "ghost:http";
+Route.get("/missing", () => missing());
+Route.get("/thrown", () => { throw new Error("a secret"); });
+Route.get("/gone", () => abort(410));
+Route.get("/said", () => abort(404, "no such tower"));
+Route.get("/http", () => { throw new HttpError(418, "tea"); });
+for (let path in ["/missing", "/thrown", "/gone", "/said", "/http"]) {
+	const response = await simulate("GET", path);
+	console.log(response.status, response.text().trim());
+}
+const page = await simulate("GET", "/said", { headers: { Accept: "text/html" } });
+console.log(page.header("content-type"), page.text().contains("<h1>404</h1><p>no such tower</p>"));
+const data = await simulate("GET", "/said", { headers: { Accept: "application/json" } });
+console.log(data.text());
+--- out
+500 500 Internal Server Error
+500 500 Internal Server Error
+410 410 Gone
+404 404 no such tower
+418 418 tea
+text/html; charset=utf-8 true
+{"error":"no such tower"}
+--- err
+name error: there is no variable called `missing`
+ --> main.gs:2:29
+  |
+2 | Route.get("/missing", () => missing());
+  |                             ^^^^^^^
+  |
+  = in an anonymous function
+error: a secret
+ --> main.gs:3:30
+  |
+3 | Route.get("/thrown", () => { throw new Error("a secret"); });
+  |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in an anonymous function
+--- exit 0
+
+=== an-own-answer-to-what-went-wrong
+import { HttpError, Response, Route, abort, simulate } from "ghost:http";
+Route.error((request, error) => {
+	if (request.path == "/usual") { return null; }
+	if (request.path == "/worse") { null.size; }
+	if (request.path == "/own") { return new Response("own", { status: 200 }); }
+	return (<h1>{error.message}</h1>);
+});
+for (let path in ["/page", "/usual", "/own", "/worse"]) {
+	Route.get(path, () => abort(404, `no ${path}`));
+	const response = await simulate("GET", path);
+	console.log(response.status, response.text().trim());
+}
+try { abort(403); } catch (error) { console.log(error is HttpError, error is Error, error.status, error.message); }
+--- out
+404 <h1>no /page</h1>
+404 404 no /usual
+200 own
+404 404 no /worse
+true true 403 Forbidden
+--- err
+property error: null has no property `size`
+ --> main.gs:4:38
+  |
+4 |     if (request.path == "/worse") { null.size; }
+  |                                         ^
+  |
+  = in an anonymous function
+--- exit 0
+
+=== files-of-a-folder
+import { Response, Route, simulate } from "ghost:http";
+import "ghost:file";
+file.mkdir("public/docs");
+file.write("public/site.css", "p {}");
+file.write("public/docs/index.html", "<p>docs");
+file.write("public/.secret", "x");
+file.write("outside.txt", "x");
+Route.files("/assets", "public");
+Route.get("/one", () => Response.file("outside.txt"));
+Route.get("/two", () => Response.file("nothing.txt"));
+for (let path in ["/assets/site.css", "/assets/docs", "/assets/docs/", "/assets/docs/index.html", "/assets/.secret", "/assets", "/assets/nothing", "/assets/%2e%2e/outside.txt", "/one", "/two"]) {
+	const response = await simulate("GET", path);
+	console.log(path, response.status, response.header("content-type"), response.header("location"), response.text().trim());
+}
+--- out
+/assets/site.css 200 text/css; charset=utf-8 null p {}
+/assets/docs 308 null /assets/docs/ 
+/assets/docs/ 200 text/html; charset=utf-8 null <p>docs
+/assets/docs/index.html 200 text/html; charset=utf-8 null <p>docs
+/assets/.secret 404 text/plain; charset=utf-8 null 404 Not Found
+/assets 404 text/plain; charset=utf-8 null 404 Not Found
+/assets/nothing 404 text/plain; charset=utf-8 null 404 Not Found
+/assets/%2e%2e/outside.txt 400 text/plain; charset=utf-8 null 400 Bad Request
+/one 200 text/plain; charset=utf-8 null x
+/two 404 text/plain; charset=utf-8 null 404 Not Found
+
+=== a-server-on-the-network
+import { Route, listen } from "ghost:http";
+Route.get("/", () => (<h1>Hello</h1>));
+Route.post("/echo", (request) => `${request.method} ${request.path} ${request.header("host")} ${request.ip} ${request.text()}`);
+const server = listen({{port}});
+console.log("ready", server.port == {{port}}, server.host);
+--- request GET /
+--- request HEAD /
+--- request POST /echo some text
+--- request GET /echo
+--- request GET /missing
+--- request GET /a%2
+--- request GET nowhere
+--- out
+ready true localhost
+GET / -> 200
+<h1>Hello</h1>
+HEAD / -> 200
+POST /echo -> 200
+POST /echo ghost.test 127.0.0.1 some text
+GET /echo -> 405
+405 Method Not Allowed
+GET /missing -> 404
+404 Not Found
+GET /a%2 -> 404
+404 Not Found
+GET nowhere -> 400
+400 Bad Request
+
+=== fetching
+import { Route, Response, Upload, fetch, listen, redirect } from "ghost:http";
+Route.get("/", (request) => request.query);
+Route.post("/echo", (request) => ({ type: request.header("content-type")?.split(";")[0], length: request.bytes().length(), form: request.form().name }));
+Route.delete("/echo", (request) => request.header("x-own"));
+Route.get("/moved", () => redirect("/?from=moved"));
+Route.get("/cookies", () => new Response("c").cookie("a", "1").cookie("b", "2"));
+Route.get("/loop", () => redirect("/loop"));
+const server = listen(0);
+async function show(path, options = {}) {
+	const response = await fetch(server.url + path, options);
+	console.log(response.status, response.isOk(), response.text().trim());
+	return response;
+}
+await show("/?a=1", { query: { b: "é &", c: [1, 2] } });
+await show("/echo", { body: { name: "x" } });
+await show("/echo", { form: { name: "Ada" } });
+await show("/echo", { form: { name: "Ada", file: new Upload("a", "b") } });
+await show("/echo", { method: "POST" });
+await show("/echo", { method: "delete", headers: { "X-Own": "mine" } });
+await show("/moved");
+await show("/moved", { follow: false });
+await show("/", { method: "HEAD" });
+console.log((await show("/cookies")).headers["set-cookie"].length());
+await show("/nothing");
+try { await show("/loop"); } catch (error) { console.log(error.message.split(": ")[1]); }
+await server.stop();
+try { await show("/"); } catch (error) { console.log(error.message.split(": ")[1]); }
+--- out
+200 true {"a":"1","b":"é &","c":["1","2"]}
+200 true {"type":"application/json","length":12,"form":null}
+200 true {"type":"application/x-www-form-urlencoded","length":8,"form":"Ada"}
+200 true {"type":"multipart/form-data","length":245,"form":"Ada"}
+200 true {"type":null,"length":0,"form":null}
+200 true mine
+200 true {"from":"moved"}
+303 false 
+200 true 
+200 true c
+2
+404 false 404 Not Found
+it was sent on more than 10 times
+nothing is listening there
+
+=== fetches-wait-at-the-same-time
+import { Route, fetch, listen } from "ghost:http";
+import "ghost:timer";
+let [open, most] = [0, 0];
+Route.get("/", async () => {
+	open++;
+	most = if (open > most) { open; } else { most; };
+	await timer.wait(50);
+	open--;
+	return most;
+});
+const server = listen(0);
+await Promise.all([1, 2, 3].map(() => fetch(server.url)));
+console.log(most);
+try { await fetch(server.url, { timeout: 5 }); } catch (error) { console.log(error.message.split(": ")[1]); }
+const unwanted = fetch(server.url);
+unwanted.stop();
+await server.stop();
+console.log("over");
+--- out
+3
+nothing came for 0.005 seconds
+over
+
+=== a-server-is-stopped-by-its-program
+import { Route, fetch, listen } from "ghost:http";
+import "ghost:timer";
+Route.get("/slow", async () => { await timer.wait(40); return "whole"; });
+const server = listen(0);
+const answer = fetch(server.url + "/slow");
+await timer.wait(20);
+await server.stop();
+console.log((await answer).text());
+await server.stop();
+const again = listen(server.port);
+console.log(again.port == server.port);
+await again.stop();
+--- out
+whole
+true
+
+=== what-is-asked-of-routes
+import { Route } from "ghost:http";
+class Empty { index() {} }
+for (let wrong in [
+	() => Route.get("towers", () => null),
+	() => Route.get("/a/{id}/{id}", () => null),
+	() => Route.get("/a/{}", () => null),
+	() => Route.get("/{...all}/more", () => null),
+	() => Route.get("/a{id}", () => null),
+	() => Route.get("/a?b", () => null),
+	() => Route.get("/a", "text"),
+	() => Route.get(1, () => null),
+	() => Route.group({ prefix: "admin" }, () => null),
+	() => Route.group({ middleware: 1 }, () => null),
+	() => Route.group({ name: "x" }, () => null),
+	() => Route.group({}, () => Route.middleware((request, next) => next())),
+	() => Route.middleware("text"),
+	() => Route.resource("/a", 1),
+	() => Route.resource("/a", Empty),
+	() => Route.error(null),
+	() => Route.files("/a", 1),
+]) {
+	try { wrong(); console.log("fine"); } catch (error) { console.log(error.message); }
+}
+--- out
+`Route.get()` can't use the path `towers`
+`Route.get()` can't use the path `/a/{id}/{id}`
+`Route.get()` can't use the path `/a/{}`
+`Route.get()` can't use the path `/{...all}/more`
+`Route.get()` can't use the path `/a{id}`
+`Route.get()` can't use the path `/a?b`
+`Route.get()` expects `answer` to be a function, got a string
+`Route.get()` expects `path` to be a string, got a number
+`Route.group()` expects `prefix` to be a path that begins with `/`, got "admin"
+`Route.group()` expects `middleware` to be a function or a list of functions, got 1
+`Route.group()` has no option `name`
+`Route.middleware()` is for every request, not for a group
+`Route.middleware()` expects argument 1 to be a function, got a string
+`Route.resource()` expects argument 2 to be a class, got a number
+`Empty` has nothing that answers a request
+`Route.error()` expects `answer` to be a function, got null
+`Route.files()` expects `folder` to be a string, got a number
+
+=== what-is-asked-of-messages
+import { HttpError, Request, Response, Upload, abort, fetch, listen, redirect, simulate } from "ghost:http";
+class Plain {}
+for (let wrong in [
+	() => new Request("GET", "towers"),
+	() => new Request("G T", "/"),
+	() => new Request("GET", "/", { headers: 1 }),
+	() => new Request("GET", "/", { headers: { "a b": 1 } }),
+	() => new Request("GET", "/", { headers: { a: "1\r\nb: 2" } }),
+	() => new Request("GET", "/", { headers: { a: {} } }),
+	() => new Request("GET", "/", { body: 1, form: {} }),
+	() => new Request("GET", "/", { form: { a: {} } }),
+	() => new Request("GET", "/", { ip: 1 }),
+	() => new Response(new Plain()),
+	() => new Response(() => 1),
+	() => new Response("", { status: 99 }),
+	() => new Response("", { status: "200" }),
+	() => new Response("").header("a b", 1),
+	() => new Response("").header("a", "x\ny"),
+	() => new Response("").cookie("a", 1),
+	() => new Response("").cookie("a b", "1"),
+	() => new Response("").cookie("a", "1", { path: "a;b" }),
+	() => new Response("").cookie("a", "1", { maxAge: "x" }),
+	() => new Response("").cookie("a", "1", { sameSite: "x" }),
+	() => new Response("").cookie("a", "1", { expires: 1 }),
+	() => redirect("/", { status: 200 }),
+	() => abort(200),
+	() => abort("x"),
+	() => new HttpError(600),
+	() => listen(70000),
+	() => listen("80"),
+	() => listen(0, { host: 1 }),
+	() => listen(0, { maxBody: -1 }),
+	() => listen(0, { ready: 1 }),
+]) {
+	try { wrong(); console.log("fine"); } catch (error) { console.log(error.message); }
+}
+for (let wrong in [
+	() => fetch("ghostlang.org"),
+	() => fetch("ftp://ghostlang.org"),
+	() => fetch("http://"),
+	() => fetch("http://localhost:99999"),
+	() => fetch("http://localhost", { method: "" }),
+	() => fetch("http://localhost", { timeout: 0 }),
+	() => fetch("http://localhost", { query: 1 }),
+	() => fetch("http://localhost", { json: {} }),
+	() => simulate("GET", "x"),
+]) {
+	try { await wrong(); console.log("fine"); } catch (error) { console.log(error.message); }
+}
+--- out
+`new Request()` expects a path that begins with `/`
+`new Request()` can't use "G T" as a method
+`new Request()` expects `headers` to be a map, got 1
+`new Request()` can't use "a b" as the name of a header
+`new Request()` can't put an end of line into the header `a`
+`new Request()` expects the header `a` to be text, got a map
+`new Request()` expects `body` to be left out beside `form`, got 1
+`new Request()` expects `form.a` to be text, a number, a boolean, a date, an `Upload` or a list of these, got a map
+`new Request()` expects `ip` to be a string, got 1
+an instance of `Plain` can't be sent as an answer
+a function can't be sent as an answer
+`new Response()` expects `status` to be a number from 200 to 999, got 99
+`new Response()` expects `status` to be a number from 200 to 999, got "200"
+`Response.header()` can't use "a b" as the name of a header
+`Response.header()` can't put an end of line into the header `a`
+`Response.cookie()` expects `value` to be a string or null, got a number
+`Response.cookie()` can't use "a b" as the name of a cookie
+`Response.cookie()` expects `path` to be a string without `;`, got "a;b"
+`Response.cookie()` expects `maxAge` to be a number of seconds or a duration, got "x"
+`Response.cookie()` expects `sameSite` to be "lax", "strict" or "none", got "x"
+`Response.cookie()` expects `expires` to be a date, got 1
+`redirect()` expects `status` to be a number from 300 to 399, got 200
+`HttpError` expects a status from 400 to 599, got 200
+`abort()` expects `status` to be a number, got a string
+`HttpError` expects a status from 400 to 599, got 600
+`listen()` expects a port from 0 to 65535, got 70000
+`listen()` expects `port` to be a number, got a string
+`listen()` expects `host` to be a string, got 1
+`listen()` expects `maxBody` to be a number of bytes up to 1073741824, got -1
+`listen()` has no option `ready`
+`fetch()` can't use the address `ghostlang.org`
+`fetch()` can't use the address `ftp://ghostlang.org`
+`fetch()` can't use the address `http://`
+`fetch()` can't use the address `http://localhost:99999`
+`fetch()` expects `method` to be one such as "GET", got ""
+`fetch()` expects `timeout` to be milliseconds, more than zero, got 0
+`fetch()` expects `query` to be a map, got 1
+`fetch()` has no option `json`
+`new Request()` expects a path that begins with `/`
+
+=== what-http-was-is-explained
+import "ghost:http";
+http.handle("/", (request) => null);
+--- err
+property error: module `http` has no method `handle`
+ --> main.gs:2:6
+  |
+2 | http.handle("/", (request) => null);
+  |      ^^^^^^
+  |
+  = help: write `Route.get(path, (request) => …)`, which gives back what to answer
+
+=== a-status-that-is-none
+import { abort } from "ghost:http";
+abort(700);
+--- err
+value error: `HttpError` expects a status from 400 to 599, got 700
+ --> main.gs:2:1
+  |
+2 | abort(700);
+  | ^^^^^

@@ -68,6 +68,12 @@ impl Options {
         Ok(options)
     }
 
+    /// The arguments that these are among.
+    #[cfg(feature = "http")]
+    pub fn args(&self) -> Args {
+        self.args
+    }
+
     /// The name of an option, with that of the one it is in.
     fn full(&self, name: &str) -> String {
         if self.before.is_empty() { name.into() } else { format!("{}.{name}", self.before) }

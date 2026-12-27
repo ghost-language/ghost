@@ -751,6 +751,7 @@ struct Code<'a> {
     set: Value,
     bytes: Value,
     pattern: Value,
+    html: Value,
     /// What each file is to one that imports it whole, as far as that is known.
     maps: Vec<Value>,
     /// Whether a guess will do, and how many more there may be.
@@ -819,9 +820,23 @@ impl<'a> Code<'a> {
         let (string, list) = (heap.string(""), heap.list(Vec::new()));
         let (set, bytes) = (heap.set([]), heap.bytes(Vec::new()));
         let pattern = Value::Pattern(heap.add(Pattern::empty()));
+        let html = heap.html(String::new());
         let (added, is_asking) = (added(&made), checker.is_asking);
         let fuel = Cell::new(FUEL);
-        Code { files, elsewhere, added, string, list, set, bytes, pattern, maps, is_asking, fuel }
+        Code {
+            files,
+            elsewhere,
+            added,
+            string,
+            list,
+            set,
+            bytes,
+            pattern,
+            html,
+            maps,
+            is_asking,
+            fuel,
+        }
     }
 
     /// One of the values that a class of the library's makes.
@@ -830,6 +845,7 @@ impl<'a> Code<'a> {
             Own::Set => self.set,
             Own::Bytes => self.bytes,
             Own::Pattern => self.pattern,
+            Own::Html => self.html,
         })
     }
 
@@ -969,6 +985,11 @@ impl<'a> Declared<'a> {
             ExprKind::Decimal(value) => Some(Known::Like(Value::Decimal(*value))),
             ExprKind::String(_) | ExprKind::Template { .. } => Some(Known::Like(code.string)),
             ExprKind::List(_) | ExprKind::Children { .. } => Some(Known::Like(code.list)),
+            ExprKind::Call { callee, .. }
+                if matches!(self.tree[*callee].kind, ExprKind::Element(_)) =>
+            {
+                Some(Known::Like(code.html))
+            }
             ExprKind::Maybe(inner) => next(*inner),
             ExprKind::New { class, .. } => match next(*class)? {
                 Known::Class(class) => Some(Known::Instance(class)),
@@ -1192,6 +1213,10 @@ impl<'a> Declared<'a> {
         map: ExprId,
     ) -> bool {
         let Expr { span, whole, .. } = self.tree[callee];
+        // The compiler has seen to it.
+        if let ExprKind::Element(_) = self.tree[callee].kind {
+            return true;
+        }
         let written = whole.of(checker.machine.sources.text(self.source)).to_string();
         let names = compiler::attributes(self.tree, map);
         let faults: Vec<_> = match self.resolve(code, &checker.machine, callee, MAX_STEPS) {

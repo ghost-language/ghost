@@ -148,7 +148,7 @@ fn listen() -> io::Result<TcpListener> {
 fn ask(server: &mut Child, port: &str, request: &str, patience: Duration) -> io::Result<String> {
     let started = Instant::now();
     let mut stream = loop {
-        match TcpStream::connect(format!("localhost:{port}")) {
+        match TcpStream::connect(format!("127.0.0.1:{port}")) {
             Ok(stream) => break stream,
             Err(_) if started.elapsed() < patience && server.try_wait()?.is_none() => {
                 thread::sleep(Duration::from_millis(10))

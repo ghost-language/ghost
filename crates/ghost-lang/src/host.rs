@@ -517,6 +517,7 @@ pub(crate) enum Own {
     Set,
     Bytes,
     Pattern,
+    Html,
 }
 
 impl Own {
@@ -525,6 +526,7 @@ impl Own {
             Own::Set => value::Kinds::SET,
             Own::Bytes => value::Kinds::BYTES,
             Own::Pattern => value::Kinds::PATTERN,
+            Own::Html => value::Kinds::HTML,
         }
     }
 }
@@ -734,7 +736,9 @@ impl Machine {
             value::Value::Bool(value) => Value::Bool(value),
             value::Value::Integer(value) => Value::Integer(value),
             value::Value::Decimal(value) => Value::Decimal(value),
-            value::Value::String(text) => Value::String((*text).to_owned()),
+            value::Value::String(text) | value::Value::Html(text) => {
+                Value::String((*text).to_owned())
+            }
             value::Value::Bytes(bytes) => Value::Bytes(bytes.read().clone()),
             value::Value::List(list) => {
                 let items = list.snapshot().into_iter();

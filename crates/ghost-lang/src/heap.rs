@@ -253,6 +253,7 @@ impl Marker {
             Value::Set(object) => self.mark(object),
             Value::Bytes(object) => self.mark(object),
             Value::Pattern(object) => self.mark(object),
+            Value::Html(object) => self.mark(object),
             Value::Maker(object) => self.mark(object),
             Value::Object(object) => self.mark(object),
             Value::Cell(object) => self.mark(object),

@@ -71,7 +71,6 @@ property error: a number has no property `size`
   |
   = `score` is the number 1
   = in tick()
-  = in every()
   = help: nothing waits for `every()`; with `await` it can be caught
 
 === what-fails-again-and-again-is-reported-though-somebody-has-it
@@ -87,7 +86,6 @@ error: no light
   |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
   = in an anonymous function
-  = in every()
   = help: nothing waits for `every()`; with `await` it can be caught
 
 === what-fails-again-and-again-can-be-caught

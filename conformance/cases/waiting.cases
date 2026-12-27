@@ -817,14 +817,17 @@ disk a
 memory a
 
 === a-server-answers-while-another-request-waits
-import "ghost:http";
+import { Route, listen } from "ghost:http";
 import "ghost:timer";
 const quick = new Promise();
-http.handle("/slow", async (request) => { console.log("slow"); await quick; console.log("done"); });
-http.handle("/quick", (request) => { console.log("quick"); });
-http.handle("/wrong", async (request) => { await timer.wait(1); console.log("lost"); null.size; });
-http.handle("/waits", async (request) => { await timer.wait(1); console.log(request.path ?? "waited"); });
-http.listen({{port}}, async () => { console.log("ready"); await timer.wait(1); quick.resolve(); });
+Route.get("/slow", async (request) => { await quick; return "slow"; });
+Route.get("/quick", (request) => "quick");
+Route.get("/wrong", async (request) => { await timer.wait(1); null.size; });
+Route.get("/waits", async (request) => { await timer.wait(1); return request.path; });
+listen({{port}});
+console.log("ready");
+await timer.wait(1);
+quick.resolve();
 --- request GET /slow
 --- request GET /quick
 --- request GET /wrong
@@ -833,20 +836,20 @@ http.listen({{port}}, async () => { console.log("ready"); await timer.wait(1); q
 ready
 GET /slow -> 200
 slow
-done
 GET /quick -> 200
 quick
 GET /wrong -> 500
+500 Internal Server Error
 GET /waits -> 200
-waited
+/waits
 --- err
 property error: null has no property `size`
- --> main.gs:6:90
+ --> main.gs:6:67
   |
-6 | ...p.handle("/wrong", async (request) => { await timer.wait(1); console.log("lost"); null.size; });
-  |                                                                                          ^
+6 | Route.get("/wrong", async (request) => { await timer.wait(1); null.size; });
+  |                                                                   ^
   |
-  = in an anonymous function, awaited at main.gs:8:6
+  = in an anonymous function
 --- exit 0
 
 === a-variable-by-itself-drops-nothing

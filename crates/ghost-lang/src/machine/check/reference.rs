@@ -47,6 +47,8 @@ pub const PAGES: &[(&str, &str)] = pages![
     "checking.md",
     "testing.md",
     "formatting.md",
+    "html.md",
+    "web.md",
     "terminal.md",
     "apps.md",
     "parts.md",
@@ -58,6 +60,7 @@ pub const PAGES: &[(&str, &str)] = pages![
     "reference/values/set.md",
     "reference/values/bytes.md",
     "reference/values/pattern.md",
+    "reference/values/html.md",
     "reference/values/duration.md",
     "reference/values/error.md",
     "reference/values/promise.md",
@@ -77,6 +80,12 @@ pub const PAGES: &[(&str, &str)] = pages![
     "reference/modules/os.md",
     "reference/modules/timer.md",
     "reference/modules/http.md",
+    "reference/modules/route.md",
+    "reference/modules/request.md",
+    "reference/modules/response.md",
+    "reference/modules/upload.md",
+    "reference/modules/http-error.md",
+    "reference/modules/server.md",
     "reference/modules/terminal.md",
     "reference/modules/app.md",
     "reference/modules/text-field.md",
@@ -358,6 +367,19 @@ impl Checker {
         for (name, value) in entries.flat_map(|it| &it.entries) {
             let Value::Module(module) = value else { continue };
             let mut members = Vec::new();
+            // The classes that have a page.
+            let parts = module.members.iter().filter_map(|(_, member)| match member {
+                Member::Part(get) => match get(&mut own.machine) {
+                    Ok(Value::Class(class)) => Some(class.body),
+                    _ => None,
+                },
+                _ => None,
+            });
+            let mut parts: Vec<_> = parts.collect();
+            parts.extend(own.machine.builtins.values().filter_map(|value| match value {
+                Value::Class(class) => Some(class.body),
+                _ => None,
+            }));
             for (name, member) in &module.members {
                 let arity = match member {
                     Member::Method(native) => Some(native.arity),
@@ -366,11 +388,19 @@ impl Checker {
                         Ok(Value::Function(function)) => Some(arity_of(&function)),
                         Ok(Value::Class(class)) => {
                             let text = |name| own.machine.names.text(name).to_owned();
-                            // Those of the class that it extends are on the page about that.
+                            // Those of a class that it extends are on the page about that, if
+                            // there is one.
                             let is_own = |(_, member): &(&Symbol, &ClassMember)| {
-                                member.by().body == class.body && !member.by().private
+                                let by = member.by();
+                                (by.body == class.body || !parts.contains(&by.body)) && !by.private
                             };
-                            let shown = class.table(false).iter().filter(is_own);
+                            let all = [false, true].into_iter();
+                            let all = all.flat_map(|is_static| class.table(is_static));
+                            // Only `listen()` makes a server.
+                            let is_made = *class.body.name != *"Server";
+                            let shown = all.filter(is_own);
+                            let shown =
+                                shown.filter(|(name, _)| is_made || **name != Symbol::CONSTRUCTOR);
                             let mut shown: Vec<_> = shown.map(|it| entry(text, it)).collect();
                             // Those that a class which extends it has to write.
                             let promises = class.promises.iter().filter(|it| it.by == class.body);
@@ -407,7 +437,8 @@ impl Checker {
             compare("Set", self.made(Own::Set, self.methods(&methods.set)));
             compare("Bytes", self.made(Own::Bytes, self.methods(&methods.bytes)));
             let written = vec![("toString".to_owned(), Some(Arity(0, 0)))];
-            compare("Pattern", self.made(Own::Pattern, written));
+            compare("Pattern", self.made(Own::Pattern, written.clone()));
+            compare("Html", self.made(Own::Html, written));
             for value in machine.builtins.values() {
                 if let Value::Class(class) = value {
                     let is_made = *class.body.name != *"Generator";

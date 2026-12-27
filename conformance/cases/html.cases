@@ -1,0 +1,389 @@
+=== an-element-is-html
+console.log(<p>Hi</p>);
+console.log(type(<p />), <p />, <br />, <br></br>, <input disabled name="a" />);
+console.log(<p>a</p> == <p>{"a"}</p>, (<p>a</p>).toString() == "<p>a</p>");
+console.log([<b>x</b>], `${<b>x</b>}`, { a: <hr /> });
+console.log(<my-card data-id={1}><svg viewBox="0 0 1 1"><path d="M0 0" /></svg></my-card>);
+--- out
+<p>Hi</p>
+html <p></p> <br> <br> <input disabled name="a">
+true true
+[<b>x</b>] <b>x</b> {a: <hr>}
+<my-card data-id="1"><svg viewBox="0 0 1 1"><path d="M0 0"></path></svg></my-card>
+
+=== what-is-put-in-is-escaped
+const name = "<script>alert('x & \"y\"')</script>";
+console.log(<p title={name}>{name}</p>);
+console.log(<p title="a < b & c">1 < 2 & "3" {"<"}</p>);
+console.log(<p>{[name, [name]]}</p>, <p class={[name]} />);
+console.log(<p>{`${<b>x</b>}`}</p>, <p>{<b>x</b>}</p>);
+console.log(<p {...{ title: name, children: name }} />);
+class Tower { toString() { return "<Tower>"; } }
+console.log(<p id={new Tower()}>{new Tower()}</p>);
+--- out
+<p title="&lt;script&gt;alert('x &amp; &quot;y&quot;')&lt;/script&gt;">&lt;script&gt;alert('x &amp; "y"')&lt;/script&gt;</p>
+<p title="a &lt; b &amp; c">1 &lt; 2 &amp; "3" &lt;</p>
+<p>&lt;script&gt;alert('x &amp; "y"')&lt;/script&gt;
+&lt;script&gt;alert('x &amp; "y"')&lt;/script&gt;</p> <p class="&lt;script&gt;alert('x &amp; &quot;y&quot;')&lt;/script&gt;"></p>
+<p>&lt;b&gt;x&lt;/b&gt;</p> <p><b>x</b></p>
+<p title="&lt;script&gt;alert('x &amp; &quot;y&quot;')&lt;/script&gt;">&lt;script&gt;alert('x &amp; "y"')&lt;/script&gt;</p>
+<p id="&lt;Tower&gt;">&lt;Tower&gt;</p>
+
+=== new-html-is-not-escaped
+const line = new Html("<hr>");
+console.log(line, type(line), <p>{line}</p>, new Html(line) == line);
+console.log(new Html(1));
+--- out
+<hr> html <p><hr></p> true
+--- err
+argument error: `new Html()` expects argument 1 to be a string, got a number
+ --> main.gs:3:13
+  |
+3 | console.log(new Html(1));
+  |             ^^^
+
+=== what-an-element-shows
+enum Size { Small, Large }
+console.log(<p>{1}{2.5}{true}{null}{Size.Small}{["a", null, "b"]}</p>);
+console.log(<p>{if (false) { "never" }}{if (true) { <b>always</b> }}</p>);
+console.log(<ul>{[1, 2].map(n => <li>{n}</li>)}</ul>);
+console.log(<p>
+    {["a", ["b", "c"]]}
+    {[]}
+    d {["e", "f"]}
+</p>);
+console.log(<p><>a{1}</></p>);
+--- out
+<p>12.5trueSize.Smallab</p>
+<p><b>always</b></p>
+<ul><li>1</li>
+<li>2</li></ul>
+<p>a
+bc
+
+d ef</p>
+<p>a1</p>
+
+=== lines-in-an-element-are-blanks
+console.log(<p>
+    Hello
+    <b>Ada</b><i>L.</i>
+    <u>again</u>, and
+    good night
+</p>);
+console.log(<p>Hello <b>Ada</b> <i>L.</i></p>);
+--- out
+<p>Hello
+<b>Ada</b><i>L.</i>
+<u>again</u>, and good night</p>
+<p>Hello <b>Ada</b> <i>L.</i></p>
+
+=== functions-among-elements
+function Page({ title, children }) {
+    return (
+        <html lang="en">
+            <head><title>{title}</title></head>
+            <body>{children}</body>
+        </html>
+    );
+}
+function Item({ children, ...rest }) {
+    return (<li {...rest}>{children}</li>);
+}
+console.log(<Page title="A & B">
+    <ul><Item class="a">one</Item></ul>
+    <Item />
+</Page>);
+--- out
+<!DOCTYPE html>
+<html lang="en"><head><title>A &amp; B</title></head>
+<body><ul><li class="a">one</li></ul>
+<li></li></body></html>
+
+=== attributes-of-elements
+console.log(<p id={null} hidden={false} inert={true} tabindex={0} />);
+console.log(<p aria-hidden={false} aria-busy data-open={true} draggable={false} data-x={null} />);
+console.log(<p class={["a", null, false, "b", 1]} />, <p class={[]} />);
+console.log(<p style={{ color: "red", "font-size": "2em", margin: 0, border: null }} />);
+console.log(<p id="a" {...{ id: "b", hidden: true }} class="c" />, <p id="a" id="b" />);
+console.log(<p id="a" {...{ children: 1 }} />, <p {...{ children: 1 }}>2</p>);
+--- out
+<p inert tabindex="0"></p>
+<p aria-hidden="false" aria-busy="true" data-open="true" draggable="false"></p>
+<p class="a b 1"></p> <p class=""></p>
+<p style="color: red; font-size: 2em; margin: 0"></p>
+<p id="b" hidden class="c"></p> <p id="b"></p>
+<p id="a">1</p> <p>2</p>
+
+=== addresses-are-no-programs
+for (let to in ["javascript:a()", " JavaScript:a()", "java\nscript:a()", "/a?b=1&c=2", "https://a.b"]) {
+    console.log(<a href={to}>x</a>);
+}
+console.log(<form action={"vbscript:a"} />, <p title={"javascript:a()"} />);
+--- out
+<a href="unsafe:javascript:a()">x</a>
+<a href="unsafe: JavaScript:a()">x</a>
+<a href="unsafe:java
+script:a()">x</a>
+<a href="/a?b=1&amp;c=2">x</a>
+<a href="https://a.b">x</a>
+<form action="vbscript:a"></form> <p title="javascript:a()"></p>
+
+=== values-in-a-script
+const name = "</script><script>alert(1)//";
+console.log(<script>{`greet(${name}, ${[1, { a: null }]}, ${true});`}</script>);
+console.log(<script>const name = {name};</script>, <script>{new Html("a < b")}</script>);
+console.log(<script src="/app.js" />, <button onclick={`greet(${name})`} />);
+console.log(<style>{`p { color: ${"red</style>"}; }`}</style>);
+--- out
+<script>greet("\u003c/script\u003e\u003cscript\u003ealert(1)//", [1,{"a":null}], true);</script>
+<script>const name = "\u003c/script\u003e\u003cscript\u003ealert(1)//";</script> <script>a < b</script>
+<script src="/app.js"></script> <button onclick="greet(&quot;\u003c/script\u003e\u003cscript\u003ealert(1)//&quot;)"></button>
+<style>p { color: red\3c /style>; }</style>
+
+=== many-values-in-an-element
+const n = 1;
+console.log((
+    <p>
+        {n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}
+        {n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}
+        <b id={n}>{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}</b>
+        {n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}{n}
+        <i id={n + 1}>{n + 2}</i>
+    </p>
+));
+--- out
+<p>1111111111111111111111111111111111
+1111111111111111111111111111111111
+<b id="1">111111111111111111111111111111</b>
+1111111111111111111111111111111111
+<i id="2">3</i></p>
+
+=== a-value-in-an-element-that-waits
+async function name() { return "Ada"; }
+console.log(<p id={await name()}>{1}{await name()}{2}</p>);
+--- out
+<p id="Ada">1Ada2</p>
+
+=== an-element-can-not-show-a-promise
+async function name() { return "Ada"; }
+console.log(<p>{name()}</p>);
+--- err
+type error: `<p>` can't show a promise
+ --> main.gs:2:17
+  |
+2 | console.log(<p>{name()}</p>);
+  |                 ^^^^^^
+  |
+  = help: wait for it first, with `await`
+
+=== types-of-html
+function shout(page: Html): Html { return (<b>{page}</b>); }
+console.log(shout(<i>a</i>));
+console.log(shout("a"));
+--- out
+<b><i>a</i></b>
+--- err
+type error: `shout()` expects `page` to be `Html`, got a string
+ --> main.gs:3:13
+  |
+3 | console.log(shout("a"));
+  |             ^^^^^
+  |
+  = `page` is declared at main.gs:1:22
+
+=== an-element-that-there-is-not
+const card = 1;
+function Card() { return 1; }
+console.log(<card />);
+--- err
+name error: HTML has no element `<card>`
+ --> main.gs:3:14
+  |
+3 | console.log(<card />);
+  |              ^^^^
+  |
+  = help: a tag that calls a function begins with a capital: `<Card>`
+
+=== an-element-that-is-misspelled
+console.log(<diw />);
+--- err
+name error: HTML has no element `<diw>`
+ --> main.gs:1:14
+  |
+1 | console.log(<diw />);
+  |              ^^^
+  |
+  = help: did you mean `div`?
+
+=== an-element-that-nobody-knows
+console.log(<zzzzzzz />);
+--- err
+name error: HTML has no element `<zzzzzzz>`
+ --> main.gs:1:14
+  |
+1 | console.log(<zzzzzzz />);
+  |              ^^^^^^^
+  |
+  = help: an element of your own needs a `-` in its name, and a function a capital
+
+=== html-is-not-a-string
+console.log(<p /> == "<p></p>");
+--- err
+type error: can't compare HTML with a string
+ --> main.gs:1:19
+  |
+1 | console.log(<p /> == "<p></p>");
+  |                   ^^
+  |
+  = `<p />` is <p></p>
+
+=== an-attribute-with-another-name
+console.log(<p className="a"><label htmlFor="b" /></p>);
+--- err
+argument error: HTML has no attribute `className`
+ --> main.gs:1:16
+  |
+1 | console.log(<p className="a"><label htmlFor="b" /></p>);
+  |                ^^^^^^^^^
+  |
+  = help: write `class`
+
+=== an-attribute-with-another-name-in-a-map
+console.log(<p {...{ className: "a" }} />);
+--- err
+argument error: HTML has no attribute `className`
+ --> main.gs:1:14
+  |
+1 | console.log(<p {...{ className: "a" }} />);
+  |              ^
+  |
+  = help: write `class`
+
+=== a-name-that-no-attribute-has
+console.log(<p {...{ "a b": 1 }} />);
+--- err
+value error: "a b" can't be the name of an attribute
+ --> main.gs:1:14
+  |
+1 | console.log(<p {...{ "a b": 1 }} />);
+  |              ^
+
+=== something-in-an-element-without-an-end
+console.log(<br>a</br>, <img {...{ src: "a" }} />);
+--- err
+argument error: `<br>` takes nothing between its tags
+ --> main.gs:1:14
+  |
+1 | console.log(<br>a</br>, <img {...{ src: "a" }} />);
+  |              ^^
+  |
+  = help: write `<br />`
+
+=== an-element-can-not-show-a-map
+const tower = { name: "Arrow" };
+console.log(<li>A tower: {tower}</li>);
+--- err
+type error: `<li>` can't show a map
+ --> main.gs:2:27
+  |
+2 | console.log(<li>A tower: {tower}</li>);
+  |                           ^^^^^
+  |
+  = help: show what is in it: `{map.name}`
+
+=== an-element-can-not-show-an-instance
+class Tower { name = "Arrow"; }
+console.log(<li>{new Tower()}</li>);
+--- err
+type error: `<li>` can't show an instance of `Tower`
+ --> main.gs:2:18
+  |
+2 | console.log(<li>{new Tower()}</li>);
+  |                  ^^^^^^^^^^^
+  |
+  = help: give `Tower` a `toString()`, or show one of its fields
+
+=== an-element-can-not-show-a-function
+function name() { return "a"; }
+console.log(<li>{[name]}</li>);
+--- err
+type error: `<li>` can't show a function
+ --> main.gs:2:18
+  |
+2 | console.log(<li>{[name]}</li>);
+  |                  ^^^^^^
+  |
+  = help: did you mean to call it?
+
+=== a-list-in-itself-in-an-element
+const list = [1];
+list.push(list);
+console.log(<p>{list}</p>);
+--- err
+type error: `<p>` can't show a list that deep
+ --> main.gs:3:17
+  |
+3 | console.log(<p>{list}</p>);
+  |                 ^^^^
+
+=== an-attribute-can-not-be-a-function
+console.log(<button onclick={() => 1}>x</button>);
+--- err
+type error: the attribute `onclick` can't be a function
+ --> main.gs:1:30
+  |
+1 | console.log(<button onclick={() => 1}>x</button>);
+  |                              ^^^^^^^
+  |
+  = help: a page runs JavaScript, so write that: `onclick="…"`
+
+=== an-attribute-can-not-be-a-map
+console.log(<button data-tower={{ name: "Arrow" }}>x</button>);
+--- err
+type error: the attribute `data-tower` can't be a map
+ --> main.gs:1:33
+  |
+1 | console.log(<button data-tower={{ name: "Arrow" }}>x</button>);
+  |                                 ^^^^^^^^^^^^^^^^^
+  |
+  = help: write it as text: `data-tower={json.encode(…)}`
+
+=== a-rule-of-a-style-that-would-end
+console.log(<p style={{ color: "red; display: none" }}>x</p>);
+--- err
+value error: the rule `color` of a style can't be "red; display: none"
+ --> main.gs:1:23
+  |
+1 | console.log(<p style={{ color: "red; display: none" }}>x</p>);
+  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = help: a `;` or a brace would end the rule; write the whole style as text
+
+=== a-script-can-not-have-a-function
+console.log(<script>{`a(${() => 1})`}</script>);
+--- err
+type error: a script can't encode a function
+ --> main.gs:1:27
+  |
+1 | console.log(<script>{`a(${() => 1})`}</script>);
+  |                           ^^^^^^^
+  |
+  = help: JSON has lists, maps, strings, numbers, booleans and null
+
+=== json-of-html
+import "ghost:json";
+console.log(json.encode([<b>"x"</b>]));
+--- out
+["<b>\"x\"</b>"]
+
+=== a-method-that-html-does-not-have
+console.log((<p>a</p>).length());
+--- err
+property error: HTML has no method `length`
+ --> main.gs:1:24
+  |
+1 | console.log((<p>a</p>).length());
+  |                        ^^^^^^
+  |
+  = `(<p>a</p>)` is <p>a</p>
