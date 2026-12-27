@@ -1,5 +1,6 @@
 //! A body that comes in pieces, between whoever brings them and whoever reads them.
 
+use super::socket::Message;
 use crate::machine::wait::Ticket;
 use crate::ops::MAX_TEXT;
 use std::collections::VecDeque;
@@ -17,6 +18,8 @@ pub(super) enum Want {
     Bytes,
     Line,
     Event,
+    /// What a socket has got, whole.
+    Message,
     /// Everything there is to come.
     Rest,
 }
@@ -34,6 +37,7 @@ pub(super) enum Found {
     Bytes(Vec<u8>),
     Text(String),
     Event(Event),
+    Message(Message),
     /// There is nothing more to come.
     End,
     /// It has ended before its end, and why.
@@ -77,7 +81,7 @@ impl Flow {
             return false;
         }
         state.push(bytes);
-        while state.len() >= KEPT && state.waiting.is_empty() && !state.is_left {
+        while state.len() >= KEPT && state.waiting.is_empty() && !state.is_over {
             state = self.changed.wait(state).unwrap_or_else(PoisonError::into_inner);
         }
         !state.is_left
@@ -96,6 +100,8 @@ impl Flow {
             state.trouble = trouble;
             state.serve();
         }
+        drop(state);
+        self.changed.notify_all();
     }
 
     /// What is wanted, if it is there already.
@@ -187,6 +193,16 @@ impl State {
             }
             from = 0;
         }
+        if want == Want::Message {
+            let first = Message::first(&self.bytes[self.start..]);
+            return match first {
+                Some((message, next)) => {
+                    self.skip(next);
+                    Some(Found::Message(message))
+                }
+                None => self.is_over.then_some(Found::End),
+            };
+        }
         let all = &self.bytes[self.start..];
         // How much of it is what is wanted, and how much is taken for that.
         let found = match want {
@@ -199,7 +215,7 @@ impl State {
                 Some(end) => Some((from + end, from + end + 1)),
                 None => (self.is_over && !all.is_empty()).then_some((all.len(), all.len())),
             },
-            Want::Event => None,
+            Want::Event | Want::Message => None,
             Want::Rest => {
                 (self.is_over && self.trouble.is_none()).then_some((all.len(), all.len()))
             }

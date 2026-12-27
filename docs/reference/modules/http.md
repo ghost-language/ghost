@@ -18,8 +18,8 @@ listen(3000);
 Begins to answer requests, and goes on until the program is stopped. Port `0` is any that is free, and
 `server.port` says which.
 
-Options: `host`, which is `"localhost"`, `maxBody`, how many bytes a request may bring, and `compress: false` to
-send every answer as it is.
+Options: `host`, which is `"localhost"`, `maxBody`, how many bytes a request may bring, `compress: false` to
+send every answer as it is, and `certificate` with `key`, the paths of two files, to be asked for `https`.
 
 ### `stream(work: function, options?: map): Response`
 
@@ -41,6 +41,34 @@ console.log((await simulate("GET", "/count")).text().trim()); // 1 2 3
 An answer that stays open, so that a page hears of what happens. The function gets an `EventStream`. Options:
 `status` and `headers`.
 
+### `socket(work: function, options?: map): Response`
+
+Goes on with messages in both directions. The function gets a `Socket`, and the connection ends with it.
+
+Options: `protocols`, what can be talked, of which the first that the client offers counts, and `origins`, from where
+else pages may connect, such as `["https://example.com"]` or `["*"]` for everywhere. Without that only pages of
+this server itself can.
+
+```ghost
+import { Route, simulate, socket } from "ghost:http";
+
+Route.get("/count", () => socket(async (client) => {
+    for (let number in 1..3) { await client.send({ number }); }
+}));
+
+const server = await simulate("GET", "/count", { socket: true });
+await server.eachMessage((message) => console.log(message));
+// {"number":1}
+// {"number":2}
+// {"number":3}
+```
+
+### `connect(url: string, options?: map): Promise`
+
+Opens a `Socket` to another server. The address begins with `ws://` or `wss://`, or as one for `fetch()` does.
+Options: `headers`, `query`, `protocols`, a list of what you can talk, and `timeout`, how many milliseconds
+the server may take to answer.
+
 ### `redirect(url: string, options?: map): Response`
 
 An answer that sends the browser on to another address. `{ status: 301 }` says that it is so for good.
@@ -60,7 +88,8 @@ where a redirect leads on, and `stream: true` to get the answer before all of it
 ### `simulate(method: string, url: string, options?: map): Promise`
 
 Answers a request as the server would, without a network, for tests. The options are those of `new Request()`,
-and `stream: true` as in `fetch()`.
+and `stream: true` as in `fetch()`. With `socket: true` you get the other side of a `socket()`, or a `Response`
+if there is none.
 
 ```ghost
 import { Route, simulate } from "ghost:http";

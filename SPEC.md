@@ -1088,9 +1088,11 @@ classes have every member, and `conformance/cases/serving.cases` the cases.
 | Name | What it is |
 |---|---|
 | `Route` | `get`, `post`, `put`, `patch`, `delete`, `options` `(path, answer)`, `group(options, routes)`, `resource(path, controller)`, `files(path, folder)`, `middleware(...functions)`, `error(answer)`, all static |
-| `listen(port[, options])` | Opens a server and answers at once with a `Server`: `host`, `port`, `url`, `stop()`. Options: `host` (`"localhost"`), `maxBody` (16 MiB), `compress` (`true`) |
+| `listen(port[, options])` | Opens a server and answers at once with a `Server`: `host`, `port`, `url`, `stop()`. Options: `host` (`"localhost"`), `maxBody` (16 MiB), `compress` (`true`), `certificate`, `key` |
 | `stream(function[, options])`, `Stream` | A `Response` that a function writes while it is sent: `write()`, `isOpen`, `untilClosed()` |
 | `events(function[, options])`, `EventStream` | The same for events that a server sends: `send()`, `isOpen`, `untilClosed()` |
+| `socket(function[, options])`, `Socket` | A `Response` after which both sides send messages: `send()`, `read()`, `eachMessage()`, `stop()`, `untilClosed()`, `isOpen`, `status`, `reason`, `protocol`. Options: `protocols`, `origins` |
+| `connect(url[, options])` | A promise of a `Socket` to another server. Options: `headers`, `query`, `protocols`, `timeout` |
 | `fetch(url[, options])` | A promise of a `Response`. Options: `method`, `headers`, `query`, `body`, `form`, `timeout`, `follow`, `stream` |
 | `simulate(method, url[, options])` | A promise of what the routes answer, without a network |
 | `Request`, `Response`, `Upload` | What is asked, what is answered, and a file in a form |
@@ -1123,6 +1125,21 @@ classes have every member, and `conformance/cases/serving.cases` the cases.
   is `null` at the end, and a `System` error if the connection was cut. `finish()` waits for all that nobody has read. Before
   that `text()`, `json()` and `bytes()` are a `Type` error. No more than 1 MiB is kept that nobody has read: the other side
   waits then. A `Response` that is whole can be read in the same way. One that a route answers is passed on in pieces.
+- **A `Socket`** is a web socket (RFC 6455, version 13), as `socket()` gives it to its function and `connect()` opens
+  it. A message is a string or `Bytes`; `send()` makes JSON of all else but `null`, which is an error. `read()`
+  answers the next message, or `null` once the connection is over, however that came about. It never fails: `status`
+  and `reason` say how it ended, 1006 if it was lost. `send()` answers as that of `events()` does, and to have read
+  counts as having asked for `isOpen`.
+- **A socket ends** with its function, with status 1000, or 1011 and a report if that fails.
+  `stop([status[, reason]])` ends it from either side, with 1000 or a status from 3000 to 4999 and up to 123 bytes,
+  and what is still to come is not read. A server that stops ends its sockets with 1001. The other side is asked every
+  15 seconds whether it is there, and is lost after 40 without a word.
+- **Who may have a socket.** A request that asks for none is a 426. One with an `Origin` that is neither the host of
+  the request nor in `origins` is a 403, as browsers let every page connect to every server. A message has no more
+  bytes than `maxBody`, or the socket ends with 1009. No more than 1 MiB is kept that nobody has read: the other side
+  waits then. Messages are not packed.
+- **`simulate()` with `socket: true`** asks as a browser would and answers the other side of the socket, or the
+  `Response` if there is none.
 - **Middleware** gets the request and `next`, and answers itself or with a promise of `next()`. That of every request
   comes first, then that of the groups from the outside in. A fault is an answer to the middleware around it, so
   `next()` never fails.
@@ -1135,6 +1152,10 @@ classes have every member, and `conformance/cases/serving.cases` the cases.
   as SVG are too) and have 1 KiB or more, or come in pieces that are no events. A header `Content-Encoding`, or a
   `Cache-Control` with `no-transform`, says not to. A file of more than 8 MiB is sent as it is. `fetch()` asks for gzip and
   unpacks it, unless the program gives an `Accept-Encoding` of its own.
+- **`https`** is spoken by a server that has a `certificate` and its `key`, both the path of a file in PEM. A
+  certificate can be followed by those of whoever signed it. Files that can't be used are an error at once. Later they
+  are looked at once a minute, and new ones taken if they belong together. TLS 1.2 and 1.3 are known. Whoever asks
+  such a server for `http` gets a 400.
 - **`fetch()`** keeps connections for more than one question, goes through the proxies in `HTTP_PROXY`,
   `HTTPS_PROXY` and `NO_PROXY`, follows up to ten redirects, and takes `Authorization` and cookies of the program to
   no other host. It trusts the usual authorities, or those in the file `SSL_CERT_FILE`.

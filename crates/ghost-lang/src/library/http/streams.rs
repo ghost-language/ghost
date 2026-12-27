@@ -2,6 +2,7 @@
 
 use super::flow::{Flow, Found, Want};
 use super::server::{Answer, Body, Piece, Pieces};
+use super::socket::Message;
 use super::{Args, Outgoing, PAGE, content, header_value, headers_of, json, map_of, whole_status};
 use crate::fault::{Fault, Kind};
 use crate::host::{HostClass, HostObject};
@@ -21,7 +22,7 @@ const MUCH: usize = 1 << 14;
 pub(super) const FUNCTIONS: Functions = &[
     // Reading
     ("newFlow", "new Response()", Arity(0, 0), |machine, _| {
-        Ok(machine.reader(Reader(Arc::default())))
+        Ok(machine.kept(Reader(Arc::default())))
     }),
     ("pushFlow", "write()", Arity(2, 2), |machine, args| {
         let bytes = super::bytes_in(machine.argument(args, 1));
@@ -169,25 +170,27 @@ pub(super) const FUNCTIONS: Functions = &[
         Ok(machine.typed(kind, bytes, None))
     }),
     ("eventText", "out.send()", Arity(2, 2), event_text),
-    ("isStream", "simulate()", Arity(1, 1), |machine, args| {
-        let known = &["headers", "body", "form", "ip", "stream"];
+    ("isWanted", "simulate()", Arity(1, 1), |machine, args| {
+        let known = &["headers", "body", "form", "ip", "stream", "socket"];
         let options = Options::new(machine, args, 0, known)?;
-        Ok(Value::Bool(options.boolean(machine, "stream")?))
+        let (stream, socket) =
+            (options.boolean(machine, "stream")?, options.boolean(machine, "socket")?);
+        Ok(machine.heap.list(vec![Value::Bool(stream), Value::Bool(socket)]))
     }),
 ];
 
 impl Machine {
-    /// Something that reads from a flow, until nobody has it any more.
-    pub(super) fn reader(&mut self, reader: Reader) -> Value {
+    /// Something of Rust's that `http.gs` keeps for a program, until nobody has it any more.
+    pub(super) fn kept(&mut self, thing: impl std::any::Any) -> Value {
         let class = match self.serving.reader {
             Some(class) => class,
-            None => *self.serving.reader.insert(self.heap.add_permanent(HostClass::hidden("Flow"))),
+            None => *self.serving.reader.insert(self.heap.add_permanent(HostClass::hidden("Kept"))),
         };
-        Value::Object(self.heap.add(HostObject::new(class, Rc::new(reader))))
+        Value::Object(self.heap.add(HostObject::new(class, Rc::new(thing))))
     }
 
     /// A promise of `false` that takes a turn, so that a loop which waits for it lets others go on.
-    fn nobody(&mut self) -> Value {
+    pub(super) fn nobody(&mut self) -> Value {
         self.ticket(|_, _| Ok(Value::Bool(false))).0
     }
 
@@ -238,12 +241,13 @@ fn wanted(machine: &mut Machine, args: Args) -> Outcome<(Want, &'static str)> {
         "read" => (Want::Text, "response.read()"),
         "readBytes" => (Want::Bytes, "response.readBytes()"),
         "readLine" => (Want::Line, "response.readLine()"),
+        "message" => (Want::Message, "socket.read()"),
         "readEvent" => (Want::Event, "response.readEvent()"),
         _ => (Want::Rest, "response.finish()"),
     })
 }
 
-fn value_of(machine: &mut Machine, name: &str, found: Found) -> Outcome {
+pub(super) fn value_of(machine: &mut Machine, name: &str, found: Found) -> Outcome {
     Ok(match found {
         Found::Bytes(bytes) => machine.heap.bytes(bytes),
         Found::Text(text) => return machine.text(text),
@@ -256,6 +260,10 @@ fn value_of(machine: &mut Machine, name: &str, found: Found) -> Outcome {
             ];
             map_of(machine, pairs)
         }
+        Found::Message(Message { is_text: true, bytes }) => {
+            return machine.text(String::from_utf8_lossy(&bytes).into_owned());
+        }
+        Found::Message(Message { bytes, .. }) => machine.heap.bytes(bytes),
         Found::End => Value::Null,
         Found::Trouble(why) => {
             return Err(fault(Kind::System, format!("`{name}` could not go on: {why}")));

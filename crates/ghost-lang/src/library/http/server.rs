@@ -4,20 +4,24 @@
 //! runs on the machine's own thread and on no other, one function after another. While one
 //! waits for a promise the others go on.
 
+use super::certificate::Certificate;
 use super::files::{self, Found};
 use super::gzip::Packer;
 use super::message::{
     self, BAD, Headers, MAX_HEAD, Trouble, has, is_token, read_headers, read_line, read_pieces,
     title, values,
 };
+use super::socket::{self, Side, Talk};
+use super::wire::Wire;
 use crate::date::{Civil, Date};
 use crate::machine::wait::{Arrival, Ticket};
+use std::fmt::Write as _;
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, sync_channel};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -44,6 +48,10 @@ const MOST_PACKED: u64 = 8 << 20;
 /// it is over.
 const QUIET: Duration = Duration::from_secs(15);
 
+/// What somebody gets who doesn't ask for `https` where that is spoken.
+const NOT_SECRET: &[u8] = b"HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\n\
+    Content-Length: 43\r\nConnection: close\r\n\r\nThis server wants to be asked for https://\n";
+
 /// A request, and where its answer goes.
 pub(crate) struct Job {
     pub(super) request: Request,
@@ -52,7 +60,7 @@ pub(crate) struct Job {
 
 /// Where the answer to a request goes.
 pub(super) struct Reply {
-    pub to: Sender<Answer>,
+    pub to: SyncSender<Answer>,
     /// Whether the server takes no more requests.
     pub closing: Arc<AtomicBool>,
 }
@@ -63,6 +71,7 @@ pub(super) struct Request {
     /// The path and the query, as they were sent.
     pub target: String,
     pub host: String,
+    pub is_secure: bool,
     pub headers: Headers,
     pub body: Vec<u8>,
     /// Who asks.
@@ -82,6 +91,8 @@ pub(super) struct Answer {
 pub(super) enum Body {
     Bytes(Vec<u8>),
     File(PathBuf),
+    /// Nothing, as both sides go on with messages after it.
+    Talk(Talk),
     /// One that is made while it is sent.
     Pieces(Pieces),
     /// One that is not sent, as only its headers were asked for.
@@ -131,7 +142,7 @@ impl Answer {
         mut self,
         asked: &Asked,
         stays: bool,
-        out: &mut TcpStream,
+        out: &mut Wire,
         seat: &Seat,
     ) -> io::Result<bool> {
         let mut found = None;
@@ -144,6 +155,8 @@ impl Answer {
             Body::Bytes(body) => bytes = body,
             Body::Pieces(body) => pieces = Some(body),
             Body::Unsaid => is_unsaid = true,
+            // Whoever writes this has it already.
+            Body::Talk(_) => {}
             // It may have gone since the program looked.
             Body::File(path) => match files::open(&path, &asked.headers, &mut self.headers) {
                 Some(Found::Same) => self.status = 304,
@@ -174,24 +187,28 @@ impl Answer {
             Some(pieces) => packs &= !pieces.are_events,
             None => packs &= bytes.len() as u64 >= WORTH,
         }
+        // What is too short for everybody needs no word about it.
+        let is_short = has_body && pieces.is_none() && found.is_none() && !is_unsaid;
+        let varies = can_pack && !(is_short && (bytes.len() as u64) < WORTH);
         if packs {
             if pieces.is_none() {
                 bytes = Packer::default().pack(&bytes, true);
             }
             self.is_packed();
         }
-        if can_pack {
+        if varies {
             // Whatever keeps it in between has to keep both.
             self.headers.push(("vary".into(), "Accept-Encoding".into()));
         }
         let length = found.as_ref().map_or(bytes.len() as u64, |found| found.1);
-        let mut head = format!("HTTP/1.{} {} {}\r\n", asked.minor, self.status, title(self.status));
-        head += &format!("Date: {}\r\n", now());
+        let mut head = String::with_capacity(512);
+        let (minor, status, date) = (asked.minor, self.status, now());
+        let _ = write!(head, "HTTP/1.{minor} {status} {}\r\nDate: {date}\r\n", title(status));
         // Whoever is of the first version only knows that it is over when nothing is left.
         let stays = stays && (pieces.is_none() || asked.minor > 0);
         if !has_body || is_unsaid {
         } else if pieces.is_none() {
-            head += &format!("Content-Length: {length}\r\n");
+            let _ = write!(head, "Content-Length: {length}\r\n");
         } else if asked.minor > 0 {
             head += "Transfer-Encoding: chunked\r\n";
         }
@@ -207,6 +224,9 @@ impl Answer {
         }
         // Each version has the other for its custom.
         match (asked.minor, stays) {
+            _ if values(&self.headers, "upgrade").next().is_some() => {
+                head += "Connection: Upgrade\r\n";
+            }
             (0, true) => head += "Connection: keep-alive\r\n",
             (1.., false) => head += "Connection: close\r\n",
             _ => {}
@@ -227,7 +247,7 @@ impl Answer {
         out.write_all(&whole)?;
         if let Some((mut file, length)) = found {
             // One that has become shorter would leave the client waiting for the rest.
-            let sent = io::copy(&mut Read::by_ref(&mut file).take(length), out)?;
+            let sent = out.send_file(&mut file, length)?;
             return Ok(stays && sent == length);
         }
         Ok(stays)
@@ -283,7 +303,7 @@ impl Pieces {
         self,
         are_marked: bool,
         are_packed: bool,
-        out: &mut TcpStream,
+        out: &mut Wire,
         seat: &Seat,
     ) -> io::Result<bool> {
         let mut packer = are_packed.then(Packer::default);
@@ -308,7 +328,7 @@ impl Pieces {
                 // The function that makes them has failed, or the server closes. The client sees
                 // that it is not whole.
                 Err(RecvTimeoutError::Disconnected) => break Ok(false),
-                Err(RecvTimeoutError::Timeout) if has_left(out) => break Ok(false),
+                Err(RecvTimeoutError::Timeout) if out.has_left() => break Ok(false),
                 Err(RecvTimeoutError::Timeout) if !self.are_events => continue,
                 Err(RecvTimeoutError::Timeout) => {
                     if seat.server.closing.load(Ordering::Relaxed) {
@@ -352,19 +372,6 @@ fn put_piece(whole: &mut Vec<u8>, bytes: &[u8], is_marked: bool) {
     }
 }
 
-/// Whether the other side has hung up. It may have asked for more, which is still to be read.
-fn has_left(stream: &TcpStream) -> bool {
-    if stream.set_nonblocking(true).is_err() {
-        return true;
-    }
-    let found = stream.peek(&mut [0]);
-    let is_open = match found {
-        Ok(count) => count > 0,
-        Err(why) => matches!(why.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted),
-    };
-    stream.set_nonblocking(false).is_err() || !is_open
-}
-
 /// A name as people write it, such as `Content-Type`.
 fn capital(name: &str) -> String {
     let mut starts = true;
@@ -396,6 +403,8 @@ struct Shared {
     most: usize,
     /// Whether answers are packed for those who can unpack them.
     packs: bool,
+    /// What it needs to be asked for `https`.
+    certificate: Option<Arc<Certificate>>,
     closing: Arc<AtomicBool>,
     /// How many requests have been begun and not yet answered.
     busy: Arc<AtomicUsize>,
@@ -455,19 +464,29 @@ pub(super) struct Server {
     threads: Vec<JoinHandle<()>>,
 }
 
+/// What `listen()` was told besides.
+pub(super) struct Rules {
+    /// The most bytes a body may have.
+    pub most: usize,
+    /// Whether answers are packed.
+    pub packs: bool,
+    pub certificate: Option<Arc<Certificate>>,
+}
+
 impl Server {
     /// Begins to listen. Port 0 stands for any that is free.
     pub fn open(
         host: &str,
         port: u16,
-        (most, packs): (usize, bool),
+        Rules { most, packs, certificate }: Rules,
         number: u64,
         jobs: Sender<Arrival>,
     ) -> io::Result<(Server, u16)> {
         let listeners = bind(host, port)?;
         let port = listeners[0].local_addr()?.port();
         let (closing, busy) = (Arc::default(), Arc::default());
-        let shared = Shared { most, packs, closing, busy, streams: Arc::default(), jobs };
+        let shared =
+            Shared { most, packs, certificate, closing, busy, streams: Arc::default(), jobs };
         let (closing, busy) = (shared.closing.clone(), shared.busy.clone());
         let mut doors = Vec::new();
         let mut threads = Vec::new();
@@ -590,21 +609,43 @@ fn accept(listener: &TcpListener, server: &Shared) {
         // If there can be no more threads, the client is told by the connection that ends.
         let _ = thread::Builder::new().spawn(move || {
             // An error means the client has left.
-            let _ = converse(stream, from.ip(), &seat);
+            let _ = serve(stream, from.ip(), &seat);
         });
     }
 }
 
-/// Answers the requests of one connection, one after another.
-fn converse(mut stream: TcpStream, from: IpAddr, seat: &Seat) -> io::Result<()> {
-    let server = &seat.server;
+/// Answers a client for as long as it asks.
+fn serve(mut stream: TcpStream, from: IpAddr, seat: &Seat) -> io::Result<()> {
     stream.set_nodelay(true)?;
     stream.set_write_timeout(Some(PATIENCE))?;
+    let mut wire = match &seat.server.certificate {
+        None => Wire::plain(stream),
+        Some(certificate) => {
+            stream.set_read_timeout(Some(PATIENCE))?;
+            let mut first = [0];
+            if stream.peek(&mut first)? == 0 {
+                return Ok(());
+            }
+            // Nothing that begins in secret has a letter there.
+            if first[0].is_ascii_alphabetic() {
+                return stream.write_all(NOT_SECRET);
+            }
+            certificate.secure(stream)?
+        }
+    };
+    let outcome = converse(&mut wire, from, seat);
+    let _ = wire.finish();
+    outcome
+}
+
+/// Answers the requests of one connection, one after another.
+fn converse(stream: &mut Wire, from: IpAddr, seat: &Seat) -> io::Result<()> {
+    let server = &seat.server;
     let from = from.to_canonical().to_string();
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut is_first = true;
     loop {
-        stream.set_read_timeout(Some(IDLE))?;
+        stream.socket().set_read_timeout(Some(IDLE))?;
         let start = Instant::now();
         let is_over = loop {
             match reader.fill_buf() {
@@ -627,9 +668,9 @@ fn converse(mut stream: TcpStream, from: IpAddr, seat: &Seat) -> io::Result<()> 
             return Ok(());
         }
         is_first = false;
-        stream.set_read_timeout(Some(PATIENCE))?;
+        stream.socket().set_read_timeout(Some(PATIENCE))?;
         server.busy.fetch_add(1, Ordering::Relaxed);
-        let stays = exchange(&mut stream, &mut reader, &from, seat);
+        let stays = exchange(stream, &mut reader, &from, seat);
         server.busy.fetch_sub(1, Ordering::Relaxed);
         if !stays? {
             return Ok(());
@@ -639,7 +680,7 @@ fn converse(mut stream: TcpStream, from: IpAddr, seat: &Seat) -> io::Result<()> 
 
 /// Reads one request and answers it. Answers whether there may be another.
 fn exchange(
-    stream: &mut TcpStream,
+    stream: &mut Wire,
     reader: &mut impl BufRead,
     from: &str,
     seat: &Seat,
@@ -653,23 +694,25 @@ fn exchange(
             let asked = Asked { minor: 1, ..Asked::default() };
             Answer::refusal(status).write(&asked, false, stream, seat)?;
             // Hanging up on what it still sends would lose it the answer.
-            let _ = stream.shutdown(std::net::Shutdown::Write);
+            let _ = stream.finish();
             let _ = io::copy(&mut reader.take(server.most as u64), &mut io::sink());
             return Ok(false);
         }
     };
     request.ip = from.into();
+    request.is_secure = server.certificate.is_some();
     let headers = request.headers.iter();
     let headers = headers.filter(|header| files::looks_at(&header.0)).cloned().collect();
     let (method, minor, stays) = (request.method.clone(), request.minor, request.stays);
     let unpacks = unpacks(&request.headers);
     let asked = Asked { method, minor, stays, headers, unpacks };
-    let answer = if request.target == "*" {
+    let mut answer = if request.target == "*" {
         // Asks about the server and not about a page.
         let status = if request.method == "OPTIONS" { 204 } else { 400 };
         Answer::refusal(status)
     } else {
-        let (reply, answer) = channel();
+        // There is only ever one, and the usual channel makes room for thirty.
+        let (reply, answer) = sync_channel(1);
         let closing = server.closing.clone();
         let job = Job { request, reply: Reply { to: reply, closing } };
         let _ = server.jobs.send(Arrival::Request(job));
@@ -677,6 +720,15 @@ fn exchange(
         let Ok(answer) = answer.recv() else { return Ok(false) };
         answer
     };
+    if let Body::Talk(talk) = answer.body {
+        answer.body = Body::Bytes(Vec::new());
+        answer.write(&asked, true, stream, seat)?;
+        let _outside = seat.leave();
+        let (most, closing) = (server.most, Some(server.closing.clone()));
+        let side = Side { is_server: true, most, closing };
+        socket::run(reader, stream.try_clone()?, talk, side);
+        return Ok(false);
+    }
     let stays = asked.stays && !server.closing.load(Ordering::Relaxed);
     answer.write(&asked, stays, stream, seat)
 }

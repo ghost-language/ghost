@@ -246,6 +246,49 @@ Route.post("/news", (request) => {
 An error before the first piece is answered as always. After that the status is sent, so all that is left is to hang
 up in the middle, which the other side notices.
 
+## Sockets
+
+Where both sides have something to say, `socket()` keeps a connection open for messages in both directions. This is a
+room in which everybody hears everybody:
+
+```ghost
+import { Route, socket } from "ghost:http";
+
+const people = new Set();
+
+Route.get("/room", () => socket(async (person) => {
+    people.add(person);
+    await person.eachMessage((message) => {
+        for (let other in people) { other.send(message); }
+    });
+    people.remove(person);
+}));
+```
+
+`eachMessage()` goes on until the person has left, so what comes after it cleans up. `read()` waits for a single message
+and is `null` at the end. A message is a string or `Bytes`, and `send()` makes JSON of everything else. In the browser the
+other side is `new WebSocket("/room")`, and in Ghost it is `connect()`:
+
+```ghost
+import { Route, connect, listen, socket } from "ghost:http";
+
+Route.get("/greet", () => socket(async (client) => {
+    await client.send(`Hello, ${await client.read()}!`);
+}));
+
+const server = listen(0);
+const greeter = await connect(server.url + "/greet");
+await greeter.send("Ada");
+console.log(await greeter.read()); // Hello, Ada!
+await server.stop();
+```
+
+A route for a socket is one like others: middleware goes around it, and `abort(401)` before `socket()` refuses it.
+Browsers let any page connect to any server, with the cookies of whoever looks at it. So a page from somewhere else
+gets a 403, unless `socket(work, { origins: ["https://example.com"] })` lets it in.
+
+`examples/board` is a board on which everybody draws together.
+
 ## Asking other servers
 
 `fetch()` gets something from another server, and is a promise of a `Response`:
@@ -290,7 +333,19 @@ route answers: `Route.get("/news", () => fetch(url, { stream: true }))` passes i
 ## Who can reach it
 
 `listen(3000)` listens at `localhost`, which nobody else can reach. `listen(3000, { host: "0.0.0.0" })` is for
-everybody. Put a program such as Caddy or nginx before it there, which speaks `https` and passes requests on.
+everybody.
+
+There it should be asked for `https`, and for `wss` where it has sockets. All that takes is a certificate:
+
+```ghost
+import { listen } from "ghost:http";
+
+listen(443, { host: "0.0.0.0", certificate: "fullchain.pem", key: "privkey.pem" });
+```
+
+These are the files that Let's Encrypt gives out. Once they are renewed the server takes the new ones within a minute,
+and nothing has to be started again. A program such as Caddy or nginx before it can do this as well. It speaks HTTP/2
+with the browser besides, and passes requests on to a `listen(3000)` that nobody else can reach.
 
 Text is sent packed, with gzip, to every browser that can unpack it, so a page is a third or a quarter as long on its
 way. `listen(3000, { compress: false })` leaves that to a program in front.

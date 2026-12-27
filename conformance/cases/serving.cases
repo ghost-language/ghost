@@ -793,7 +793,7 @@ await other.stop();
 3004 null
 /pieces true gzip Accept-Encoding
 6000 null
-/short true null Accept-Encoding
+/short true null null
 5 null
 /bytes false null null
 3000 null

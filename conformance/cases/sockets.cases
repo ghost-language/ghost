@@ -1,0 +1,333 @@
+# Web sockets, on both sides. `docs/reference/modules/socket.md` is the page.
+
+=== messages-go-both-ways
+import { Route, simulate, socket } from "ghost:http";
+Route.get("/echo", () => socket(async (client) => {
+	await client.eachMessage(async (message) => { await client.send(message); });
+	console.log("over", client.status, client.isOpen);
+}));
+const server = await simulate("GET", "/echo", { socket: true });
+console.log(server, server.isOpen, server.status, server.reason, server.protocol);
+for (let message in ["世界", "", new Bytes([1, 2]), { level: 1 }, [1, 2], 5, true, <b>hi</b>]) {
+	console.log(await server.send(message), [await server.read()]);
+}
+await server.stop();
+console.log(server.isOpen, server.status, [server.reason], await server.read(), await server.send("?"));
+--- out
+class instance Socket true null null null
+true ["世界"]
+true [""]
+true [Bytes [01 02]]
+true ["{\"level\":1}"]
+true ["[1,2]"]
+true ["5"]
+true ["true"]
+true ["<b>hi</b>"]
+over 1000 false
+false 1000 [""] null false
+
+=== over-the-network
+import { Route, connect, listen, socket } from "ghost:http";
+const over = new Promise();
+Route.get("/echo/{name}", (request, name) => socket(async (client) => {
+	await client.send(`${name} ${request.query["a"]} ${request.header("x-own")}`);
+	await client.eachMessage(async (message) => { await client.send(message); });
+	over.resolve([client.status, client.reason]);
+}, { protocols: ["chat", "game"] }));
+const server = listen(0);
+const options = { query: { a: 1 }, headers: { "X-Own": "own" }, protocols: ["other", "game", "chat"] };
+const line = await connect(server.url.replace("http", "ws") + "/echo/ada", options);
+console.log(line.protocol, await line.read());
+const long = "Ghost ".repeat(20000);
+for (let message in ["世界", "", new Bytes([1, 2]), long]) {
+	line.send(message);
+	console.log((await line.read()) == message);
+}
+await line.stop(4001, "enough");
+console.log(line.status, line.reason, line.isOpen, await over);
+await server.stop();
+--- out
+game ada 1 own
+true
+true
+true
+true
+4001 enough false [4001, "enough"]
+
+=== a-socket-ends-with-its-function
+import { Route, connect, listen, socket } from "ghost:http";
+Route.get("/", () => socket(async (client) => {
+	for (let number in 1..3) { await client.send(number); }
+}));
+const server = listen(0);
+const line = await connect(server.url);
+await line.eachMessage((message) => console.log(message));
+console.log(line.status, [line.reason]);
+await server.stop();
+--- out
+1
+2
+3
+1000 [""]
+
+=== a-function-that-fails
+import { Route, connect, listen, socket } from "ghost:http";
+Route.get("/", () => socket(async (client) => {
+	await client.read();
+	throw new Error("the tower fell");
+}));
+const server = listen(0);
+const line = await connect(server.url);
+await line.send("go");
+console.log(await line.read(), line.status);
+await server.stop();
+--- out
+null 1011
+--- err
+error: the tower fell
+ --> main.gs:4:2
+  |
+4 |     throw new Error("the tower fell");
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = in an anonymous function
+--- exit 0
+
+=== a-server-that-stops-ends-its-sockets
+import { Route, connect, listen, socket } from "ghost:http";
+const over = new Promise();
+Route.get("/", () => socket(async (client) => {
+	await client.send("hello");
+	await client.untilClosed();
+	over.resolve(client.status);
+}));
+const server = listen(0);
+const line = await connect(server.url);
+console.log(await line.read());
+await server.stop();
+console.log(await line.read(), line.status, await over);
+--- out
+hello
+null 1001 1001
+
+=== nobody-is-told-for-ever
+import { Route, simulate, socket } from "ghost:http";
+Route.get("/", () => socket(async (client) => {
+	while (true) { await client.send("again"); }
+	console.log("never");
+}));
+const server = await simulate("GET", "/", { socket: true });
+console.log(await server.read(), await server.read());
+await server.stop();
+--- out
+again again
+
+=== whoever-looks-is-not-stopped
+import { Route, simulate, socket } from "ghost:http";
+Route.get("/", () => socket(async (client) => {
+	while (await client.read() != null) {}
+	console.log(await client.send(1), await client.send(2), await client.send(3));
+}));
+const server = await simulate("GET", "/", { socket: true });
+await server.stop();
+--- out
+false false false
+
+=== who-may-have-one
+import { Route, abort, connect, listen, simulate, socket } from "ghost:http";
+const work = (client) => client.send("hello");
+Route.get("/", () => socket(work));
+Route.get("/open", () => socket(work, { origins: ["https://friend.example"] }));
+Route.get("/all", () => socket(work, { origins: ["*"] }));
+Route.get("/closed", () => { abort(401); });
+Route.get("/page", () => "a page");
+const plain = await simulate("GET", "/");
+console.log(plain.status, plain.text().trim(), plain.header("upgrade"));
+for (let origin in ["https://ghost.example", "https://other.example", "https://friend.example", "null"]) {
+	for (let path in ["/", "/open", "/all"]) {
+		const headers = { Host: "ghost.example", Origin: origin };
+		const answer = await simulate("GET", path, { socket: true, headers });
+		console.log(path, origin, answer.status ?? await answer.read());
+	}
+}
+for (let path in ["/closed", "/page", "/none"]) {
+	console.log((await simulate("GET", path, { socket: true })).status);
+}
+const server = listen(0);
+for (let path in ["/closed", "/page", "/none"]) {
+	try { await connect(server.url + path); } catch (error) { console.log(error.kind, error.message.split(": ").last()); }
+}
+await server.stop();
+--- out
+426 426 This address is for web sockets websocket
+/ https://ghost.example hello
+/open https://ghost.example hello
+/all https://ghost.example hello
+/ https://other.example 403
+/open https://other.example 403
+/all https://other.example hello
+/ https://friend.example 403
+/open https://friend.example hello
+/all https://friend.example hello
+/ null 403
+/open null 403
+/all null hello
+401
+200
+404
+system error it answered `401 Unauthorized`
+system error it answered `200 OK`
+system error it answered `404 Not Found`
+
+=== middleware-goes-around-a-socket
+import { Route, simulate, socket } from "ghost:http";
+Route.middleware(async (request, next) => {
+	console.log("before", request.path);
+	const response = await next();
+	console.log("after", response.status);
+
+	return response;
+});
+Route.get("/", () => socket((client) => client.send("hello")));
+const server = await simulate("GET", "/", { socket: true });
+console.log(await server.read(), await server.read());
+--- out
+before /
+after 101
+hello null
+
+=== a-message-that-is-too-long
+import { Route, connect, listen, socket } from "ghost:http";
+const got = [];
+const over = new Promise();
+Route.get("/", () => socket(async (client) => {
+	await client.eachMessage((message) => got.push(message.length()));
+	over.resolve(client.status);
+}));
+const server = listen(0, { maxBody: 100 });
+const line = await connect(server.url);
+await line.send("x".repeat(100));
+await line.send("x".repeat(101));
+console.log(await line.read(), line.status, line.reason, got, await over);
+await server.stop();
+--- out
+null 1009 the message is too long [100] 1009
+
+=== an-open-socket-keeps-nobody-waiting
+import { Route, simulate, socket } from "ghost:http";
+Route.get("/", () => socket(async (client) => { await client.untilClosed(); }));
+const server = await simulate("GET", "/", { socket: true });
+console.log(server.isOpen);
+--- out
+true
+
+=== two-that-only-listen
+import { Route, simulate, socket } from "ghost:http";
+Route.get("/", () => socket(async (client) => { await client.read(); }));
+const server = await simulate("GET", "/", { socket: true });
+await server.read();
+--- err
+value error: this promise is never going to be settled
+ --> main.gs:4:1
+  |
+4 | await server.read();
+  | ^^^^^
+  |
+  = help: nothing is left in the program that could settle it
+
+=== two-that-speak-first
+import { Route, simulate, socket } from "ghost:http";
+Route.get("/", () => socket(async (client) => { await client.send("I"); console.log(await client.read()); }));
+const server = await simulate("GET", "/", { socket: true });
+await server.send("no, I");
+console.log(await server.read(), await server.read());
+--- out
+no, I
+I null
+
+=== nothing-is-no-message
+import { Route, simulate, socket } from "ghost:http";
+Route.get("/", () => socket((client) => client.read()));
+const server = await simulate("GET", "/", { socket: true });
+await server.send(null);
+--- err
+argument error: `socket.send()` expects argument 1 to be a message, got null
+ --> main.gs:4:1
+  |
+4 | await server.send(null);
+  | ^^^^^
+  |
+  = in Socket.send(), awaited at main.gs:4:1
+
+=== a-status-of-somebody-else
+import { Route, simulate, socket } from "ghost:http";
+Route.get("/", () => socket((client) => client.read()));
+const server = await simulate("GET", "/", { socket: true });
+await server.stop(1006);
+--- err
+value error: `socket.stop()` expects 1000 or a status from 3000 to 4999, got 1006
+ --> main.gs:4:1
+  |
+4 | await server.stop(1006);
+  | ^^^^^
+  |
+  = in Socket.stop(), awaited at main.gs:4:1
+
+=== a-reason-that-is-too-long
+import { Route, simulate, socket } from "ghost:http";
+Route.get("/", () => socket((client) => client.read()));
+const server = await simulate("GET", "/", { socket: true });
+await server.stop(3000, "x".repeat(124));
+--- err
+value error: `socket.stop()` can't give a reason of more than 123 bytes
+ --> main.gs:4:1
+  |
+4 | await server.stop(3000, "x".repeat(124));
+  | ^^^^^
+  |
+  = in Socket.stop(), awaited at main.gs:4:1
+
+=== origins-are-a-list
+import { socket } from "ghost:http";
+socket(() => null, { origins: "https://ghost.example" });
+--- err
+argument error: `socket()` expects `origins` to be a list of strings, such as ["https://example.com"], got "https://ghost.example"
+ --> main.gs:2:1
+  |
+2 | socket(() => null, { origins: "https://ghost.example" });
+  | ^^^^^^
+
+=== protocols-are-words
+import { socket } from "ghost:http";
+socket(() => null, { protocols: ["one, two"] });
+--- err
+argument error: `socket()` expects `protocols` to be a list of strings, such as ["chat"], got "one, two"
+ --> main.gs:2:1
+  |
+2 | socket(() => null, { protocols: ["one, two"] });
+  | ^^^^^^
+
+=== connect-says-what-is-wrong
+import { connect } from "ghost:http";
+await connect("ftp://ghost.example");
+--- err
+value error: `connect()` can't use the address `ftp://ghost.example`
+ --> main.gs:2:1
+  |
+2 | await connect("ftp://ghost.example");
+  | ^^^^^
+  |
+  = in connect(), awaited at main.gs:2:1
+  = help: it has to begin with `ws://` or `wss://`
+
+=== connect-to-nobody
+import { connect } from "ghost:http";
+await connect("ws://localhost:9");
+--- err
+system error: `connect()` could not reach `ws://localhost:9`: nothing is listening there
+ --> main.gs:2:1
+  |
+2 | await connect("ws://localhost:9");
+  | ^^^^^
+  |
+  = in connect(), awaited at main.gs:2:1

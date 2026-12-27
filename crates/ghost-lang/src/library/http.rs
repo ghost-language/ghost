@@ -5,6 +5,7 @@
 //! files beside it.
 
 mod body;
+mod certificate;
 mod client;
 mod files;
 mod flow;
@@ -12,7 +13,10 @@ mod gzip;
 mod message;
 mod routes;
 mod server;
+mod socket;
+mod sockets;
 mod streams;
+mod wire;
 
 use super::options::Options;
 use super::{Args, json};
@@ -44,7 +48,11 @@ use std::time::Duration;
 pub(crate) use server::Job;
 
 /// What is written in Ghost, as one file.
-const CODE: &str = concat!(include_str!("http/streams.gs"), include_str!("http/http.gs"));
+const CODE: &str = concat!(
+    include_str!("http/streams.gs"),
+    include_str!("http/sockets.gs"),
+    include_str!("http/http.gs"),
+);
 
 /// The type of a page.
 const PAGE: &str = "text/html; charset=utf-8";
@@ -58,6 +66,9 @@ pub(super) const PARTS: super::Properties = &[
     ("simulate", |machine| machine.http_part("simulate")),
     ("stream", |machine| machine.http_part("stream")),
     ("events", |machine| machine.http_part("events")),
+    ("socket", |machine| machine.http_part("socket")),
+    ("connect", |machine| machine.http_part("connect")),
+    ("Socket", |machine| machine.http_part("Socket")),
     ("Stream", |machine| machine.http_part("Stream")),
     ("EventStream", |machine| machine.http_part("EventStream")),
     ("Request", |machine| machine.http_part("Request")),
@@ -249,15 +260,16 @@ const FUNCTIONS: super::Functions = &[
     ("find", "Route.find()", Arity(2, 2), find),
     // Servers
     ("open", "listen()", Arity(2, 2), open),
-    ("urlOf", "server.url", Arity(2, 2), |machine, args| {
+    ("urlOf", "server.url", Arity(3, 3), |machine, args| {
         let (host, port) = (machine.string(args, 0)?, machine.integer(args, 1)?);
+        let (scheme, usual) = if machine.boolean(args, 2)? { ("https", 443) } else { ("http", 80) };
         let host = match &**host {
             "0.0.0.0" | "::" => "localhost".into(),
             host if host.contains(':') && !host.starts_with('[') => format!("[{host}]"),
             host => host.into(),
         };
-        let port = if port == 80 { String::new() } else { format!(":{port}") };
-        Ok(machine.heap.string(format!("http://{host}{port}")))
+        let port = if port == usual { String::new() } else { format!(":{port}") };
+        Ok(machine.heap.string(format!("{scheme}://{host}{port}")))
     }),
     ("stop", "server.stop()", Arity(1, 1), |machine, args| {
         let number = machine.integer(args, 0)? as u64;
@@ -350,7 +362,8 @@ impl Machine {
             Some(parts) => parts,
             None => {
                 let parts = {
-                    let functions = FUNCTIONS.iter().chain(streams::FUNCTIONS);
+                    let functions =
+                        FUNCTIONS.iter().chain(streams::FUNCTIONS).chain(sockets::FUNCTIONS);
                     super::written(self, CODE, functions, &[])?
                 };
                 self.serving.parts = Some(parts);
@@ -368,7 +381,8 @@ impl Machine {
             let number = self.waits.number();
             self.serving.open.insert(number, reply);
             let headers = headers_map(self, request.headers);
-            let url = format!("http://{}{}", request.host, request.target);
+            let scheme = if request.is_secure { "https" } else { "http" };
+            let url = format!("{scheme}://{}{}", request.host, request.target);
             let body = self.heap.bytes(request.body);
             let ip = self.heap.string(request.ip);
             let options =
@@ -1084,6 +1098,34 @@ fn find(machine: &mut Machine, args: Args) -> Outcome {
 
 // Servers
 
+/// The certificate in the options of `listen()`, which takes two files.
+fn certificate_in(
+    machine: &mut Machine,
+    options: &Options,
+) -> Outcome<Option<Arc<certificate::Certificate>>> {
+    let name = options.args().name;
+    let mut paths = Vec::new();
+    for option in ["certificate", "key"] {
+        match options.get(machine, option) {
+            None => {}
+            Some(Value::String(path)) => paths.push(machine.path_of(&path)),
+            Some(other) => {
+                return Err(options.refuse(option, "the path of a file", other, false));
+            }
+        }
+    }
+    let Ok([certificate, key]) = <[_; 2]>::try_from(paths) else {
+        if options.get(machine, "certificate").or(options.get(machine, "key")).is_none() {
+            return Ok(None);
+        }
+        let message = format!("`{name}` needs both `certificate` and `key`");
+        return Err(fault(Kind::Argument, message));
+    };
+    certificate::Certificate::read(certificate, key)
+        .map(|found| Some(Arc::new(found)))
+        .map_err(|why| fault(Kind::System, format!("`{name}` failed: {why}")))
+}
+
 /// `http.listen(port, options)`: opens a server, and answers its host, port and number.
 fn open(machine: &mut Machine, args: Args) -> Outcome {
     let name = args.name;
@@ -1092,7 +1134,8 @@ fn open(machine: &mut Machine, args: Args) -> Outcome {
         let message = format!("`{name}` expects a port from 0 to 65535, got {port}");
         return Err(fault(Kind::Value, message));
     };
-    let options = Options::new(machine, args, 1, &["host", "maxBody", "compress"])?;
+    let options =
+        Options::new(machine, args, 1, &["host", "maxBody", "compress", "certificate", "key"])?;
     let host = match options.get(machine, "host") {
         None => "localhost".to_owned(),
         Some(Value::String(host)) => host.to_string(),
@@ -1108,17 +1151,20 @@ fn open(machine: &mut Machine, args: Args) -> Outcome {
         }
     };
     let packs = options.boolean_or(machine, "compress", true)?;
+    let certificate = certificate_in(machine, &options)?;
     machine.serving.count += 1;
     let number = machine.serving.count;
     let jobs = machine.waits.sender();
-    let (server, port) = Server::open(&host, port, (most, packs), number, jobs).map_err(|why| {
+    let is_secure = certificate.is_some();
+    let rules = server::Rules { most, packs, certificate };
+    let (server, port) = Server::open(&host, port, rules, number, jobs).map_err(|why| {
         let why = reason(&why);
         fault(Kind::System, format!("`{name}` could not listen on port {port}: {why}"))
     })?;
     machine.serving.servers.push(server);
     let host = machine.heap.string(host);
     let number = Value::Integer(number as i64);
-    Ok(machine.heap.list(vec![host, Value::Integer(port.into()), number]))
+    Ok(machine.heap.list(vec![host, Value::Integer(port.into()), number, Value::Bool(is_secure)]))
 }
 
 /// The headers of an answer as they are sent.
@@ -1159,14 +1205,15 @@ fn send(machine: &mut Machine, args: Args) -> Outcome {
     Ok(Value::Null)
 }
 
-/// `fetch(url, options)`: a promise of the status, the headers and the body of an answer.
-fn ask(machine: &mut Machine, args: Args) -> Outcome {
-    const KNOWN: &[&str] =
-        &["method", "headers", "query", "body", "form", "timeout", "follow", "stream"];
-    let name = args.name;
-    let text = machine.string(args, 0)?;
-    let options = Options::new(machine, args, 1, KNOWN)?;
-    let mut address = text.to_string();
+/// The address that is asked, with the `query` of the options.
+fn url_in(
+    machine: &mut Machine,
+    args: Args,
+    options: &Options,
+    text: &str,
+    read: fn(&str) -> Result<Url, &'static str>,
+) -> Outcome<Url> {
+    let mut address = text.to_owned();
     if let Some(query) = options.get(machine, "query") {
         let Value::Map(query) = query else {
             return Err(options.refuse("query", "a map", query, false));
@@ -1174,13 +1221,33 @@ fn ask(machine: &mut Machine, args: Args) -> Outcome {
         let (start, end) = address.split_at(address.find('#').unwrap_or(address.len()));
         let mut whole = start.to_owned();
         let mark = if whole.contains('?') { '&' } else { '?' };
-        super::url::write_query(&mut whole, &options, query, mark)?;
+        super::url::write_query(&mut whole, options, query, mark)?;
         address = whole + end;
     }
-    let url = Url::read(&address).map_err(|why| {
-        let message = format!("`{name}` can't use the address `{address}`");
+    read(&address).map_err(|why| {
+        let message = format!("`{}` can't use the address `{address}`", args.name);
         Box::new(Fault::new(Kind::Value, message).with_help(why))
-    })?;
+    })
+}
+
+/// How long the other side may say nothing.
+fn patience_in(machine: &mut Machine, options: &Options) -> Outcome<Duration> {
+    let timeout = options.decimal(machine, "timeout")?.unwrap_or(PATIENCE);
+    let patience = Duration::try_from_secs_f64(timeout / 1000.0).ok();
+    patience.filter(|patience| !patience.is_zero()).ok_or_else(|| {
+        let value = options.get(machine, "timeout").unwrap_or(Value::Null);
+        options.refuse("timeout", "milliseconds, more than zero", value, true)
+    })
+}
+
+/// `fetch(url, options)`: a promise of the status, the headers and the body of an answer.
+fn ask(machine: &mut Machine, args: Args) -> Outcome {
+    const KNOWN: &[&str] =
+        &["method", "headers", "query", "body", "form", "timeout", "follow", "stream"];
+    let name = args.name;
+    let text = machine.string(args, 0)?;
+    let options = Options::new(machine, args, 1, KNOWN)?;
+    let url = url_in(machine, args, &options, &text, Url::read)?;
     let mut headers = headers_in(machine, &options)?;
     let body = body_in(machine, &options, &mut headers)?;
     let method = match options.get(machine, "method") {
@@ -1192,12 +1259,7 @@ fn ask(machine: &mut Machine, args: Args) -> Outcome {
             return Err(options.refuse("method", "one such as \"GET\"", other, is_text));
         }
     };
-    let timeout = options.decimal(machine, "timeout")?.unwrap_or(PATIENCE);
-    let patience = Duration::try_from_secs_f64(timeout / 1000.0).ok();
-    let Some(patience) = patience.filter(|patience| !patience.is_zero()) else {
-        let value = options.get(machine, "timeout").unwrap_or(Value::Null);
-        return Err(options.refuse("timeout", "milliseconds, more than zero", value, true));
-    };
+    let patience = patience_in(machine, &options)?;
     let follows = options.boolean_or(machine, "follow", true)?;
     let flow = options.boolean(machine, "stream")?.then(Arc::<flow::Flow>::default);
     let asker = Arc::new(());
@@ -1226,7 +1288,7 @@ fn ask(machine: &mut Machine, args: Args) -> Outcome {
             let headers = headers_map(machine, reply.headers);
             let body = machine.heap.bytes(reply.body);
             let status = Value::Integer(reply.status.into());
-            let reader = reader.map_or(Value::Null, |reader| machine.reader(reader));
+            let reader = reader.map_or(Value::Null, |reader| machine.kept(reader));
             Ok(machine.heap.list(vec![status, headers, body, reader]))
         },
     );

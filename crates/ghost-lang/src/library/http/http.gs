@@ -119,7 +119,13 @@ class Response extends Message {
         };
         if (type != null and !headers.has("content-type")) { headers["content-type"] = type; }
         super(content, headers, body is WholeFile);
-        this.status = status ?? if (body == null) { 204; } else { 200; };
+        this.status = status ?? if (body == null) {
+            204;
+        } else if (body is Talk) {
+            101;
+        } else {
+            200;
+        };
     }
 
     isOk(): boolean { return this.status >= 200 and this.status < 300; }
@@ -262,11 +268,10 @@ class Route {
 // Whatever goes wrong is an answer to those around it.
 async function through(layers, place, request, last) {
     try {
-        const next = (changed = request) => through(layers, place + 1, changed, last);
         const answer = await if (place == layers.length()) {
             last(request);
         } else {
-            layers[place](request, next);
+            layers[place](request, (changed = request) => through(layers, place + 1, changed, last));
         };
         const response = responseOf(answer);
         const source = sourceOf(response);
@@ -355,6 +360,14 @@ async function serve(number, method, url, options) {
     const source = sourceOf(response);
     const { status, headers } = response;
     if (source == null) { return send(number, response, status, headers); }
+    if (source is Talk) {
+        const { refused, protocol } = await greeted(request, source);
+        if (refused != null) { return send(number, refused, refused.status, refused.headers); }
+
+        const line = new FarLine(welcome(number, request.headers, headers, protocol));
+
+        return await source.begin(line, protocol);
+    }
 
     const made = if (source is Reader) { new Relay(source); } else { source; };
     if (request.method == "HEAD") {
@@ -373,14 +386,33 @@ async function serve(number, method, url, options) {
     });
 }
 
+// Whether a request can have a socket: why not, as an answer, or the protocol of it.
+async function greeted(request, source) {
+    const [status, text] = greet(request.headers, source.options);
+    if (status == null) { return { refused: null, protocol: text }; }
+    const refused = await failed(request, new HttpError(status, text));
+    if (status == 426) { refused.header("upgrade", "websocket"); }
+
+    return { refused, protocol: null };
+}
+
 async function simulate(method: string, url: string, options: map = {}) {
-    const isWanted = isStream(options);
-    const { stream: _, ...rest } = options;
+    const [isStream, isSocket] = isWanted(options);
+    const { stream: _, socket: __, ...rest } = options;
     const request = new Request(method, url, rest);
+    if (isSocket) { askForSocket(request.headers); }
     const response = await through(everywhere, 0, request, routed);
     const source = sourceOf(response);
+    if (source is Talk) {
+        const { refused, protocol } = await greeted(request, source);
+        if (refused != null) { return refused; }
+        const [here, there] = NearLine.both();
+        source.begin(there, protocol);
+
+        return new Socket(here, protocol);
+    }
     if (!(source is Source)) {
-        return if (isWanted) { response; } else { await response.finish(); };
+        return if (isStream) { response; } else { await response.finish(); };
     }
 
     const first = new Promise();
@@ -394,7 +426,7 @@ async function simulate(method: string, url: string, options: map = {}) {
     pour(source, begin, async (error) => first.resolve(await failed(request, error)));
     const answer = await first;
 
-    return if (isWanted) { answer; } else { await answer.finish(); };
+    return if (isStream) { answer; } else { await answer.finish(); };
 }
 
 // An answer whose headers say what it is, if anything does.
@@ -409,21 +441,23 @@ class Server {
     readonly host;
     readonly port;
     private number;
+    private isSecure;
 
-    constructor(host, port, number) {
+    constructor(host, port, number, isSecure) {
         this.host = host;
         this.port = port;
         this.number = number;
+        this.isSecure = isSecure;
     }
 
-    get url() { return urlOf(this.host, this.port); }
+    get url() { return urlOf(this.host, this.port, this.isSecure); }
     stop() { return stop(this.number); }
 }
 
 function listen(port: number, options: map = {}) {
-    const [host, given, number] = open(port, options);
+    const [host, given, number, isSecure] = open(port, options);
 
-    return new Server(host, given, number);
+    return new Server(host, given, number, isSecure);
 }
 
 async function fetch(url: string, options: map = {}) {
@@ -434,5 +468,5 @@ async function fetch(url: string, options: map = {}) {
 
 const parts = {
     serve, Route, Request, Response, Upload, HttpError, Server,
-    abort, redirect, listen, fetch, simulate, stream, events, Stream, EventStream,
+    abort, redirect, listen, fetch, simulate, stream, events, socket, connect, Stream, EventStream, Socket,
 };

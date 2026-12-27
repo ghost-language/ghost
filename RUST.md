@@ -669,8 +669,17 @@ What was decided on the way, beside SPEC §9.11:
 - **gzip is Ghost's own,** 1,000 lines with its tests (`gzip.rs`). It ends within 3% of the size that zlib reaches, in
   half the time, and unpacks nearly as fast, for one dependency less. It works on the thread of the connection, so the
   program goes on meanwhile.
-- **Left for later,** and possible without breaking anything: names for routes, sessions, web sockets and
-  HTTP/2. The first two belong to the framework (D28).
+- **A socket is an answer** like `stream()` and `events()`, and no kind of route of its own. So middleware, parameters
+  and `abort()` go for it without another rule. What `connect()` gives is the same class, which makes a program of
+  both sides easy to follow. It has two threads, as one that reads has to answer the other side while the program
+  sends.
+- **A lost connection is no fault.** Every laptop that is closed would be one. `read()` is `null`, and `status` says
+  more.
+- **Pages from elsewhere are refused,** which other servers leave to the program, and which most forget.
+- **HTTP/2 is left to a server in front,** such as Caddy. Between that and Ghost there is nothing to gain from it, and
+  it is as much code as all the rest together.
+- **Left for later,** and possible without breaking anything: names for routes, sessions and bodies of requests in
+  pieces. The first two belong to the framework (D28).
 
 **Other programs** are `ghost:process`, which SPEC §9.11 has the rules of. What was decided on the way:
 
