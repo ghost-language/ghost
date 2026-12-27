@@ -611,8 +611,8 @@ What there is stays: `console`, `math`, `random`, `date`, `json`, `file`, `path`
 | | `timer` *(done)* | `wait`, `every`, `after`, and `now` to measure with |
 | **2. Servers and the web** | `http` *(done)* | `fetch`; a server with status, headers, cookies, routes, queries and files |
 | | `html` *(done, as part of the language)* | Pages made of *Tags*, below, with everything escaped that is put in |
-| **3. Tools** | `process` | Run other programs, read what they print |
-| | `terminal` | *Programs in the terminal*, below. It comes first |
+| **3. Tools** | `process` *(done)* | Run other programs, read what they print |
+| | `terminal` *(done)* | *Programs in the terminal*, below. It comes first |
 | | `test` *(done)* | For `ghost test` |
 | **After 1.0** (D26) | `socket` | Web sockets, and plain TCP and UDP |
 | | `crypto` | Hashes, signatures, passwords, unguessable numbers |
@@ -662,6 +662,15 @@ What was decided on the way, beside SPEC §9.11:
 - **Left for later,** and possible without breaking anything: names for routes, sessions, answers in pieces, web
   sockets, compression and HTTP/2. The first two belong to the framework (D28).
 
+**Other programs** are `ghost:process`, which SPEC §9.11 has the rules of. What was decided on the way:
+
+- **Arguments are a list,** and a line for a shell has a function of its own, `shell()`. So nothing that somebody has
+  written becomes a command by accident.
+- **Nothing outlives its program.** Whoever stops the promise stops the other program, and what still runs at the end
+  is stopped as well.
+- **`console.error()` and `console.warn()` go to standard error.** This breaks whoever reads them from standard output.
+- **`os` has `env`, `folder`, `home` and `temp`,** without which few tools can be written.
+
 ### Programs in the terminal
 
 `ghost:terminal` covers what Charm's packages do for Go, in one module with one
@@ -707,7 +716,12 @@ const count = await run(new Counter());
 | **Programs** | `App`, keys, mouse, pasting, size changes, timers, the whole screen or a few lines of it | Bubble Tea |
 | **Ready-made parts** | Text field and area, list with search, table, scrolling, tabs, file picker, key help | Bubbles |
 | **Motion** | Values that ease or spring to where they are going | Harmonica |
-| **Flags** | Commands, options and the help page for them | Cobra, Fang |
+| **Commands** | Commands, options and the page of help for them | Cobra, Fang |
+
+**Commands are built:** `docs/commands.md` is the page. A command is one line, as in Laravel's Artisan, because a line
+can be read as what somebody will type: `add {text} {--tag=misc}`. The function gets a map and takes it apart, and
+`ghost` itself reads its command line with the same code (`commands.rs`), so its own help looks like that of any
+program in Ghost.
 
 **Drawing is built:** `docs/terminal.md` is the page. What was decided on the way:
 
@@ -1559,7 +1573,7 @@ Each phase ends on a check that either passes or does not.
 | **4d. The rest of the language** *(done)* | *The rest of the language* in §6 *(done)*. Then `fmt` *(done)*, `check` *(done)* and `test` *(done)*. | The same. |
 | **4d½. Types** *(done)* | *Types* in §6, with `ghost:reflect`. | The same. Code without types is no slower, and code with types everywhere at most 5%. A container written in Ghost makes a class with what its constructor asks for. |
 | **4e. Waiting** *(done)* | `async`, `await`, promises, `yield`, and the turns a host gives. | The same, and a server answers one request while another waits. |
-| **4f. The library** *(begun: `ghost:terminal` is done but for its flags, and step 1 is)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
+| **4f. The library** *(done)* | Steps 1 to 3 of *A library for any program*. It can go on beside the phases after it. | Each module has its audit, its cases and its page. |
 | **4g. Tags** *(done)* | *Tags* in §6. Its steps 1 to 3 come after step 1 of the library and before step 2, since `http` gives back pages that are made of them. Step 4 is part of that. | As each of its steps says. |
 | **5. Embedding** *(done, but for trying a sound card and a gamepad)* | The host API and its documentation. Port a slice of Lumen on Rune: window, canvas, image, a batch of sprites, a shader, one sound and a gamepad. | A Lumen example runs on Rust Ghost, and the API needed no type it did not already expose. *Rune* in §6 is decided. |
 | **6. Machine code** *(after 1.0, D26)* | Plain machine code for functions that run often, as an optional part (see *Machine code* in §6). | The suite passes with it on and off. `calls`, `grid` and `entities` run at least twice as fast as on bytecode, and compiling does not cost a frame more than 1 ms. |

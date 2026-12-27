@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-pub(crate) use system::{Raw, Reader, suspend};
+pub(crate) use system::{Raw, Reader, ask_to_end, not_interrupted, suspend};
 
 /// What came of waiting for the keyboard.
 pub(crate) enum Typed {
@@ -52,6 +52,7 @@ mod system {
         fn read(file: c_int, into: *mut c_void, size: usize) -> isize;
         fn ttyname_r(file: c_int, into: *mut c_char, size: usize) -> c_int;
         fn kill(process: c_int, signal: c_int) -> c_int;
+        fn signal(number: c_int, handler: usize) -> usize;
     }
 
     /// Where keys come from: the input, or the terminal that the output goes to if something
@@ -151,6 +152,26 @@ mod system {
         std::thread::sleep(Duration::from_millis(20));
     }
 
+    /// Asks another program to end. It answers false if that can't be done.
+    pub fn ask_to_end(process: u32) -> bool {
+        const SIGTERM: c_int = 15;
+        // SAFETY: this only sends a signal, and never to a group, whose numbers are not positive.
+        c_int::try_from(process).is_ok_and(|id| id > 0 && unsafe { kill(id, SIGTERM) } == 0)
+    }
+
+    /// Does something during which Ctrl-C is meant for somebody else.
+    pub fn not_interrupted<T>(work: impl FnOnce() -> T) -> T {
+        const SIGINT: c_int = 2;
+        extern "C" fn nothing(_: c_int) {}
+        // SAFETY: the function does nothing at all. A program that is started has the usual one
+        // again, which it would not if the signal were ignored.
+        let before = unsafe { signal(SIGINT, nothing as extern "C" fn(c_int) as usize) };
+        let answer = work();
+        // SAFETY: this is what was there, or -1, which is refused.
+        unsafe { signal(SIGINT, before) };
+        answer
+    }
+
     fn is_interrupted() -> bool {
         std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted
     }
@@ -182,6 +203,10 @@ mod system {
     unsafe extern "system" {
         fn GetConsoleMode(console: RawHandle, mode: *mut u32) -> i32;
         fn SetConsoleMode(console: RawHandle, mode: u32) -> i32;
+        fn SetConsoleCtrlHandler(
+            handler: unsafe extern "system" fn(u32) -> i32,
+            is_added: i32,
+        ) -> i32;
         fn WaitForSingleObject(object: RawHandle, milliseconds: u32) -> u32;
         fn ReadConsoleInputW(
             console: RawHandle,
@@ -213,6 +238,24 @@ mod system {
 
     /// There is no shell here that could go on.
     pub fn suspend() {}
+
+    /// Windows has no way to ask.
+    pub fn ask_to_end(_: u32) -> bool {
+        false
+    }
+
+    /// Does something during which Ctrl-C is meant for somebody else.
+    pub fn not_interrupted<T>(work: impl FnOnce() -> T) -> T {
+        unsafe extern "system" fn nothing(_: u32) -> i32 {
+            1
+        }
+        // SAFETY: the function says that it has seen to it, and does nothing.
+        unsafe { SetConsoleCtrlHandler(nothing, 1) };
+        let answer = work();
+        // SAFETY: as above.
+        unsafe { SetConsoleCtrlHandler(nothing, 0) };
+        answer
+    }
 
     /// While there is one, the terminal hands over each key and shows nothing by itself.
     pub struct Raw(u32);
@@ -290,6 +333,12 @@ mod system {
     use super::{Duration, Typed};
 
     pub fn suspend() {}
+    pub fn ask_to_end(_: u32) -> bool {
+        false
+    }
+    pub fn not_interrupted<T>(work: impl FnOnce() -> T) -> T {
+        work()
+    }
 
     pub struct Raw;
 

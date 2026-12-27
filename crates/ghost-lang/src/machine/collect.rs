@@ -75,5 +75,6 @@ impl Machine {
         self.renewal.iter().for_each(|renewal| renewal.trace(marker));
         #[cfg(feature = "http")]
         self.serving.trace(marker);
+        marker.mark_all(&self.programs.parts);
     }
 }

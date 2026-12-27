@@ -389,8 +389,10 @@ write("c");
 out.log("d");
 --- out
 a
-warning: b
 cd
+--- err
+warning: b
+--- exit 0
 
 === everything-from-the-console
 import * from "ghost:console";

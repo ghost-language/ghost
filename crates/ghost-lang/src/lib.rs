@@ -18,6 +18,7 @@ mod bytecode;
 mod bytes;
 mod class;
 pub mod color;
+pub mod commands;
 mod compiler;
 pub mod convert;
 mod date;

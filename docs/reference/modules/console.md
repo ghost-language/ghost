@@ -16,11 +16,11 @@ Writes a line that begins with `info:`.
 
 ### `warn(...values)`
 
-Writes a line that begins with `warning:`.
+Writes a line that begins with `warning:`, to standard error.
 
 ### `error(...values)`
 
-Writes a line that begins with `error:`.
+Writes a line that begins with `error:`, to standard error.
 
 ### `write(...values)`
 

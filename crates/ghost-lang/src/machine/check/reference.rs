@@ -49,6 +49,8 @@ pub const PAGES: &[(&str, &str)] = pages![
     "formatting.md",
     "html.md",
     "web.md",
+    "process.md",
+    "commands.md",
     "terminal.md",
     "apps.md",
     "parts.md",
@@ -71,6 +73,9 @@ pub const PAGES: &[(&str, &str)] = pages![
     "reference/modules/date.md",
     "reference/modules/file.md",
     "reference/modules/path.md",
+    "reference/modules/process.md",
+    "reference/modules/running-process.md",
+    "reference/modules/process-result.md",
     "reference/modules/json.md",
     "reference/modules/toml.md",
     "reference/modules/csv.md",
@@ -87,6 +92,7 @@ pub const PAGES: &[(&str, &str)] = pages![
     "reference/modules/http-error.md",
     "reference/modules/server.md",
     "reference/modules/terminal.md",
+    "reference/modules/command.md",
     "reference/modules/app.md",
     "reference/modules/text-field.md",
     "reference/modules/text-area.md",
@@ -396,8 +402,9 @@ impl Checker {
                             };
                             let all = [false, true].into_iter();
                             let all = all.flat_map(|is_static| class.table(is_static));
-                            // Only `listen()` makes a server.
-                            let is_made = *class.body.name != *"Server";
+                            // Only `listen()` makes a server, and only `start()` a process.
+                            let made_here = ["Server", "Process", "Result"];
+                            let is_made = !made_here.contains(&&*class.body.name);
                             let shown = all.filter(is_own);
                             let shown =
                                 shown.filter(|(name, _)| is_made || **name != Symbol::CONSTRUCTOR);

@@ -13,6 +13,7 @@ mod server;
 use super::options::Options;
 use super::{Args, json};
 use crate::class::Member;
+use crate::color::Profile;
 use crate::date::Date;
 use crate::display;
 use crate::fault::{Fault, Kind};
@@ -21,7 +22,7 @@ use crate::machine::Machine;
 use crate::machine::import::reason;
 use crate::machine::wait::Promise;
 use crate::ops::{MAX_TEXT, fault};
-use crate::value::{Arity, Gc, Key, Map, Native, Outcome, Run, Value};
+use crate::value::{Arity, Gc, Key, Map, Outcome, Value};
 use crate::zone::Zone;
 use client::{Question, Url};
 use message::Headers;
@@ -314,21 +315,15 @@ impl Serving {
 impl Machine {
     /// One of the parts that are written in Ghost, by its name.
     fn http_part(&mut self, name: &str) -> Outcome {
-        if self.serving.parts.is_none() {
-            let mut helpers = self.builtins.clone();
-            for &(name, full, arity, run) in FUNCTIONS {
-                let native = Native { name: full, arity, run: Run::Own(run) };
-                let native = Value::Native(self.heap.add_permanent(native));
-                helpers.insert(self.names.intern(name), native);
+        let parts = match self.serving.parts {
+            Some(parts) => parts,
+            None => {
+                let parts = super::written(self, CODE, FUNCTIONS.iter(), &[])?;
+                self.serving.parts = Some(parts);
+                parts
             }
-            let Value::Map(parts) = self.run_hidden_inside("parts", CODE, &helpers)? else {
-                unreachable!("it is a map")
-            };
-            self.serving.parts = Some(parts);
-        }
-        let parts = self.serving.parts.expect("they were just made");
-        let name = key_of(self, name);
-        Ok(parts.get(name).expect("every part is among them"))
+        };
+        Ok(super::part(self, parts, name))
     }
 
     /// Lets the program answer everything that has been asked. What it answers with comes to
@@ -398,7 +393,8 @@ impl Machine {
         fault.is_thrown = false;
         crate::explain::explain(&mut fault, &self.sources);
         self.flush();
-        let (out, look) = &mut self.reports;
+        let mut usual = (Box::new(std::io::stderr()) as Box<dyn Write>, Profile::Plain.into());
+        let (out, look) = self.reports.as_mut().unwrap_or(&mut usual);
         let (text, room) = (fault.render(&self.sources, *look), look.room());
         // There is nobody left to tell if this fails.
         let _ = writeln!(out, "{room}{text}{room}").and_then(|()| out.flush());

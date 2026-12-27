@@ -38,7 +38,6 @@ use crate::library::random::Random;
 use crate::library::{self, Args, Methods, Patterns, Scheme};
 use crate::names::{Names, Symbol};
 use crate::ops::{self, fault};
-#[cfg(feature = "http")]
 use crate::render::Look;
 use crate::source::{Position, SourceId, Sources, Span};
 use crate::suggest::nearest;
@@ -109,12 +108,12 @@ pub(crate) struct Machine {
     pub on_terminal: bool,
     pub terminal: library::terminal::Terminal,
     pub timing: library::timer::Timing,
-    /// Where faults that do not stop the program are reported, and how styled.
-    #[cfg(feature = "http")]
-    pub reports: (Box<dyn Write>, Look),
+    /// Where problems go that do not stop the program, and how they look, if the host has said.
+    pub reports: Option<(Box<dyn Write>, Look)>,
     /// What `ghost:http` serves.
     #[cfg(feature = "http")]
     pub serving: library::http::Serving,
+    pub programs: library::process::Programs,
     /// Whether there is something to attend to: see [`STOP`] and [`COLLECT`].
     ///
     /// [`COLLECT`]: crate::heap::COLLECT
@@ -182,10 +181,10 @@ impl Machine {
             on_terminal: false,
             terminal: Default::default(),
             timing: Default::default(),
-            #[cfg(feature = "http")]
-            reports: (Box::new(std::io::stderr()), Profile::Plain.into()),
+            reports: None,
             #[cfg(feature = "http")]
             serving: library::http::Serving::default(),
+            programs: library::process::Programs::default(),
             arguments: Vec::new(),
             exit: None,
             patterns: Patterns::default(),

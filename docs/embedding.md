@@ -12,7 +12,8 @@ ghost.run("hello.gs", "console.log(\"hello\");").unwrap();
 ```
 
 `run` takes a name for reports and the text of the program. What the program prints goes to
-the writer. `set_directory` says where its files and imports are, which is otherwise the
+the writer. `set_reports` takes another one for `console.error()`, `console.warn()` and faults that don't
+stop the program, which `ghost` itself gives standard error. `set_directory` says where its files and imports are, which is otherwise the
 folder the host runs in.
 
 ## Calling a program

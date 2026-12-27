@@ -1,0 +1,277 @@
+Other programs: `ghost:process`, and what `ghost:os` knows of this one (SPEC §9.11). The one
+that is started is Ghost itself, as nothing else is there on every system.
+
+=== what-a-program-has-printed
+import { run } from "ghost:process";
+// Problems go another way than the rest.
+const said = await run("ghost", ["child.gs", "one", 2, "with spaces", "\"quotes\" and $HOME"]);
+console.log(said.code, said.isOk());
+console.log(said.output.trim());
+console.log(said.errors.trim());
+console.log(said.bytes().length() == said.output.length());
++++ child.gs
+import "ghost:os";
+console.log(os.args().drop(1));
+console.error("oh");
+--- out
+0 true
+["one", "2", "with spaces", "\"quotes\" and $HOME"]
+error: oh
+true
+
+=== a-program-that-fails-is-no-fault
+import { run } from "ghost:process";
+const said = await run("ghost", ["child.gs"]);
+console.log(said.code, said.isOk(), said.output.trim());
++++ child.gs
+import "ghost:os";
+console.log("nearly");
+os.exit(7);
+--- out
+7 false nearly
+
+=== what-a-program-is-given
+import { run } from "ghost:process";
+const said = await run("ghost", ["child.gs"], { input: "Ada\nBob\n", env: { WHO: "Frost", HOW: 5 } });
+console.log(said.output.trim());
+console.log((await run("ghost", ["child.gs"], { input: new Bytes([72, 105]) })).output.trim());
+console.log((await run("ghost", ["child.gs"], { env: { WHO: null } })).output.trim());
++++ child.gs
+import "ghost:os";
+console.log(console.read(), console.read(), os.env.WHO, os.env.HOW);
+--- out
+Ada Bob Frost 5
+Hi null null null
+null null null null
+
+=== a-folder-to-begin-in
+import "ghost:os";
+import "ghost:path";
+import { run } from "ghost:process";
+const said = await run("ghost", ["child.gs"], { folder: "inner" });
+console.log(path.basename(said.output.trim()), path.dirname(said.output.trim()) == os.folder);
++++ inner/child.gs
+import "ghost:os";
+console.log(os.folder);
+--- out
+inner true
+
+=== a-line-for-the-shell
+import { shell } from "ghost:process";
+const said = await shell("echo hello && ghost child.gs && ghost nothing.gs");
+console.log(said.code == 0, said.output.split("\n").map((line) => line.trim()));
++++ child.gs
+console.log("child");
+--- out
+false ["hello", "child", ""]
+
+=== several-at-once
+import { run } from "ghost:process";
+const all = await Promise.all((1..5).map((n) => run("ghost", ["child.gs", n])));
+console.log(all.map((said) => said.output.trim()));
++++ child.gs
+import "ghost:os";
+console.log(os.args()[1].toNumber() * 2);
+--- out
+["2", "4", "6", "8", "10"]
+
+=== a-program-beside-this-one
+import { start } from "ghost:process";
+const child = start("ghost", ["child.gs"]);
+console.log(child.isRunning, child.id > 0);
+child.write("three\n");
+console.log(await child.readLine());
+child.write("and more\nlast");
+console.log(await child.readLine());
+const end = await child.finish();
+console.log(end.code, end.output.trim(), child.isRunning, await child.readLine());
++++ child.gs
+let line = console.read();
+while (line != null) { console.log(line.toUpperCase()); line = console.read(); }
+--- out
+true true
+THREE
+AND MORE
+0 LAST false null
+
+=== each-line
+import { start } from "ghost:process";
+const child = start("ghost", ["child.gs"]);
+let count = 0;
+let sum = 0;
+await child.eachLine((line) => { count += 1; sum += line.length(); });
+console.log(count, sum, (await child.finish()).isOk());
++++ child.gs
+for (let i in 1..3000) { console.log("x".repeat(i % 50)); }
+--- out
+3000 73500 true
+
+=== what-is-left-is-in-the-result
+import { start } from "ghost:process";
+const child = start("ghost", ["child.gs"]);
+console.log(await child.readLine());
+const [end, same] = await Promise.all([child.finish(), child.finish()]);
+console.log(end.output.trim().split("\n").map((line) => line.trim()), same.code);
++++ child.gs
+for (let i in 1..4) { console.log(i); }
+--- out
+1
+["2", "3", "4"] 0
+
+=== a-program-that-is-stopped
+import { start } from "ghost:process";
+import "ghost:timer";
+const child = start("ghost", ["child.gs"]);
+console.log(await child.readLine());
+const began = timer.now();
+child.stop();
+child.stop();
+const end = await child.finish();
+console.log(end.isOk(), child.isRunning, timer.now() - began < 4000);
++++ child.gs
+import "ghost:timer";
+console.log("here");
+await timer.wait(60_000);
+--- out
+here
+false false true
+
+=== nobody-waits-any-more
+// Stopping what waits for a program stops the program, which would write a file otherwise.
+import "ghost:file";
+import "ghost:timer";
+import { run } from "ghost:process";
+const waiting = run("ghost", ["child.gs"]);
+waiting.stop();
+await timer.wait(700);
+console.log(file.exists("done"));
++++ child.gs
+import "ghost:file";
+import "ghost:timer";
+await timer.wait(400);
+file.write("done", "");
+--- out
+false
+
+=== it-takes-too-long
+import { run } from "ghost:process";
+try { await run("ghost", ["child.gs"], { timeout: 50 }); } catch (error) { console.log(error.message); }
++++ child.gs
+import "ghost:timer";
+await timer.wait(60_000);
+--- out
+`run()` has stopped `ghost`, which took too long
+
+=== more-than-a-pipe-holds
+import { run } from "ghost:process";
+const said = await run("ghost", ["child.gs"], { input: "abcdefg\n".repeat(50_000) });
+console.log(said.output.length(), said.errors.length());
++++ child.gs
+let line = console.read();
+let count = 0;
+while (line != null) {
+    count += 1;
+    if (count % 100 == 0) { console.log("y".repeat(999)); console.error("z".repeat(99)); }
+    line = console.read();
+}
+--- out
+500000 53500
+
+=== a-program-that-is-not-there
+import { run } from "ghost:process";
+await run("ghosst-of-nothing");
+--- err
+system error: `run()` can't find a program `ghosst-of-nothing`
+ --> main.gs:2:1
+  |
+2 | await run("ghosst-of-nothing");
+  | ^^^^^
+  |
+  = in run(), awaited at main.gs:2:1
+
+=== a-program-with-its-arguments
+import { run } from "ghost:process";
+await run("ghost child.gs");
+--- err
+system error: `run()` can't find a program `ghost child.gs`
+ --> main.gs:2:1
+  |
+2 | await run("ghost child.gs");
+  | ^^^^^
+  |
+  = in run(), awaited at main.gs:2:1
+  = help: what it is given goes into a list, as in `run("ghost", ["child.gs"])`
+
+=== a-program-nearly-there
+import { run } from "ghost:process";
+await run("ghsot", []);
+--- err
+system error: `run()` can't find a program `ghsot`
+ --> main.gs:2:1
+  |
+2 | await run("ghsot", []);
+  | ^^^^^
+  |
+  = in run(), awaited at main.gs:2:1
+  = help: did you mean `ghost`?
+
+=== a-folder-that-is-not-there
+import { run } from "ghost:process";
+await run("ghost", ["child.gs"], { folder: "nowhere" });
+--- err
+system error: `run()` can't start in `nowhere`
+ --> main.gs:2:1
+  |
+2 | await run("ghost", ["child.gs"], { folder: "nowhere" });
+  | ^^^^^
+  |
+  = in run(), awaited at main.gs:2:1
+  = help: there is no such folder
+
+=== what-can-not-be-given
+import { run, shell, start } from "ghost:process";
+async function attempt(act) { try { await act(); } catch (error) { console.log(error.message); } }
+await attempt(() => run(5));
+await attempt(() => run(""));
+await attempt(() => run("ghost", "child.gs"));
+await attempt(() => run("ghost", [null]));
+await attempt(() => run("ghost", [], { timeout: 0 }));
+await attempt(() => run("ghost", [], { input: 5 }));
+await attempt(() => run("ghost", [], { input: "a", terminal: true }));
+await attempt(() => run("ghost", [], { env: ["A"] }));
+await attempt(() => run("ghost", [], { env: { "A=B": 1 } }));
+await attempt(() => run("ghost", [], { env: { A: [1] } }));
+await attempt(() => run("ghost", [], { folder: 1 }));
+await attempt(() => run("ghost", [], { cwd: "a" }));
+await attempt(() => shell("echo", { inputs: "a" }));
+await attempt(() => start("ghost", [], { timeout: 5 }));
+await attempt(() => start("ghost", [], {}).write(5));
+--- out
+`run()` expects `program` to be a string, got a number
+`run()` expects the name of a program, got an empty string
+`run()` expects `arguments` to be a list, got a string
+`run()` can only give a program strings and numbers, got null
+`run()` expects `timeout` to be milliseconds, more than zero, got 0
+`run()` expects `input` to be a string or bytes, got 5
+`run()` expects `input` to be left out, as it comes from the `terminal`, got "a"
+`run()` expects `env` to be a map, got a list
+`run()` expects `env` to be a map of names, which have no `=` in them, got "A=B"
+`run()` expects `env` to be a map of strings, numbers and booleans, got a list
+`run()` expects `folder` to be a path, got 1
+`run()` has no option `cwd`
+`shell()` has no option `inputs`
+`start()` has no option `timeout`
+`Process.write()` expects `content` to be a string or `Bytes`, got a number
+
+=== where-this-program-is
+import "ghost:os";
+import "ghost:file";
+import "ghost:path";
+console.log(path.isAbsolute(os.folder), path.isAbsolute(os.temp), file.isDirectory(os.temp));
+console.log(type(os.env), os.env.TZ, os.env["NO SUCH THING"]);
+os.env.TZ = "Mars";
+console.log(os.env.TZ);
+--- out
+true true true
+map UTC null
+UTC

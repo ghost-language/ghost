@@ -1462,8 +1462,11 @@ a type error).
 Global — no import needed (§9.1).
 
 Interactive/diagnostic I/O. All output-producing methods write through the
-current scope's writer (so redirected output, e.g. inside an `http.handle`
-callback, is respected — see §9.11), not directly to the process's stdout.
+current scope's writer, not directly to the process's stdout.
+
+In Rust `warn()` and `error()` go to standard error, which is where reports go: what a program prints
+can be read by another without them. A host that has not said where reports go gets them with the rest,
+and an app that has the terminal shows them above itself. In Go they go to standard output.
 
 | Method | Arity | Behavior |
 |---|---|---|
@@ -1711,6 +1714,9 @@ Import: `import "ghost:os"` or `import { sleep, exit } from "ghost:os"`
 | `exit(code[, message])` | 1–2 | Prints `message` if given, then terminates the process immediately (`os.Exit` — no deferred cleanup runs). Arguments are validated *before* anything is printed, so a miscall does not partially execute. |
 | `sleep(milliseconds)` | 1 | Stops the whole program, and everything that waits; negative durations are a `Value` error. `ghost:timer` has what lets everything else go on. |
 | `name` *(property)* | — | The OS name (`runtime.GOOS`: `"linux"`, `"darwin"`, `"windows"`, ...). |
+| `env` *(property)* | — | Only in Rust, as the next three. A map of the variables that the program was started with. It is a copy. |
+| `folder` *(property)* | — | The folder that whoever started the program was in. |
+| `home`, `temp` *(properties)* | — | The folder of the user, or `null` if there is none, and one for files that nobody keeps. |
 
 `args()` and `name` correctly follow the property-vs-method rule in §7: one
 does real work (builds a list from argv), the other answers a stored value.
@@ -1861,6 +1867,32 @@ and `http.listen(port, ready)`, whose answer is what the callback prints; both a
 - **`fetch()`** keeps connections for more than one question, goes through the proxies in `HTTP_PROXY`,
   `HTTPS_PROXY` and `NO_PROXY`, follows up to ten redirects, and takes `Authorization` and cookies of the program to
   no other host. It trusts the usual authorities, or those in the file `SSL_CERT_FILE`.
+
+#### `process`, only in Rust
+
+Import: `import { run } from "ghost:process"`. `docs/process.md` is the page, `conformance/cases/processes.cases`
+has the cases.
+
+| Name | What it is |
+|---|---|
+| `run(program[, arguments[, options]])` | A promise of a `Result`: `code`, `isOk()`, `output`, `bytes()`, `errors` |
+| `shell(command[, options])` | The same for a line that `sh`, or `cmd` on Windows, reads |
+| `start(program[, arguments[, options]])` | Answers at once with a `Process`: `id`, `isRunning`, `write()`, `readLine()`, `eachLine()`, `finish()`, `stop()` |
+
+- **Options** are `folder`, `env`, `terminal`, and for `run()` and `shell()` also `input` and `timeout`. In `env`, a
+  `null` takes a variable away.
+- **Arguments are a list** of strings and numbers, and never pass through a shell.
+- **A program that fails is an answer.** A `System` error is that there is no such program, that it can't be started, or
+  that its `timeout` has passed. One that a signal ended has 128 and that signal for a code.
+- **A program begins** in `folder`, or in that of the program in Ghost. It is looked for in `PATH`, unless its name has a
+  `/`: that counts from where it begins.
+- **Stopping the promise stops the program**: it is asked to end, and made to five seconds later. When the program in
+  Ghost ends, whatever it started is stopped too, and has one second for it. What such a
+  program has started in turn is its own to stop.
+- **Output is read as it comes** and kept. Of a `Process`, no more than 16 MiB that nobody has read; the program waits
+  then until some of it is.
+- **With `terminal: true`** it has the terminal of this program, and `output` and `errors` are empty. An app lends it,
+  everything in it stands still meanwhile, and Ctrl-C is for the other program alone.
 
 ### 9.12 `ghost`
 
@@ -2022,6 +2054,28 @@ but `keyHelp` is a class that extends `App`, and can be run or be a part of anot
   `progress()` shows nothing and `spin()` only its title. At the end of the input `ask()` answers its
   `default` or `null`, `choose()` `null` and `confirm()` `false`.
 
+**Commands.** `Command` says what a program can be told to do where it is started. `docs/commands.md` is the page,
+`conformance/cases/commands.cases` has the cases, and `ghost` itself reads its own command line in the same way.
+
+| Static method | Arity | Behavior |
+|---|---|---|
+| `Command.add(signature, about, work)` | 3 | Adds a command. A signature that can't be read, and one with the name of another, is a `Value` error. |
+| `Command.run([options])` | 0–1 | Finds the command, calls `work` with a map of all that it takes, waits for it, and answers what it does. Options: `name`, `about`, `version`, `arguments`. |
+| `Command.fail(message)` | 1 | Writes the message to standard error and ends the program with status 1. |
+
+- **A signature** is one or more words, or none for what the program does by itself, and then in braces what it takes:
+  `{name}`, `{name?}`, `{name=default}`, `{...names}`, `{...names?}`, `{--flag}`, `{--name=}`, `{--name=default}`,
+  `{--name=*}`, and `{--n|name=}` with a short form. After `: ` comes what it is about. `{--dry-run}` is `dryRun` in
+  the map.
+- **A default that is a number** takes only numbers. All else is a string, a flag a boolean, and `*` and `...` a list.
+- **Options** may stand anywhere after the name of a command, as `--name value`, `--name=value`, `-n value`, `-nvalue`
+  and, for flags, `-abc`. After `--` nothing is one. A negative number is no option.
+- **`-h` and `--help`**, `help` before a command, and a program with commands that is given nothing show a page of
+  help and end the program with status 0, as `-v` and `--version` do if it has a version. A program can use these
+  names itself.
+- **A mistake** goes to standard error, with what may have been meant, and ends the program with status 2. Nothing of
+  this can be caught.
+
 ---
 
 ## 10. CLI and Embedding
@@ -2029,12 +2083,17 @@ but `keyHelp` is a class that extends `App`, and can be run or be a part of anot
 ### 10.1 CLI
 
 ```
-ghost [flags] [file]
-ghost check [--json] {files or folders}
-ghost fmt [--check] {files or folders}
-ghost test [--only words] [--json] {files or folders}
-ghost convert {files or folders}
+ghost [options] [file] [arguments...]
+ghost check [--json] [paths...]
+ghost fmt [--check] [paths...]
+ghost test [--only words] [--json] [paths...]
+ghost convert <paths...>
 ```
+
+In Rust, `ghost --help` lists these, `ghost fmt --help` tells of one, and each option has a long form as well:
+`--help`, `--version`, `--time` and `--interactive`. Without a path a command takes the current folder, all but
+`convert`, which rewrites programs into another language. Nothing after the file of a program is for Ghost. A file or
+folder that is there wins over a command of the same name. A mistake on the command line has status 2.
 
 | Flag | Behavior | Status |
 |---|---|---|

@@ -11,18 +11,11 @@ use std::{fs, io};
 /// Formats files, and every program in folders. With `--check` it only names those that
 /// it would change, and `-` stands for standard input. One that can't be read as a
 /// program is reported and left alone.
-pub fn format(arguments: &[String]) -> ExitCode {
-    let mut paths = arguments.to_vec();
-    paths.retain(|path| path != "--check");
-    let only_check = paths.len() < arguments.len();
-    if let Some(flag) = paths.iter().find(|path| path.len() > 1 && path.starts_with('-')) {
-        complain(&format!("unknown flag {flag}"));
-        return ExitCode::from(2);
-    }
+pub fn format(paths: &[String], only_check: bool) -> ExitCode {
     if paths == ["-"] {
         return from_input(only_check);
     }
-    let files = match files::programs(&paths, "format") {
+    let files = match files::programs(paths, "format") {
         Ok(files) => files,
         Err(status) => return status,
     };
@@ -34,7 +27,7 @@ pub fn format(arguments: &[String]) -> ExitCode {
         let text = match fs::read_to_string(path) {
             Ok(text) => text,
             Err(why) => {
-                complain(&format!("could not read {name}: {why}"));
+                complain(&format!("can't read `{name}`: {why}"));
                 failed += 1;
                 continue;
             }
@@ -48,7 +41,7 @@ pub fn format(arguments: &[String]) -> ExitCode {
             Ok(formatted) => match fs::write(path, formatted) {
                 Ok(()) => changed += 1,
                 Err(why) => {
-                    complain(&format!("could not write {name}: {why}"));
+                    complain(&format!("can't write `{name}`: {why}"));
                     failed += 1;
                 }
             },
@@ -73,7 +66,7 @@ pub fn format(arguments: &[String]) -> ExitCode {
 fn from_input(only_check: bool) -> ExitCode {
     let mut text = String::new();
     if let Err(why) = io::stdin().read_to_string(&mut text) {
-        complain(&format!("could not read the program: {why}"));
+        complain(&format!("can't read the program: {why}"));
         return ExitCode::FAILURE;
     }
     match rewrite("stdin", &text, look(Layout::Drawn)) {

@@ -43,7 +43,5 @@ These are not here:
 
 | From Bubble Tea | Why |
 |---|---|
-| `http` | Ghost has no `fetch` yet |
-| `exec` | Ghost can't start other programs yet |
 | `capability`, `query-term` | An app can't ask the terminal questions of its own |
 | `program-status`, `program-resume` | These tell a terminal about a program in ways that `ghost:terminal` does not have |

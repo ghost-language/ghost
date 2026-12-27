@@ -4,6 +4,7 @@
 //! box can be printed, written to a file, or put inside a table.
 
 mod chart;
+mod commands;
 pub(crate) mod live;
 pub(crate) mod look;
 mod markdown;
@@ -21,7 +22,7 @@ use crate::ops::{MAX_TEXT, fault};
 use crate::source::Sources;
 use crate::styled::{self, Line, Side};
 use crate::suggest::nearest;
-use crate::value::{Arity, Gc, Map, Native, Outcome, Run, Value};
+use crate::value::{Arity, Gc, Map, Outcome, Value};
 use look::{BORDERS, Border, LINES, ROUNDED};
 use std::collections::{HashSet, VecDeque};
 use std::time::Instant;
@@ -98,6 +99,14 @@ pub(super) const METHODS: Functions = &[
 /// What is written in Ghost.
 pub(super) const PARTS: Properties = &[
     ("App", |machine| machine.terminal_part("App")),
+    ("Command", |machine| {
+        let parts = match machine.terminal.command {
+            Some(parts) => parts,
+            None => super::written(machine, COMMANDS, commands::FUNCTIONS.iter(), &[])?,
+        };
+        machine.terminal.command = Some(parts);
+        Ok(super::part(machine, parts, "Command"))
+    }),
     ("run", |machine| machine.terminal_part("run")),
     ("simulate", |machine| machine.terminal_part("simulate")),
     ("ask", |machine| machine.terminal_part("ask")),
@@ -143,6 +152,9 @@ const SCREEN: (usize, usize) = (80, 24);
 /// What only `ghost:terminal` needs to know.
 #[derive(Default)]
 pub(crate) struct Terminal {
+    /// What the program can be told to do, and what of that is written in Ghost.
+    commands: Vec<crate::commands::Command>,
+    command: Option<Gc<Map>>,
     /// How many colours there are, once anybody has wanted to know.
     palette: Option<Palette>,
     /// What is written in Ghost, once a program has asked for any of it.
@@ -159,6 +171,10 @@ pub(crate) struct Terminal {
     start: Option<Instant>,
 }
 
+/// This is written in Ghost too, and on its own, because a program that has commands may have
+/// nothing to do with apps.
+const COMMANDS: &str = include_str!("terminal/commands.gs");
+
 /// What is written in Ghost.
 const APP: &str = concat!(
     include_str!("terminal/app.gs"),
@@ -171,6 +187,7 @@ const APP: &str = concat!(
 impl Terminal {
     pub fn trace(&self, marker: &mut Marker) {
         marker.mark_all(&self.parts);
+        marker.mark_all(&self.command);
         marker.mark_all(self.live.as_ref().and_then(|live| live.waiting.as_ref()));
     }
 
@@ -187,23 +204,18 @@ impl Terminal {
 impl Machine {
     /// One of the parts that are written in Ghost, by its name.
     fn terminal_part(&mut self, name: &str) -> Outcome {
-        if self.terminal.parts.is_none() {
-            let mut helpers = self.builtins.clone();
-            for &(name, full, arity, run) in METHODS.iter().chain(live::FUNCTIONS) {
-                let native = Native { name: full, arity, run: Run::Own(run) };
-                let native = Value::Native(self.heap.add_permanent(native));
-                helpers.insert(self.names.intern(name), native);
+        let parts = match self.terminal.parts {
+            Some(parts) => parts,
+            None => {
+                let functions = METHODS.iter().chain(live::FUNCTIONS);
+                {
+                    let parts = super::written(self, APP, functions, &["math"])?;
+                    self.terminal.parts = Some(parts);
+                    parts
+                }
             }
-            let math = self.schemes[0].entries.iter().find(|entry| entry.0 == "math");
-            helpers.insert(self.names.intern("math"), math.expect("it is there").1);
-            let Value::Map(parts) = self.run_hidden_inside("parts", APP, &helpers)? else {
-                unreachable!("it is a map")
-            };
-            self.terminal.parts = Some(parts);
-        }
-        let parts = self.terminal.parts.expect("they were just made").snapshot();
-        let part = parts.into_iter().find(|(key, _)| crate::display::text(*key) == name);
-        Ok(part.expect("every part is among them").1)
+        };
+        Ok(super::part(self, parts, name))
     }
 
     /// Whether what is printed now goes to a terminal.

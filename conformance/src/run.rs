@@ -58,6 +58,17 @@ pub fn lay_out(root: &Path, case: &Case, directory: &Path, ports: [&str; 2]) -> 
     Ok(())
 }
 
+/// Where programs are found, so that a case can start `ghost` and nothing else that may not
+/// be there.
+fn path_with(binary: &Path) -> io::Result<std::ffi::OsString> {
+    let folder = binary.canonicalize()?.parent().map(Path::to_owned).unwrap_or_default();
+    // Windows writes these in a way that not all of it understands.
+    let folder = folder.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
+    let others = std::env::var_os("PATH").unwrap_or_default();
+    let all = std::iter::once(folder.into()).chain(std::env::split_paths(&others));
+    std::env::join_paths(all).map_err(io::Error::other)
+}
+
 pub fn run(binary: &Path, root: &Path, case: &Case) -> io::Result<Outcome> {
     let scratch = Scratch::new()?;
     // Listening on a port and letting go of it is how to find a free one. The
@@ -84,6 +95,7 @@ pub fn run(binary: &Path, root: &Path, case: &Case) -> io::Result<Outcome> {
                 name == *kept || cfg!(windows) && name.eq_ignore_ascii_case(kept)
             })
         }))
+        .env("PATH", path_with(binary)?)
         .env("TZ", "UTC")
         .env("NO_COLOR", "1")
         .stdin(Stdio::piped())
@@ -275,11 +287,17 @@ fn mask_time(text: &str) -> String {
     out
 }
 
-/// The REPL and `-v` print a version, which is not what a case is about.
+/// The REPL, `-v` and the help print a version, which is not what a case is about.
 fn mask_version(text: &str) -> String {
     let masked = |line: &str| match line.trim_end() {
         banner if banner.starts_with("Ghost (") && banner.ends_with(')') => {
             Some("Ghost (<version>)\n")
+        }
+        line if line.starts_with("  ghost ")
+            && line.contains('.')
+            && line.split(' ').count() == 4 =>
+        {
+            Some("  ghost <version>\n")
         }
         // As the example `ada` greets.
         line if line.starts_with("  Ghost: v") => Some("  Ghost: v<version>\n"),

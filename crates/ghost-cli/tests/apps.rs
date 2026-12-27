@@ -317,3 +317,38 @@ fn an_app_changes_the_terminal_for_a_while() {
         assert!(end.contains(text), "{text:?} is not in {end:?}");
     }
 }
+
+const LENDS: &str = r#"
+import { run as start } from "ghost:process";
+import { App, run } from "ghost:terminal";
+class Lends extends App {
+    said = "nothing";
+    async key(key) {
+        if (key == "q") { this.quit(this.said); return; }
+        if (key != "e") { this.said = key; return; }
+        const other = await start("sh", ["-c", "echo name?; read name; echo is $name; exit 4"], { terminal: true });
+        this.said = `code ${other.code}`;
+    }
+    view() { return `said ${this.said}.`; }
+}
+console.log(await run(new Lends()), "at last");
+"#;
+
+/// Another program can have the terminal of an app, which goes on where it was.
+#[test]
+fn an_app_lends_its_terminal() {
+    let mut session = Session::new("lends", LENDS);
+    session.sees("said nothing.");
+    session.press("e");
+    let before = session.sees("name?");
+    assert!(before.contains(SHOW_CURSOR), "{before:?}");
+    session.press("Ada\n");
+    session.sees("is Ada");
+    session.sees("said ");
+    session.sees("code 4.");
+    session.press("w");
+    session.sees("w.");
+    session.press("q");
+    session.sees("w at last");
+    assert_eq!(session.ends(), Some(0));
+}
