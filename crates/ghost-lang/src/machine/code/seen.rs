@@ -29,7 +29,7 @@ pub(super) struct Seen {
 /// One thing that an instruction was used on.
 #[derive(Clone, Copy)]
 pub(super) struct Met {
-    /// The instance's class, the class, the module or the function itself.
+    /// The class of an instance, of a program's or of the host's, the class, the module or the function itself.
     pub what: Value,
     /// Whether it was an instance.
     pub is_instance: bool,
@@ -227,10 +227,11 @@ impl Seen {
     fn meet(&mut self, chunk: &Chunk, at: u32, op: Op, on: Value) {
         let what = match on {
             Value::Instance(instance) => Value::Class(instance.class),
+            Value::Object(object) => Value::Maker(object.class),
             Value::Class(_) | Value::Module(_) | Value::Function(_) | Value::Native(_) => on,
             _ => return,
         };
-        let is_instance = matches!(on, Value::Instance(_));
+        let is_instance = matches!(on, Value::Instance(_) | Value::Object(_));
         let mut met = Met { what, is_instance, place: None, typed: None, method: None };
         if let Value::Instance(instance) = on {
             met.look(chunk, at, op, instance.class);
@@ -241,6 +242,7 @@ impl Seen {
                     (Value::Class(a), Value::Class(b)) => a == b,
                     (Value::Module(a), Value::Module(b)) => a == b,
                     (Value::Native(a), Value::Native(b)) => a == b,
+                    (Value::Maker(a), Value::Maker(b)) => a == b,
                     // Many functions can have the same code.
                     (Value::Function(a), Value::Function(b)) => std::ptr::eq(&*a.chunk, &*b.chunk),
                     _ => false,

@@ -71,7 +71,7 @@ use crate::library::arguments::check_count;
 use crate::library::{self, Args, Scheme};
 use crate::machine::Machine;
 use crate::machine::wait::Promise;
-use crate::names::Symbols;
+use crate::names::{Symbol, Symbols};
 use crate::ops::MAX_ITEMS;
 use crate::suggest;
 use crate::value::{self, Arity, Key, Map, Member, Native, Outcome, Run};
@@ -531,13 +531,20 @@ impl Own {
     }
 }
 
-struct HostMethod {
+/// What an instance of the host's can do.
+pub(crate) struct HostMethod {
     name: &'static str,
-    arity: Arity,
+    pub arity: Arity,
     run: MethodOf,
 }
 
 impl HostClass {
+    /// One of its methods, for as long as the interpreter is there.
+    #[allow(dead_code)]
+    pub fn method(&self, name: Symbol) -> Option<&HostMethod> {
+        self.methods.get(&name)
+    }
+
     pub fn of_library(name: &'static str, own: Own, make: Gc<Native>) -> HostClass {
         HostClass {
             name,
@@ -643,7 +650,14 @@ fn guarded(machine: &mut Machine, args: Args, run: impl FnOnce(&mut Call) -> Ans
         let help = "this is a bug in what runs your program, not in the program itself";
         Err(Box::new(Fault::new(Kind::Internal, message).with_help(help)).finally())
     })?;
-    machine.take_in(answer, 0)
+    // Most answer nothing, or something as plain.
+    Ok(match answer {
+        Value::Null => value::Value::Null,
+        Value::Bool(value) => value::Value::Bool(value),
+        Value::Integer(value) => value::Value::Integer(value),
+        Value::Decimal(value) => value::Value::Decimal(value),
+        answer => return machine.take_in(answer, 0),
+    })
 }
 
 impl Machine {
@@ -652,11 +666,7 @@ impl Machine {
     }
 
     /// Reads a property of an instance, if there is one of that name.
-    pub fn host_property(
-        &mut self,
-        object: Gc<HostObject>,
-        name: crate::names::Symbol,
-    ) -> Option<Outcome> {
+    pub fn host_property(&mut self, object: Gc<HostObject>, name: Symbol) -> Option<Outcome> {
         let class = object.class;
         let property = class.properties.get(&name)?;
         let own = object.object.clone();
@@ -668,21 +678,30 @@ impl Machine {
     pub fn host_method(
         &mut self,
         object: Gc<HostObject>,
-        name: crate::names::Symbol,
+        name: Symbol,
         start: usize,
         count: usize,
     ) -> Option<Outcome> {
         let class = object.class;
         let method = class.methods.get(&name)?;
-        if let Err(fault) = check_count(method.name, method.arity, count) {
-            return Some(Err(fault));
-        }
+        Some(self.call_host_method(object, method, start, count))
+    }
+
+    /// The same, of one that was found before.
+    pub fn call_host_method(
+        &mut self,
+        object: Gc<HostObject>,
+        method: &HostMethod,
+        start: usize,
+        count: usize,
+    ) -> Outcome {
+        check_count(method.name, method.arity, count)?;
         let own = object.object.clone();
         let args = Args { name: method.name, start, count };
         let held = self.held.len();
         let answer = guarded(self, args, |call| (method.run)(&own, call));
         self.held.truncate(held);
-        Some(answer)
+        answer
     }
 
     /// What `new` answers for a class of the host's.
@@ -955,16 +974,23 @@ impl Call<'_> {
     }
 
     /// An argument that has to be a number.
+    #[inline]
     pub fn number(&self, index: usize) -> Answer<f64> {
-        self.machine.number(self.args, index).map(decimal)
+        match self.machine.argument(self.args, index) {
+            value::Value::Decimal(number) => Ok(number),
+            value::Value::Integer(number) => Ok(number as f64),
+            _ => self.machine.number(self.args, index).map(decimal),
+        }
     }
 
     /// The same, if it is there.
+    #[inline]
     pub fn number_or(&self, index: usize, otherwise: f64) -> Answer<f64> {
         if index < self.args.count { self.number(index) } else { Ok(otherwise) }
     }
 
     /// The first arguments, which all have to be numbers.
+    #[inline]
     pub fn numbers<const N: usize>(&self) -> Answer<[f64; N]> {
         let mut numbers = [0.0; N];
         for (index, number) in numbers.iter_mut().enumerate() {

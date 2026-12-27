@@ -31,6 +31,7 @@ mod help;
 mod live;
 mod make;
 mod seen;
+mod worker;
 
 use super::frames::Frame;
 use super::{Heated, Machine};
@@ -59,6 +60,9 @@ const SPAN: u32 = 4000;
 
 /// How often a unit may give up before it is made again. Each time it may do so more often.
 const PATIENCE: u32 = 6;
+
+/// How often a chunk is used before it is asked again whether its code is there.
+const GLANCE: u32 = 48;
 
 /// How often a unit is made again.
 const MOST_TIMES: u32 = 7;
@@ -148,9 +152,19 @@ struct Unit {
 enum Stage {
     /// It is watched, for as many rounds as this.
     Watched(u32),
+    /// Its code is being made.
+    Awaited,
     Ready(Entry),
     /// There is no machine code for it and there won't be.
     Refused,
+}
+
+/// Where a unit is that has no code yet.
+struct Awaited {
+    number: u32,
+    chunk: Rc<Chunk>,
+    at: u32,
+    is_start: bool,
 }
 
 /// How often a chunk has to be used first. For tests, `GHOST_MACHINE_CODE` can be `eager`, which
@@ -217,6 +231,8 @@ pub(super) struct Engine {
     watching: u32,
     last: Option<seen::Last>,
     maker: Option<Box<Maker>>,
+    /// The units whose code is being made.
+    awaited: Vec<Awaited>,
     /// Whether there can't be any machine code here.
     is_off: bool,
     /// How many units there have been.
@@ -237,6 +253,7 @@ impl Default for Engine {
             watching: 0,
             last: None,
             maker: None,
+            awaited: Vec::new(),
             is_off: warm() == NEVER,
             count: 0,
         }
@@ -286,11 +303,16 @@ impl Machine {
             own.left.set(NEVER);
             return Heated::GoOn;
         }
+        if !self.code.awaited.is_empty() {
+            self.take_finished();
+        }
         let stage = own.stage(at, is_start);
         match stage {
             Stage::Ready(entry) => return self.run_unit(entry),
             Stage::Watched(0) => {
                 self.make_unit(function, at, is_start);
+                // It may have been made at once.
+                self.take_finished();
                 if let Stage::Ready(entry) = own.stage(at, is_start) {
                     return self.run_unit(entry);
                 }
@@ -302,6 +324,7 @@ impl Machine {
                     return Heated::Switch;
                 }
             }
+            Stage::Awaited => own.left.set(GLANCE),
             Stage::Refused if own.is_hopeless() => own.left.set(NEVER),
             // There may be another loop.
             Stage::Refused => own.left.set(warm()),
@@ -403,23 +426,44 @@ impl Machine {
             eprintln!("{has} {number} of {name} at {at} {:?}", function.chunk.code[at as usize]);
         }
         self.code.maker = Some(maker);
+        if made.is_some() {
+            let chunk = function.chunk.clone();
+            self.code.awaited.push(Awaited { number, chunk, at, is_start });
+        }
         own.change(at, is_start, |unit| {
             unit.number = number;
             unit.times += 1;
             unit.given_up = 0;
             match made {
                 Some(made) => {
-                    unit.stage = Stage::Ready(made.entry);
+                    unit.stage = Stage::Awaited;
                     unit.kinds = made.kinds;
                     own.known.borrow_mut().extend(made.known);
                     own.chunks.borrow_mut().extend(made.chunks);
-                    if is_start {
-                        own.entry.set(made.entry);
-                    }
                 }
                 None => unit.stage = Stage::Refused,
             }
         });
+    }
+
+    /// Puts code that is finished where it is wanted.
+    fn take_finished(&mut self) {
+        while let Some((number, entry)) = self.code.maker.as_mut().and_then(|it| it.take()) {
+            let place = self.code.awaited.iter().position(|unit| unit.number == number);
+            let Some(place) = place else { continue };
+            let Awaited { chunk, at, is_start, .. } = self.code.awaited.swap_remove(place);
+            let own = &chunk.own_code;
+            let mut units = own.units.borrow_mut();
+            // The program may have changed since, which has made it forget its units.
+            let Some(unit) = units.iter_mut().find(|unit| unit.number == number) else { continue };
+            debug_assert!((unit.at, unit.is_start) == (at, is_start));
+            unit.stage = entry.map_or(Stage::Refused, Stage::Ready);
+            if let Some(entry) = entry
+                && is_start
+            {
+                own.entry.set(entry);
+            }
+        }
     }
 
     /// Runs the call on top, which has just begun, until it has returned, and answers its value.

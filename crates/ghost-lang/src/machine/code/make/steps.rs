@@ -3,9 +3,10 @@
 use super::super::help;
 use super::*;
 use crate::bytecode::{NO_REGISTER, Wanted};
+use crate::host::HostClass;
 use crate::machine::code::seen::Met;
 use crate::ops::MAX_ITEMS;
-use crate::value::{Arity, Module};
+use crate::value::{Arity, Member, Module};
 use cranelift_codegen::ir::condcodes::CondCode;
 
 /// How the program goes on after an instruction.
@@ -1193,6 +1194,23 @@ impl Making<'_> {
             return self.get_entry(at, to, object);
         }
         let met = self.seen.met(at);
+        if let [Met { what: Value::Module(module), .. }] = met[..]
+            && self.seen.on[at as usize] == kinds::MODULE
+            && self.slots[object as usize].can_be(kinds::MODULE)
+            && let Op::Site(site) = self.chunk.code[at as usize + 1]
+            && let Some(Member::Host(get)) = module.member(self.chunk.sites[site as usize].name)
+        {
+            // The host works it out each time.
+            self.expect_same(object, Value::Module(module), at);
+            self.write_all(at);
+            let get = self.number((&raw const *get).addr() as i64);
+            let place = self.place_of(at);
+            let (to_at, count) = (self.number(to.into()), self.number(0));
+            let given = [self.engine, get, place, to_at, count];
+            let answer = self.answer_of(help::native as *const () as usize, &given);
+            self.set(to, kinds::ALL, Held::Both(answer.0, answer.1));
+            return self.expect_answer(at, to, at + 2);
+        }
         let is_plain = self.seen.on[at as usize] == kinds::INSTANCE
             && !met.is_empty()
             && met.iter().all(|met| met.is_instance && met.place.is_some())
@@ -1510,6 +1528,12 @@ impl Making<'_> {
             && on == kinds::MODULE
             && self.slots[first as usize].can_be(kinds::MODULE)
             && self.quick_function(at, first, count, module)
+        {
+            return;
+        }
+        if let [Met { what: Value::Maker(class), .. }] = met[..]
+            && on == kinds::OBJECT
+            && self.host_method(at, first, count, class)
         {
             return;
         }
@@ -1863,8 +1887,37 @@ impl Making<'_> {
         true
     }
 
+    /// A method of an instance of the host's. Answers false if it has no such.
+    fn host_method(&mut self, at: u32, first: Reg, count: u16, class: Gc<HostClass>) -> bool {
+        let Op::Site(site) = self.chunk.code[at as usize + 1] else { return false };
+        // The classes of the host stay for as long as the interpreter.
+        let Some(method) = class.method(self.chunk.sites[site as usize].name) else { return false };
+        if !takes(method.arity, count) || !self.narrow(first, kinds::OBJECT, at, Why::Wrong) {
+            return false;
+        }
+        let object = self.hold(first);
+        let object = self.half(object);
+        let found = self.load_fixed(object, self.places.host_class);
+        let wanted = self.number(class.address() as i64);
+        let is_it = self.builder.ins().icmp(IntCC::Equal, found, wanted);
+        self.check(is_it, at, Why::Wrong);
+        self.begin_calls(at, first, count, true);
+        let method = self.number((&raw const *method).addr() as i64);
+        let place = self.place_of(at);
+        let (first_at, count) = (self.number(first.into()), self.number(count.into()));
+        let given = [self.engine, method, object, place, first_at, count];
+        self.rust(at, first, help::host_method as *const () as usize, &given);
+        true
+    }
+
     /// Calls one of the functions that call something written in Rust, and takes its answer.
     fn rust(&mut self, at: u32, first: Reg, function: usize, given: &[ir::Value]) {
+        let answer = self.answer_of(function, given);
+        self.take_answer(at, first, at + 2, answer);
+    }
+
+    /// The same, before the answer is anywhere.
+    fn answer_of(&mut self, function: usize, given: &[ir::Value]) -> (ir::Value, ir::Value) {
         let answer = self.help(function, given, &[I64, I64]);
         let is_over =
             self.builder.ins().icmp_imm_u(IntCC::UnsignedGreaterThanOrEqual, answer[0], GAVE_UP);
@@ -1875,7 +1928,7 @@ impl Making<'_> {
         self.builder.ins().return_(&[answer[0], answer[1]]);
         self.builder.switch_to_block(on);
         self.rebase();
-        self.take_answer(at, first, at + 2, (answer[0], answer[1]));
+        (answer[0], answer[1])
     }
 
     /// `list.push(item)`

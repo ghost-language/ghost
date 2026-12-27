@@ -13,12 +13,15 @@ mod steps;
 
 use super::live::{self, Live, Next};
 use super::seen::{RAN, Seen};
+use super::worker::{self, Done, Job, Worker};
 use super::{Entry, GAVE_UP, Machine};
 use crate::bytecode::{Chunk, Op, Reg};
 use crate::class::Class;
 use crate::heap::{BODY, Heap};
+use crate::host::HostObject;
 use crate::items::Items;
 use crate::value::{Function, Gc, Globals, Instance, Kinds, Map, Value};
+use cranelift_codegen::Context;
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::types::{F64, I8, I64};
 use cranelift_codegen::ir::{
@@ -32,7 +35,7 @@ use cranelift_jit::{JITBuilder, JITModule};
 use cranelift_module::{Linkage, Module};
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
-use std::mem::offset_of;
+use std::mem::{ManuallyDrop, offset_of};
 use std::rc::Rc;
 
 /// What to make.
@@ -46,7 +49,6 @@ pub(super) struct Wish {
 }
 
 pub(super) struct Made {
-    pub entry: Entry,
     pub kinds: Vec<u32>,
     /// What the code has the address of.
     pub known: Vec<Value>,
@@ -58,8 +60,14 @@ const MOST_PASSES: usize = 24;
 
 /// Everything that is needed to make machine code, for the whole run of a program.
 pub(super) struct Maker {
-    module: JITModule,
-    context: cranelift_codegen::Context,
+    module: ManuallyDrop<JITModule>,
+    /// Where the next plan goes, and others to use after it.
+    context: Box<Context>,
+    #[allow(clippy::vec_box)]
+    spare: Vec<Box<Context>>,
+    worker: Option<Worker>,
+    /// What was not left to the worker.
+    finished: Vec<Done>,
     builder: FunctionBuilderContext,
     places: Places,
 }
@@ -82,12 +90,16 @@ impl Maker {
         }
         let isa = cranelift_native::builder().ok()?.finish(settings::Flags::new(flags)).ok()?;
         let names = cranelift_module::default_libcall_names();
-        let module = JITModule::new(JITBuilder::with_isa(isa, names));
-        let context = module.make_context();
         let places = Places::find(machine)?;
-        Some(Maker { module, context, builder: FunctionBuilderContext::new(), places })
+        let worker = Worker::new(isa.clone());
+        let module = ManuallyDrop::new(JITModule::new(JITBuilder::with_isa(isa, names)));
+        let context = Box::new(module.make_context());
+        let builder = FunctionBuilderContext::new();
+        let (spare, finished) = (Vec::new(), Vec::new());
+        Some(Maker { module, context, spare, worker, finished, builder, places })
     }
 
+    /// Plans the code for a unit. [`take`](Self::take) has it some time later.
     pub fn make(&mut self, machine: &Machine, wish: Wish) -> Option<Made> {
         let chunk = wish.function.chunk.clone();
         let live = Live::of(&chunk)?;
@@ -119,8 +131,8 @@ impl Maker {
             if is_made && is_settled {
                 builder.seal_all_blocks();
                 builder.finalize(self.module.target_config());
-                let entry = self.finish(wish.number)?;
-                return Some(Made { entry, kinds, known, chunks });
+                self.hand_on(wish.number);
+                return Some(Made { kinds, known, chunks });
             }
             drop(builder);
             self.builder = FunctionBuilderContext::new();
@@ -132,28 +144,48 @@ impl Maker {
         None
     }
 
-    fn finish(&mut self, number: u32) -> Option<Entry> {
+    /// Sees to it that a plan becomes code.
+    fn hand_on(&mut self, number: u32) {
         if std::env::var_os("GHOST_SHOW_CODE").is_some() {
             eprintln!("{}", self.context.func.display());
         }
-        let name = format!("unit{number}");
-        let signature = self.context.func.signature.clone();
-        let made = self
-            .module
-            .declare_function(&name, Linkage::Local, &signature)
-            .and_then(|id| self.module.define_function(id, &mut self.context).map(|()| id));
-        self.module.clear_context(&mut self.context);
-        let id = match made {
-            Ok(id) => id,
-            Err(problem) => {
-                debug_assert!(false, "machine code could not be made: {problem:?}");
-                return None;
+        let next = self.spare.pop().unwrap_or_else(|| Box::new(self.module.make_context()));
+        let mut job = Job { number, context: std::mem::replace(&mut self.context, next) };
+        if let Some(worker) = &self.worker {
+            match worker.give(job) {
+                Ok(()) => return,
+                Err(refused) => job = refused,
             }
-        };
+            self.worker = None;
+        }
+        self.finished.push(worker::compile(job, self.module.isa()));
+    }
+
+    /// Code that is ready to run, if there is any, with the number of its unit.
+    pub fn take(&mut self) -> Option<(u32, Option<Entry>)> {
+        let done = self.finished.pop().or_else(|| self.worker.as_ref()?.take())?;
+        let Done { number, code, mut context } = done;
+        self.module.clear_context(&mut context);
+        self.spare.push(context);
+        Some((number, code.and_then(|(bytes, alignment)| self.place(number, &bytes, alignment))))
+    }
+
+    /// Puts code where it can run.
+    fn place(&mut self, number: u32, bytes: &[u8], alignment: u64) -> Option<Entry> {
+        let name = format!("unit{number}");
+        let id = self.module.declare_function(&name, Linkage::Local, &entry_signature()).ok()?;
+        self.module.define_function_bytes(id, alignment, bytes, &[]).ok()?;
         self.module.finalize_definitions().ok()?;
         let code = self.module.get_finalized_function(id);
         // SAFETY: it was made with the signature of an `Entry`.
         Some(unsafe { std::mem::transmute::<*const u8, Entry>(code) })
+    }
+}
+
+impl Drop for Maker {
+    fn drop(&mut self) {
+        // SAFETY: it is taken once. The machine goes with this, so nothing runs its code.
+        unsafe { ManuallyDrop::take(&mut self.module).free_memory() };
     }
 }
 
@@ -189,6 +221,7 @@ struct Places {
     chunk: i32,
     cells: i32,
     class: i32,
+    host_class: i32,
     fields: i32,
     list_first: i32,
     list_len: i32,
@@ -222,6 +255,7 @@ impl Places {
             chunk: far(BODY + offset_of!(Function, chunk))?,
             cells: far(BODY + offset_of!(Function, cells) + in_box)?,
             class: far(BODY + offset_of!(Instance, class))?,
+            host_class: far(BODY + offset_of!(HostObject, class))?,
             fields: far(BODY + Instance::FIELDS)?,
             list_first: far(BODY + Items::FIRST)?,
             list_len: far(BODY + Items::LEN)?,
@@ -259,6 +293,7 @@ mod kinds {
     pub const CLASS: u32 = 1 << 11;
     pub const INSTANCE: u32 = 1 << 13;
     pub const SET: u32 = 1 << 16;
+    pub const OBJECT: u32 = 1 << 21;
     pub const CELL: u32 = 1 << 22;
     pub const ALL: u32 = (1 << 26) - 1;
     pub const NUMBER: u32 = INTEGER | DECIMAL;

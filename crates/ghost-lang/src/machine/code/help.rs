@@ -11,6 +11,7 @@ use super::{Answer, FAILED, GAVE_UP, code_fn};
 use crate::bytecode::{NO_REGISTER, Op, Reg};
 use crate::class::Class;
 use crate::fault::Fault;
+use crate::host::{HostMethod, HostObject};
 use crate::library::{Args, Method};
 use crate::map::Key;
 use crate::ops;
@@ -149,6 +150,29 @@ code_fn! {
                 let held = machine.held.len();
                 let outcome = ((*method).run)(machine, object, args);
                 machine.held.truncate(held);
+                answered(machine, at, first, outcome)
+            })
+        }
+    }
+}
+
+code_fn! {
+    /// Calls a method of an instance of the host's.
+    unsafe fn host_method(
+        machine: *mut Machine,
+        method: *const HostMethod,
+        object: Gc<HostObject>,
+        at: *const Op,
+        first: i64,
+        count: i64
+    ) -> Answer {
+        // SAFETY: as above.
+        unsafe {
+            shielded(machine, FAILURE, |machine| {
+                machine.code.lent = false;
+                machine.frames.top().pc = at.add(2);
+                let start = machine.base() + first as usize + 1;
+                let outcome = machine.call_host_method(object, &*method, start, count as usize);
                 answered(machine, at, first, outcome)
             })
         }
