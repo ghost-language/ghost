@@ -6,19 +6,16 @@ on:
   release:
     types: [published]
   # Builds the archives for a release that has none, such as one whose build failed.
-  # Without a tag nothing is published.
+  # Without a tag nothing is published: that is how a change to this file is tried.
   workflow_dispatch:
     inputs:
       tag:
         description: Release to add the archives to, such as v1.2.3. Empty for a dry run.
         default: ""
-  # A change to this file is tried before it is needed.
-  pull_request:
-    paths: [.github/workflows/release.yml]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -189,7 +186,7 @@ jobs:
 
   # Nothing is published unless all of those with 64 bits passed. GitHub cancels the job for
   # Apple's processors when it has no such Mac to give. That holds nothing back, and what fails
-  # there does: the tests have passed on one before, for the change that is released.
+  # there does: the suite has passed on a Mac with an Intel processor then.
   publish:
     name: Publish
     needs: [build, apple]
