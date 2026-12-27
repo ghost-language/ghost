@@ -26,6 +26,7 @@ use crate::library::Table;
 use crate::names::Symbol;
 use crate::value::{Arity, Function, Member, Value};
 use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
 
 macro_rules! pages {
     ($($path:literal),* $(,)?) => {
@@ -217,6 +218,12 @@ fn name_in(written: &str) -> String {
     rest.chars().take_while(|it| it.is_alphanumeric() || *it == '_').collect()
 }
 
+/// What comes after everything else in how something is declared.
+fn holds_in(written: &str) -> Option<&str> {
+    let after = written.rsplit_once(')').map_or(written, |it| it.1);
+    after.split_once(':').map(|(_, holds)| holds.trim())
+}
+
 /// How many arguments it says that something takes. One that ends in `...` takes any number.
 fn takes(written: &str) -> [usize; 2] {
     let Some((_, inside)) = written.split_once('(') else { return [0, 0] };
@@ -254,7 +261,7 @@ fn takes(written: &str) -> [usize; 2] {
 }
 
 /// What the pages say, by what it is of and its name. A page itself has no name.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Said(HashMap<(String, String), [String; 2]>);
 
 impl Said {
@@ -263,6 +270,12 @@ impl Said {
         self.0.extend([about("", [page.title.clone(), page.brief.clone()])]);
         let named = page.parts.iter().filter_map(|part| Some((part.name.as_ref()?, part)));
         self.0.extend(named.map(|(name, it)| about(name, [it.written.clone(), it.about.clone()])));
+    }
+
+    /// What something of the library's holds or gives back, if a page says so.
+    pub fn holds(&self, of: &str, name: &str) -> Option<&str> {
+        let [written, _] = self.0.get(&(of.to_owned(), name.to_owned()))?;
+        holds_in(written)
     }
 
     /// Adds to something of the library's what a page says about it.
@@ -285,11 +298,10 @@ impl Said {
         meaning.about.clone_from(about);
         if is_call || !matches!(meaning.sort, Sort::Module | Sort::Class) {
             meaning.written.clone_from(written);
-            let after = written.rsplit_once(')').map_or(written.as_str(), |it| it.1);
             if meaning.holds.is_empty()
-                && let Some((_, holds)) = after.split_once(':')
+                && let Some(holds) = holds_in(written)
             {
-                meaning.holds = holds.trim().to_owned();
+                meaning.holds = holds.to_owned();
             }
         }
     }
@@ -317,7 +329,7 @@ impl Checker {
     /// Adds a page about something that isn't Ghost's, such as a module of a host, so that an
     /// editor can say what is on it. Those about Ghost are there.
     pub fn add_page(&mut self, page: &Page) {
-        self.said.add(page);
+        Rc::make_mut(&mut self.said).add(page);
     }
 
     /// Compares pages with everything that a scheme such as `"ghost"` has: what is missing, what

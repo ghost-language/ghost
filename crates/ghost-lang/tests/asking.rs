@@ -116,6 +116,105 @@ fn members_are_those_of_what_it_is() {
     assert!(members("math.|").contains("floor"));
 }
 
+/// Whether something is known to have a member. One that is only a guess doesn't count.
+fn has(written: &str, name: &str) -> bool {
+    suggested(written).iter().any(|it| it.name == name && !it.is_guess)
+}
+
+#[test]
+fn values_are_followed_to_where_they_come_from() {
+    for written in [
+        // What is taken apart.
+        "const { player } = game;\nplayer.|",
+        "const { player: one } = game;\none.|",
+        "const [first, second] = [1, ada];\nsecond.|",
+        "function draw({ who }) { who.| }\ndraw({ who: ada });",
+        "for (const [name, one] in [[\"a\", ada]]) { one.| }",
+        // What a function is given by a list.
+        "[ada].filter((it) => it.|);",
+        "[ada].filter((it) => it.x > 1).each((it) => it.|);",
+        "[ada].sort((a, b) => b.|);",
+        "[1].map((it) => ada).first().|",
+        "[1].reduce((sum, it) => sum.|, ada);",
+        "[ada].concat([ada]).last().|",
+        // What is in a map.
+        "let all = {};\nall[\"a\"] = ada;\nall[\"a\"].|",
+        "let all = { a: ada };\nall.values()[0].|",
+        "let all = { a: ada };\nfor (let key, one in all) { one.| }",
+        // What fields of others hold.
+        "class Team { all = []; add(who) { this.all.push(who); } }\nlet team = new Team();\n\
+         team.add(ada);\nteam.all[0].|",
+        "class Team { constructor(public who) {} }\nnew Team(ada).who.|",
+        // Whose class a condition says.
+        "function meet(who) { if (who is Player) { who.| } }",
+        "function meet(who) { return who is Player and who.|; }",
+        // What a type says, though it can be null.
+        "function meet(who: Player?) { who.| }",
+        "async function find() { return ada; }\n(await find()).|",
+        "const make = { it: () => ada };\nmake.it().|",
+    ] {
+        assert!(has(written, "walk") && has(written, "speed"), "{written}");
+    }
+    assert!(has("(ada.x + 1).|", "round"));
+    assert!(has("function add(a) { return (a - 1).|; }", "round"));
+    assert!(has("(\"x\" + ada.name).|", "split"));
+    assert!(has("\"a b\".split(\" \").first().|", "split"));
+    assert!(has("{ a: 1 }.keys()[0].|", "split"));
+    assert!(has("math.floor(1.5).|", "round"));
+}
+
+#[test]
+fn how_something_is_used_says_which_it_is() {
+    let states = "class Cat { purr() {} } class Dog { bark() {} fetch() {} }\n\
+                  class Mind { constructor(public own) {} begin(state) { state.enter(this.own); } }\n\
+                  new Mind(new Cat()).begin(null);\nnew Mind(new Dog()).begin(null);\n";
+    assert!(has(&format!("{states}class Run {{ enter(me) {{ me.bark(); me.| }} }}"), "fetch"));
+    assert!(has(&format!("{states}class Nap {{ enter(me) {{ me.purr(); me.| }} }}"), "purr"));
+    // Nobody calls this one, but only one class has what is used.
+    let found = suggested("function go(who) { who.walk(1, 2); who.| }");
+    assert_eq!(names(&found)[..3], ["bag", "home", "name"]);
+    // What it is where it is made is not all that it can be.
+    let animals = "class Animal { name = \"\"; } class Bird extends Animal { sing() {} fly() {} }\n\
+                   class Zoo { all = []; add(it: Animal) { this.all.push(it); } }\n";
+    assert!(has(&format!("{animals}for (let it in new Zoo().all) {{ it.sing(); it.| }}"), "fly"));
+    let found = suggested(&format!("{animals}for (let it in new Zoo().all) {{ it.| }}"));
+    let fly = found.iter().find(|it| it.name == "fly").expect("it could be one");
+    assert!(fly.is_guess && found.iter().any(|it| it.name == "name" && !it.is_guess));
+}
+
+#[test]
+fn a_parent_is_only_given_what_its_own_children_give_it() {
+    let shapes = "class Shape { constructor(look) { this.look = look; } draw() { this.look.| } }\n\
+                  class Round extends Shape { constructor() { super(ada); } }\n\
+                  class Other { constructor(what) { this.what = what; } }\n\
+                  class Text extends Other { constructor() { super(\"text\"); } }";
+    assert!(has(shapes, "walk") && !has(shapes, "split"));
+    assert!(has("class A { go() {} } class B extends A { stop() { super.| } }", "go"));
+}
+
+#[test]
+fn a_map_can_be_one_of_several() {
+    let kinds = "const KINDS = { a: { health: 1 }, b: { health: 2, armour: 3 } };\n\
+                 function make(kind) { return KINDS[kind]; }\n";
+    assert!(has(&format!("{kinds}make(\"b\").|"), "armour"));
+    assert!(has(&format!("{kinds}make(\"b\").|"), "health"));
+}
+
+/// The file that is asked about is the one that others import, and not what it was before.
+#[test]
+fn what_others_do_with_a_file_counts() {
+    let world = "import { Fire } from \"fire\";\n\
+                 export class World { rain = 1; add() { return new Fire(this); } }";
+    let fire =
+        "export class Fire { constructor(world) { this.world = world; } burn() { this.world. } }";
+    let mut checker = checker();
+    checker.lend_text("fire.gs", fire);
+    checker.lend_text("world.gs", world);
+    checker.add_file("world.gs").unwrap();
+    let found = checker.suggest("fire.gs", fire, fire.find("world. }").unwrap() + 6);
+    assert_eq!(names(&found), ["add", "rain", "toString"]);
+}
+
 #[test]
 fn what_is_private_is_only_suggested_inside() {
     let inside = GAME.replace("return village;", "this.|");
@@ -258,7 +357,10 @@ fn a_call_says_what_it_takes() {
     assert_eq!(call("ada.walk(game.village, [1, 2], (3 + |"), Some((walk.clone(), 2)));
     assert_eq!(call("ada.walk(game.village, [1, 2], |);"), Some((walk.clone(), 2)));
     assert_eq!(call("ada.walk(math.floor(1), |);"), Some((walk, 1)));
-    assert_eq!(call("ada.walk(math.floor(|), 1);"), Some(("floor(value)".into(), 0)));
+    assert_eq!(
+        call("ada.walk(math.floor(|), 1);"),
+        Some(("floor(value): number | list".into(), 0))
+    );
     assert_eq!(call("new Player(|)"), Some(("Player(name)".into(), 0)));
     assert_eq!(call("load(|)"), Some(("function load()".into(), 0)));
     for written in

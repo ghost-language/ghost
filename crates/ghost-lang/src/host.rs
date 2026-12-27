@@ -583,6 +583,11 @@ impl HostClass {
         self.make.map(|make| make.arity)
     }
 
+    /// Whether an instance has a member.
+    pub fn has(&self, name: crate::names::Symbol) -> bool {
+        self.methods.contains_key(&name) || self.properties.contains_key(&name)
+    }
+
     /// What `type()` answers for an instance.
     pub fn type_name(&self) -> &'static str {
         self.article.split_once(' ').map_or(self.article, |parts| parts.1)
