@@ -491,3 +491,18 @@ syntax error: expected `from` after the names being imported
   | ^^^^^^
   |
   = help: an import reads `import { name } from "module"`
+
+=== from-is-a-name-everywhere-else
+import { from, to as end } from "lib";
+import * from "other";
+class Range { from = 0; between(from, to) { return [from, to, this.from]; } static from(text) { return text; } }
+let start = from;
+function shift({ from, by = 1 }) { from = from + by; return from; }
+console.log(start, end, shift({ from: 5 }), new Range().between(1, 2), Range.from("x"), far);
++++ lib.gs
+export let from = 1;
+export let to = 2;
++++ other.gs
+export const far = true;
+--- out
+1 2 6 [1, 2, 0] x true

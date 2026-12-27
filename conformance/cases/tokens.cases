@@ -37,11 +37,11 @@ syntax error: expected `{`, found `use`
   |
 1 | ...8e-11 foo foobar hello1 true false class trait use whilefoo こんにちは 世界 += -= *= /= import from as ...
   |                                                   ^^^
-syntax error: expected a name to import, found `from`
- --> main.gs:1:167
+syntax error: expected a name, found `..`
+ --> main.gs:1:175
   |
 1 | ...ello1 true false class trait use whilefoo こんにちは 世界 += -= *= /= import from as .. index++ index--
-  |                                                                          ^^^^
+  |                                                                                  ^^
 
 === scan-ellipsis-1
 .

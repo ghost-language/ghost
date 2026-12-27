@@ -464,8 +464,9 @@ impl Parser<'_> {
                 }
                 value = Some(id);
             }
-            if name.symbol == Symbol::CASES {
-                self.report(name.span, "a case can't be called `cases`").help =
+            if matches!(name.symbol, Symbol::CASES | Symbol::FROM) {
+                let problem = format!("a case can't be called `{}`", self.text(name.symbol));
+                self.report(name.span, problem).help =
                     Some("every enum has a method with that name".into());
             } else if known.iter().any(|case| case.0 == name.symbol) {
                 self.report(name.span, format!("there are two cases called `{text}`"));
@@ -539,8 +540,8 @@ impl Parser<'_> {
                 format!("every case has a `{text}` already"),
                 format!("give this one another name, or use `this.{text}` as it is"),
             ),
-            (_, Symbol::CASES) if member.is_static => (
-                "every enum has a method `cases` already".into(),
+            (_, Symbol::CASES | Symbol::FROM) if member.is_static => (
+                format!("every enum has a method `{text}` already"),
                 "give this one another name".into(),
             ),
             _ => return,

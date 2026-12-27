@@ -46,6 +46,7 @@ mod screen;
 pub mod source;
 mod styled;
 mod suggest;
+mod text;
 pub mod token;
 pub mod tree;
 mod tty;

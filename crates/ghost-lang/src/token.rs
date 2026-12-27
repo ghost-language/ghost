@@ -111,7 +111,6 @@ tokens! {
     Extends "extends"
     False "false"
     For "for"
-    From "from"
     Function "function"
     If "if"
     Import "import"
@@ -135,12 +134,12 @@ tokens! {
     EndOfFile "the end of the file"
 }
 
-const KEYWORDS: [TokenKind; 37] = {
+const KEYWORDS: [TokenKind; 36] = {
     use TokenKind::*;
     [
         And, As, Assert, Async, Await, Break, Case, Catch, Class, Const, Continue, Default, Else,
-        Export, Extends, False, For, From, Function, If, Import, In, Let, New, Null, Or, Return,
-        Super, Switch, This, Throw, Trait, True, Try, Use, While, Yield,
+        Export, Extends, False, For, Function, If, Import, In, Let, New, Null, Or, Return, Super,
+        Switch, This, Throw, Trait, True, Try, Use, While, Yield,
     ]
 };
 

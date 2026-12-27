@@ -17,11 +17,17 @@ pub(crate) fn parts(sources: &Sources, source: SourceId) -> Vec<(Span, Role)> {
     let mut names_tag = false;
     // A name that is a word if another follows it, as in `private size`.
     let mut word = None;
+    // A `from`, which is one if a path follows it.
+    let mut from = None;
     loop {
         let token = scanner.token();
         if matches!(token.kind, TokenKind::Name | TokenKind::Class | TokenKind::Ellipsis) {
             parts.extend(word.map(|span| (span, Role::Keyword)));
         }
+        if token.kind == TokenKind::String {
+            parts.extend(from.map(|span| (span, Role::Keyword)));
+        }
+        from = (token.kind == TokenKind::Name && token.text == Symbol::FROM).then_some(token.span);
         word = (token.kind == TokenKind::Name && is_word(token.text)).then_some(token.span);
         // Between tokens there are only blanks and comments.
         let between = Span { start: end, end: token.span.start.max(end) };

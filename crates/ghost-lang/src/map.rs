@@ -51,7 +51,7 @@ impl Key {
 
     fn hash(self) -> usize {
         let bits = match self.0 {
-            Value::String(text) => return text.hash(),
+            Value::String(text) => return text.hash() as usize,
             Value::Integer(value) => value as u64,
             Value::Decimal(value) => value.to_bits(),
             Value::Bool(value) => value.into(),
@@ -74,7 +74,7 @@ fn same_text(a: Gc<Str>, b: Gc<Str>) -> bool {
 }
 
 /// The most pairs that are found by looking at each.
-const FEW: usize = 8;
+pub(crate) const FEW: usize = 8;
 
 /// The pairs of a map.
 #[derive(Default)]
@@ -89,6 +89,12 @@ pub(crate) struct Entries {
 }
 
 impl Entries {
+    /// Those of at most [`FEW`] pairs, whose keys are all different.
+    pub fn of_few(pairs: Vec<(Value, Value)>) -> Entries {
+        debug_assert!(pairs.len() <= FEW);
+        Entries { pairs, ..Entries::default() }
+    }
+
     pub fn len(&self) -> usize {
         self.pairs.len() - self.removed
     }

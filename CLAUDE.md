@@ -41,7 +41,7 @@ through `compiler/` to `bytecode.rs`, and is run by `machine.rs`. `class.rs`
 holds classes, traits and interfaces, and `machine/class.rs` makes them and decides
 who may use which member. A `Site` is one place in a program that uses a name: it
 remembers what it found for the last class it met, and only what the code there may
-use. `heap.rs` is the memory values live in and its collector,
+use. `text.rs` is what a string is made of. `heap.rs` is the memory values live in and its collector,
 which works in small steps between instructions. Code that overwrites or removes
 a value inside an object has to tell `Heap::lose`, and code in Rust that calls
 back into the program keeps what it needs in `Machine::hold`.

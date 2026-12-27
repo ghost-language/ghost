@@ -29,14 +29,12 @@ use crate::machine::wait::{Generator, Promise};
 use crate::map::Entries;
 pub(crate) use crate::map::Key;
 use crate::names::{Symbol, Symbols};
+pub(crate) use crate::text::Str;
 use crate::tree::Sort;
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::collections::HashMap;
-use std::hash::{BuildHasher, RandomState};
 use std::mem::MaybeUninit;
-use std::ops::Deref;
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 /// How anything that can fail answers. The fault is boxed to keep the answer
 /// small when there is none.
@@ -253,12 +251,23 @@ impl Kinds {
 }
 
 impl Heap {
-    pub fn string(&mut self, text: impl Into<Box<str>>) -> Value {
+    pub fn string(&mut self, text: impl AsRef<str> + Into<Box<str>>) -> Value {
         Value::String(self.add(Str::new(text)))
     }
 
+    /// Two strings, one behind the other.
+    pub fn joined(&mut self, left: Gc<Str>, right: &str) -> Value {
+        let text = left.join(right);
+        Value::String(self.add(text))
+    }
+
+    /// A string of one character.
+    pub fn character(&mut self, character: char) -> Value {
+        self.string(&*character.encode_utf8(&mut [0; 4]))
+    }
+
     /// A string that is there as long as the interpreter.
-    pub fn permanent_string(&mut self, text: impl Into<Box<str>>) -> Value {
+    pub fn permanent_string(&mut self, text: impl AsRef<str> + Into<Box<str>>) -> Value {
         Value::String(self.add_permanent(Str::new(text)))
     }
 
@@ -279,58 +288,6 @@ impl Heap {
 
     pub fn list(&mut self, items: Vec<Value>) -> Value {
         Value::List(self.add(List(UnsafeCell::new(items.into()))))
-    }
-}
-
-/// A string.
-pub(crate) struct Str {
-    text: Box<str>,
-    /// Worked out the first time it is needed. Nought until then.
-    hash: Cell<usize>,
-}
-
-impl Str {
-    fn new(text: impl Into<Box<str>>) -> Str {
-        Str { text: text.into(), hash: Cell::new(0) }
-    }
-
-    #[inline(always)]
-    pub fn hash(&self) -> usize {
-        match self.hash.get() {
-            0 => self.work_out_hash(),
-            hash => hash,
-        }
-    }
-
-    #[cold]
-    fn work_out_hash(&self) -> usize {
-        // Different in every process, so that nobody can send a server a
-        // thousand names that all land in one place.
-        static KEYS: OnceLock<RandomState> = OnceLock::new();
-        let hash = KEYS.get_or_init(RandomState::new).hash_one(&*self.text) as usize;
-        self.hash.set(hash.max(1));
-        self.hash.get()
-    }
-}
-
-impl Deref for Str {
-    type Target = str;
-
-    #[inline(always)]
-    fn deref(&self) -> &str {
-        &self.text
-    }
-}
-
-impl Trace for Str {
-    const IS_LEAF: bool = true;
-
-    fn extra(&self) -> usize {
-        self.text.len()
-    }
-
-    fn trace(&self, _: usize, _: &mut Marker) -> Option<usize> {
-        None
     }
 }
 
@@ -497,6 +454,11 @@ impl Map {
     fn entries_mut(&self) -> &mut Entries {
         // SAFETY: as above.
         unsafe { &mut *self.0.get() }
+    }
+
+    /// One of a few pairs, whose keys are all different.
+    pub fn of_few(pairs: Vec<(Value, Value)>) -> Map {
+        Map(UnsafeCell::new(Entries::of_few(pairs)))
     }
 
     pub fn len(&self) -> usize {

@@ -1156,6 +1156,15 @@ What the design does to reach them:
   `math.sin` or `canvas.rectangle` is looked up once per use, not per call.
 - **Looping over a range makes no list,** so `for (i in 0 .. n)` costs the same
   as a counting loop.
+- **A string that grows is not copied each time.** `text += more` used to copy all of
+  `text`, so building a page letter by letter took longer the longer it got. Strings of up to
+  24 bytes are kept in the object itself. A longer one that comes from joining two has room
+  to spare behind it, which the next one that is joined to it writes in, and both share. Each
+  string remembers whether all of it is plain ASCII, where a letter is found without
+  counting (`text.rs`).
+- **A small map that is written out is made in one step.** `{ x: 1, y: 2 }` puts its values
+  in registers, and one instruction makes the map of them, whose names were compared when it
+  was compiled. It takes half as long as adding them one after another.
 - **The host schedules collection.** Lumen calls `ghost.collect_for(budget)`
   after drawing.
 - **`unsafe` is confined** to the machine, value and collector modules, and
@@ -1621,39 +1630,41 @@ represented.
 
 ## 9. Parity checklist
 
-`SPEC.md` §8–§10 is the full reference. This is the tally to tick off.
+`SPEC.md` §8–§10 is the full reference, and this the tally. All of it is there: what has
+changed since is in *Breaks* and in the decisions, and the names of every function and
+method that Go registers were compared with the pages in `docs/reference`.
 
 **Language**
-- [ ] The 27 reserved words, comments, optional semicolons, line continuation
-- [ ] Strings with escapes, template literals with nesting, integers and decimals
-- [ ] Every operator, elementwise list arithmetic with broadcasting, ranges, ternary
-- [ ] Block scopes, walking assignment, list and map destructuring
-- [ ] `if`, `while`, both `for` forms, `switch` with value lists, `break`, `continue`
-- [ ] Functions, closures, defaults, rest, spread
-- [ ] Classes, `extends`, `super`, traits, per-instance fields, member collision errors
-- [ ] All import forms, `scheme:name`, circular-import report
-- [ ] A 4,096-call limit
+- [x] The 27 reserved words, comments, optional semicolons, line continuation
+- [x] Strings with escapes, template literals with nesting, integers and decimals
+- [x] Every operator, elementwise list arithmetic with broadcasting, ranges, ternary
+- [x] Block scopes, walking assignment, list and map destructuring
+- [x] `if`, `while`, both `for` forms, `switch` with value lists, `break`, `continue`
+- [x] Functions, closures, defaults, rest, spread
+- [x] Classes, `extends`, `super`, traits, per-instance fields, member collision errors
+- [x] All import forms, `scheme:name`, circular-import report
+- [x] A 4,096-call limit
 
 **Errors**
-- [ ] Ten kinds, positions with widths, eight-frame trace with a count of the rest
-- [ ] Nearest-name suggestions, missing-import help, long-line windowing, tab handling
-- [ ] The colour rules: `NO_COLOR`, `TERM=dumb`, `FORCE_COLOR`, `CLICOLOR`, `CLICOLOR_FORCE`, real terminals, Windows
+- [x] Ten kinds, positions with widths, eight-frame trace with a count of the rest
+- [x] Nearest-name suggestions, missing-import help, long-line windowing, tab handling
+- [x] The colour rules: `NO_COLOR`, `TERM=dumb`, `FORCE_COLOR`, `CLICOLOR`, `CLICOLOR_FORCE`, real terminals, Windows
 
 **Values** — methods on
-- [ ] string, number, list, map, boolean, null, date, duration
+- [x] string, number, list, map, boolean, null, date, duration
 
 **Modules**
-- [ ] `console` (8) and `type`, the only globals
-- [ ] `math`: scalar, predicates, statistics, arrays, linear algebra, constants, noise
-- [ ] `date`: construction, zones, calendar arithmetic, differences, durations, boundaries, formatting
-- [ ] `random`, with one generator
-- [ ] `file` (11), relative to the script
-- [ ] `path`, `os`, `json`, `http`
-- [ ] `ghost`: `abort`, `execute`, `identifiers`, `version` (`extend` per D6)
+- [x] `console` (8) and `type`, the only globals
+- [x] `math`: scalar, predicates, statistics, arrays, linear algebra, constants, noise
+- [x] `date`: construction, zones, calendar arithmetic, differences, durations, boundaries, formatting
+- [x] `random`, with one generator
+- [x] `file` (11), relative to the script
+- [x] `path`, `os`, `json`, `http`
+- [x] `ghost`: `abort`, `execute`, `identifiers`, `version` (`extend` per D6)
 
 **Tooling and embedding**
-- [ ] `ghost`, `ghost file`, `-h`, `-v`, `-t`, `-i`; exit status 1 on failure
-- [ ] REPL with history and persistent state
-- [ ] Run, call, output and report writers, quiet mode, faults as data
-- [ ] Host functions, modules, properties and classes, under `ghost:` or a host's scheme
-- [ ] Setting the random seed from the host
+- [x] `ghost`, `ghost file`, `-h`, `-v`, `-t`, `-i`; exit status 1 on failure
+- [x] REPL with history and persistent state
+- [x] Run, call, output and report writers, quiet mode, faults as data
+- [x] Host functions, modules, properties and classes, under `ghost:` or a host's scheme
+- [x] Setting the random seed from the host

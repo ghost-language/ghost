@@ -19,8 +19,11 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
     }),
     ("charAt", "string.charAt()", ONE, |machine, text, args| {
         let index = usize::try_from(machine.integer(args, 0)?).ok();
-        let character = index.and_then(|index| text.chars().nth(index));
-        Ok(machine.heap.string(character.map(String::from).unwrap_or_default()))
+        let character = index.and_then(|index| text.character(index));
+        Ok(match character {
+            Some(character) => machine.heap.character(character),
+            None => machine.heap.string(""),
+        })
     }),
     ("contains", "string.contains()", ONE, |machine, text, args| {
         Ok(Value::Bool(text.contains(&**machine.string(args, 0)?)))
@@ -57,9 +60,7 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
     ("lastIndexOf", "string.lastIndexOf()", ONE, |machine, text, args| {
         Ok(place(&text, text.rfind(&**machine.string(args, 0)?)))
     }),
-    ("length", "string.length()", NONE, |_, text, _| {
-        Ok(Value::Integer(text.chars().count() as i64))
-    }),
+    ("length", "string.length()", NONE, |_, text, _| Ok(Value::Integer(text.length() as i64))),
     ("matches", "string.matches()", ONE, |machine, text, args| {
         Ok(Value::Bool(machine.pattern(args, 0)?.is_match(&text)))
     }),
@@ -96,12 +97,11 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
         machine.text(text.chars().rev().collect())
     }),
     ("slice", "string.slice()", Arity(1, 2), |machine, text, args| {
-        let length = text.chars().count();
+        let length = text.length();
         let from = machine.integer(args, 0)?;
         let to = if args.count == 2 { machine.integer(args, 1)? } else { length as i64 };
         let (from, to) = range(args, from, to, length, "a string")?;
-        let rest = &text[offset(&text, from)..];
-        Ok(machine.heap.string(&rest[..offset(rest, to - from)]))
+        Ok(machine.heap.string(&text[text.offset(from)..text.offset(to)]))
     }),
     ("split", "string.split()", ONE, |machine, text, args| {
         if let Value::Pattern(_) = machine.argument(args, 0) {
@@ -115,7 +115,11 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
         }
         let separator = machine.string(args, 0)?;
         let parts: Vec<Value> = if separator.is_empty() {
-            text.chars().map(|c| machine.heap.string(String::from(c))).take(MAX_ITEMS).collect()
+            text.chars().map(|c| machine.heap.character(c)).take(MAX_ITEMS).collect()
+        } else if let &[single] = separator.as_bytes() {
+            // One letter is much quicker to look for than a text.
+            let parts = text.split(char::from(single)).map(|part| machine.heap.string(part));
+            parts.take(MAX_ITEMS).collect()
         } else {
             let parts = text.split(&**separator).map(|part| machine.heap.string(part));
             parts.take(MAX_ITEMS).collect()
@@ -130,6 +134,9 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
     }),
     // One character for one, so that a string keeps its length.
     ("toLowerCase", "string.toLowerCase()", NONE, |machine, text, _| {
+        if text.is_plain() {
+            return machine.text(text.to_ascii_lowercase());
+        }
         machine.text(text.chars().filter_map(|c| c.to_lowercase().next()).collect())
     }),
     ("toNumber", "string.toNumber()", NONE, |_, text, _| number::parse(&text)),
@@ -139,6 +146,9 @@ pub(super) const METHODS: Listed<Gc<Str>> = &[
             let mut upper = c.to_uppercase();
             if upper.len() == 1 { upper.next().unwrap_or(c) } else { c }
         };
+        if text.is_plain() {
+            return machine.text(text.to_ascii_uppercase());
+        }
         machine.text(text.chars().map(upper).collect())
     }),
     ("trim", "string.trim()", NONE, |machine, text, _| Ok(machine.heap.string(text.trim()))),
@@ -193,13 +203,9 @@ fn replace(machine: &mut Machine, text: Gc<Str>, args: Args) -> Outcome {
 }
 
 /// How many characters come before a byte, or -1 for none.
-fn place(text: &str, byte: Option<usize>) -> Value {
-    Value::Integer(byte.map_or(-1, |byte| text[..byte].chars().count() as i64))
-}
-
-/// Where a character starts, or the end of the text for one just past it.
-fn offset(text: &str, index: usize) -> usize {
-    text.char_indices().nth(index).map_or(text.len(), |(byte, _)| byte)
+fn place(text: &Str, byte: Option<usize>) -> Value {
+    let before = |byte| if text.is_plain() { byte } else { text[..byte].chars().count() };
+    Value::Integer(byte.map_or(-1, |byte| before(byte) as i64))
 }
 
 /// Checks how many bytes a string will take before it is made.
@@ -213,11 +219,11 @@ pub(crate) fn too_long() -> Box<Fault> {
 }
 
 /// What brings a string up to the length that is the first argument.
-fn padding(machine: &mut Machine, text: &str, args: Args) -> Outcome<String> {
+fn padding(machine: &mut Machine, text: &Str, args: Args) -> Outcome<String> {
     let wanted = usize::try_from(machine.integer(args, 0)?).unwrap_or(0);
     let given = if args.count == 2 { Some(machine.string(args, 1)?) } else { None };
     let filler = given.as_ref().map_or(" ", |text| text);
-    let missing = wanted.saturating_sub(text.chars().count());
+    let missing = wanted.saturating_sub(text.length());
     if filler.is_empty() {
         return Ok(String::new());
     }

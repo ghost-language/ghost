@@ -21,6 +21,7 @@
 //! ```
 
 use super::Parser;
+use crate::names::Symbol;
 use crate::source::Span;
 use crate::token::{Token, TokenKind};
 use crate::tree::{ExprId, ExprKind, Import, ModuleName, Name, Place, Stmt, Target};
@@ -101,7 +102,7 @@ impl Parser<'_> {
         let end = self.taken_names(import, &mut taken)?;
         if taken.braced {
             self.advance();
-            if !self.at(TokenKind::From) {
+            if !self.is_at_from() {
                 let example = if module == ModuleName::Unbound {
                     "an import reads `import { name } from \"module\"`"
                 } else {
@@ -159,8 +160,7 @@ impl Parser<'_> {
             return None;
         }
 
-        let stop = if taken.braced { TokenKind::RightBrace } else { TokenKind::From };
-        while !self.at(stop) {
+        while !(if taken.braced { self.at(TokenKind::RightBrace) } else { self.is_at_from() }) {
             if self.at(TokenKind::EndOfFile) {
                 if taken.braced {
                     self.report(import, "expected `}` to close the names being imported");
@@ -190,12 +190,20 @@ impl Parser<'_> {
             if self.at(TokenKind::Comma) {
                 end = self.current.span.end;
                 self.advance();
-            } else if self.at(TokenKind::Name) {
-                self.expected(&format!("`,` or {}", stop.describe()), self.current);
+            } else if self.at(TokenKind::Name) && (taken.braced || !self.is_at_from()) {
+                let end = if taken.braced { "`}`" } else { "`from`" };
+                self.expected(&format!("`,` or {end}"), self.current);
                 return None;
             }
         }
         Some(end)
+    }
+
+    /// Whether the path comes next. Everywhere else `from` is a name like any other.
+    fn is_at_from(&self) -> bool {
+        self.at(TokenKind::Name)
+            && self.current.text == Symbol::FROM
+            && self.next_is(TokenKind::String)
     }
 
     pub(super) fn export(&mut self) -> Stmt {

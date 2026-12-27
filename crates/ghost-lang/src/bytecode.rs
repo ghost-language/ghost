@@ -141,6 +141,9 @@ pub(crate) enum Op {
     Map(Reg),
     /// Map, key, value.
     SetEntry(Reg, Reg, Reg),
+    /// Makes a map of so many values, which stand behind the register that gets it. The last
+    /// is which of the chunk's records has their names.
+    Record(Reg, u16, u16),
     GetIndex(Reg, Reg, Reg),
     /// Object, index, value.
     SetIndex(Reg, Reg, Reg),
@@ -288,6 +291,9 @@ pub(crate) struct Chunk {
     pub imports: Vec<ImportPlan>,
     pub tags: Vec<TagPlan>,
     pub pages: Vec<PagePlan>,
+    /// The names in each small map that is written out, all of them different strings that are
+    /// there as long as the interpreter.
+    pub records: Vec<Box<[Value]>>,
     /// The functions written inside this one.
     pub functions: Vec<Rc<Chunk>>,
     /// What it is called, if it has a name.
@@ -858,6 +864,7 @@ impl Op {
                 registers[0] = (a, count + 1);
                 registers[1].0 = b;
             }
+            Op::Record(first, count, _) => registers[0] = (first, count.saturating_add(1)),
             Op::Unpack(first, list, count) => {
                 registers[0] = (first, count);
                 registers[1].0 = list;
