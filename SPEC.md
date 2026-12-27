@@ -324,12 +324,12 @@ apart a value of another sort is a type error. There is no chained assignment
 
 | Category | Operators | Notes |
 |---|---|---|
-| Arithmetic | `+ - * / %` | On numbers: standard, with the rules above. On lists: elementwise with **NumPy-style broadcasting** — see below. On strings: only `+` (concatenation); `-`/`*`/`/`/`%` on strings are a type error. |
+| Arithmetic | `+ - * / %` | On numbers: standard, with the rules above. On lists: elementwise with **NumPy-style broadcasting** — see below. On strings: only `+` (concatenation); `-`/`*`/`/`/`%` on strings are a type error. On an instance of a class that is written in Rust: what that class says, see below. |
 | Type | `is` | `value is Type`, for classes, traits and interfaces. See §8.8. |
 | Comparison | `< <= > >=` | Numbers and strings only (strings compare lexicographically). **Not supported between two lists** — deliberately: neither an elementwise nor a lexicographic reading was judged obviously correct. Dates support `< <= > >=` as instant ordering, independent of which time zone either `Date` is attached to (§9.5). |
 | Equality | `== !=` | See §8.5 — this is one of the language's most distinctive behaviors. |
 | Logical | `and`, `or`, `!` | Words, not `&& \|\|`. `!` is the only prefix logical operator. They take any value (§8.5 says what counts as false) and always answer `true` or `false`, never one of their sides: `??` is for defaults. **`and` and `or` short-circuit**: the right side is worked out only when the left one leaves the answer open. So `user and user.isReady()` is safe when `user` is `null`. A value written out beside one, as in `name or "nobody"` and `x == 1 or 2`, can only be a mistake and is a syntax error that says what to write. |
-| Unary | `-`, `!` | `-` negates a number only. `!` follows Ghost's truthiness rules (§8.5), not "must be boolean." |
+| Unary | `-`, `!` | `-` negates a number, and an instance of a class written in Rust that says how. `!` follows Ghost's truthiness rules (§8.5), not "must be boolean." |
 | Range | `a..b` | Inclusive integer range, producing a `list`: `1..5` → `[1, 2, 3, 4, 5]`. Descending (`a > b`) produces an empty list rather than counting down. |
 | Range without its end | `a..<b` | `0..<3` → `[0, 1, 2]`, and empty when `b` is not above `a`, so that `0..<list.length()` is every place in a list. |
 | Ternary | `cond ? a : b` | Standard. |
@@ -353,6 +353,13 @@ one operation, reached two ways:
 
 Joining two lists end-to-end is a **method**, not `+` — `first.concat(second)`
 — because the operators are reserved for arithmetic.
+
+**Classes written in Rust** can say what the five operators of arithmetic do with an
+instance on either side, and what `-` before one makes (`docs/embedding.md`), for what is like a
+number: a vector, a length. The class of the left side is asked first, then that of the right one if it is
+another. If neither has an answer, the report is the one that anything else gets: `can't divide a
+vector by a color`. A class that says nothing takes no operator. Comparing is not a part of
+this, a list of instances is still refused, and classes written in Ghost have no operators of their own.
 
 ### 8.5 Equality and Truthiness
 

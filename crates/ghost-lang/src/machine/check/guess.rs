@@ -803,8 +803,11 @@ impl<'c, 'a> Guess<'c, 'a> {
                 };
                 self.entry(file, id, entries, *way, steps, take)
             }
-            ExprKind::Unary(operator, _) if way.is_none() => match operator {
-                UnaryOp::Negate => take(number),
+            ExprKind::Unary(operator, value) if way.is_none() => match operator {
+                UnaryOp::Negate => match self.resolve(file, *value, steps) {
+                    Some(it @ Known::Object(class)) if class.has_negated() => take(it),
+                    _ => take(number),
+                },
                 UnaryOp::Not => take(Known::Like(Value::Bool(true))),
             },
             ExprKind::Bool(_) | ExprKind::Logical(..) if way.is_none() => {
@@ -906,6 +909,11 @@ impl<'c, 'a> Guess<'c, 'a> {
         };
         if let Some(list) = one(|it| matches!(it, Value::List(_))) {
             return Some(list);
+        }
+        // An instance of the host's most often makes another one.
+        let is_object = |it: &Known| matches!(it, Known::Object(class) if class.has_arithmetic());
+        if let Some(object) = both.iter().flatten().copied().find(is_object) {
+            return Some(object);
         }
         if operator == Add
             && let Some(string) = one(|it| matches!(it, Value::String(_)))

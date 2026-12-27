@@ -123,6 +123,61 @@ The collector frees an instance some time after the program has lost it. One tha
 or something else that is scarce should have a method that lets go of it. If it holds much
 memory, say how much with `weight`, so that the collector comes round sooner.
 
+### Operators
+
+A class whose instances are something like numbers, such as a vector or a length, can say what
+`+`, `-`, `*`, `/` and `%` do with them:
+
+```rust
+use ghost_lang::Interpreter;
+use ghost_lang::host::{Answer, BinaryOp, Class, Module, Value};
+use std::rc::Rc;
+
+struct Vector(f64, f64);
+
+fn beside(operator: BinaryOp, [left, right]: [Value; 2]) -> Answer<Option<Value>> {
+    // A number counts for both parts.
+    let parts = |side: &Value| match side {
+        Value::Object(object) => object.get::<Vector>().map(|vector| (vector.0, vector.1)),
+        Value::Integer(number) => Some((*number as f64, *number as f64)),
+        Value::Decimal(number) => Some((*number, *number)),
+        _ => None,
+    };
+    let (Some(a), Some(b)) = (parts(&left), parts(&right)) else { return Ok(None) };
+    Ok(match operator {
+        BinaryOp::Add => Some(Value::object(Rc::new(Vector(a.0 + b.0, a.1 + b.1)))),
+        BinaryOp::Multiply => Some(Value::object(Rc::new(Vector(a.0 * b.0, a.1 * b.1)))),
+        _ => None,
+    })
+}
+
+let vector = Class::<Vector>::new("Vector", "a vector")
+    .made_by(2, |call| Ok(Vector(call.number(0)?, call.number(1)?)))
+    .text(|vector| format!("({}, {})", vector.0, vector.1))
+    .arithmetic(beside)
+    .negated(|vector| Ok(Value::object(Rc::new(Vector(-vector.0, -vector.1)))));
+
+let mut ghost = Interpreter::new(std::io::stdout());
+ghost.add_module("game", Module::new("space").class(vector));
+ghost.run("main.gs", "import { Vector } from \"game:space\";").unwrap();
+let mut answer = |text: &str| ghost.evaluate("main.gs", text).map(Option::unwrap);
+assert_eq!(answer("new Vector(1, 2) + new Vector(3, 4)").unwrap(), "(4, 6)");
+assert_eq!(answer("2 * -new Vector(1, 2)").unwrap(), "(-2, -4)");
+let faults = answer("new Vector(1, 2) / 2").unwrap_err();
+assert_eq!(faults[0].message, "can't divide a vector by a number");
+```
+
+It is asked when an instance is on either side, and gets both in the order they were written, so
+`2 / a` and `a / 2` can differ. `None` means that the class has no answer: Ghost then asks the
+class on the right, if that is another one, and reports what can't be done if that has none
+either. When the operator is right and the values aren't, such as two vectors that differ in length,
+answer with a `Fault` of your own. The report shows both sides with it. `-a` is asked of `negated`,
+and `a += b` is `a = a + b`.
+
+**This is for arithmetic**, which is all that operators mean in Ghost. Joining two things or adding
+something to a collection is a method. `==`, `<` and the others that compare can't be
+changed, `a++` is for numbers only, and lists of instances can't be added item by item.
+
 ## When something fails
 
 `run` and `call` answer with a `Fault`. It is data: what kind of failure it is, a message, where,

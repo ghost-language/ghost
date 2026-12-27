@@ -2,7 +2,7 @@
 
 use ghost_lang::color::Profile;
 use ghost_lang::fault::{Fault, Kind};
-use ghost_lang::host::{Class, Kept, Module, Value};
+use ghost_lang::host::{Answer, BinaryOp, Class, Kept, Module, Value};
 use ghost_lang::render::Call;
 use ghost_lang::{Checker, Interpreter};
 use std::cell::{Cell, RefCell};
@@ -553,4 +553,169 @@ fn promises_of_a_host() {
     // Only a promise can be settled.
     let enter = ghost.function("enter").unwrap();
     assert!(ghost.settle(&enter, Ok(Value::Null)).is_err());
+}
+
+struct Vector(Vec<f64>);
+
+struct Shade(f64);
+
+/// What a vector does beside a number or another vector.
+fn beside_a_vector(operator: BinaryOp, sides: [Value; 2]) -> Answer<Option<Value>> {
+    let numbers = |side: &Value| match side {
+        Value::Object(object) => object.get::<Vector>().map(|vector| vector.0.clone()),
+        Value::Integer(number) => Some(vec![*number as f64]),
+        Value::Decimal(number) => Some(vec![*number]),
+        _ => None,
+    };
+    let [Some(a), Some(b)] = sides.each_ref().map(numbers) else { return Ok(None) };
+    if a.len() != b.len() && a.len() != 1 && b.len() != 1 {
+        let message = format!("a vector of {} can't stand beside one of {}", a.len(), b.len());
+        return Err(Fault::new(Kind::Value, message).with_help("make them as long").into());
+    }
+    let work_out = match operator {
+        BinaryOp::Add => |a, b| a + b,
+        BinaryOp::Subtract => |a, b| a - b,
+        BinaryOp::Multiply => |a, b| a * b,
+        BinaryOp::Divide => |a, b| a / b,
+        _ => return Ok(None),
+    };
+    let length = a.len().max(b.len());
+    let numbers = (0..length).map(|at| work_out(a[at % a.len()], b[at % b.len()])).collect();
+    Ok(Some(Value::object(Rc::new(Vector(numbers)))))
+}
+
+/// A module whose classes stand beside operators, and one that does not.
+fn space() -> Module {
+    let vector = Class::<Vector>::new("Vector", "a vector")
+        .made_by(1.., |call| Ok(Vector(call.all_numbers()?)))
+        .text(|vector| format!("{:?}", vector.0))
+        .arithmetic(beside_a_vector)
+        .negated(|vector| {
+            let numbers = vector.0.iter().map(|number| -number).collect();
+            Ok(Value::object(Rc::new(Vector(numbers))))
+        });
+    let shade = Class::<Shade>::new("Shade", "a shade")
+        .made_by(1, |call| Ok(Shade(call.number(0)?)))
+        .text(|shade| format!("Shade {}", shade.0))
+        .arithmetic(|operator, [left, right]| {
+            assert!(operator != BinaryOp::Remainder, "on purpose");
+            // Only a vector can be darkened by one.
+            let (Value::Object(vector), Value::Object(shade)) = (left, right) else {
+                return Ok(None);
+            };
+            let (Some(vector), Some(shade)) = (vector.get::<Vector>(), shade.get::<Shade>()) else {
+                return Ok(None);
+            };
+            if operator != BinaryOp::Multiply {
+                return Ok(None);
+            }
+            Ok(Some(format!("{:?} in shade {}", vector.0, shade.0).into()))
+        });
+    let wall = Class::<Wall>::new("Wall", "a wall").made_by(0, |_| Ok(Wall));
+    Module::new("space").class(vector).class(shade).class(wall)
+}
+
+/// What a program answers that has two vectors.
+fn with_space(text: &str) -> String {
+    let mut ghost = Interpreter::new(std::io::sink());
+    ghost.add_module("app", space());
+    let start = "import { Vector, Shade, Wall } from \"app:space\";
+        let a = new Vector(1, 2); let b = new Vector(4, 5);";
+    ghost.run("start", start).unwrap();
+    match ghost.evaluate("main.gs", text) {
+        Ok(answer) => answer.unwrap(),
+        Err(faults) => match &faults[0].help {
+            Some(help) => format!("{} | {help}", faults[0]),
+            None => faults[0].to_string(),
+        },
+    }
+}
+
+#[test]
+fn instances_stand_beside_operators() {
+    for (text, want) in [
+        ("a + b", "[5.0, 7.0]"),
+        ("a - b", "[-3.0, -3.0]"),
+        ("a * 2", "[2.0, 4.0]"),
+        // Both sides come as they were written.
+        ("2 / a", "[2.0, 1.0]"),
+        ("a / 2", "[0.5, 1.0]"),
+        ("-a", "[-1.0, -2.0]"),
+        ("-(a + 1) * b", "[-8.0, -15.0]"),
+        ("a += b; a", "[5.0, 7.0]"),
+        ("let all = {sum: a}; all.sum *= 3; all.sum", "[3.0, 6.0]"),
+        ("[a, b].map(x => x + 1)", "[[2.0, 3.0], [5.0, 6.0]]"),
+        // Often enough that machine code is made of it.
+        ("let sum = a; for (let i in 1..5000) { sum = sum + a - b * 0; } sum", "[5001.0, 10002.0]"),
+        // The right side is asked when the left one has no answer.
+        ("a * new Shade(3)", "[1.0, 2.0] in shade 3"),
+        ("new Shade(3) * a", "type error: can't multiply a shade by a vector"),
+        ("a + new Shade(3)", "type error: can't add a vector and a shade"),
+        ("a % b", "type error: can't take the remainder of two vectors"),
+        ("a + b % b", "type error: can't take the remainder of two vectors"),
+        ("a / \"2\"", "type error: can't divide a vector by a string"),
+        ("null - a", "type error: can't subtract a vector from null"),
+        ("a + new Wall()", "type error: can't add a vector and a wall"),
+        ("new Wall() + new Wall()", "type error: can't add two walls"),
+        ("-new Wall()", "type error: can't negate a wall"),
+        ("-new Shade(1)", "type error: can't negate a shade"),
+        (
+            "[a] + [b]",
+            "value error: can't use `+` on these values: expected a number or a list of numbers, \
+             found a vector",
+        ),
+        ("a + [1, 2]", "type error: can't add a vector and a list"),
+        ("a < b", "type error: can't compare two vectors with `<`"),
+        ("a == new Vector(1, 2)", "false"),
+        (
+            "a + new Vector(1, 2, 3)",
+            "value error: a vector of 2 can't stand beside one of 3 | make them as long",
+        ),
+    ] {
+        assert_eq!(with_space(text), want, "{text}");
+    }
+}
+
+#[test]
+fn an_operator_that_panics_does_not_take_the_program_with_it() {
+    let quiet = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let answer = with_space("try { a % new Shade(1); } catch (e) { 1; }");
+    std::panic::set_hook(quiet);
+    let want = "internal error: `%` stopped unexpectedly | this is a bug in what runs your \
+                program, not in the program itself";
+    assert_eq!(answer, want);
+}
+
+#[test]
+fn a_report_says_what_stood_beside_an_operator() {
+    let mut ghost = Interpreter::new(std::io::sink());
+    ghost.add_module("app", space());
+    let text = "import { Vector } from \"app:space\";
+let mix = new Vector(1, 2);
+let seen = new Vector(1, 2, 3);
+seen * mix;
+";
+    let fault = &ghost.run("main.gs", text).unwrap_err()[0];
+    let report = ghost.render(fault, Profile::Plain);
+    assert!(report.contains("`seen` is the vector [1.0, 2.0, 3.0]"), "{report}");
+    assert!(report.contains("`mix` is the vector [1.0, 2.0]"), "{report}");
+    assert!(report.contains("main.gs:4:6"), "{report}");
+}
+
+#[test]
+fn an_editor_knows_what_arithmetic_makes() {
+    let mut checker = Checker::for_editing();
+    let class = Class::<Vector>::new("Vector", "a vector")
+        .made_by(1, |_| -> Result<Vector, _> { panic!("nothing is made") })
+        .property("length", |_, _| panic!("nothing is read"))
+        .arithmetic(|_, _| panic!("nothing is worked out"))
+        .negated(|_| panic!("nor this"));
+    checker.add_module("app", Module::new("space").class(class));
+    let start = "import { Vector } from \"app:space\";\nlet a = new Vector(1);\n";
+    for asked in ["(a + 1).", "(2 * a).", "(-a).", "let b = -a * 2 - a; b."] {
+        let text = format!("{start}{asked}");
+        let known = checker.suggest("main.gs", &text, text.len());
+        assert!(known.iter().any(|entry| entry.name == "length"), "{asked}");
+    }
 }
