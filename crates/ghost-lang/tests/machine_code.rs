@@ -19,13 +19,17 @@ impl Program {
         Program(ghost)
     }
 
-    #[track_caller]
-    fn is(&mut self, what: &str, expected: &str) {
-        let found = match self.0.evaluate("prompt", &what.replace("OFTEN", OFTEN)) {
+    /// What something comes to, or what is wrong with it.
+    fn answer(&mut self, what: &str) -> String {
+        match self.0.evaluate("prompt", &what.replace("OFTEN", OFTEN)) {
             Ok(found) => found.unwrap_or("null".into()),
             Err(faults) => faults.iter().map(|fault| fault.message.clone()).collect(),
-        };
-        assert_eq!(found, expected, "{what}");
+        }
+    }
+
+    #[track_caller]
+    fn is(&mut self, what: &str, expected: &str) {
+        assert_eq!(self.answer(what), expected, "{what}");
     }
 
     #[track_caller]
@@ -218,4 +222,193 @@ fn a_variable_with_a_type_is_held_to_it() {
         "add(OFTEN, n => n + 1 < OFTEN ? n + 1 : null)",
         "`count` has to be a number, got null",
     );
+}
+
+#[test]
+fn methods_of_numbers_answer_as_ever() {
+    // Each is trained with other numbers, so that each is made in another way.
+    let trained = [
+        ("whole", "i % 7 - 3", "i % 3 - 4", "i % 3 + 1"),
+        ("split", "i % 7 * 0.5 - 1", "-1.5", "1.5"),
+        ("mixed", "i % 2 == 0 ? i : i * 0.25", "0", "100"),
+        ("either", "i * 0.001", "0", "1"),
+        (
+            "changing",
+            "i % 2 == 0 ? i : i * 0.25",
+            "i % 3 == 0 ? 0 : 0.5",
+            "i % 5 == 0 ? 100 : 99.5",
+        ),
+    ];
+    let methods = ["floor()", "ceil()", "round()", "abs()", "round(1)", "isEven()", "pow(2)"];
+    let mut text =
+        String::from("import \"ghost:math\";\nlet nan = math.infinity - math.infinity;\n");
+    for (name, number, low, high) in trained {
+        for (place, method) in methods.iter().enumerate() {
+            text += &format!("function {name}{place}(it) {{ return it.{method}; }}\n");
+            text += &format!("for (let i in 0..OFTEN) {{ {name}{place}({number}); }}\n");
+        }
+        text += &format!("function {name}Clamp(it, low, high) {{ return it.clamp(low, high); }}\n");
+        text += &format!("for (let i in 0..OFTEN) {{ {name}Clamp({number}, {low}, {high}); }}\n");
+    }
+    let mut program = Program::run(&text);
+    let numbers = [
+        "0",
+        "3",
+        "-3",
+        "0.5",
+        "-0.5",
+        "1.5",
+        "2.5",
+        "-2.5",
+        "-0.0",
+        "0.49999999999999994",
+        "7.999",
+        "4503599627370497.5",
+        "9007199254740993",
+        "9100000000000000.0",
+        "1e300",
+        "math.infinity",
+        "-math.infinity",
+        "nan",
+        "9223372036854775807",
+        "(-9223372036854775807 - 1)",
+        "null",
+        "\"a\"",
+    ];
+    let exactly = |call: &str| format!("[{call}]");
+    for (name, ..) in trained {
+        for number in numbers {
+            for (place, method) in methods.iter().enumerate() {
+                let expected = program.answer(&exactly(&format!("({number}).{method}")));
+                let found = program.answer(&exactly(&format!("{name}{place}({number})")));
+                assert_same(&found, &expected, &format!("{name}: ({number}).{method}"));
+            }
+            for [low, high] in [
+                ["-1", "1"],
+                ["-1.5", "1"],
+                ["0", "2.5"],
+                ["0.5", "0.5"],
+                ["1", "-1"],
+                ["nan", "1"],
+                ["0", "nan"],
+                ["9007199254740992", "9007199254740992"],
+                ["0", "null"],
+            ] {
+                let expected =
+                    program.answer(&exactly(&format!("({number}).clamp({low}, {high})")));
+                let call = format!("{name}Clamp({number}, {low}, {high})");
+                let found = program.answer(&exactly(&call));
+                assert_same(&found, &expected, &call);
+            }
+        }
+    }
+}
+
+/// Reports name what they are about, which is not the same in a function.
+#[track_caller]
+fn assert_same(found: &str, expected: &str, what: &str) {
+    let is_fault = |text: &str| !text.starts_with('[');
+    if is_fault(found) && is_fault(expected) {
+        return;
+    }
+    assert_eq!(found, expected, "{what}");
+}
+
+#[test]
+fn whole_numbers_stay_whole_and_decimals_decimals() {
+    let mut program = Program::run(
+        "function low(it) { return it.clamp(0, 1.0); }
+         function near(it) { return it.round() + 9007199254740992; }
+         function size(it) { return it.abs() + 9007199254740992; }
+         for (let i in 0..OFTEN) { low(i % 4 - 1.5); near(i * 0.5); size(i % 2 == 0 ? i : i * 0.5); }",
+    );
+    // A decimal can't tell these two from the one below them.
+    program.is("near(0.6)", "9007199254740993");
+    program.is("size(-1)", "9007199254740993");
+    program.is("low(-1) + 9007199254740993", "9007199254740993");
+    program.is(
+        "size(-9223372036854775807 - 1)",
+        "the result of `number.abs()` is outside the range of whole numbers",
+    );
+    program.is("low(null)", "`it` is null, so it has no `clamp()`");
+}
+
+#[test]
+fn getters_are_read_as_ever() {
+    let text = |share: &str| {
+        format!(
+            "class Thing {{
+                 health = 4;
+                 get share() {{ return {share}; }}
+                 get isBuilding() {{ return false; }}
+                 get deep() {{ return this.isBuilding ? 1 : this.share + 1; }}
+             }}
+             class Unit extends Thing {{ get isBuilding() {{ return this.health > 100; }} }}
+             class Wall {{ share = 9; isBuilding = true; deep = 7; }}
+             class Tower {{ share = 20; get isBuilding() {{ return this.share == 20; }} }}
+             class Broken {{ get share() {{ throw new Error(\"no share\"); }} }}
+             class Endless {{ get share() {{ return this.share; }} }}
+             class Closed {{ private get share() {{ return 1; }} }}
+             function share(it) {{ return it.share; }}
+             function deep(it) {{ return it.deep; }}
+             function safely(it) {{ try {{ return it.share; }} catch (error) {{ return error.message; }} }}
+             function last(all, place) {{ return all[place].share; }}
+             function sum(all) {{
+                 let sum = 0;
+                 for (let it in all) {{ sum += it.share + (it.isBuilding ? 100 : 0); }}
+                 return sum;
+             }}
+             let thing = new Thing();
+             let all = [thing, new Unit(), new Wall()];
+             function often() {{
+                 for (let i = 0; i < OFTEN; i++) {{ share(thing); deep(thing); safely(thing); sum(all); last(all, i % 3); }}
+             }}
+             often();
+             often();"
+        )
+    };
+    let mut program = Program::run(&text("this.health * 2"));
+    program.is("[share(thing), deep(thing), safely(thing), sum(all)]", "[8, 9, 8, 125]");
+    program.is("share(new Unit())", "8");
+    program.is("share(new Wall())", "9");
+    program.is("deep(new Wall())", "7");
+    program.is("share({ share: 3 })", "3");
+    program.is("share(new Broken())", "no share");
+    program.is("safely(new Broken())", "no share");
+    program.is(
+        "sum([thing, new Wall(), new Unit(), new Unit(), { share: 1, isBuilding: false }])",
+        "134",
+    );
+    program.is("sum([new Wall(), new Tower(), thing])", "237");
+    program.is("last([new Wall(), new Tower()], 1)", "20");
+    program.is("last([thing, new Broken()], 1)", "no share");
+    program.is("share(new Closed())", "`share` is private to `Closed`");
+    program.is("share(null)", "`it` is null, so it has no `share`");
+    program.is("share(new Endless()) == null", "`Endless.share` never stops calling itself");
+    program.changes_to(&text("`${this.health}`.length() + 0.5"));
+    program.is("often()", "null");
+    program.is("[share(thing), deep(thing), safely(thing), sum(all)]", "[1.5, 2.5, 1.5, 112]");
+    program.is("thing.health = 200; sum(all)", "114");
+}
+
+#[test]
+fn a_getter_that_begins_to_fail_is_told_of_where_it_was_read() {
+    let mut program = Program::run(
+        "class Box {
+             size = 1;
+             get half() { return this.size / 2; }
+         }
+         function halves(box, times) {
+             let all = 0;
+             for (let i = 0; i < times; i++) { if (i == 15000) { box.size = null; } all += box.half; }
+             return all;
+         }
+         function tries() {
+             let box = new Box();
+             try { return halves(box, OFTEN); } catch (error) { return `${error.message}, ${box.size}`; }
+         }",
+    );
+    program.is("halves(new Box(), 14000)", "7000");
+    program.is("tries()", "can't divide null by a number, null");
+    program.is("tries()", "can't divide null by a number, null");
 }

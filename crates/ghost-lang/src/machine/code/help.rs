@@ -157,6 +157,29 @@ code_fn! {
 }
 
 code_fn! {
+    /// Calls a method of a number, which is in the first register and its arguments after it.
+    unsafe fn number_method(
+        machine: *mut Machine,
+        method: *const Method<Value>,
+        at: *const Op,
+        first: i64,
+        count: i64
+    ) -> Answer {
+        // SAFETY: as above.
+        unsafe {
+            shielded(machine, FAILURE, |machine| {
+                machine.code.lent = false;
+                machine.frames.top().pc = at.add(2);
+                let start = machine.base() + first as usize + 1;
+                let args = Args { name: (*method).name, start, count: count as usize };
+                let outcome = ((*method).run)(machine, machine.get(first as Reg), args);
+                answered(machine, at, first, outcome)
+            })
+        }
+    }
+}
+
+code_fn! {
     /// Calls a method of an instance of the host's.
     unsafe fn host_method(
         machine: *mut Machine,
@@ -266,6 +289,24 @@ code_fn! {
         if let Some(key) = Key::new(key) {
             map.set(&mut machine.heap, key, value);
         }
+    }
+}
+
+code_fn! {
+    /// `number.clamp()` for three numbers of any kind. Pauses if there is something to report.
+    unsafe fn clamp(
+        kind: i64,
+        number: i64,
+        low_kind: i64,
+        low: i64,
+        high_kind: i64,
+        high: i64
+    ) -> Answer {
+        // SAFETY: they are values in two halves.
+        let [number, low, high] = [(kind, number), (low_kind, low), (high_kind, high)].map(|(kind, half)| unsafe {
+            std::mem::transmute::<Answer, Value>(Answer { kind, payload: MaybeUninit::new(half) })
+        });
+        ops::clamp(number, low, high, "number.clamp()").map_or(PAUSE, in_halves)
     }
 }
 
