@@ -115,6 +115,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends $NEEDS
         fi
 
+    # The system knows then that a program for ARM is one for QEMU. On Blacksmith nothing has told it.
+    - name: Start programs for ARM with QEMU
+      if: matrix.name == 'linux_arm'
+      run: |
+        known=/proc/sys/fs/binfmt_misc
+        [ -e "$known/register" ] || sudo mount -t binfmt_misc binfmt_misc "$known"
+        [ -e "$known/qemu-arm" ] || sudo /usr/lib/systemd/systemd-binfmt
+        cat "$known/qemu-arm"
+
     - name: Build
       run: cargo build --locked --release -p ghost-cli --target ${{ matrix.target }}
 
