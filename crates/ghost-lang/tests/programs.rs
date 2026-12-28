@@ -10,7 +10,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::time::Duration;
 use std::{env, fs, process, thread};
 
@@ -642,9 +642,13 @@ fn listen(port: u16) -> TcpListener {
     TcpListener::bind(("::", port)).or_else(|_| TcpListener::bind(("0.0.0.0", port))).unwrap()
 }
 
-/// A port nothing is listening on.
+/// A port nothing is listening on. It is below those that a system gives to whoever asks for any,
+/// so that no other test comes by it first.
 fn free_port() -> u16 {
-    listen(0).local_addr().unwrap().port()
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    let is_free = |port: &u16| TcpListener::bind(("0.0.0.0", *port)).is_ok();
+    let mut ports = (0..10_000).map(|_| 10_000 + NEXT.fetch_add(1, Ordering::Relaxed) % 10_000);
+    ports.find(is_free).expect("no port is free")
 }
 
 #[test]
