@@ -71,10 +71,9 @@ fn path_with(binary: &Path) -> io::Result<std::ffi::OsString> {
 
 pub fn run(binary: &Path, root: &Path, case: &Case) -> io::Result<Outcome> {
     let scratch = Scratch::new()?;
-    // Listening on a port and letting go of it is how to find a free one. The
-    // busy one stays held until the program has finished with it.
-    let port = listen()?.local_addr()?.port().to_string();
-    let busy = listen()?;
+    let port = free_port()?.to_string();
+    // This one stays held until the program has finished with it.
+    let busy = listen(0)?;
     let busy_port = busy.local_addr()?.port().to_string();
     let directory = &scratch.0;
 
@@ -151,8 +150,23 @@ pub fn run(binary: &Path, root: &Path, case: &Case) -> io::Result<Outcome> {
 }
 
 /// Listens the way a server does: on every address, IPv6 where there is any.
-fn listen() -> io::Result<TcpListener> {
-    TcpListener::bind("[::]:0").or_else(|_| TcpListener::bind("0.0.0.0:0"))
+fn listen(port: u16) -> io::Result<TcpListener> {
+    TcpListener::bind(("::", port)).or_else(|_| TcpListener::bind(("0.0.0.0", port)))
+}
+
+/// A port that stays free until the program listens on it. Every system gives out ports above
+/// these to whoever asks for any, so that no other case can come by one of them, and no two cases
+/// are given the same.
+fn free_port() -> io::Result<u16> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    for _ in 0..10_000 {
+        let next = u64::from(std::process::id()) + NEXT.fetch_add(1, Ordering::Relaxed);
+        let port = 20_000 + (next % 10_000) as u16;
+        if listen(port).is_ok() {
+            return Ok(port);
+        }
+    }
+    Err(io::Error::other("no port is free"))
 }
 
 /// Sends one request and describes the answer. The server may still be starting,
