@@ -7,30 +7,103 @@ use crate::token::TokenKind;
 use crate::tree::{Block, Case, ExprId, ExprKind, For, ForIn, Name, Stmt, Target, Test, Try, Type};
 
 impl Parser<'_> {
-    /// Reads `(condition) {`, starting before the `(` and stopping on the `{`.
+    /// Reads `(condition)`, starting before the `(` and stopping on the `)`.
     fn condition(&mut self) -> Option<ExprId> {
         if !self.expect(TokenKind::LeftParen) {
             return None;
         }
         self.advance();
         let condition = self.expression(Level::Lowest);
-        (self.expect(TokenKind::RightParen) && self.expect(TokenKind::LeftBrace))
-            .then_some(condition)
+        self.expect(TokenKind::RightParen).then_some(condition)
     }
 
-    /// Reads a block that `break` and `continue` may be used in.
-    fn loop_body(&mut self) -> Block {
+    /// Reads the block of an `if`, an `else` or a loop, or the one statement in its place, from
+    /// what is before it. Stops on its `}` or `;`.
+    fn body(&mut self) -> Option<Block> {
+        use TokenKind::{EndOfFile, LeftBrace, RightBrace, RightBracket, RightParen, Semicolon};
+        let next = self.next;
+        let ends = [EndOfFile, RightBrace, RightBracket, RightParen, Semicolon];
+        let begins = !ends.contains(&next.kind);
+        if next.kind == LeftBrace || !begins || !self.may_be_bare {
+            if self.next_is(LeftBrace) {
+                self.advance();
+                return Some(self.block());
+            }
+            let is_value = begins && !self.older;
+            let fault = self.expected(&LeftBrace.describe(), next);
+            if is_value {
+                fault.help = Some("only a statement of its own can go without `{` and `}`".into());
+            }
+            return None;
+        }
+        if self.next_starts_a_line() {
+            // It would look as if the lines after it belonged to it as well.
+            self.report(next.span, "what is on a line of its own here needs `{` and `}`").help =
+                Some("put them around it, or write it on the line before".into());
+            return None;
+        }
+        self.advance();
+        if self.at_declaration() {
+            self.report(self.current.span, "a declaration needs `{` and `}` around it here").help =
+                Some("nothing after it could use its name".into());
+            return None;
+        }
+        self.bare_body()
+    }
+
+    /// Whether a statement begins here that makes a name.
+    fn at_declaration(&self) -> bool {
+        use TokenKind::{Async, Const, Export, Function, Let, Name};
+        match self.current.kind {
+            Let | Const | Export => true,
+            Function => self.next_is(Name),
+            Async => self.next_is(Function),
+            _ => self.sort_here().is_some(),
+        }
+    }
+
+    /// Reads the one statement that a body without braces is.
+    fn bare_body(&mut self) -> Option<Block> {
+        let start = self.current.span.start;
+        self.notes.bodies.push(start);
+        let reported = self.faults.len();
+        self.blocks += 1;
+        let mut statements = Vec::new();
+        if self.enter() {
+            let statement = self.statement();
+            if self.faults.len() == reported {
+                self.end_statement(&statement);
+            }
+            statements.push(statement);
+        }
+        self.leave();
+        self.blocks -= 1;
+        // A `;` that is missing at the end of a line is no reason to stop.
+        let is_read = self.faults.len() <= reported.max(self.recovered);
+        let span = Span { start, end: self.current.span.end };
+        is_read.then_some(Block { statements, span })
+    }
+
+    /// Reads a body that `break` and `continue` may be used in.
+    fn loop_body(&mut self) -> Option<Block> {
         self.loops += 1;
-        let body = self.block();
+        let body = self.body();
         self.loops -= 1;
         body
     }
 
-    /// Reads something with blocks that do or do not give a value.
-    pub(super) fn giving(&mut self, value: bool, read: fn(&mut Self) -> ExprId) -> ExprId {
-        let around = std::mem::replace(&mut self.gives_value, value);
+    /// Reads something with blocks that do or do not give a value. Only in a statement of its own
+    /// can they be without braces.
+    pub(super) fn giving(
+        &mut self,
+        value: bool,
+        is_statement: bool,
+        read: fn(&mut Self) -> ExprId,
+    ) -> ExprId {
+        let around = (self.gives_value, self.may_be_bare);
+        (self.gives_value, self.may_be_bare) = (value, is_statement);
         let read = read(self);
-        self.gives_value = around;
+        (self.gives_value, self.may_be_bare) = around;
         read
     }
 
@@ -41,7 +114,8 @@ impl Parser<'_> {
         // A loop rather than recursion, so that a long chain is not deep.
         loop {
             let Some(condition) = self.condition() else { return self.missing() };
-            branches.push((condition, self.block()));
+            let Some(body) = self.body() else { return self.missing() };
+            branches.push((condition, body));
             if !self.next_is(TokenKind::Else) {
                 break;
             }
@@ -50,10 +124,10 @@ impl Parser<'_> {
                 self.advance();
                 continue;
             }
-            if !self.expect(TokenKind::LeftBrace) {
+            otherwise = self.body();
+            if otherwise.is_none() {
                 return self.missing();
             }
-            otherwise = Some(self.block());
             break;
         }
         self.add(ExprKind::If { branches, otherwise }, span)
@@ -62,7 +136,7 @@ impl Parser<'_> {
     pub(super) fn while_loop(&mut self) -> ExprId {
         let span = self.current.span;
         let Some(condition) = self.condition() else { return self.missing() };
-        let body = self.loop_body();
+        let Some(body) = self.loop_body() else { return self.missing() };
         self.add(ExprKind::While { condition, body }, span)
     }
 
@@ -240,10 +314,10 @@ impl Parser<'_> {
             }
             Some(step)
         };
-        if !self.expect(TokenKind::RightParen) || !self.expect(TokenKind::LeftBrace) {
+        if !self.expect(TokenKind::RightParen) {
             return None;
         }
-        let body = self.loop_body();
+        let body = self.loop_body()?;
         Some(ExprKind::For(Box::new(For { start, wanted, constant, condition, step, body })))
     }
 
@@ -285,10 +359,10 @@ impl Parser<'_> {
         }
         self.advance();
         let items = self.expression(Level::Lowest);
-        if !self.expect(TokenKind::RightParen) || !self.expect(TokenKind::LeftBrace) {
+        if !self.expect(TokenKind::RightParen) {
             return None;
         }
-        let body = self.loop_body();
+        let body = self.loop_body()?;
         let wanted = [key_wanted, wanted];
         Some(ExprKind::ForIn(Box::new(ForIn {
             key,
@@ -304,7 +378,7 @@ impl Parser<'_> {
     pub(super) fn switch(&mut self) -> ExprId {
         let span = self.current.span;
         let Some(subject) = self.condition() else { return self.missing() };
-        if self.is_missing(subject) {
+        if !self.expect(TokenKind::LeftBrace) || self.is_missing(subject) {
             return self.missing();
         }
         let open = self.current.span;

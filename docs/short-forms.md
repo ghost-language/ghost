@@ -57,6 +57,25 @@ console.log(point(1, 2)); // {x: 1, y: 2}
 
 In a method, `this` means the same in a short function as around it.
 
+## One statement without braces
+
+After an `if`, an `else`, a `while` or a `for`, a single statement on the same line needs no `{` and `}`:
+
+```ghost
+for (let number in 1..10) {
+    if (number == 2) continue;
+    if (number > 4) break;
+
+    console.log(number);
+}
+// 1
+// 3
+// 4
+```
+
+On a line of its own it needs them, so that nobody takes the line after it for a part of it. So does whatever makes a
+name, such as `let`, and an `if` whose value is used: `let word = if (done) { "yes" } else { "no" };`.
+
 ## When something may be null
 
 `?.` goes on only if there is something to go on with. If not, the whole chain is `null`.
