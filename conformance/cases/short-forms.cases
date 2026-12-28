@@ -814,3 +814,207 @@ chosen[pick(x => { let y = x; return `${y}`; })] = (({ a = 5 }) => a)({});
 console.log(chosen);
 --- out
 {ab: 8, "1": 5}
+
+=== one-statement-needs-no-braces
+let size = 0;
+while (true) {
+    size += 4;
+    if (size >= 10) break;
+    if (size == 4) continue;
+    console.log(size);
+}
+for (let i = 0; i < 3; i++) console.log(i);
+for (let name in ["Ada", "Bo"]) console.log(name);
+while (size > 0) size -= 5;
+if (size > 0) console.log("over"); else if (size < 0) console.log("under"); else console.log("none");
+if (size > 0) { console.log("over"); } else console.log("not over");
+if (size < 0) console.log("under");
+else { console.log("not under"); }
+function sign(x) { if (x < 0) return -1; if (x == 0) return 0; return 1; }
+console.log(sign(-3), sign(0), sign(8));
+if (size < 0) [1, 2].each(n => console.log(n));
+if (size < 0) -size;
+--- out
+8
+0
+1
+2
+Ada
+Bo
+under
+not over
+under
+-1 0 1
+1
+2
+
+=== an-else-belongs-to-the-nearest-if
+function f(a, b) { if (a) if (b) return "both"; else return "only a"; return "not a"; }
+console.log(f(true, true), f(true, false), f(false, true));
+for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if (i != j) console.log(i, j);
+--- out
+both only a not a
+0 1
+1 0
+
+=== the-last-statement-of-a-block-can-end-without-a-semicolon-here-too
+function f(x) { if (x) return 1 }
+let g = x => { if (x) console.log("yes"); else console.log("no") };
+console.log(f(true)); g(false);
+--- out
+1
+no
+
+=== a-body-on-a-line-of-its-own-needs-braces
+let x = 1;
+if (x == 1)
+    console.log("one");
+console.log("always");
+--- err
+syntax error: what is on a line of its own here needs `{` and `}`
+ --> main.gs:3:5
+  |
+3 |     console.log("one");
+  |     ^^^^^^^
+  |
+  = help: put them around it, or write it on the line before
+
+=== an-else-on-a-line-of-its-own-needs-braces
+let x = 1;
+if (x == 1) console.log("one"); else
+    console.log("more");
+while (x < 3)
+    x += 1;
+--- err
+syntax error: what is on a line of its own here needs `{` and `}`
+ --> main.gs:3:5
+  |
+3 |     console.log("more");
+  |     ^^^^^^^
+  |
+  = help: put them around it, or write it on the line before
+syntax error: what is on a line of its own here needs `{` and `}`
+ --> main.gs:5:5
+  |
+5 |     x += 1;
+  |     ^
+  |
+  = help: put them around it, or write it on the line before
+
+=== a-declaration-needs-braces
+if (true) let a = 1;
+for (let i in [1]) function f() { }
+while (false) class A { }
+if (true) const b = 2;
+--- err
+syntax error: a declaration needs `{` and `}` around it here
+ --> main.gs:1:11
+  |
+1 | if (true) let a = 1;
+  |           ^^^
+  |
+  = help: nothing after it could use its name
+syntax error: a declaration needs `{` and `}` around it here
+ --> main.gs:2:20
+  |
+2 | for (let i in [1]) function f() { }
+  |                    ^^^^^^^^
+  |
+  = help: nothing after it could use its name
+syntax error: a declaration needs `{` and `}` around it here
+ --> main.gs:3:15
+  |
+3 | while (false) class A { }
+  |               ^^^^^
+  |
+  = help: nothing after it could use its name
+syntax error: a declaration needs `{` and `}` around it here
+ --> main.gs:4:11
+  |
+4 | if (true) const b = 2;
+  |           ^^^^^
+  |
+  = help: nothing after it could use its name
+
+=== a-body-without-braces-needs-a-semicolon
+if (true) console.log(1) else console.log(2);
+--- err
+syntax error: this statement has to end with `;`
+ --> main.gs:1:25
+  |
+1 | if (true) console.log(1) else console.log(2);
+  |                         ^
+
+=== a-body-can-not-be-left-out
+if (true);
+console.log(1);
+--- err
+syntax error: expected `{`, found `;`
+ --> main.gs:1:10
+  |
+1 | if (true);
+  |          ^
+
+=== a-while-without-a-body
+while (true)
+--- err
+syntax error: expected `{`, found the end of the file
+ --> main.gs:2:1
+
+=== a-value-needs-braces
+let a = if (true) 1 else 2;
+--- err
+syntax error: expected `{`, found `1`
+ --> main.gs:1:19
+  |
+1 | let a = if (true) 1 else 2;
+  |                   ^
+  |
+  = help: only a statement of its own can go without `{` and `}`
+
+=== a-value-of-a-loop-needs-braces
+let a = while (false) 1;
+--- err
+syntax error: expected `{`, found `1`
+ --> main.gs:1:23
+  |
+1 | let a = while (false) 1;
+  |                       ^
+  |
+  = help: only a statement of its own can go without `{` and `}`
+
+=== what-else-has-a-block-needs-braces
+function f() return 1;
+--- err
+syntax error: expected `{`, found `return`
+ --> main.gs:1:14
+  |
+1 | function f() return 1;
+  |              ^^^^^^
+
+=== a-try-needs-braces
+try console.log(1); catch (e) console.log(2);
+--- err
+syntax error: expected `{`, found `console`
+ --> main.gs:1:5
+  |
+1 | try console.log(1); catch (e) console.log(2);
+  |     ^^^^^^^
+syntax error: `catch` can't start an expression
+ --> main.gs:1:21
+  |
+1 | try console.log(1); catch (e) console.log(2);
+  |                     ^^^^^
+
+=== a-fault-in-a-body-without-braces
+let list = null;
+for (let i in [1]) if (i == 1) list.push(i);
+--- err
+property error: `list` is null, so it has no `push()`
+ --> main.gs:2:37
+  |
+2 | for (let i in [1]) if (i == 1) list.push(i);
+  |                                     ^^^^
+  |
+  = `list` was made null at main.gs:1:5
+  = help: check it first, as in `if (list != null) { … }`, or write `list?.push()`

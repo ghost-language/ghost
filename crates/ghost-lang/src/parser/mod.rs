@@ -69,6 +69,8 @@ pub(crate) struct Notes {
     /// Where each statement and each member begins, and each case on a line of its own, in no
     /// order.
     pub statements: Vec<u32>,
+    /// Where each statement begins that is a body without braces, as in `if (a) b();`.
+    pub bodies: Vec<u32>,
     /// Where each `{` is that such things stand in.
     pub blocks: Vec<u32>,
     /// All of each function that gets a name, class, trait, interface, enum and method.
@@ -162,6 +164,8 @@ struct Parser<'a> {
     is_statement: bool,
     /// Whether the block being read gives something its value.
     gives_value: bool,
+    /// Whether the body being read can be one statement without braces.
+    may_be_bare: bool,
     /// How many missing `;` were reported.
     unended_count: usize,
     /// Whether a `:` has to come after the expression being read.
@@ -223,6 +227,7 @@ impl<'a> Parser<'a> {
             recovered: 0,
             is_statement: false,
             gives_value: false,
+            may_be_bare: false,
             unended_count: 0,
             before_colon: false,
             around: Around::default(),
@@ -549,7 +554,11 @@ impl<'a> Parser<'a> {
     }
 
     /// Takes the `;` after a statement, or reports that there is none.
-    fn end_statement(&mut self, statement: &Stmt) {
+    pub(super) fn end_statement(&mut self, statement: &Stmt) {
+        if self.at(TokenKind::Semicolon) && self.ends_with_block(statement) {
+            // It ended with that of a body without braces.
+            return;
+        }
         let ends_with_block = self.at(TokenKind::RightBrace) && self.ends_with_block(statement);
         if self.next_is(TokenKind::Semicolon) {
             self.advance();

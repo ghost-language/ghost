@@ -396,10 +396,14 @@ equal.
 
 ### 8.6 Control Flow
 
-- **`if (cond) { } else if (cond) { } else { }`** — parentheses around the
-  condition and braces around every branch are both mandatory; there is no
-  brace-less single-statement form.
+- **`if (cond) { } else if (cond) { } else { }`** — the parentheses around the
+  condition are mandatory.
 - **`while (cond) { }`**.
+- **One statement needs no braces** after an `if`, an `else`, a `while` or a `for` *(since 1.1)*: `if (done) break;`.
+  It has to begin on the line on which the `)` or the `else` is. On the next one it is a syntax error, as a second
+  line would look as if it belonged to it too. It ends with its `;`, also before an `else`. An `else` belongs to the
+  nearest `if`. What makes a name (`let`, `const`, a function, a class) needs the braces, and so
+  does an `if` whose value is used. The blocks of `switch`, `try` and functions always have them.
 - **`for (let i = 0; i < n; i++) { }`** has three clauses. The last takes any assignment, also
   `i += 2` and `i++`.
 - **`for (let value in iterable) { }`** and **`for (let key, value in iterable) { }`**
@@ -1446,7 +1450,8 @@ examples.
 quotes, a `;` after every statement, one space where one belongs. Where a line ends is
 up to whoever wrote it, except that a statement begins a new one unless its block is on
 one line. There is an empty line around a function, class or method over several lines,
-before a `return` that is not the first in its block, and after the imports. Imports that
+before a `return` that is not the first in its block, and after the imports. A file ends with
+one new line, however many it had. Imports that
 follow each other are sorted by the length of their line, and the names in each likewise:
 first those of modules, then files, which only move if none of them does more than declare
 something. It only writes what says the same, token for token and comment for comment.

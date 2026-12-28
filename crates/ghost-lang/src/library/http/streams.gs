@@ -310,13 +310,13 @@ async function pour(source, begin, refuse) {
     link.isOver = true;
 }
 
-function stream(work: function, options: map = {}) {
+function stream(work: function, options: map = {}): Response {
     const source = new Source(null, false, (link) => work(new Stream(link)));
 
     return new Response(source, options);
 }
 
-function events(work: function, options: map = {}) {
+function events(work: function, options: map = {}): Response {
     const source = new Source("text/event-stream", true, (link) => work(new EventStream(link)));
     const response = new Response(source, options);
     // Whatever stands in between must not wait for more before it hands on what there is.

@@ -150,11 +150,11 @@ class Talk extends Source {
     }
 }
 
-function socket(work: function, options: map = {}) {
+function socket(work: function, options: map = {}): Response {
     return new Response(new Talk(work, readSocket(options)));
 }
 
-async function connect(url: string, options: map = {}) {
+async function connect(url: string, options: map = {}): Socket {
     const [threads, protocol] = await join(url, options);
 
     return new Socket(new FarLine(threads), protocol);

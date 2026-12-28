@@ -42,6 +42,50 @@ pub(super) struct Given<'t> {
     pub arguments: &'t [ExprId],
 }
 
+/// What a function of the library's gives back that is written in Ghost, by the type that it has.
+pub(super) fn given_by<'a>(
+    code: &Code<'a>,
+    machine: &Machine,
+    function: &crate::value::Function,
+) -> Option<Known<'a>> {
+    of_library(code, machine, function, function.chunk.gives?)
+}
+
+/// What values of a type are that something in the library has.
+fn of_library<'a>(
+    code: &Code<'a>,
+    machine: &Machine,
+    function: &crate::value::Function,
+    plan: u32,
+) -> Option<Known<'a>> {
+    let wanted = &function.chunk.types[plan as usize].written;
+    let [TypePart::Name(name) | TypePart::Filled(name, _)] = &wanted.parts[..] else { return None };
+    if wanted.or_null && !code.is_asking {
+        return None;
+    }
+    if let Some(known) = of_kind(code, name.symbol) {
+        return Some(known);
+    }
+    let builtin = || machine.builtins.get(&name.symbol).copied();
+    match function.globals.known(name.symbol).or_else(builtin)? {
+        Value::Class(class) => Some(Known::Kind(class)),
+        Value::Maker(class) => class.own.map(|own| code.like(own)),
+        _ => None,
+    }
+}
+
+/// What values are that a type has a word for.
+fn of_kind<'a>(code: &Code<'a>, name: Symbol) -> Option<Known<'a>> {
+    Some(Known::Like(match name {
+        Symbol::MAP if code.is_asking => code.map,
+        Symbol::STRING => code.string,
+        Symbol::LIST => code.list,
+        Symbol::NUMBER => Value::Integer(0),
+        Symbol::BOOLEAN => Value::Bool(true),
+        _ => return None,
+    }))
+}
+
 impl<'a> Declared<'a> {
     /// What values of a type are, if there is something to say about all of them.
     pub(super) fn of_type(
@@ -86,12 +130,10 @@ impl<'a> Declared<'a> {
         if let Some((file, wanted)) = self.stands_for(code, name.symbol) {
             return file.of_type(code, machine, wanted, steps.checked_sub(1)?);
         }
+        if let Some(known) = of_kind(code, name.symbol) {
+            return Some(known);
+        }
         Some(match name.symbol {
-            Symbol::MAP if code.is_asking => Known::Like(code.map),
-            Symbol::STRING => Known::Like(code.string),
-            Symbol::LIST => Known::Like(code.list),
-            Symbol::NUMBER => Known::Like(Value::Integer(0)),
-            Symbol::BOOLEAN => Known::Like(Value::Bool(true)),
             symbol if Kinds::named(symbol).is_some() => return None,
             symbol => match self.named(code, machine, symbol, name.span, steps)? {
                 Known::Class(class) => Known::Kind(class),
@@ -141,23 +183,24 @@ impl<'a> Declared<'a> {
             Known::This(inside) => (inside.class, inside.is_static),
             _ => return None,
         };
-        let (chunk, plan) = match class.table(is_static).get(&name)? {
-            ClassMember::Method { function, .. } if is_call => {
-                (&function.chunk, function.chunk.gives?)
-            }
+        let (function, plan) = match class.table(is_static).get(&name)? {
+            ClassMember::Method { function, .. } if is_call => (*function, function.chunk.gives?),
             ClassMember::Accessor { get: Some((function, _)), .. } if !is_call => {
-                (&function.chunk, function.chunk.gives?)
+                (*function, function.chunk.gives?)
             }
             ClassMember::Field { wanted: Some(wanted), .. }
             | ClassMember::Static { wanted: Some(wanted), .. }
                 if !is_call =>
             {
-                (&wanted.types.chunk, wanted.plan)
+                (wanted.types, wanted.plan)
             }
             _ => return None,
         };
-        let file = code.files.iter().find(|file| Some(file.source) == chunk.source)?;
-        file.of_type(code, machine, &chunk.types[plan as usize].written, steps)
+        let chunk = &function.chunk;
+        match code.files.iter().find(|file| Some(file.source) == chunk.source) {
+            Some(file) => file.of_type(code, machine, &chunk.types[plan as usize].written, steps),
+            None => of_library(code, machine, &function, plan),
+        }
     }
 
     /// What there is to say about the value of an expression.
@@ -215,7 +258,7 @@ impl<'a> Declared<'a> {
             Known::Class(class) => plain(Value::Class(class)),
             Known::Module(module) => plain(Value::Module(module)),
             Known::Native(native) => plain(Value::Native(native)),
-            Known::Function(..) => return kind(Symbol::FUNCTION, "a function"),
+            Known::Function(..) | Known::Part(_) => return kind(Symbol::FUNCTION, "a function"),
             Known::File(_) => return kind(Symbol::MAP, "a map"),
             Known::Instance(class) => of_class(class, false),
             Known::Kind(class) => of_class(class, true),

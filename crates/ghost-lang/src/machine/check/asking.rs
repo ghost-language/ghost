@@ -662,7 +662,7 @@ impl<'a> Asked<'_, 'a> {
                     methods.map(|name| method_of_value(name, "map", self.arity(None, name)));
                 return fields.iter().map(field).chain(methods).collect();
             }
-            Known::Function(..) | Known::Native(_) | Known::Host(_) => Vec::new(),
+            Known::Function(..) | Known::Part(_) | Known::Native(_) | Known::Host(_) => Vec::new(),
         };
         // Capitals make no difference, except that classes come after everything else.
         members.sort_by_cached_key(|it| (it.sort == Sort::Class, it.name.to_lowercase()));
@@ -1230,7 +1230,7 @@ impl<'a> Asked<'_, 'a> {
             Known::Like(value) => value.type_name().into(),
             Known::Written(..) | Known::Shaped(..) => "map".into(),
             Known::Module(_) => "module".into(),
-            Known::Function(..) | Known::Native(_) => "function".into(),
+            Known::Function(..) | Known::Part(_) | Known::Native(_) => "function".into(),
             Known::Class(_) | Known::This(_) | Known::Host(_) => "class".into(),
             Known::File(_) => String::new(),
         }
