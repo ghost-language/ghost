@@ -105,6 +105,9 @@ jobs:
         NEEDS: ${{ matrix.needs }}
         TARGET: ${{ matrix.target }}
       run: |
+        # The one that a system comes with can be older than Ghost needs.
+        rustup update stable --no-self-update
+        rustup default stable
         rustup target add "$TARGET"
         if [ -n "$NEEDS" ]; then
           sudo apt-get update
