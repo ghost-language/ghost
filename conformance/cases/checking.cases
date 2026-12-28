@@ -1439,3 +1439,87 @@ function get(): Shape { return shape; }
 --- args check main.gs
 --- out
 no problems in 1 file
+
+=== what-a-function-of-the-library-answers
+import { fetch } from "ghost:http";
+import { run } from "ghost:process";
+const answer = await fetch("https://example.com");
+if (!answer.isOK()) { console.log(answer.status); }
+answer.txet();
+const listing = await run("ls");
+console.log(listing.outpt);
+--- args check main.gs
+--- out
+3 problems in 1 file
+--- err
+property error: class `Response` has no method `isOK`
+ --> main.gs:4:13
+  |
+4 | if (!answer.isOK()) { console.log(answer.status); }
+  |             ^^^^
+  |
+  = help: did you mean `isOk`?
+property error: class `Response` has no method `txet`
+ --> main.gs:5:8
+  |
+5 | answer.txet();
+  |        ^^^^
+  |
+  = help: did you mean `text`?
+property error: class `Result` has no property `outpt`
+ --> main.gs:7:21
+  |
+7 | console.log(listing.outpt);
+  |                     ^^^^^
+  |
+  = help: did you mean `output`?
+
+=== the-same-from-a-whole-module
+import "ghost:http";
+async function get(path) {
+    const answer = await http.fetch(path);
+    return answer.statsu;
+}
+get("https://example.com");
+http.fetch();
+new http.Response("hello").heders;
+--- args check main.gs
+--- out
+3 problems in 1 file
+--- err
+property error: class `Response` has no property `statsu`
+ --> main.gs:4:19
+  |
+4 |     return answer.statsu;
+  |                   ^^^^^^
+  |
+  = help: did you mean `status`?
+argument error: `fetch()` expects at least 1 argument, got 0
+ --> main.gs:7:6
+  |
+7 | http.fetch();
+  |      ^^^^^
+property error: class `Response` has no property `heders`
+ --> main.gs:8:28
+  |
+8 | new http.Response("hello").heders;
+  |                            ^^^^^^
+  |
+  = help: did you mean `headers`?
+
+=== what-is-answered-can-be-used-in-every-way-it-has
+import { fetch, Response } from "ghost:http";
+import { run } from "ghost:process";
+const answer = await fetch("https://example.com", { timeout: 5 });
+if (answer.isOk()) {
+    console.log(answer.status, answer.headers, answer.text());
+}
+const listing = await run("ls", ["-l"]);
+console.log(listing.isOk(), listing.output, listing.code);
+class Page extends Response {
+    title = "none";
+}
+console.log(new Page("hello").title);
+--- args check main.gs
+--- out
+no problems in 1 file

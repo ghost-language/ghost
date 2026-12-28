@@ -581,7 +581,7 @@ impl<'c, 'a> Guess<'c, 'a> {
             }
             Known::Object(class) => class.has(name),
             Known::Module(module) => module.member(name).is_some(),
-            Known::Function(..) | Known::Native(_) => false,
+            Known::Function(..) | Known::Part(_) | Known::Native(_) => false,
             Known::Host(_) => true,
             _ => known.class().is_some_and(|(class, is_static)| {
                 class.table(is_static).get(&name).is_some() || name == Symbol::TO_STRING

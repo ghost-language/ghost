@@ -103,6 +103,26 @@ that holds an instance or something written out and is never assigned to again. 
 in as an argument could be anything, so `player.scroe` in `report` above would go by
 without a word. With a type it would not: write `report(player: Player)`.
 
+It also knows what the functions and classes of the library give back, so a wrong name on an
+answer from `fetch()` is found:
+
+```ghost
+import { fetch } from "ghost:http";
+
+const answer = await fetch("https://example.com");
+if (answer.isOK()) { console.log(answer.text()); }
+```
+
+```
+property error: class `Response` has no method `isOK`
+ --> main.gs:4:12
+  |
+4 | if (answer.isOK()) { console.log(answer.text()); }
+  |            ^^^^
+  |
+  = help: did you mean `isOk`?
+```
+
 ## Editors, agents and build servers
 
 It ends with 1 if there is anything to report. `--json` answers in a form for other
