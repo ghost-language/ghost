@@ -110,6 +110,8 @@ if (health <= 0) {
 // Careful!
 ```
 
+One statement on the same line needs no braces: `if (health <= 0) return;`.
+
 Only `false` and `null` count as false. A `0` and an empty string don't.
 
 `and`, `or` and `!` combine conditions and answer `true` or `false`. For a value to fall back on there is `??`, and `? :`

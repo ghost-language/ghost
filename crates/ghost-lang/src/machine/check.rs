@@ -17,7 +17,7 @@ mod unused;
 
 use self::asking::Source;
 use self::guess::{FUEL, Notes, Put, Step};
-use self::types::Given;
+use self::types::{Given, given_by};
 use super::class::not_a_class;
 use super::import::{kept_private, not_found, nothing_to_take, place, reason};
 use super::{Machine, not_callable, tag};
@@ -448,6 +448,12 @@ impl Checker {
                         Some(ModuleMember::Method(native)) if at_top => {
                             globals.fill(here.symbol, Value::Native(native));
                         }
+                        // A class or a function that the library has in Ghost.
+                        Some(ModuleMember::Part(get)) if at_top => {
+                            if let Ok(value) = get(&mut self.machine) {
+                                globals.fill(here.symbol, value);
+                            }
+                        }
                         Some(ModuleMember::Class(class)) if at_top && self.is_asking => {
                             globals.fill(here.symbol, Value::Maker(class));
                         }
@@ -739,6 +745,8 @@ enum Known<'a> {
     Native(Gc<Native>),
     /// A function and the file it is in.
     Function(&'a Function, SourceId),
+    /// A function that the library has in Ghost, which is in none of the files.
+    Part(Gc<crate::value::Function>),
     File(usize),
     /// A value of this type, but not this one.
     Like(Value),
@@ -810,6 +818,8 @@ struct Code<'a> {
     map: Value,
     /// What each file is to one that imports it whole, as far as that is known.
     maps: Vec<Value>,
+    /// What is used of modules that are imported whole and that the library has in Ghost.
+    parts: HashMap<(&'static str, Symbol), Value>,
     /// Whether a guess will do, and how many more there may be.
     is_asking: bool,
     fuel: Cell<u32>,
@@ -863,6 +873,7 @@ impl<'a> Code<'a> {
             }
             files.push(declared);
         }
+        let parts = parts_used(checker, &files);
         let all = || files.iter().flat_map(|file: &Declared| &file.classes);
         let made: Vec<_> = all().filter_map(|body| body.class).collect();
         let others = all().filter(|body| body.class.is_none()).flat_map(|body| body.members);
@@ -897,6 +908,7 @@ impl<'a> Code<'a> {
             pattern,
             html,
             maps,
+            parts,
             map,
             is_asking,
             fuel,
@@ -916,10 +928,42 @@ impl<'a> Code<'a> {
         })
     }
 
+    /// What a module has that the library has in Ghost, if a file uses it.
+    fn part(&self, module: Gc<Module>, name: Symbol) -> Option<Known<'a>> {
+        match self.parts.get(&(module.name, name))? {
+            Value::Function(function) => Some(Known::Part(*function)),
+            Value::Class(class) => Some(Known::Class(*class)),
+            _ => None,
+        }
+    }
+
     /// Whether a class that extends this one may have a member of its own.
     fn may_have(&self, class: Gc<Class>, is_static: bool, name: Symbol) -> bool {
         self.elsewhere.contains(&name) || self.added.contains(&(class.body.at, is_static, name))
     }
+}
+
+/// The parts of modules that files use, as in `http.fetch()`. They are loaded for it, which only
+/// has to happen for a program that has them.
+fn parts_used(checker: &mut Checker, files: &[Declared]) -> HashMap<(&'static str, Symbol), Value> {
+    let mut parts = HashMap::new();
+    for file in files {
+        for expression in &file.tree.expressions {
+            let (ExprKind::Property { object, name } | ExprKind::Method { object, name, .. }) =
+                &expression.kind
+            else {
+                continue;
+            };
+            let ExprKind::Name(module) = file.tree[*object].kind else { continue };
+            let Some(Value::Module(module)) = file.globals.known(module) else { continue };
+            if let Some(ModuleMember::Part(get)) = module.member(name.symbol)
+                && let Ok(value) = get(&mut checker.machine)
+            {
+                parts.insert((module.name, name.symbol), value);
+            }
+        }
+    }
+    parts
 }
 
 /// What the classes that extend others have more than those, or differently.
@@ -1078,6 +1122,7 @@ impl<'a> Declared<'a> {
                 }
                 Known::Module(module) => match module.member(name.symbol)? {
                     ModuleMember::Method(native) => Some(Known::Native(native)),
+                    ModuleMember::Part(_) => code.part(module, name.symbol),
                     _ => None,
                 },
                 object => self.of_member(code, machine, object, name.symbol, false, steps - 1),
@@ -1113,6 +1158,13 @@ impl<'a> Declared<'a> {
         let answer = match &self.tree[call].kind {
             ExprKind::Method { object, name, .. } => {
                 let object = next(*object)?;
+                if let Known::Module(module) = object
+                    && let Some(Known::Part(function)) = code.part(module, name.symbol)
+                {
+                    let answer = made(function.chunk.nature)
+                        .or_else(|| given_by(code, machine, &function))?;
+                    return (!is_awaited || !answer.is_promise(machine)).then_some(answer);
+                }
                 made(object.nature_of(name.symbol)?)
                     .or_else(|| self.of_member(code, machine, object, name.symbol, true, steps - 1))
             }
@@ -1127,6 +1179,9 @@ impl<'a> Declared<'a> {
                         let file = code.files.iter().find(|file| file.source == source)?;
                         file.of_type(code, machine, function.gives.as_ref()?, steps - 1)
                     })
+                }
+                Known::Part(function) => {
+                    made(function.chunk.nature).or_else(|| given_by(code, machine, &function))
                 }
                 _ => None,
             },
@@ -1220,6 +1275,7 @@ impl<'a> Declared<'a> {
             Value::Class(class) => Some(Known::Class(class)),
             Value::Module(module) => Some(Known::Module(module)),
             Value::Native(native) => Some(Known::Native(native)),
+            Value::Function(function) => Some(Known::Part(function)),
             Value::Maker(class) if code.is_asking || class.own.is_some() => {
                 Some(Known::Host(class))
             }
@@ -1360,6 +1416,9 @@ impl<'a> Declared<'a> {
             (Known::Native(native), Some(arguments)) => {
                 check_count(native.name, native.arity, arguments.len())
             }
+            (Known::Part(function), Some(arguments)) => {
+                enough(&called_as(machine, &function), arguments.len(), function.chunk.required)
+            }
             (Known::Class(class), _) => Err(not_callable(Value::Class(class))),
             (Known::Host(class), _) => Err(not_callable(Value::Maker(class))),
             (Known::Module(module), _) => Err(not_callable(Value::Module(module))),
@@ -1450,7 +1509,15 @@ impl<'a> Declared<'a> {
                 Err(machine.no_property(Value::Module(module), symbol))
             }
             (Known::Module(module), Use::Call(given)) => match module.methods.get(&symbol) {
-                None if matches!(module.member(symbol), Some(ModuleMember::Part(_))) => Ok(()),
+                None if matches!(module.member(symbol), Some(ModuleMember::Part(_))) => {
+                    match (code.part(module, symbol), given) {
+                        (Some(Known::Part(function)), Some(given)) => {
+                            let called = called_as(machine, &function);
+                            enough(&called, given.len(), function.chunk.required)
+                        }
+                        _ => Ok(()),
+                    }
+                }
                 None => Err(machine.no_method(Value::Module(module), symbol)),
                 Some(native) => given
                     .map_or(Ok(()), |given| check_count(native.name, native.arity, given.len())),
@@ -1545,6 +1612,12 @@ impl<'a> Declared<'a> {
             }
         }
     }
+}
+
+/// How a report names a function of the library's.
+fn called_as(machine: &Machine, function: &crate::value::Function) -> String {
+    let name = function.chunk.name.map_or("function", |name| machine.names.text(name));
+    format!("{name}()")
 }
 
 /// Checks that a call has as many arguments as a function needs.

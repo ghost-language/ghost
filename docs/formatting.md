@@ -29,10 +29,12 @@ let ada = { name: "Ada", langs: ["ghost", "rust"] };
 - Strings have double quotes, unless there is one inside.
 - Every statement ends with `;`. The answer of a block on one line does not need one:
   `if (ready) { "go" } else { "wait" }`.
+- A body without braces stays without them: `if (ready) return;`.
 - A list, a map or a call whose closing bracket has a line of its own has a `,` before it.
 - Imports go by the length of their line, and so do the names in them.
 - What takes several lines has room around it, and so does `return`.
 - There is at most one empty line in a row, and none where a block begins or ends.
+- A file ends with one new line: more are taken out, and one that is missing is added.
 - Comments at the ends of lines that follow each other stand below one another.
 
 ## Imports

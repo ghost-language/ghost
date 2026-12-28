@@ -166,7 +166,7 @@ class Response extends Message {
         }
     }
 
-    async finish() {
+    async finish(): Response {
         const reader = sourceOf(this);
         if (!(reader is Reader)) { return this; }
         // Everybody who asks gets the same.
@@ -188,7 +188,7 @@ class Response extends Message {
         return this.own;
     }
 
-    static file(path: string) {
+    static file(path: string): Response {
         const found = findFile(path);
         if (found == null) { abort(404); }
 
@@ -202,7 +202,7 @@ class WholeFile {
     constructor(path) { this.path = path; }
 }
 
-function redirect(url: string, options: map = {}) {
+function redirect(url: string, options: map = {}): Response {
     const { status } = readRedirect(options);
 
     return new Response(null, { status: status ?? 303 }).header("location", locationOf(url));
@@ -396,7 +396,7 @@ async function greeted(request, source) {
     return { refused, protocol: null };
 }
 
-async function simulate(method: string, url: string, options: map = {}) {
+async function simulate(method: string, url: string, options: map = {}): Response | Socket {
     const [isStream, isSocket] = isWanted(options);
     const { stream: _, socket: __, ...rest } = options;
     const request = new Request(method, url, rest);
@@ -450,17 +450,17 @@ class Server {
         this.isSecure = isSecure;
     }
 
-    get url() { return urlOf(this.host, this.port, this.isSecure); }
+    get url(): string { return urlOf(this.host, this.port, this.isSecure); }
     stop() { return stop(this.number); }
 }
 
-function listen(port: number, options: map = {}) {
+function listen(port: number, options: map = {}): Server {
     const [host, given, number, isSecure] = open(port, options);
 
     return new Server(host, given, number, isSecure);
 }
 
-async function fetch(url: string, options: map = {}) {
+async function fetch(url: string, options: map = {}): Response {
     const [status, headers, body, flow] = await ask(url, options);
 
     return answered(status, headers, if (flow == null) { body; } else { new Incoming(flow); });

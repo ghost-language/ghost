@@ -21,6 +21,20 @@ fn spaces_go_where_they_belong() {
         ("let a=1+2*-3;", "let a = 1 + 2 * -3;\n"),
         ("let n = - - 1 - - 2;", "let n = - -1 - -2;\n"),
         ("if(a){b()}else if(c){d()}else{}", "if (a) { b(); } else if (c) { d(); } else {}\n"),
+        ("if(a)b();else   if(c)d();else{e()}", "if (a) b(); else if (c) d(); else { e(); }\n"),
+        ("if(a)b();\n  else c();\nd();", "if (a) b();\nelse c();\nd();\n"),
+        (
+            "while(a)-b;for(;;)(c)();if(a)[b]=c;",
+            "while (a) -b;\nfor (;;) (c)();\nif (a) [b] = c;\n",
+        ),
+        ("if(a)!b;if(a){b;}else-c;", "if (a) !b;\nif (a) { b; } else -c;\n"),
+        (
+            "if(a)f(\nb\n);else for(;;){\nc()\n}",
+            "if (a) f(\n    b,\n); else for (;;) {\n    c();\n}\n",
+        ),
+        ("function f(){if(a)return 1}", "function f() { if (a) return 1; }\n"),
+        ("if(a)for(;;){};else b();", "if (a) for (;;) {} else b();\n"),
+        ("if(a) /* why */ b(); // c", "if (a) /* why */ b(); // c\n"),
         ("let m={a:1,'b':[ 1,2 ]};", "let m = { a: 1, \"b\": [1, 2] };\n"),
         ("let r = 0 ..< 10; ", "let r = 0..<10;\n"),
         ("x = a?.b ?. (1) ?? !c;", "x = a?.b?.(1) ?? !c;\n"),
@@ -91,6 +105,21 @@ fn a_line_ends_where_it_did() {
         ("let x = a or\nb;", "let x = a or\n    b;\n"),
         ("function f(a,\nb) {\nreturn a;\n}", "function f(a,\n    b) {\n    return a;\n}\n"),
         ("let s = \"a\n  b\";\nc();", "let s = \"a\n  b\";\nc();\n"),
+    ]);
+}
+
+#[test]
+fn a_file_ends_with_one_new_line() {
+    check(&[
+        ("a();", "a();\n"),
+        ("a();\n", "a();\n"),
+        ("a();\n\n\n\n", "a();\n"),
+        ("a();\n  \n\t\n", "a();\n"),
+        ("a();\r\n\r\n\r\n", "a();\n"),
+        ("a();\n// b\n\n\n", "a();\n// b\n"),
+        ("// a\n\n\n", "// a\n"),
+        ("let s = `a\n\n`;\n\n", "let s = `a\n\n`;\n"),
+        ("\n\n\n", ""),
     ]);
 }
 

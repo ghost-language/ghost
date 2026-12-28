@@ -402,6 +402,7 @@ struct Printer<'a> {
     pieces: &'a [Piece<'a>],
     statements: HashSet<u32>,
     blocks: HashSet<u32>,
+    bodies: HashSet<u32>,
     answers: HashSet<u32>,
     cases: HashSet<u32>,
     case_names: HashSet<u32>,
@@ -432,6 +433,7 @@ impl<'a> Printer<'a> {
             pieces,
             statements: set(&notes.statements),
             blocks: set(&notes.blocks),
+            bodies: set(&notes.bodies),
             answers: set(&notes.answers),
             cases: set(&notes.cases),
             case_names: set(&notes.case_names),
@@ -491,7 +493,9 @@ impl<'a> Printer<'a> {
             || matches!(kind, TagEnd | TagDone | TagClose);
         let is_statement =
             sort == Sort::Block && piece.start.is_some_and(|at| self.statements.contains(&at));
-        let last = self.last;
+        // A body without braces has nothing to do with the `)` before it: `if (a) -b;`.
+        let is_body = piece.start.is_some_and(|at| self.bodies.contains(&at));
+        let last = self.last.map(|last| Last { ends_value: last.ends_value && !is_body, ..last });
         let after = last.map_or(Semicolon, |last| last.kind);
         let after_opening = last.is_some_and(|last| last.opens);
 
@@ -516,12 +520,13 @@ impl<'a> Printer<'a> {
             || after_opening
             || sort.is_separated() && matches!(after, Comma | Semicolon)
             || sort.is_tag()
-            || after == RightBrace && matches!(kind, Else | Catch)
+            || matches!(after, RightBrace | Semicolon) && matches!(kind, Else | Catch)
             || kind == EndOfFile;
         let indent = if begins { inside } else { inside + 1 };
 
         let belongs = match kind {
             Comma | Semicolon => true,
+            // After a body without braces it can stand on a line of its own.
             Else | Catch => after == RightBrace,
             If => after == Else,
             LeftBrace => piece.start.is_some_and(|at| self.blocks.contains(&at)),

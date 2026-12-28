@@ -43,7 +43,7 @@ class Process {
         }
     }
 
-    async finish() {
+    async finish(): Result {
         // Everybody who asks gets the same.
         this.result = this.result ?? finish(this.number);
         const [code, output, errors] = await this.result;
@@ -54,19 +54,19 @@ class Process {
     stop() { stop(this.number); }
 }
 
-async function run(program: string, arguments: list = [], options: map = {}) {
+async function run(program: string, arguments: list = [], options: map = {}): Result {
     const [code, output, errors] = await runProgram(program, arguments, options);
 
     return new Result(code, output, errors);
 }
 
-async function shell(command: string, options: map = {}) {
+async function shell(command: string, options: map = {}): Result {
     const [code, output, errors] = await runCommand(command, options);
 
     return new Result(code, output, errors);
 }
 
-function start(program: string, arguments: list = [], options: map = {}) {
+function start(program: string, arguments: list = [], options: map = {}): Process {
     return new Process(startProgram(program, arguments, options));
 }
 
