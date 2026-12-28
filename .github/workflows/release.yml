@@ -29,7 +29,7 @@ jobs:
 
   verify:
     name: Verify
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 15
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -61,8 +61,8 @@ jobs:
   # Each is built on a system of its own, all at the same time, and tried there unless that is a
   # Mac: those take several times as long as the others. The names are
   # those that `install.sh` looks for. What runs on Linux is built against musl, so that it
-  # needs nothing of the distribution. The Macs are those of Blacksmith, which have an Apple processor
-  # and build for both kinds: GitHub has too few, and gives up on a job that waits for one.
+  # needs nothing of the distribution. The Macs have an Apple processor and build for both kinds.
+  # Blacksmith has no Windows for ARM, so that one is GitHub's.
   build:
     name: Build ${{ matrix.name }}
     needs: verify
@@ -72,13 +72,13 @@ jobs:
         include:
           - { name: darwin_arm64, os: blacksmith-6vcpu-macos-15, target: aarch64-apple-darwin }
           - { name: darwin_amd64, os: blacksmith-6vcpu-macos-15, target: x86_64-apple-darwin }
-          - { name: linux_amd64, os: ubuntu-latest, target: x86_64-unknown-linux-musl, needs: musl-tools }
-          - { name: linux_arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, needs: musl-tools }
-          - { name: linux_386, os: ubuntu-latest, target: i686-unknown-linux-musl, needs: gcc-i686-linux-gnu libc6-dev-i386-cross, may_fail: true }
-          - { name: linux_arm, os: ubuntu-latest, target: arm-unknown-linux-musleabihf, needs: gcc-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user-binfmt, may_fail: true }
-          - { name: windows_amd64, os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { name: linux_amd64, os: blacksmith-4vcpu-ubuntu-2604, target: x86_64-unknown-linux-musl, needs: musl-tools }
+          - { name: linux_arm64, os: blacksmith-4vcpu-ubuntu-2604-arm, target: aarch64-unknown-linux-musl, needs: musl-tools }
+          - { name: linux_386, os: blacksmith-4vcpu-ubuntu-2604, target: i686-unknown-linux-musl, needs: gcc-i686-linux-gnu libc6-dev-i386-cross, may_fail: true }
+          - { name: linux_arm, os: blacksmith-4vcpu-ubuntu-2604, target: arm-unknown-linux-musleabihf, needs: gcc-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user-binfmt, may_fail: true }
+          - { name: windows_amd64, os: blacksmith-4vcpu-windows-2025, target: x86_64-pc-windows-msvc }
           - { name: windows_arm64, os: windows-11-arm, target: aarch64-pc-windows-msvc }
-          - { name: windows_386, os: windows-latest, target: i686-pc-windows-msvc, may_fail: true }
+          - { name: windows_386, os: blacksmith-4vcpu-windows-2025, target: i686-pc-windows-msvc, may_fail: true }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     # A release doesn't wait for a system with 32 bits. Its archive can be added later.
@@ -165,7 +165,7 @@ jobs:
   publish:
     name: Publish
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
     permissions:
       # Uploading archives to the release, and nothing else.

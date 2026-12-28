@@ -28,7 +28,7 @@ jobs:
   # The programs in conformance/ are what Ghost is held to.
   test:
     name: Test
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 25
     steps:
 
@@ -72,7 +72,7 @@ jobs:
   # it compiles is enough here, and takes no linker: the release runs the suite on them.
   small:
     name: Compile for 32 bits
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
     steps:
 
@@ -87,7 +87,7 @@ jobs:
   # What people run to get Ghost, so it has to work on what they have.
   installer:
     name: Installer
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
     steps:
 
