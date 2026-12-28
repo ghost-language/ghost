@@ -1693,6 +1693,7 @@ impl<'c, 'a> Guess<'c, 'a> {
             "map" => code.map,
             "Set" => code.set,
             "Bytes" => code.bytes,
+            "Matrix" => code.matrix,
             _ => {
                 let class = self.host_classes().find(|it| it.name == first)?;
                 return Some(class.own.map_or(Known::Object(class), |own| code.like(own)));

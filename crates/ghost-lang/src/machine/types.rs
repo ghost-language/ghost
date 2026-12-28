@@ -84,6 +84,8 @@ fn is_fit(place: Place, plan: &TypePlan, value: Value) -> bool {
             }
             (Value::Instance(instance), Value::Trait(body)) => instance.class.kinds.contains(&body),
             (Value::Object(object), Value::Maker(class)) => class == object.class,
+            // One of a module of the library's.
+            (_, Value::Maker(class)) => class.makes(&value),
             _ => false,
         };
         if is_it {
@@ -140,6 +142,8 @@ fn ways<'a>(place: Place<'a>, plan: &'a TypePlan, value: Value) -> Option<Vec<Wa
                     instance.class.kinds.contains(&body)
                 }
                 (Value::Object(object), Value::Maker(class)) => class == object.class,
+                // One of a module of the library's.
+                (_, Value::Maker(class)) => class.makes(&value),
                 _ => false,
             };
             if is_it {

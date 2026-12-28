@@ -11,7 +11,7 @@ use crate::bindings::{Binding, From, contains};
 use crate::class::{Class, Member as ClassMember};
 use crate::compiler::{self, Declaration};
 use crate::host::HostClass;
-use crate::library::terminal;
+use crate::library::{self, terminal};
 use crate::machine::Machine;
 use crate::names::Symbol;
 use crate::parser::is_package;
@@ -679,9 +679,11 @@ impl<'a> Asked<'_, 'a> {
 
     fn members_of_value(&self, value: Value) -> Vec<Meaning> {
         let names = self.machine.methods.names_for(value).into_iter();
-        names
-            .map(|name| method_of_value(name, value.type_name(), self.arity(Some(value), name)))
-            .collect()
+        let methods = names
+            .map(|name| method_of_value(name, value.type_name(), self.arity(Some(value), name)));
+        let properties = library::properties_of(value).iter();
+        let property = |name: &&str| plain((*name).to_owned(), Sort::Property, value.type_name());
+        methods.chain(properties.map(property)).collect()
     }
 
     fn members_of_class(&self, class: Gc<Class>, is_static: bool) -> Vec<Meaning> {

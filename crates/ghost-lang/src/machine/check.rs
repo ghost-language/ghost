@@ -32,6 +32,7 @@ use crate::interpreter::broken;
 use crate::library::arguments::{check_count, too_few};
 use crate::library::{options, terminal};
 use crate::map::Key;
+use crate::matrix::{Form, Numbers};
 use crate::names::Symbol;
 use crate::ops::fault;
 use crate::parser::{self, is_package, scheme};
@@ -454,7 +455,9 @@ impl Checker {
                                 globals.fill(here.symbol, value);
                             }
                         }
-                        Some(ModuleMember::Class(class)) if at_top && self.is_asking => {
+                        Some(ModuleMember::Class(class))
+                            if at_top && (self.is_asking || class.own.is_some()) =>
+                        {
                             globals.fill(here.symbol, Value::Maker(class));
                         }
                         Some(_) => {}
@@ -813,6 +816,7 @@ struct Code<'a> {
     list: Value,
     set: Value,
     bytes: Value,
+    matrix: Value,
     pattern: Value,
     html: Value,
     map: Value,
@@ -892,6 +896,7 @@ impl<'a> Code<'a> {
         }
         let (string, list) = (heap.string(""), heap.list(Vec::new()));
         let (set, bytes) = (heap.set([]), heap.bytes(Vec::new()));
+        let matrix = heap.matrix(0, 0, Numbers::zeros(Form::Double, 0));
         let pattern = Value::Pattern(heap.add(Pattern::empty()));
         let html = heap.html(String::new());
         let map = Value::Map(heap.add(Map::default()));
@@ -905,6 +910,7 @@ impl<'a> Code<'a> {
             list,
             set,
             bytes,
+            matrix,
             pattern,
             html,
             maps,
@@ -923,6 +929,7 @@ impl<'a> Code<'a> {
         Known::Like(match own {
             Own::Set => self.set,
             Own::Bytes => self.bytes,
+            Own::Matrix => self.matrix,
             Own::Pattern => self.pattern,
             Own::Html => self.html,
         })
@@ -1122,6 +1129,7 @@ impl<'a> Declared<'a> {
                 }
                 Known::Module(module) => match module.member(name.symbol)? {
                     ModuleMember::Method(native) => Some(Known::Native(native)),
+                    ModuleMember::Class(class) if class.own.is_some() => Some(Known::Host(class)),
                     ModuleMember::Part(_) => code.part(module, name.symbol),
                     _ => None,
                 },
@@ -1540,6 +1548,7 @@ impl<'a> Declared<'a> {
                     }
                 }
             }
+            (Known::Like(value), Use::Read) if machine.has_property(value, symbol) => Ok(()),
             (Known::Like(value), Use::Read) => Err(machine.no_property(value, symbol)),
             (Known::Like(value), Use::Call(given)) => match machine.methods.arity(value, symbol) {
                 Some((name, arity)) => {

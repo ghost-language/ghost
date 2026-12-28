@@ -87,7 +87,7 @@ about one thing at a time:
 | [Classes](docs/classes.md) and [enums](docs/enums.md) | [Web servers](docs/web.md) and [HTML](docs/html.md) | [Checking](docs/checking.md) |
 | [Types](docs/types.md) | [In the terminal](docs/terminal.md) | [Formatting](docs/formatting.md) |
 | [Errors](docs/errors.md) | [Questions and apps](docs/apps.md), and [their parts](docs/parts.md) | [Testing](docs/testing.md) |
-| [Waiting](docs/waiting.md) and [generators](docs/generators.md) | [Commands](docs/commands.md) | [Embedding Ghost](docs/embedding.md) |
+| [Waiting](docs/waiting.md), [generators](docs/generators.md) and [matrices](docs/matrices.md) | [Commands](docs/commands.md) | [Embedding Ghost](docs/embedding.md) |
 | [Tags](docs/tags.md) and [short forms](docs/short-forms.md) | [Other programs](docs/process.md) | |
 
 [Coming from before 1.0](docs/upgrading.md) says what older programs need, and `examples/` has programs to read and run.

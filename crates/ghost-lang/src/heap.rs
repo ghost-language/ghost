@@ -277,6 +277,7 @@ impl Marker {
             Value::Duration(object) => self.mark(object),
             Value::Set(object) => self.mark(object),
             Value::Bytes(object) => self.mark(object),
+            Value::Matrix(object) => self.mark(object),
             Value::Pattern(object) => self.mark(object),
             Value::Html(object) => self.mark(object),
             Value::Maker(object) => self.mark(object),

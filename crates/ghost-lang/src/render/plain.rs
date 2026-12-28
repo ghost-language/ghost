@@ -98,6 +98,7 @@ fn held(label: &Label, sources: &Sources) -> Option<String> {
         "instance" => format!("`{code}` is an instance of `{value}`"),
         "case" => format!("`{code}` is `{value}`"),
         "html" => format!("`{code}` is {value}"),
+        "matrix" => format!("`{code}` is a {value} matrix"),
         _ if value.is_empty() => format!("`{code}` is a {what}"),
         "class" | "trait" | "enum" | "module" => format!("`{code}` is the {what} `{value}`"),
         _ => format!("`{code}` is the {what} {value}"),

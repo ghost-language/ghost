@@ -161,6 +161,30 @@ fn walk<const N: usize>(
     Ok(heap.list(items))
 }
 
+/// A number, or a list of numbers or of rows of them, as rows and columns that lie one after
+/// another.
+pub(crate) fn table<T>(
+    value: Value,
+    of: impl Fn(f64) -> T,
+) -> Result<(usize, usize, Vec<T>), String> {
+    let shape = shape_of(value)?;
+    let (rows, columns) = match *shape.axes() {
+        [] => return Ok((1, 1, vec![of(ops::decimal(value))])),
+        [columns] => (1, columns),
+        [rows, columns] => (rows, columns),
+        _ => return Err(format!("a matrix has two dimensions, and {} has more", describe(&shape))),
+    };
+    let mut numbers = Vec::with_capacity(rows * columns);
+    let Value::List(list) = value else { unreachable!("it has a shape") };
+    for item in items(list) {
+        match item {
+            Value::List(row) => numbers.extend(items(row).map(|item| of(ops::decimal(item)))),
+            number => numbers.push(of(ops::decimal(number))),
+        }
+    }
+    Ok((rows, columns, numbers))
+}
+
 fn combine(left: &Shape, right: &Shape) -> Option<Shape> {
     let rank = left.rank.max(right.rank);
     let mut combined = Shape { rank, ..Shape::NUMBER };
@@ -254,4 +278,9 @@ fn describe(shape: &Shape) -> String {
         write!(text, "{cross}{axis}").expect("writing to a string does not fail");
     }
     if text.is_empty() { "a number".into() } else { text }
+}
+
+/// The size of a matrix, as the shapes of lists are written.
+pub(crate) fn describe_size(rows: usize, columns: usize) -> String {
+    format!("{rows}×{columns}")
 }

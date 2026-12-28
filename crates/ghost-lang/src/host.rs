@@ -580,6 +580,7 @@ pub(crate) struct HostClass {
 pub(crate) enum Own {
     Set,
     Bytes,
+    Matrix,
     Pattern,
     Html,
 }
@@ -589,6 +590,7 @@ impl Own {
         match self {
             Own::Set => value::Kinds::SET,
             Own::Bytes => value::Kinds::BYTES,
+            Own::Matrix => value::Kinds::MATRIX,
             Own::Pattern => value::Kinds::PATTERN,
             Own::Html => value::Kinds::HTML,
         }

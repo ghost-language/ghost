@@ -2,6 +2,7 @@
 
 use crate::display::{self, brief};
 use crate::fault::{Difference, Differences};
+use crate::matrix::Matrix;
 use crate::ops::same;
 use crate::value::{Gc, Key, List, Map, Value};
 
@@ -17,12 +18,16 @@ const LINE: usize = 40;
 /// How much of a longer one comes before the first character that differs.
 const BEFORE: usize = 12;
 
-/// What differs between two lists, maps or texts, from the first to the last. There is
+/// What differs between two lists, maps, texts or matrices of one size, from the first to the last. There is
 /// nothing to say about any other two values.
 pub(crate) fn between(left: Value, right: Value) -> Differences {
     let mut found = Differences::default();
     let has_parts = |value| matches!(value, Value::List(_) | Value::Map(_) | Value::String(_));
-    if !(has_parts(left) && has_parts(right)) {
+    let are_matrices = |left, right| match (left, right) {
+        (Value::Matrix(a), Value::Matrix(b)) => (a.rows, a.columns) == (b.rows, b.columns),
+        _ => false,
+    };
+    if !(has_parts(left) && has_parts(right) || are_matrices(left, right)) {
         return found;
     }
     let mut waiting = vec![(String::new(), Some(left), Some(right), 0)];
@@ -32,6 +37,12 @@ pub(crate) fn between(left: Value, right: Value) -> Differences {
             found.note(Difference { path, line: None, is, should });
             continue;
         };
+        if let (Value::Matrix(a), Value::Matrix(b)) = (left, right)
+            && are_matrices(left, right)
+        {
+            found.note_numbers(&path, a, b);
+            continue;
+        }
         let inside = match (left, right) {
             _ if depth == DEPTH => None,
             (Value::List(a), Value::List(b)) => Some(in_lists(&path, a, b)),
@@ -61,6 +72,24 @@ impl Differences {
         self.count += 1;
         if self.shown.len() < SHOWN {
             self.shown.push(difference);
+        }
+    }
+
+    /// The numbers that differ in two matrices of one size, which can be very many.
+    fn note_numbers(&mut self, path: &str, left: Gc<Matrix>, right: Gc<Matrix>) {
+        let (a, b) = (left.read(), right.read());
+        for index in 0..a.len() {
+            let (is, should) = (a.get(index), b.get(index));
+            if is == should {
+                continue;
+            }
+            if self.shown.len() == SHOWN {
+                self.count += 1;
+                continue;
+            }
+            let path = format!("{path}.read({}, {})", index / left.columns, index % left.columns);
+            let [is, should] = [is, should].map(|it| Some(brief(Value::Decimal(it))));
+            self.note(Difference { path, line: None, is, should });
         }
     }
 }

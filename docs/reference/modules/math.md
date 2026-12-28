@@ -10,6 +10,8 @@ console.log(reach, math.clamp(reach, 0, 2)); // 5 2
 ```
 
 Most functions take a list where they take a number, and answer a list: `math.sqrt([4, 9])` is `[2, 3]`.
+They take a [`Matrix`](matrix.md) too, which comes from here and is faster for many numbers, and then
+answer one.
 Angles are in radians: half a turn is `math.pi`. For numbers by chance there is `ghost:random`.
 
 ## In games
