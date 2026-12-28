@@ -152,9 +152,13 @@ for shell in sh bash; do
 	[ "$status" = 0 ] || wrong "drawing with $shell"
 	[ "$("$home/.ghost/bin/ghost")" = linux_amd64 ] || wrong "installing while it draws with $shell"
 	case "$said" in *"▄▄█████▄"*"100%"*"start the prompt"*) ;; *) wrong "all of the picture with $shell" ;; esac
+	# Its arms are down while it works, and it waves at the end.
+	case "$said" in *"▀▀████▄██▄███▄"*"▄████ ██ ██▄█"*"start the prompt"*) ;; *) wrong "Wisp with $shell" ;; esac
+	case "${said%%100%*}" in *"▄████ ██ ██▄█"*) wrong "waving too early with $shell" ;; esac
 done
 draws "could not download version 9.9.9" SHELL_TO_TRY=sh GHOST_VERSION=9.9.9
 [ "$status" = 1 ] || wrong "drawing a failure"
+case "$said" in *"▄████ ██ ██▄█"*) wrong "waving at a failure" ;; esac
 echo more >>"$folder/files/ghost_1.2.3_linux_amd64.tar.gz"
 draws "its checksum is wrong" SHELL_TO_TRY=sh
 [ "$status" = 1 ] || wrong "drawing a damaged archive"
