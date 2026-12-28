@@ -111,55 +111,64 @@ make_bar() {
 	done
 }
 
-# Ghost's mascot, dot for dot as in `src/lib/glyphs.js` of the website, which is where it is drawn.
-# Change it there first: it is the same ghost everywhere. This makes a variable for each line of
-# each pose, with two rows of dots in a line. A pose is how high it floats, where its tail is, and
-# whether it blinks.
+# Wisp, Ghost's mascot, in dots: the ghost with two small arms that `resources/app/wisp` of Lumen has
+# in curves. This makes a variable for each line of each pose, with two rows of dots in a line. While
+# it works, a pose is how high it floats, where its tail is, and whether it blinks. When all is done
+# it waves.
 make_wisp() {
 	eval "$(awk '
-		/^body/ { part = "body"; next }
-		/^up/ { part = "up"; next }
-		/^down/ { part = "down"; next }
+		/^[a-z]/ { part = $1; next }
 		{ dots[part, count[part]++] = $1 }
-		function row(at, tail, lid) {
-			if (at < 0 || at > 11) return "............."
+		function row(at, tail, lid, waves, text) {
+			if (at < 0 || at > 11) return "..............."
 			if (at > 8) return dots[tail ? "down" : "up", at - 9]
+			text = waves && at > 3 && at < 8 ? dots["wave", at - 4] : dots["body", at]
 			# Its eyes are three dots high, and only the middle one stays.
-			return dots["body", lid && (at == 4 || at == 6) ? 3 : at]
+			if (lid && (at == 4 || at == 6)) gsub(/#[.]#/, "###", text)
+			return text
+		}
+		function pose(name, low, tail, lid, waves, line, at, upper, lower, text, one, two) {
+			for (line = 0; line < 7; line++) {
+				upper = row(line * 2 - low, tail, lid, waves)
+				lower = row(line * 2 + 1 - low, tail, lid, waves)
+				text = ""
+				for (at = 1; at <= 15; at++) {
+					one = substr(upper, at, 1) == "#"
+					two = substr(lower, at, 1) == "#"
+					text = text (one && two ? "█" : one ? "▀" : two ? "▄" : " ")
+				}
+				printf "wisp_%s_%d=\"%s\"\n", name, line, text
+			}
 		}
 		END {
 			for (low = 0; low < 2; low++) for (tail = 0; tail < 2; tail++) for (lid = 0; lid < 2; lid++)
-				for (line = 0; line < 7; line++) {
-					upper = row(line * 2 - low, tail, lid)
-					lower = row(line * 2 + 1 - low, tail, lid)
-					text = ""
-					for (at = 1; at <= 13; at++) {
-						one = substr(upper, at, 1) == "#"
-						two = substr(lower, at, 1) == "#"
-						text = text (one && two ? "█" : one ? "▀" : two ? "▄" : " ")
-					}
-					printf "wisp_%d%d%d_%d=\"%s\"\n", low, tail, lid, line, text
-				}
+				pose(low tail lid, low, tail, lid, 0)
+			pose("wave", 0, 0, 0, 1)
 		}
 	' <<-'WISP'
 		body
-		......#####..
-		....########.
-		...##########
-		...##########
-		...####.##.##
-		...####.##.##
-		...####.##.##
-		...##########
-		...##########
+		......#####....
+		....########...
+		...##########..
+		...##########..
+		...####.##.##..
+		..#####.##.##..
+		.######.##.###.
+		...############
+		...##########..
+		wave
+		...####.##.##.#
+		..#####.##.####
+		.######.##.###.
+		...##########..
 		up
-		..##########.
-		##########...
-		.########....
+		..##########...
+		##########.....
+		.########......
 		down
-		..##########.
-		.##########..
-		#########....
+		..##########...
+		.##########....
+		#########......
 	WISP
 	)"
 }
@@ -227,7 +236,9 @@ draw_step() {
 # Draws everything, over what was there before.
 draw() {
 	pose=000
-	if [ "$step" -le 4 ] && ! $failed; then
+	if [ "$step" -gt 4 ]; then
+		pose=wave
+	elif ! $failed; then
 		pose=$((tick % 44 / 22))$((tick % 16 / 8))$((tick % 54 / 52))
 	fi
 	bar=
@@ -249,7 +260,7 @@ draw() {
 		esac
 		eval "art=\$wisp_${pose}_$at"
 		# A narrow terminal has no room for both.
-		if [ "$columns" -ge 64 ]; then line="$art    $line"; fi
+		if [ "$columns" -ge 64 ]; then line="$art  $line"; fi
 		picture="$picture${escape}[K  $line
 "
 		at=$((at + 1))
