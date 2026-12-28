@@ -267,7 +267,7 @@ dependencies = [
 
 [[package]]
 name = "ghost-cli"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "ghost-lang",
  "mimalloc",
@@ -275,14 +275,14 @@ dependencies = [
 
 [[package]]
 name = "ghost-conformance"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "ghost-lang",
 ]
 
 [[package]]
 name = "ghost-lang"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
