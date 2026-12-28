@@ -87,6 +87,7 @@ and §6 are chosen for frame time over simplicity.
 | **D28** | **Is there a web framework?** | Yes, after Laravel and written in Ghost, as a program of its own next to `ghost`, as Lumen is. It comes after 1.0, because it needs `database` and `crypto`. `ghost:http` stays the small part that it stands on: routes, requests, answers, files and `fetch`. |
 | **D29** | **Are there packages?** | From `1.1` on, before `database`, `crypto` and the framework, which is to be the first of them. They are imported as `"@vendor/package"`, a name that 1.0 keeps free. `ghost install vendor/package` takes one from GitHub, by its tags: nobody has to run a registry. `ghost.toml` says what a program wants, and `ghost.lock` which commit it got and its checksum. A program can give shorter names in its `ghost.toml`, where an alias stands for how a path begins: with `"@tween" = "@kaidesu/tween"` it imports `"@tween"`, and with `"@k" = "@kaidesu"` it imports `"@k/tween"`. They hold in that program only, not in the packages it uses, and reports and `ghost.lock` have the full name. Packages lie in a folder of the program that isn't hidden, since Lumen packs that folder into a game. There is one version of each in a program, or `is` would not know its own classes. Installing runs no code, and a package has only Ghost in it. One that needs a host, such as Lumen, says so. Finding them belongs to `ghost-lang`, so that every host has them. |
 | **D30** | **Can a body be without braces?** *(built)* | One statement can, after an `if`, an `else`, a `while` or a `for`, if it begins on the same line: `if (done) break;`. That is how most languages with braces have it. A body on a line of its own still needs them, as the mistake that others are known for is a second line that only looks as if it belonged there. An `if` whose value is used needs them too: there the `;` would end two things. |
+| **D31** | **How does Ghost work with many numbers?** *(built)* | With a `Matrix` in `ghost:math`: rows and columns of `float64` or `float32`, side by side in memory. A list asks each number what it is and has sixteen bytes for it, and a faster product alone wasn't enough: in a small language model it was about a fifth of a training step, and loops over rows the rest. It is a class to import and no global name, so that no program of 1.0 changes. It has two dimensions, as more of them bring rules about which one is meant. The functions of `math` take it where they take a list, so there are no second names. `float64` is the usual form, because its answers are those of lists. Two forms are never mixed without a word. `matrix[0]` is an error: the row would be a copy, and `matrix[0][1] = 5` would be lost. What a network is made of, such as `softmax`, stays in Ghost. |
 
 ## 3. What parity means
 
@@ -1201,6 +1202,13 @@ What the design does to reach them:
 - **A small map that is written out is made in one step.** `{ x: 1, y: 2 }` puts its values
   in registers, and one instruction makes the map of them, whose names were compared when it
   was compiled. It takes half as long as adding them one after another.
+- **Arithmetic on lists is a loop for each operator.** Numbers and plain lists of one length, and
+  the rows of a matrix, are gone through at once. Everything else, and everything that fails,
+  takes the general way, which has the reports (`broadcast.rs`).
+- **`math.dot()` works on a few rows and columns at once** (`library/math/product.rs`), so the sums
+  stay in registers, and with AVX2 where there is one. It adds in the same order either way, and
+  never multiplies and adds in one step, so an answer is the same to the last bit on every computer.
+- **`[a, b] = [b, a]` makes no list.** The values go from register to register.
 - **The host schedules collection.** Lumen calls `ghost.collect_for(budget)`
   after drawing.
 - **`unsafe` is confined** to the machine, value and collector modules, and
@@ -1296,6 +1304,18 @@ What keeps it right:
 - **Calls between machine code use the machine's own stack**, up to 320 KB of it. Deeper ones go on in
   the interpreter, so a program may call itself exactly as deep as before.
 - **If the system refuses to run it**, as a Mac may do with a signed program, it is turned off.
+
+What a real game showed: a battle in Lumen's `examples/70_rts` was only a sixth faster with machine
+code than without. Its code asked for help in Rust some 40,000 times in a frame, and more than half
+of that was for methods of numbers. So three things that games are full of no longer do:
+
+- **Methods of numbers.** `floor()`, `ceil()`, `round()`, `abs()` and `clamp()` are a few
+  instructions in place. The others are called without being looked up. What would be a fault, or is
+  too large to be a whole number, is left to the interpreter as ever.
+- **Getters** are called like methods, for up to four classes at one place, where some of them may
+  have a plain field of that name.
+- **`%`** where some of the numbers are whole and others are decimals has code for both, as `+`, `-`
+  and `*` have.
 
 `GHOST_MACHINE_CODE=off` runs a program without, and `eager` makes code of everything the first time
 that it runs, which finds the most mistakes. `make suite-all` runs the suite in all three ways.

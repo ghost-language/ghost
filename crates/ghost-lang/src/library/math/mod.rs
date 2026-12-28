@@ -5,15 +5,19 @@
 //! [`each`]. What reads whole lists is in the files beside this one.
 
 mod arrays;
+mod product;
 mod special;
 mod statistics;
 mod whole;
+
+pub(super) use arrays::rows_given;
 
 use super::number::{against_nought, is_even, is_finite, is_infinite, is_nan, is_whole};
 use super::{Args, Functions, Properties, too_long};
 use crate::broadcast::{MAX_RANK, broadcast};
 use crate::fault::{Fault, Kind, Part};
 use crate::machine::Machine;
+use crate::matrix::{self, Form, Numbers, Real, with_numbers};
 use crate::ops::{self, MAX_ITEMS, decimal, fault};
 use crate::tree::BinaryOp;
 use crate::value::{Arity, Outcome, Value};
@@ -222,6 +226,11 @@ pub(super) const CONSTANTS: Properties = constants! {
     "smallestInteger" => Value::Integer(i64::MIN),
 };
 
+/// Whether the module has a function of this name.
+pub(crate) fn has(name: &str) -> bool {
+    ALL.iter().copied().flatten().any(|function| function.0 == name)
+}
+
 /// Applies an operation on numbers to the arguments, which can be lists.
 #[inline(always)]
 fn each<const N: usize>(
@@ -244,7 +253,11 @@ fn over<const N: usize>(
     if values.iter().all(|value| matches!(value, Value::Integer(_) | Value::Decimal(_))) {
         return operation(values);
     }
-    broadcast(&mut machine.heap, values, format_args!("`{}`", args.name), &mut operation)
+    let complaint = format_args!("`{}`", args.name);
+    if values.iter().any(|value| matches!(value, Value::Matrix(_))) {
+        return matrix::each(&mut machine.heap, values, complaint, &mut operation);
+    }
+    broadcast(&mut machine.heap, values, complaint, &mut operation)
 }
 
 /// Arithmetic that can only go wrong by being too large.
@@ -288,6 +301,12 @@ fn gather(args: Args, value: Value, depth: usize, found: &mut Vec<Value>) -> Out
     match value {
         Value::Integer(_) | Value::Decimal(_) if found.len() < MAX_ITEMS => found.push(value),
         Value::Integer(_) | Value::Decimal(_) => return Err(too_long()),
+        Value::Matrix(matrix) if found.len() + matrix.read().len() <= MAX_ITEMS => {
+            with_numbers!(&*matrix.read(), numbers => {
+                found.extend(numbers.iter().map(|number| Value::Decimal(number.double())));
+            });
+        }
+        Value::Matrix(_) => return Err(too_long()),
         Value::List(_) if depth == MAX_RANK => return Err(too_deep(args)),
         Value::List(list) => {
             for index in 0..list.len() {
@@ -301,6 +320,19 @@ fn gather(args: Args, value: Value, depth: usize, found: &mut Vec<Value>) -> Out
         }
     }
     Ok(())
+}
+
+/// The form that the answer has, if one of the arguments is a matrix.
+fn form_of(machine: &Machine, args: Args) -> Outcome<Option<Form>> {
+    let values = (0..args.count).map(|index| machine.argument(args, index));
+    matrix::form_of(values, format_args!("`{}` can't do this:", args.name))
+}
+
+/// Numbers in a row: a list, or a matrix with one row if one was given.
+fn in_a_row(machine: &mut Machine, args: Args, numbers: Vec<Value>) -> Outcome {
+    let Some(form) = form_of(machine, args)? else { return Ok(machine.heap.list(numbers)) };
+    let numbers: Vec<f64> = numbers.into_iter().map(decimal).collect();
+    Ok(machine.heap.matrix(1, numbers.len(), Numbers::of(form, numbers)))
 }
 
 /// Also what a list that contains itself comes to.

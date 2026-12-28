@@ -96,6 +96,17 @@ The text that they are in UTF-8. It is an error if they are none.
 
 A list of numbers.
 
+### `toMatrix(rows: number, columns: number, form: string = "float64"): Matrix`
+
+The numbers that `matrix.toBytes()` wrote. There have to be as many bytes as the matrix takes.
+
+```ghost
+import { Matrix } from "ghost:math";
+
+const bytes = new Matrix([[1, 2]], "float32").toBytes();
+console.log(bytes.toMatrix(1, 2, "float32")); // Matrix 1×2 [[1, 2]]
+```
+
 ### `toString(): string`
 
 The bytes as they are shown, which stops after 32.

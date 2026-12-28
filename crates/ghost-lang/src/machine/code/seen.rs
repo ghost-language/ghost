@@ -37,6 +37,7 @@ pub(super) struct Met {
     pub place: Option<u32>,
     /// The same if it has a type, and the kinds that can be in it.
     pub typed: Option<(u32, Kinds)>,
+    /// The method that is called, or the getter that is read.
     pub method: Option<Gc<Function>>,
 }
 
@@ -271,7 +272,10 @@ impl Met {
         let site = &chunk.sites[*site as usize];
         match op {
             Op::CallMethod(..) => self.method = site.method(class),
-            Op::GetProperty(..) => self.place = site.place(class),
+            Op::GetProperty(..) => {
+                self.place = site.place(class);
+                self.method = site.accessor(class);
+            }
             _ => {
                 self.place = site.place(class);
                 self.typed = site.typed_place(class);

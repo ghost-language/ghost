@@ -348,6 +348,7 @@ impl Fault {
             Value::Maker(class) => (kind, class.name.to_owned()),
             Value::Trait(body) => (kind, body.name.to_string()),
             Value::Module(module) => ("module", module.name.to_string()),
+            Value::Matrix(matrix) => (kind, matrix.size()),
             _ => (kind, display::brief(value)),
         };
         let text = if text == kind { String::new() } else { text };

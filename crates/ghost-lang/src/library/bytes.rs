@@ -92,6 +92,7 @@ pub(super) const METHODS: Listed<Gc<Bytes>> = &[
         let items = bytes.read().iter().map(|byte| Value::Integer((*byte).into())).collect();
         Ok(machine.heap.list(items))
     }),
+    ("toMatrix", "bytes.toMatrix()", Arity(2, 3), super::matrix::from_bytes),
     ("toText", "bytes.toText()", NONE, |machine, bytes, _| {
         let text = str::from_utf8(&bytes.read()).map(String::from).map_err(|why| {
             let at = why.valid_up_to();

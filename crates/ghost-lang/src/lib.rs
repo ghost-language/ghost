@@ -37,6 +37,7 @@ mod keyboard;
 mod library;
 mod machine;
 mod map;
+mod matrix;
 pub mod names;
 mod ops;
 pub mod parser;

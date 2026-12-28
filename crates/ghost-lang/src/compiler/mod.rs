@@ -485,6 +485,10 @@ impl Compiler<'_> {
             }
             Stmt::Declare { target, value, wanted, .. } => {
                 let value = value.expect("the parser wants one for a pattern");
+                if wanted.is_none() && self.give_each(target, value, true) {
+                    self.release(mark);
+                    return;
+                }
                 // One of the names may be the variable it is in.
                 let whole = self.temporary();
                 self.value(value, Some(whole));
@@ -598,12 +602,37 @@ impl Compiler<'_> {
                 self.emit(Op::SetIndex(object, index, value), *span);
             }
             Target::List { .. } | Target::Map { .. } => {
+                if self.give_each(target, value, false) {
+                    return;
+                }
                 // One of the names may be the variable it is in.
                 let whole = self.temporary();
                 self.value(value, Some(whole));
                 self.take_apart(target, whole, false);
             }
         }
+    }
+
+    /// Gives the names of a pattern what is written across from them, as in
+    /// `[a, b] = [b, a]`, without making a list that nobody would see. Answers
+    /// false if that isn't how it is written.
+    fn give_each(&mut self, pattern: &Target, value: ExprId, is_new: bool) -> bool {
+        let tree = self.tree;
+        let Target::List { items, rest: None, .. } = pattern else { return false };
+        let ExprKind::List(values) = &tree[value].kind else { return false };
+        let is_spread = |id: &ExprId| matches!(tree[*id].kind, ExprKind::Spread(_));
+        if values.len() != items.len() || values.iter().any(is_spread) {
+            return false;
+        }
+        // Every value is there before the first name is given one.
+        let first = self.reserve(items.len());
+        for (index, value) in values.iter().enumerate() {
+            self.value(*value, Some(first + index as Reg));
+        }
+        for (index, item) in items.iter().enumerate() {
+            self.give(*item, first + index as Reg, is_new);
+        }
+        true
     }
 
     /// Gives the names of a pattern what is in a list or a map.

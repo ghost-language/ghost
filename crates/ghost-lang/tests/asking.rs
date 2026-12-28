@@ -121,6 +121,21 @@ fn members_are_those_of_what_it_is() {
     assert!(members("math.|").contains("floor"));
 }
 
+#[test]
+fn a_matrix_has_its_own_members() {
+    let found = suggested("const table = new math.Matrix(1, 2);\ntable.|");
+    let all = names(&found).join(" ");
+    assert!(all.starts_with("addToRows columns concatColumns form maxRows"), "{all}");
+    let rows = found.iter().find(|it| it.name == "rows").unwrap();
+    assert_eq!((rows.sort, rows.about.as_str()), (Sort::Property, "How many rows there are."));
+    assert!(members("new math.Matrix(1, 2).sumRows().|").contains("sumColumns"));
+    assert_eq!(about("new math.Mat|rix(1, 2);").sort, Sort::Class);
+    assert_eq!(about("new Bytes(1).to|Matrix(1, 1);").of, "bytes");
+    assert!(!about("new Bytes(1).to|Matrix(1, 1);").about.is_empty());
+    let (call, _) = call("new math.Matrix(1, |").unwrap();
+    assert!(call.contains("columns"), "{call}");
+}
+
 /// Whether something is known to have a member. One that is only a guess doesn't count.
 fn has(written: &str, name: &str) -> bool {
     suggested(written).iter().any(|it| it.name == name && !it.is_guess)

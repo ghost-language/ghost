@@ -28,6 +28,7 @@ use crate::machine::reload::Renewal;
 use crate::machine::wait::{Generator, Promise};
 use crate::map::Entries;
 pub(crate) use crate::map::Key;
+pub(crate) use crate::matrix::Matrix;
 use crate::names::{Symbol, Symbols};
 pub(crate) use crate::text::Str;
 use crate::tree::Sort;
@@ -82,6 +83,8 @@ pub(crate) enum Value {
     Promise(Gc<Promise>),
     /// What a generator knows. No program ever sees one.
     Generator(Gc<Generator>),
+    /// Rows and columns of decimals.
+    Matrix(Gc<Matrix>),
 }
 
 const _: () = assert!(size_of::<Value>() == 16);
@@ -151,6 +154,7 @@ impl Value {
             Value::Bytes(_) => "bytes",
             Value::Pattern(_) => "pattern",
             Value::Html(_) => "html",
+            Value::Matrix(_) => "matrix",
             Value::Object(object) => object.class.type_name(),
         }
     }
@@ -216,6 +220,7 @@ impl Kinds {
                 Value::Bytes(_) => 23,
                 Value::Pattern(_) => 24,
                 Value::Html(_) => 25,
+                Value::Matrix(_) => 26,
             },
         )
     }
@@ -227,6 +232,7 @@ impl Kinds {
     pub const BYTES: Kinds = Kinds(1 << 23);
     pub const PATTERN: Kinds = Kinds(1 << 24);
     pub const HTML: Kinds = Kinds(1 << 25);
+    pub const MATRIX: Kinds = Kinds(1 << 26);
 
     /// Those that a type in a program means by a name, unless that is one of a class.
     pub fn named(name: Symbol) -> Option<Kinds> {

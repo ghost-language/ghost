@@ -19,7 +19,8 @@ pub(crate) mod http;
 pub(crate) mod json;
 mod list;
 mod map;
-mod math;
+pub(crate) mod math;
+pub(crate) mod matrix;
 mod number;
 pub(crate) mod options;
 mod os;
@@ -47,7 +48,8 @@ use crate::machine::Machine;
 use crate::names::{Names, Symbol};
 use crate::ops::{self, fault};
 use crate::value::{
-    Arity, Bytes, Gc, Heap, Key, List, Map, Member, Module, Native, Outcome, Run, Str, Value,
+    Arity, Bytes, Gc, Heap, Key, List, Map, Matrix, Member, Module, Native, Outcome, Run, Str,
+    Value,
 };
 use std::collections::HashMap;
 
@@ -61,12 +63,21 @@ pub(crate) const MODULES: [&str; 20] = [
 pub(crate) fn known_as(object: Value, name: &str) -> Option<&'static str> {
     let has_methods = matches!(
         object,
-        Value::List(_) | Value::Map(_) | Value::Set(_) | Value::String(_) | Value::Bytes(_)
+        Value::List(_)
+            | Value::Map(_)
+            | Value::Set(_)
+            | Value::String(_)
+            | Value::Bytes(_)
+            | Value::Matrix(_)
     );
     if !has_methods {
         return None;
     }
     Some(match (object, name) {
+        (Value::Matrix(_), "get" | "at") => "read",
+        (Value::Matrix(_), "set") => "write",
+        (Value::Matrix(_), "take" | "gather" | "row") => "pickRows",
+        (Value::Matrix(_), _) => return None,
         (Value::List(_) | Value::Set(_) | Value::String(_) | Value::Bytes(_), "includes")
         | (Value::List(_) | Value::Set(_), "has") => "contains",
         (Value::Map(_), "contains" | "containsKey" | "hasKey" | "includes") => "has",
@@ -104,6 +115,11 @@ pub(crate) fn moved(module: &str, name: &str) -> Option<&'static str> {
         ("os", "wait") => Some("`ghost:timer` has it: `await timer.wait(milliseconds)`"),
         _ => None,
     }
+}
+
+/// What a value has that is read without a call.
+pub(crate) fn properties_of(value: Value) -> &'static [&'static str] {
+    if let Value::Matrix(_) = value { &matrix::PROPERTIES } else { &[] }
 }
 
 pub(crate) const KEY_HELP: &str =
@@ -180,6 +196,7 @@ pub(crate) struct Methods {
     pub duration: Table<Gc<Duration>>,
     pub set: Table<Gc<Map>>,
     pub bytes: Table<Gc<Bytes>>,
+    pub matrix: Table<Gc<Matrix>>,
 }
 
 impl Methods {
@@ -192,6 +209,7 @@ impl Methods {
             duration: Table::new(date::DURATION_METHODS, names),
             set: Table::new(set::METHODS, names),
             bytes: Table::new(bytes::METHODS, names),
+            matrix: Table::new(matrix::METHODS, names),
         }
     }
 }
@@ -210,6 +228,7 @@ impl Methods {
             Value::Duration(_) => of(&self.duration, name),
             Value::Set(_) => of(&self.set, name),
             Value::Bytes(_) => of(&self.bytes, name),
+            Value::Matrix(_) => of(&self.matrix, name),
             _ => None,
         }
     }
@@ -224,6 +243,7 @@ impl Methods {
             Value::Duration(_) => self.duration.names().collect(),
             Value::Set(_) => self.set.names().collect(),
             Value::Bytes(_) => self.bytes.names().collect(),
+            Value::Matrix(_) => self.matrix.names().collect(),
             _ => Vec::new(),
         };
         names.push("toString");
@@ -289,9 +309,8 @@ pub(crate) fn everything(heap: &mut Heap, names: &mut Names) -> (Scheme, HashMap
     let type_of = Value::Native(heap.add_permanent(type_of));
     let globals = [("console", console), ("type", type_of)];
     let mut class = |own: Own, make: Functions| {
-        let (name, called, arity, run) = make[0];
-        let make = heap.add_permanent(Native { name: called, arity, run: Run::Own(run) });
-        (name, Value::Maker(heap.add_permanent(HostClass::of_library(name, own, make))))
+        let made = class_of(heap, own, make);
+        (made.name, Value::Maker(made))
     };
     let classes = [
         class(Own::Set, set::MAKE),
@@ -357,6 +376,13 @@ fn part(machine: &mut Machine, parts: Gc<Map>, name: &str) -> Value {
     parts.get(name).expect("every part is among them")
 }
 
+/// A class whose instances are values of a kind of their own.
+fn class_of(heap: &mut Heap, own: Own, make: Functions) -> Gc<HostClass> {
+    let (name, called, arity, run) = make[0];
+    let make = heap.add_permanent(Native { name: called, arity, run: Run::Own(run) });
+    heap.add_permanent(HostClass::of_library(name, own, make))
+}
+
 fn module(
     name: &'static str,
     methods: &[Functions],
@@ -364,6 +390,11 @@ fn module(
     heap: &mut Heap,
     names: &mut Names,
 ) -> Value {
+    let classes = match name {
+        "math" => vec![class_of(heap, Own::Matrix, matrix::MAKE)],
+        _ => Vec::new(),
+    };
+    let classes = classes.into_iter().map(|class| (class.name, Member::Class(class)));
     let methods = methods.iter().copied().flatten().map(|&(short, name, arity, run)| {
         (short, Member::Method(heap.add_permanent(Native { name, arity, run: Run::Own(run) })))
     });
@@ -376,7 +407,7 @@ fn module(
         _ => &[],
     };
     let parts = parts.iter().map(|&(name, get)| (name, Member::Part(get)));
-    let members = methods.chain(parts).chain(properties);
+    let members = methods.chain(parts).chain(properties).chain(classes);
     let members = members.map(|(name, member)| (names.intern(name), member)).collect();
     Value::Module(heap.add_permanent(Module::new(name, members)))
 }

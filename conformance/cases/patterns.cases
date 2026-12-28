@@ -407,3 +407,43 @@ import { a, c } from "other"; console.log(a, c);
 export let { a, b: c = 2 } = { a: 1 };
 --- out
 1 2
+
+=== a-list-across-from-its-names
+let log = [];
+function given(value) { log.push(value); return value; }
+let [a, b, c = "none"] = [given(1), given(2), given(null)];
+console.log(a, b, c, log);
+[a, b] = [b, a];
+console.log(a, b);
+let [x, y] = [a + b, a - b];
+[x, y, a] = [y, x, [x, y]];
+console.log(x, y, a);
+--- out
+1 2 none [1, 2, null]
+2 1
+1 3 [3, 1]
+
+=== a-list-across-from-its-names-that-fails
+let [a, b] = [1, 2];
+function fails() { throw new Error("no"); }
+try { [a, b] = [5, fails()]; } catch (error) { console.log(error.message); }
+console.log(a, b);
+let [first, second] = [...[7, 8]];
+let [one, two] = [1];
+let [only] = [3, 4];
+console.log(first, second, one, two, only);
+--- out
+no
+1 2
+7 8 1 null 3
+
+=== a-list-across-from-names-that-are-kept
+function made() {
+    let [a, b] = [1, 2];
+    let change = function() { [a, b] = [b, a + b]; return [a, b]; };
+    change();
+    return change();
+}
+console.log(made());
+--- out
+[3, 5]

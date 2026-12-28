@@ -236,6 +236,7 @@ can get a better one beside it, and the old one is then no longer in the documen
 | `map` | `{ key: value }` |
 | `set` | `new Set([1, 2, 3])` |
 | `bytes` | `new Bytes([137, 80])`, `text.toBytes()`, `file.readBytes()` |
+| `matrix` | `new Matrix([[1, 2], [3, 4]])`, which is imported from `ghost:math` |
 | `pattern` | `new Pattern("[a-z]+")` |
 | `function` | `function`, `=>`, a method, and every function of the library |
 | `class`, `trait`, `interface`, `enum` | By their declaration (§8.8) |
@@ -325,7 +326,7 @@ apart a value of another sort is a type error. There is no chained assignment
 
 | Category | Operators | Notes |
 |---|---|---|
-| Arithmetic | `+ - * / %` | On numbers: standard, with the rules above. On lists: elementwise with **NumPy-style broadcasting** — see below. On strings: only `+` (concatenation); `-`/`*`/`/`/`%` on strings are a type error. On an instance of a class that is written in Rust: what that class says, see below. |
+| Arithmetic | `+ - * / %` | On numbers: standard, with the rules above. On lists: elementwise with **NumPy-style broadcasting** — see below. A `matrix` follows the same rule, beside another, a list or a number (§9.2). On strings: only `+` (concatenation); `-`/`*`/`/`/`%` on strings are a type error. On an instance of a class that is written in Rust: what that class says, see below. |
 | Type | `is` | `value is Type`, for classes, traits and interfaces. See §8.8. |
 | Comparison | `< <= > >=` | Numbers and strings only (strings compare lexicographically). **Not supported between two lists** — deliberately: neither an elementwise nor a lexicographic reading was judged obviously correct. Dates support `< <= > >=` as instant ordering, independent of which time zone either `Date` is attached to (§9.5). |
 | Equality | `== !=` | See §8.5 — this is one of the language's most distinctive behaviors. |
@@ -384,6 +385,7 @@ depending on the pair of types involved:
 | Both `map` | **Deep structural equality**, to any depth, same keys each with an equal value. |
 | Both `set` | The same things are in both, in whatever order. |
 | Both `bytes` or both `pattern` | The same bytes, or written the same. |
+| Both `matrix` | The same size and the same numbers, whatever their form. |
 | Both `instance` | **Identity** — two separate instances with identical fields are not `==`. |
 | Both `date` | Instant equality, independent of either operand's attached time zone (§9.5). |
 | Both `duration` | **Structural equality** — all six components equal (§9.2). Ordering (`< <= > >=`) stays unsupported, the same reasoning as `list`. |
@@ -1014,6 +1016,11 @@ a line.
   `new Set(set)`, which copies.
 - **Bytes** are `new Bytes()`, `new Bytes(size)` with zeros, `new Bytes(list)` or `new Bytes(bytes)`, which copies. What is put
   in has to be a whole number from 0 to 255: nothing is cut to fit. Writing past the end makes room.
+- **Matrices** are rows and columns of decimals, and come from `ghost:math` as `Matrix`: `new Matrix(rows, columns)` with zeros,
+  `new Matrix(list)` or `new Matrix(matrix)`, which copies. The last argument is the form, `float64` if there is none, or
+  `float32`. Operators and the functions of `math` go by the rules of lists, and one of the sides may be a list or a number.
+  The answer has the form of the matrices in it, and two forms together are a type error. A boolean becomes 1 or 0. A matrix
+  never grows, `matrix[row]` is a type error, and two are equal if their size and numbers are.
 - **Dates** never change and have only `toString()`; everything else is in the module `date`. They can be compared
   with `<` and `==`, which is about the instant and not the zone, and not added up.
 - **Durations** are years, months, days, hours, minutes and seconds, each kept by itself, because a month has no fixed
@@ -1031,6 +1038,7 @@ and an app that has the terminal shows them above itself.
 
 - **Everything works on lists as well** (§8.4): `math.sqrt()` takes a number, a list or a list of lists.
   Statistics such as `sum()` and `median()` take numbers, a list or a list of lists.
+- **They take a `Matrix` where they take a list** (§9.2), and answer one where they answer a list. `math.shape()` answers a list all the same.
 - **Whole numbers stay whole** where the result is one: `math.pow(2, 10)`, `math.factorial(10)`. `factorial()`, `combinations()`
   and `permutations()` answer a fraction where a whole number is too small for the result.
 - Angles are in radians. A matrix that can't be inverted is a `Value` fault, not a list of `NaN`.

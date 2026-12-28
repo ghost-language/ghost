@@ -207,6 +207,13 @@ which. A set is a `Map` with keys only. What other languages call a method is in
 `patterns-of-text.cases` go with them. `formats.cases` goes with `base64`, `hex`, `url`, `csv` and
 `toml`. A map of options, wherever a function takes one, is read by `library/options.rs`.
 
+`Matrix` comes from `ghost:math` and is a `Value` too (`Own::Matrix`), whose class is a `Member::Class` of the module. `matrix.rs`
+has its numbers in either form and the arithmetic, by the rules of `broadcast.rs`; `library/matrix.rs` has its methods, and
+`properties_of` in `library/mod.rs` what is read without a call. A function in `library/math` that goes through `each` takes one by
+itself. One that reads whole lists has to ask `form_of`, and answer one if there is a form. `math/product.rs` says itself which
+registers it uses: the results are the same to the last bit with each of them, so nothing there may multiply and add in one step.
+`conformance/cases/matrices.cases` and `docs/matrices.md` go with it.
+
 `ghost:terminal` is `library/terminal.rs` and the folder beside it. Everything it draws is a
 string: `styled.rs` reads one into lines of `Glyph`s, each with its `Style` and width, and
 writes them again, and no other code may measure text or put it together. `Style`, `Color` and

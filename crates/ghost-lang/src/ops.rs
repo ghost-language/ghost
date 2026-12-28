@@ -80,6 +80,9 @@ pub(crate) fn decimal(value: Value) -> f64 {
 }
 
 /// Arithmetic on two numbers, or `None` if they are not both numbers.
+///
+/// Always inlined, as whoever knows the operator beforehand then has code for that one only.
+#[inline(always)]
 pub(crate) fn arithmetic(operator: BinaryOp, left: Value, right: Value) -> Option<Outcome> {
     let (a, b) = decimals(left, right)?;
     if b == 0.0 {
@@ -308,6 +311,7 @@ fn same_alone(left: Value, right: Value) -> Option<bool> {
             a == b || a.len() == b.len() && a.keys().into_iter().all(is_in)
         }
         (Value::Bytes(a), Value::Bytes(b)) => a == b || *a == *b,
+        (Value::Matrix(a), Value::Matrix(b)) => a == b || *a == *b,
         (Value::Pattern(a), Value::Pattern(b)) => a.text == b.text,
         (Value::Html(a), Value::Html(b)) => **a == **b,
         (Value::List(_), Value::List(_)) | (Value::Map(_), Value::Map(_)) => return None,
@@ -420,7 +424,10 @@ pub(crate) fn unsuited_items(operator: BinaryOp, left: Value, right: Value) -> F
         (left.described(), right.described())
     };
     let both = if alike {
-        format!("two {kind}{}", if kind.ends_with('s') { "es" } else { "s" })
+        match kind {
+            "matrix" => "two matrices".into(),
+            _ => format!("two {kind}{}", if kind.ends_with('s') { "es" } else { "s" }),
+        }
     } else {
         format!("{a} and {b}")
     };

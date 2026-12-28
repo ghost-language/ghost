@@ -13,7 +13,8 @@
 
 use crate::fault::{Fault, Kind, Part};
 use crate::library::too_long;
-use crate::ops::MAX_ITEMS;
+use crate::ops::{self, MAX_ITEMS};
+use crate::tree::BinaryOp;
 use crate::value::{Gc, Heap, List, Outcome, Value};
 use std::fmt::{self, Write};
 
@@ -41,6 +42,28 @@ impl Shape {
     }
 }
 
+/// An operator on two values of which one at least is a list.
+pub(crate) fn operate(heap: &mut Heap, operator: BinaryOp, left: Value, right: Value) -> Outcome {
+    let complaint = format_args!("can't use `{}` on these values:", operator.symbol());
+    // Each is a loop of its own, which doesn't ask for every number what to do with it.
+    macro_rules! with {
+        ($operator:expr) => {
+            broadcast(heap, [left, right], complaint, &mut |[a, b]| {
+                ops::arithmetic($operator, a, b)
+                    .unwrap_or_else(|| Err(Box::new(ops::unsuited_items($operator, a, b))))
+            })
+        };
+    }
+    match operator {
+        BinaryOp::Add => with!(BinaryOp::Add),
+        BinaryOp::Subtract => with!(BinaryOp::Subtract),
+        BinaryOp::Multiply => with!(BinaryOp::Multiply),
+        BinaryOp::Divide => with!(BinaryOp::Divide),
+        BinaryOp::Remainder => with!(BinaryOp::Remainder),
+        _ => with!(operator),
+    }
+}
+
 /// Applies an operation to its operands element by element. It is given one
 /// number from each.
 ///
@@ -51,6 +74,9 @@ pub(crate) fn broadcast<const N: usize>(
     complaint: fmt::Arguments<'_>,
     operation: &mut impl FnMut([Value; N]) -> Outcome,
 ) -> Outcome {
+    if let Some(items) = flat(operands, operation) {
+        return Ok(heap.list(items));
+    }
     let mismatch = |reason: String| Fault::new(Kind::Value, format!("{complaint} {reason}"));
     let mut shapes = [Shape::NUMBER; N];
     let mut result = Shape::NUMBER;
@@ -72,6 +98,38 @@ pub(crate) fn broadcast<const N: usize>(
     walk(heap, operands, &shapes, result.axes(), operation)
 }
 
+/// The answer for numbers and plain lists of them that are of one length, which is what nearly
+/// all are. Whatever else there is, a failure too, is left to the rest, which has the reports.
+#[inline(always)]
+fn flat<const N: usize>(
+    operands: [Value; N],
+    operation: &mut impl FnMut([Value; N]) -> Outcome,
+) -> Option<Vec<Value>> {
+    let mut length = None;
+    for operand in operands {
+        match operand {
+            Value::List(list) if *length.get_or_insert(list.len()) == list.len() => {}
+            Value::Integer(_) | Value::Decimal(_) => {}
+            _ => return None,
+        }
+    }
+    let length = length.filter(|length| *length <= MAX_ITEMS)?;
+    let mut items = Vec::with_capacity(length);
+    for index in 0..length {
+        let mut parts = operands;
+        for part in &mut parts {
+            if let Value::List(list) = *part {
+                *part = list.get(index)?;
+                if !matches!(part, Value::Integer(_) | Value::Decimal(_)) {
+                    return None;
+                }
+            }
+        }
+        items.push(operation(parts).ok()?);
+    }
+    Some(items)
+}
+
 /// Goes through one level of the result, given what is left of each operand.
 fn walk<const N: usize>(
     heap: &mut Heap,
@@ -81,6 +139,11 @@ fn walk<const N: usize>(
     operation: &mut impl FnMut([Value; N]) -> Outcome,
 ) -> Outcome {
     let Some((&length, inner)) = axes.split_first() else { return operation(operands) };
+    if inner.is_empty()
+        && let Some(items) = flat(operands, operation)
+    {
+        return Ok(heap.list(items));
+    }
     let mut items = Vec::with_capacity(length);
     for index in 0..length {
         let mut parts = operands;
@@ -96,6 +159,30 @@ fn walk<const N: usize>(
         items.push(walk(heap, parts, shapes, inner, operation)?);
     }
     Ok(heap.list(items))
+}
+
+/// A number, or a list of numbers or of rows of them, as rows and columns that lie one after
+/// another.
+pub(crate) fn table<T>(
+    value: Value,
+    of: impl Fn(f64) -> T,
+) -> Result<(usize, usize, Vec<T>), String> {
+    let shape = shape_of(value)?;
+    let (rows, columns) = match *shape.axes() {
+        [] => return Ok((1, 1, vec![of(ops::decimal(value))])),
+        [columns] => (1, columns),
+        [rows, columns] => (rows, columns),
+        _ => return Err(format!("a matrix has two dimensions, and {} has more", describe(&shape))),
+    };
+    let mut numbers = Vec::with_capacity(rows * columns);
+    let Value::List(list) = value else { unreachable!("it has a shape") };
+    for item in items(list) {
+        match item {
+            Value::List(row) => numbers.extend(items(row).map(|item| of(ops::decimal(item)))),
+            number => numbers.push(of(ops::decimal(number))),
+        }
+    }
+    Ok((rows, columns, numbers))
 }
 
 fn combine(left: &Shape, right: &Shape) -> Option<Shape> {
@@ -138,6 +225,10 @@ fn shape_of(value: Value) -> Result<Shape, String> {
 
 fn fits(value: Value, axes: &[usize]) -> bool {
     match (value, axes.split_first()) {
+        (Value::List(list), Some((&length, []))) => {
+            let is_number = |item| matches!(item, Value::Integer(_) | Value::Decimal(_));
+            list.len() == length && items(list).all(is_number)
+        }
         (Value::Integer(_) | Value::Decimal(_), None) => true,
         (Value::List(list), Some((&length, inner))) => {
             list.len() == length && items(list).all(|item| fits(item, inner))
@@ -187,4 +278,9 @@ fn describe(shape: &Shape) -> String {
         write!(text, "{cross}{axis}").expect("writing to a string does not fail");
     }
     if text.is_empty() { "a number".into() } else { text }
+}
+
+/// The size of a matrix, as the shapes of lists are written.
+pub(crate) fn describe_size(rows: usize, columns: usize) -> String {
+    format!("{rows}×{columns}")
 }

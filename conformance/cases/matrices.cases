@@ -1,0 +1,371 @@
+# `Matrix`, the rows and columns of `ghost:math`.
+
+=== a-matrix-is-made-of-a-list-a-size-or-another
+import { Matrix } from "ghost:math";
+const table = new Matrix([[1, 2, 3], [4, 5, 6]]);
+console.log(table, table.rows, table.columns, table.form, type(table), table is Matrix);
+console.log(new Matrix(2, 2), new Matrix(1, 2, "float32").form, new Matrix([1, 2]), new Matrix(0, 3));
+const copy = new Matrix(table);
+copy.write(0, 0, 9);
+console.log(table.read(0, 0), copy.read(0, 0), new Matrix(table, "float32").form, copy.toString());
+--- out
+Matrix 2×3 [[1, 2, 3], [4, 5, 6]] 2 3 float64 matrix true
+Matrix 2×2 [[0, 0], [0, 0]] float32 Matrix 1×2 [[1, 2]] Matrix 0×3 []
+1 9 float32 Matrix 2×3 [[9, 2, 3], [4, 5, 6]]
+
+=== what-a-matrix-can-not-be-made-of
+import { Matrix } from "ghost:math";
+for (let make in [
+    () => new Matrix(2),
+    () => new Matrix(2, -1),
+    () => new Matrix(100000, 100000),
+    () => new Matrix(2, 2, "int8"),
+    () => new Matrix(2, 2, "float23"),
+    () => new Matrix([[1], [1, 2]]),
+    () => new Matrix([[1], ["2"]]),
+    () => new Matrix([[[1]]]),
+    () => new Matrix([]),
+    () => new Matrix("1"),
+    () => new Matrix([1], "float32", 3),
+]) {
+    try { make(); } catch (error) { console.log(error.message); }
+}
+--- out
+`new Matrix()` expects how many columns there are too
+`new Matrix()` can't make -1 columns
+a matrix can't have more than 67108864 numbers
+`new Matrix()` does not know the form `int8`
+`new Matrix()` does not know the form `float23`
+`new Matrix()` expects every row of argument 1 to be the same length, got 1 and 2
+`new Matrix()` expects argument 1 to be a list of numbers, got a string at index 0
+`new Matrix()` expects argument 1 to be a list of numbers, got a list at index 0
+`new Matrix()` expects argument 1 to be a non-empty list
+`new Matrix()` expects argument 1 to be a list, a matrix or how many rows there are, got a string
+`new Matrix()` takes what is in it and a form, or rows, columns and a form
+
+=== a-large-matrix-shows-its-first-numbers
+import { Matrix } from "ghost:math";
+console.log(new Matrix(64, 256));
+console.log(new Matrix(1, 9), new Matrix(7, 1));
+--- out
+Matrix 64×256 [[0, 0, 0, 0, 0, 0, 0, 0, …], [0, 0, 0, 0, 0, 0, 0, 0, …], [0, 0, 0, 0, 0, 0, 0, 0, …], [0, 0, 0, 0, 0, 0, 0, 0, …], [0, 0, 0, 0, 0, 0, 0, 0, …], [0, 0, 0, 0, 0, 0, 0, 0, …], …]
+Matrix 1×9 [[0, 0, 0, 0, 0, 0, 0, 0, …]] Matrix 7×1 [[0], [0], [0], [0], [0], [0], …]
+
+=== operators-go-number-by-number
+import { Matrix } from "ghost:math";
+const a = new Matrix([[1, 2], [3, 4]]);
+console.log(a + a, a - 1, 10 / a, a * [10, 100], [[1], [2]] * a, 7 % a);
+let sum = a;
+sum += 1;
+console.log(sum, a);
+--- out
+Matrix 2×2 [[2, 4], [6, 8]] Matrix 2×2 [[0, 1], [2, 3]] Matrix 2×2 [[10, 5], [3.3333333333333335, 2.5]] Matrix 2×2 [[10, 200], [30, 400]] Matrix 2×2 [[1, 2], [6, 8]] Matrix 2×2 [[0, 1], [1, 3]]
+Matrix 2×2 [[2, 3], [4, 5]] Matrix 2×2 [[1, 2], [3, 4]]
+
+=== operators-that-a-matrix-can-not-have
+import { Matrix } from "ghost:math";
+const a = new Matrix([[1, 2, 3], [4, 5, 6]]);
+for (let act in [
+    () => a + new Matrix(2, 2),
+    () => a + [[[1]]],
+    () => a + ["1"],
+    () => a + "1",
+    () => a / 0,
+    () => a % new Matrix(2, 3),
+    () => a < a,
+    () => -a,
+]) {
+    try { act(); } catch (error) { console.log(error.message); }
+}
+--- out
+can't use `+` on these values: shapes 2×3 and 2×2 can't be combined
+can't use `+` on these values: a matrix has two dimensions, and 1×1×1 has more
+can't use `+` on these values: expected a number or a list of numbers, found a string
+can't add a matrix and a string
+can't divide by zero
+can't take the remainder of a division by zero
+can't compare two matrices with `<`
+can't negate a matrix
+
+=== two-forms-are-not-mixed
+import { Matrix } from "ghost:math";
+const weights = new Matrix(2, 2, "float32");
+console.log((weights + 1).form, (weights + [1, 2]).form);
+weights + new Matrix(2, 2);
+--- out
+float32 float32
+--- err
+type error: can't use `+` on these values: one matrix is of float32 and another of float64
+ --> main.gs:4:9
+  |
+4 | weights + new Matrix(2, 2);
+  |         ^
+  |
+  = help: `new Matrix(matrix, "float32")` answers one in the other form
+
+=== a-float32-has-fewer-digits
+import { Matrix } from "ghost:math";
+const single = new Matrix([[0.1, 0.5]], "float32");
+console.log(single, single.read(0, 0), single.toList());
+console.log(single == new Matrix([[0.1, 0.5]]), new Matrix([0.5], "float32") == new Matrix([0.5]));
+--- out
+Matrix 1×2 [[0.1, 0.5]] 0.10000000149011612 [[0.10000000149011612, 0.5]]
+false true
+
+=== matrices-are-equal-by-what-is-in-them
+import { Matrix } from "ghost:math";
+const a = new Matrix([[1, 2]]);
+console.log(a == new Matrix([[1, 2]]), a == new Matrix([[1], [2]]), a != new Matrix([[1, 3]]), a == a);
+console.log([a].contains(new Matrix([1, 2])));
+try { a == [[1, 2]]; } catch (error) { console.log(error.message); }
+--- out
+true false true true
+true
+can't compare a matrix with a list
+
+=== one-number-is-read-and-written
+import { Matrix } from "ghost:math";
+const board = new Matrix(2, 3);
+console.log(board.write(1, 2, 7).write(0, 0, 1.5), board.read(1, 2), board.read(2, 0), board.read(0, -1));
+try { board.write(2, 0, 1); } catch (error) { console.log(error.message); }
+try { board.write(0, 0, "1"); } catch (error) { console.log(error.message); }
+--- out
+Matrix 2×3 [[1.5, 0, 0], [0, 0, 7]] 7 null null
+`matrix.write()` can't write at row 2, column 0: the matrix is 2×3
+`matrix.write()` expects argument 3 to be a number, got a string
+
+=== a-matrix-has-no-index
+import { Matrix } from "ghost:math";
+const board = new Matrix(2, 3);
+board[0][1] = 5;
+--- err
+type error: can't index a matrix
+ --> main.gs:3:6
+  |
+3 | board[0][1] = 5;
+  |      ^
+  |
+  = `board` is a 2×3 matrix
+  = help: `read(row, column)` and `write(row, column, number)` are for one number, and `pickRows([row])` answers a row
+
+=== rows-and-columns-are-added-up
+import { Matrix } from "ghost:math";
+import "ghost:math";
+const a = new Matrix([[1, 5], [4, 2]]);
+console.log(a.sumRows(), a.maxRows(), a.sumColumns(), a / a.sumRows());
+console.log(new Matrix([[1, math.nan, 3]]).maxRows(), new Matrix(2, 0).sumRows(), new Matrix(0, 2).sumColumns());
+try { new Matrix(2, 0).maxRows(); } catch (error) { console.log(error.message); }
+--- out
+Matrix 2×1 [[6], [6]] Matrix 2×1 [[5], [4]] Matrix 1×2 [[5, 7]] Matrix 2×2 [[0.16666666666666666, 0.8333333333333334], [0.6666666666666666, 0.3333333333333333]]
+Matrix 1×1 [[NaN]] Matrix 2×1 [[0], [0]] Matrix 1×2 [[0, 0]]
+`matrix.maxRows()` expects at least one column
+
+=== rows-are-picked-and-added-to
+import { Matrix } from "ghost:math";
+const a = new Matrix([[1, 1], [2, 2], [3, 3]]);
+console.log(a.pickRows([2, 0, 2]), a.pickRows([]));
+console.log(a.addToRows([0, 0], [[10, 20], [100, 200]]), a.addToRows([0, 1, 2], a));
+for (let act in [
+    () => a.pickRows([3]),
+    () => a.pickRows([-1]),
+    () => a.pickRows([0.5]),
+    () => a.addToRows([0], [[1, 2, 3]]),
+    () => a.addToRows([0], new Matrix(1, 2, "float32")),
+]) {
+    try { act(); } catch (error) { console.log(error.message); }
+}
+--- out
+Matrix 3×2 [[3, 3], [1, 1], [3, 3]] Matrix 0×2 []
+Matrix 3×2 [[222, 442], [4, 4], [6, 6]] Matrix 3×2 [[222, 442], [4, 4], [6, 6]]
+`matrix.pickRows()` has no row 3: the matrix is 3×2
+`matrix.pickRows()` has no row -1: the matrix is 3×2
+`matrix.pickRows()` expects a list of whole numbers, got 0.5 at index 0
+`matrix.addToRows()` expects 1×2 to add, got 1×3
+`matrix.addToRows()` can't do this: one matrix is of float32 and another of float64
+
+=== columns-are-taken-out-and-put-together
+import { Matrix } from "ghost:math";
+const a = new Matrix([[1, 2, 3], [4, 5, 6]]);
+console.log(a.sliceColumns(1), a.sliceColumns(0, 1), a.sliceColumns(3), a.concatColumns([[7], [8]]));
+try { a.sliceColumns(1, 4); } catch (error) { console.log(error.message); }
+try { a.concatColumns([[7]]); } catch (error) { console.log(error.message); }
+--- out
+Matrix 2×2 [[2, 3], [5, 6]] Matrix 2×1 [[1], [4]] Matrix 2×0 [[], []] Matrix 2×4 [[1, 2, 3, 7], [4, 5, 6, 8]]
+`matrix.sliceColumns()` end index 4 is out of range for a row of length 3
+`matrix.concatColumns()` expects as many rows, 2, got 1
+
+=== a-matrix-goes-into-bytes-and-back
+import { Matrix } from "ghost:math";
+const a = new Matrix([[1, -2], [0.5, 4]], "float32");
+console.log(a.toBytes(), a.toBytes().toMatrix(2, 2, "float32") == a, new Matrix(a, "float64").toBytes().toMatrix(2, 2) == a);
+try { a.toBytes().toMatrix(2, 2); } catch (error) { console.log(error.message); }
+--- out
+Bytes [00 00 80 3f 00 00 00 c0 00 00 00 3f 00 00 80 40] true true
+`bytes.toMatrix()` expects 32 bytes for 2×2 numbers of float64, got 16
+
+=== math-takes-a-matrix-where-it-takes-a-list
+import { Matrix } from "ghost:math";
+import "ghost:math";
+const a = new Matrix([[1, 4], [9, 16]], "float32");
+console.log(math.sqrt(a), math.maximum(a, 5), math.clamp(a, 2, 10), math.sqrt(a).form);
+console.log(math.isPositive(a - 5), math.floor(a / 10), math.add(a, [1, 2]));
+console.log(math.sum(a), math.max(a), math.mean(a), math.argmax(a), math.shape(a), math.norm(new Matrix([3, 4])));
+console.log(math.transpose(a), math.reshape(a, 1, -1), math.flatten(a), math.sort(a, true));
+console.log(math.normalize(new Matrix([[3], [4]])), math.outer(new Matrix([1, 2]), [3, 4]));
+--- out
+Matrix 2×2 [[1, 2], [3, 4]] Matrix 2×2 [[5, 5], [9, 16]] Matrix 2×2 [[2, 4], [9, 10]] float32
+Matrix 2×2 [[0, 0], [1, 1]] Matrix 2×2 [[0, 0], [0, 1]] Matrix 2×2 [[2, 6], [10, 18]]
+30 16 7.5 3 [2, 2] 5
+Matrix 2×2 [[1, 9], [4, 16]] Matrix 1×4 [[1, 4, 9, 16]] Matrix 1×4 [[1, 4, 9, 16]] Matrix 1×4 [[16, 9, 4, 1]]
+Matrix 2×1 [[0.6], [0.8]] Matrix 2×2 [[3, 4], [6, 8]]
+
+=== matrices-are-multiplied
+import { Matrix } from "ghost:math";
+import "ghost:math";
+const a = new Matrix([[1, 2], [3, 4], [5, 6]]);
+console.log(math.matmul(a, new Matrix([[1, 0, 2], [0, 1, 1]])));
+console.log(math.matmul(a, [1, 1]), math.matmul([1, 1, 1], a), math.dot(new Matrix([1, 2]), [3, 4]));
+const single = new Matrix(a, "float32");
+console.log(math.matmul(single, math.transpose(single)).form, math.matmul(single, math.transpose(single)) == math.matmul(a, math.transpose(a)));
+const square = new Matrix([[2, 0], [0, 4]]);
+console.log(math.inverse(square), math.solve(square, [2, 4]), math.determinant(square), math.trace(square));
+math.matmul(a, a);
+--- out
+Matrix 3×3 [[1, 2, 4], [3, 4, 10], [5, 6, 16]]
+Matrix 3×1 [[3], [7], [11]] Matrix 1×2 [[9, 12]] Matrix 1×1 [[11]]
+float32 true
+Matrix 2×2 [[0.5, 0], [0, 0.25]] Matrix 2×1 [[1], [1]] 8 6
+--- err
+value error: `math.matmul()` expects the width of the first operand to match the height of the second, got 2 and 3
+  --> main.gs:10:6
+   |
+10 | math.matmul(a, a);
+   |      ^^^^^^
+
+=== what-a-matrix-has-in-ghost-math
+import { Matrix } from "ghost:math";
+new Matrix(1, 1).transpose();
+--- err
+property error: a matrix has no method `transpose`
+ --> main.gs:2:18
+  |
+2 | new Matrix(1, 1).transpose();
+  |                  ^^^^^^^^^
+  |
+  = help: `ghost:math` does that: `math.transpose(matrix)`
+
+=== rows-is-no-method
+import { Matrix } from "ghost:math";
+new Matrix(1, 1).rows();
+--- err
+property error: a matrix has no method `rows`
+ --> main.gs:2:18
+  |
+2 | new Matrix(1, 1).rows();
+  |                  ^^^^
+  |
+  = help: it is no method: write `rows`
+
+=== a-property-of-a-matrix-that-is-spelled-wrong
+import { Matrix } from "ghost:math";
+console.log(new Matrix(1, 1).colums);
+--- err
+property error: a matrix has no property `colums`
+ --> main.gs:2:29
+  |
+2 | console.log(new Matrix(1, 1).colums);
+  |                             ^
+  |
+  = help: did you mean `columns`?
+
+=== a-matrix-is-gone-through-as-a-list
+import { Matrix } from "ghost:math";
+const a = new Matrix([[1, 2], [3, 4]]);
+for (let row in a.toList()) { console.log(row); }
+for (let row in a) { console.log(row); }
+--- out
+[1, 2]
+[3, 4]
+--- err
+type error: can't loop over a matrix
+ --> main.gs:4:1
+  |
+4 | for (let row in a) { console.log(row); }
+  | ^^^
+  |
+  = `a` is a 2×2 matrix
+  = help: `matrix.toList()` makes a list of its rows
+
+=== a-matrix-is-no-json
+import { Matrix } from "ghost:math";
+import "ghost:json";
+json.encode({ weights: new Matrix(1, 1) });
+--- err
+type error: `json.encode()` can't encode a matrix
+ --> main.gs:3:6
+  |
+3 | json.encode({ weights: new Matrix(1, 1) });
+  |      ^^^^^^
+  |
+  = help: `matrix.toList()` makes a list of its rows
+
+=== a-matrix-is-a-type
+import { Matrix } from "ghost:math";
+function total(values: Matrix): number { return values.sumRows().read(0, 0); }
+console.log(total(new Matrix([1, 2])));
+total([1, 2]);
+--- out
+3
+--- err
+type error: `total()` expects `values` to be a `Matrix`, got a list
+ --> main.gs:4:1
+  |
+4 | total([1, 2]);
+  | ^^^^^
+  |
+  = `values` is declared at main.gs:2:24
+
+=== an-assert-says-which-numbers-of-a-matrix-differ
+import { Matrix } from "ghost:math";
+const board = new Matrix([[1, 2], [3, 4]]);
+try { assert board == new Matrix(1, 2); } catch (error) { console.log(error.message); }
+assert board == new Matrix([[1, 0], [3, 5]]);
+--- out
+`board` is 2×2, not 1×2
+--- err
+assertion error: `board` is not as it should be in 2 places
+ --> main.gs:4:14
+  |
+4 | assert board == new Matrix([[1, 0], [3, 5]]);
+  |              ^^
+  |
+  = `board` is a 2×2 matrix
+  = `board.read(0, 1)` is 2, not 0
+  = `board.read(1, 1)` is 4, not 5
+
+=== a-matrix-is-no-key
+import { Matrix } from "ghost:math";
+const board = new Matrix(1, 1);
+console.log(`${board}`);
+try { new Set([board]); } catch (error) { console.log(error.message); }
+({ [board]: 1 });
+--- out
+Matrix 1×1 [[0]]
+`new Set()` can't put a matrix in a set
+--- err
+type error: a matrix can't be used as a map key
+ --> main.gs:5:2
+  |
+5 | ({ [board]: 1 });
+  |  ^
+  |
+  = help: a map key has to be a string, a number, a boolean, a date, a class or an instance
+
+=== a-matrix-can-be-empty
+import { Matrix } from "ghost:math";
+import "ghost:math";
+console.log(new Matrix(0, 3) * [1, 2, 3], new Matrix(2, 0) + new Matrix(1, 1), math.transpose(new Matrix(0, 2)));
+console.log(math.matmul(new Matrix(2, 0), new Matrix(0, 2)));
+--- out
+Matrix 0×3 [] Matrix 2×0 [[], []] Matrix 2×0 [[], []]
+Matrix 2×2 [[0, 0], [0, 0]]

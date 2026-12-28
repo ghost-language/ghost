@@ -43,6 +43,22 @@ enum Order {
     GreaterEqual,
 }
 
+/// How a number becomes a whole one.
+#[derive(Clone, Copy)]
+enum Whole {
+    Floor,
+    Ceil,
+    Truncate,
+    Round,
+}
+
+/// How a property of an instance is read.
+#[derive(Clone, Copy)]
+enum Way {
+    Field(u32),
+    Getter(Gc<Function>),
+}
+
 /// The most registers that are cleared for a call that has to wait for others.
 const MOST_CLEARED: usize = 40;
 
@@ -561,18 +577,8 @@ impl Making<'_> {
             return;
         }
         if left.is(kinds::DECIMAL) || right.is(kinds::DECIMAL) {
-            if sum == Sum::Remainder {
-                let (left, right) = (self.as_decimal(left), self.as_decimal(right));
-                let nought = self.builder.ins().f64const(0.0);
-                let is_fine = self.builder.ins().fcmp(FloatCC::NotEqual, right, nought);
-                self.check(is_fine, at, Why::Pause);
-                let function = help::remainder as *const () as usize;
-                let answer = self.help(function, &[left, right], &[F64])[0];
-                self.set(to, kinds::DECIMAL, Held::Decimal(answer));
-                return;
-            }
             let (left, right) = (self.as_decimal(left), self.as_decimal(right));
-            let answer = self.sum_of_decimals(sum, left, right);
+            let answer = self.sum_of_decimals(at, sum, left, right);
             self.set(to, kinds::DECIMAL, Held::Decimal(answer));
             return;
         }
@@ -582,10 +588,6 @@ impl Making<'_> {
             self.set(to, kinds::INTEGER, Held::Half(answer));
             return;
         }
-        if sum == Sum::Remainder {
-            self.slow_into(at, to, 1);
-            return;
-        }
         let (left_kind, right_kind) = (self.kind(left), self.kind(right));
         // The number for a decimal has a bit that the one for an integer has not.
         let either = self.builder.ins().bor(left_kind, right_kind);
@@ -593,7 +595,7 @@ impl Making<'_> {
         if gives == kinds::DECIMAL {
             self.check(has_decimal, at, Why::Wrong);
             let (left, right) = (self.as_decimal(left), self.as_decimal(right));
-            let answer = self.sum_of_decimals(sum, left, right);
+            let answer = self.sum_of_decimals(at, sum, left, right);
             self.set(to, kinds::DECIMAL, Held::Decimal(answer));
             return;
         }
@@ -614,7 +616,7 @@ impl Making<'_> {
         self.builder.ins().jump(on, &[three.into(), answer.into()]);
         self.builder.switch_to_block(decimal);
         let (left, right) = (self.as_decimal(left), self.as_decimal(right));
-        let answer = self.sum_of_decimals(sum, left, right);
+        let answer = self.sum_of_decimals(at, sum, left, right);
         let (four, answer) =
             (self.number(4), self.builder.ins().bitcast(I64, MemFlagsData::new(), answer));
         self.builder.ins().jump(on, &[four.into(), answer.into()]);
@@ -622,12 +624,24 @@ impl Making<'_> {
         self.set(to, kinds::NUMBER, Held::Both(kind, bits));
     }
 
-    fn sum_of_decimals(&mut self, sum: Sum, left: ir::Value, right: ir::Value) -> ir::Value {
+    fn sum_of_decimals(
+        &mut self,
+        at: u32,
+        sum: Sum,
+        left: ir::Value,
+        right: ir::Value,
+    ) -> ir::Value {
         match sum {
             Sum::Add => self.builder.ins().fadd(left, right),
             Sum::Subtract => self.builder.ins().fsub(left, right),
             Sum::Multiply => self.builder.ins().fmul(left, right),
-            Sum::Divide | Sum::Remainder => unreachable!("they are made elsewhere"),
+            Sum::Remainder => {
+                let nought = self.builder.ins().f64const(0.0);
+                let is_fine = self.builder.ins().fcmp(FloatCC::NotEqual, right, nought);
+                self.check(is_fine, at, Why::Pause);
+                self.help(help::remainder as *const () as usize, &[left, right], &[F64])[0]
+            }
+            Sum::Divide => unreachable!("it is made elsewhere"),
         }
     }
 
@@ -1221,6 +1235,9 @@ impl Making<'_> {
             self.set(to, kinds::ALL, Held::Both(answer.0, answer.1));
             return self.expect_answer(at, to, at + 2);
         }
+        if met.iter().any(|met| met.is_instance && met.method.is_some()) {
+            return self.get_through(at, to, object, &met);
+        }
         let is_plain = self.seen.on[at as usize] == kinds::INSTANCE
             && !met.is_empty()
             && met.iter().all(|met| met.is_instance && met.place.is_some())
@@ -1266,6 +1283,87 @@ impl Making<'_> {
         let fields = self.fields(object);
         let place = self.builder.ins().iadd(fields, far);
         self.read_into(to, In::Heap, place, 0, at);
+    }
+
+    /// Reads a property that a getter works out, for some of the classes at least.
+    fn get_through(&mut self, at: u32, to: Reg, object: Reg, met: &[Met]) {
+        let ways: Vec<_> = met
+            .iter()
+            .filter_map(|met| match (met.what, met.method, met.place) {
+                (Value::Class(class), Some(getter), _) if can_take(&getter.chunk, 0) => {
+                    Some((class, Way::Getter(getter)))
+                }
+                (Value::Class(class), None, Some(place)) => Some((class, Way::Field(place))),
+                _ => None,
+            })
+            .collect();
+        let is_known = self.seen.on[at as usize] == kinds::INSTANCE
+            && ways.len() == met.len()
+            && self.slots[object as usize].can_be(kinds::INSTANCE);
+        if !is_known {
+            return self.slow_into(at, to, 2);
+        }
+
+        // Its registers are after all of this call's.
+        let above = self.chunk.registers;
+        let needed = ways.iter().filter_map(|(_, way)| match way {
+            Way::Getter(getter) => Some(getter.chunk.registers),
+            Way::Field(_) => None,
+        });
+        let needed = above + needed.max().unwrap_or(0);
+        if let [(class, Way::Getter(getter))] = ways[..] {
+            self.expect_class(at, object, class);
+            self.check_room(at, needed, 1);
+            self.begin_calls(at, above as Reg, 0, true);
+            let answer = self.run_getter(at, object, getter);
+            self.set(to, kinds::ALL, Held::Both(answer.0, answer.1));
+            return self.expect_answer(at, to, at + 2);
+        }
+
+        // One after the other, until there is one that it is.
+        self.narrow(object, kinds::INSTANCE, at, Why::Wrong);
+        self.hold(object);
+        self.check_room(at, needed, 1);
+        self.begin_calls(at, above as Reg, 0, true);
+        let on = self.builder.create_block();
+        let [base, kind, half] = [(); 3].map(|()| self.builder.append_block_param(on, I64));
+        let before = self.base;
+        for (class, way) in ways {
+            let is_it = self.is_of(object, class);
+            let [reads, other] = [(); 2].map(|()| self.builder.create_block());
+            self.builder.ins().brif(is_it, reads, &[], other, &[]);
+            self.builder.switch_to_block(reads);
+            let answer = match way {
+                Way::Getter(getter) => self.run_getter(at, object, getter),
+                Way::Field(place) => {
+                    let (fields, place) = (self.fields(object), place as i32 * 16);
+                    let kind = self.load(In::Heap, fields, place);
+                    (kind, self.load(In::Heap, fields, place + 8))
+                }
+            };
+            self.builder.ins().jump(on, &[self.base.into(), answer.0.into(), answer.1.into()]);
+            self.builder.switch_to_block(other);
+            self.base = before;
+        }
+        self.slow_written(at);
+        let place = i32::from(to) * 16;
+        let kind_now = self.load(In::Registers, self.base, place);
+        let half_now = self.load(In::Registers, self.base, place + 8);
+        self.builder.ins().jump(on, &[self.base.into(), kind_now.into(), half_now.into()]);
+        self.builder.switch_to_block(on);
+        self.base = base;
+        self.set(to, kinds::ALL, Held::Both(kind, half));
+        self.expect_answer(at, to, at + 2);
+    }
+
+    /// Calls a getter once everything is written and there is room for it.
+    fn run_getter(&mut self, at: u32, object: Reg, getter: Gc<Function>) -> (ir::Value, ir::Value) {
+        self.knows(Value::Function(getter));
+        let above = self.chunk.registers;
+        let slot = self.hold(object);
+        self.put(In::Registers, self.base, above as i32 * 16, slot.kinds, slot.held);
+        let function = self.number(getter.address() as i64);
+        self.run_calls(at, &[(function, getter.chunk.clone(), above, 0)])
     }
 
     fn set_property(&mut self, at: u32, object: Reg, value: Reg) {
@@ -1527,7 +1625,13 @@ impl Making<'_> {
 
     fn call_method(&mut self, at: u32, first: Reg, count: u16) {
         let on = self.seen.on[at as usize];
-        if matches!(on, kinds::INTEGER | kinds::LIST | kinds::STRING | kinds::SET) {
+        if matches!(on, kinds::INTEGER | kinds::DECIMAL | kinds::NUMBER) {
+            if !self.number_method(at, first, count, on) {
+                self.slow_call(at, first, 2);
+            }
+            return;
+        }
+        if matches!(on, kinds::LIST | kinds::STRING | kinds::SET) {
             if !self.quick_method(at, first, count, on) {
                 self.slow_call(at, first, 2);
             }
@@ -1835,6 +1939,169 @@ impl Making<'_> {
 
     // What the library has that is worth doing here
 
+    /// Calls a method of a number, or does without a call. Answers false if it can't.
+    fn number_method(&mut self, at: u32, first: Reg, count: u16, on: u32) -> bool {
+        let Op::Site(site) = self.chunk.code[at as usize + 1] else { return false };
+        let name = self.chunk.sites[site as usize].name;
+        if !self.narrow(first, on, at, Why::Wrong) {
+            return false;
+        }
+        let gives_whole = self.gave(at) == kinds::INTEGER;
+        let answer = match (self.machine.names.text(name), count) {
+            ("floor", 0) if gives_whole => Some(self.whole(at, first, Whole::Floor)),
+            ("ceil", 0) if gives_whole => Some(self.whole(at, first, Whole::Ceil)),
+            ("round", 0) if gives_whole => Some(self.whole(at, first, Whole::Round)),
+            ("abs", 0) => Some(self.absolute(at, first)),
+            ("clamp", 2) => self.clamp(at, first),
+            ("toString", 0) if self.slots[first as usize].is(kinds::INTEGER) => {
+                let number = self.hold(first);
+                let given = [self.engine, self.half(number)];
+                let made = self.help(help::digits as *const () as usize, &given, &[I64])[0];
+                Some(Slot::new(kinds::STRING, Held::Half(made)))
+            }
+            _ => None,
+        };
+        if let Some(answer) = answer {
+            self.forget_from(first);
+            self.slots[first as usize] = answer;
+            self.expect_answer(at, first, at + 2);
+            return true;
+        }
+        let method = self.machine.methods.number.find(name);
+        let Some(method) = method.filter(|method| takes(method.arity, count)) else {
+            return false;
+        };
+        let method = (&raw const *method).addr() as i64;
+        self.begin_calls(at, first, count, true);
+        let given = [method, first.into(), count.into()].map(|it| self.number(it));
+        let place = self.place_of(at);
+        let given = [self.engine, given[0], place, given[1], given[2]];
+        self.rust(at, first, help::number_method as *const () as usize, &given);
+        true
+    }
+
+    /// Makes a number whole. What is too large for that is left to the interpreter.
+    fn whole(&mut self, at: u32, register: Reg, way: Whole) -> Slot {
+        let slot = self.hold(register);
+        if slot.kinds == kinds::INTEGER {
+            return Slot { is_new: true, ..slot };
+        }
+        // Something whole stays what it is on the way there and back, if it is small enough.
+        let x = self.as_decimal(slot);
+        let x = match way {
+            Whole::Floor => self.builder.ins().floor(x),
+            Whole::Ceil => self.builder.ins().ceil(x),
+            Whole::Truncate => self.builder.ins().trunc(x),
+            Whole::Round => {
+                // Halves go away from nought. What is behind the point is exact, so nothing
+                // just below a half is taken for one.
+                let near = self.builder.ins().trunc(x);
+                let rest = self.builder.ins().fsub(x, near);
+                let rest = self.builder.ins().fabs(rest);
+                let [half, one] = [0.5, 1.0].map(|it| self.builder.ins().f64const(it));
+                let step = self.builder.ins().fcopysign(one, x);
+                let far = self.builder.ins().fadd(near, step);
+                let is_far = self.builder.ins().fcmp(FloatCC::GreaterThanOrEqual, rest, half);
+                self.builder.ins().select(is_far, far, near)
+            }
+        };
+        let size = self.builder.ins().fabs(x);
+        let most = self.builder.ins().f64const(9.0e15);
+        let is_fine = self.builder.ins().fcmp(FloatCC::LessThan, size, most);
+        self.check(is_fine, at, Why::Pause);
+        let answer = self.builder.ins().fcvt_to_sint_sat(I64, x);
+        Slot::new(kinds::INTEGER, Held::Half(answer))
+    }
+
+    /// A number without its sign. The lowest whole number has none that is.
+    fn absolute(&mut self, at: u32, register: Reg) -> Slot {
+        let slot = self.hold(register);
+        if slot.kinds == kinds::DECIMAL {
+            let x = self.decimal(slot);
+            let answer = self.builder.ins().fabs(x);
+            return Slot::new(kinds::DECIMAL, Held::Decimal(answer));
+        }
+        let (kind, bits) = (self.kind(slot), self.bits(slot));
+        let is_lowest = self.builder.ins().icmp_imm_s(IntCC::Equal, bits, i64::MIN);
+        let is_whole = self.builder.ins().icmp_imm_s(IntCC::Equal, kind, 3);
+        let is_too_large = self.builder.ins().band(is_lowest, is_whole);
+        self.check_not(is_too_large, at, Why::Pause);
+        let whole = self.builder.ins().iabs(bits);
+        if slot.kinds == kinds::INTEGER {
+            return Slot::new(kinds::INTEGER, Held::Half(whole));
+        }
+        let decimal = self.builder.ins().band_imm_s(bits, i64::MAX);
+        let answer = self.builder.ins().select(is_whole, whole, decimal);
+        Slot::new(kinds::NUMBER, Held::Both(kind, answer))
+    }
+
+    /// `number.clamp(low, high)`, if all of them can be numbers. It answers one of the three as it
+    /// is, so of whole numbers and decimals either can come out.
+    fn clamp(&mut self, at: u32, first: Reg) -> Option<Slot> {
+        let registers = [first, first + 1, first + 2];
+        if !registers.iter().all(|it| self.slots[*it as usize].can_be(kinds::NUMBER)) {
+            return None;
+        }
+        let slots = registers.map(|register| {
+            self.narrow(register, kinds::NUMBER, at, Why::Pause);
+            self.hold(register)
+        });
+        let [number, low, high] = slots;
+        if slots.iter().any(|slot| slot.kinds == kinds::NUMBER) {
+            let mut given = Vec::new();
+            for slot in slots {
+                given.extend([self.kind(slot), self.bits(slot)]);
+            }
+            let answer = self.help(help::clamp as *const () as usize, &given, &[I64, I64]);
+            let is_fine =
+                self.builder.ins().icmp_imm_u(IntCC::UnsignedLessThan, answer[0], GAVE_UP);
+            self.check(is_fine, at, Why::Pause);
+            return Some(Slot::new(kinds::NUMBER, Held::Both(answer[0], answer[1])));
+        }
+        let is_wrong = self.is_less(high, low);
+        self.check_not(is_wrong, at, Why::Pause);
+        let (is_below, is_above) = (self.is_less(number, low), self.is_less(high, number));
+        let all = slots.iter().fold(0, |all, slot| all | slot.kinds);
+        Some(match all {
+            kinds::INTEGER => {
+                let halves = slots.map(|slot| self.bits(slot));
+                Slot::new(all, Held::Half(self.pick(is_below, is_above, halves)))
+            }
+            kinds::DECIMAL => {
+                let halves = slots.map(|slot| self.decimal(slot));
+                Slot::new(all, Held::Decimal(self.pick(is_below, is_above, halves)))
+            }
+            _ => {
+                let kinds = slots.map(|slot| self.kind(slot));
+                let halves = slots.map(|slot| self.bits(slot));
+                let kind = self.pick(is_below, is_above, kinds);
+                Slot::new(all, Held::Both(kind, self.pick(is_below, is_above, halves)))
+            }
+        })
+    }
+
+    /// The second of three if something is below, the last if it is above, or else the first.
+    fn pick(
+        &mut self,
+        is_below: ir::Value,
+        is_above: ir::Value,
+        [number, low, high]: [ir::Value; 3],
+    ) -> ir::Value {
+        let rest = self.builder.ins().select(is_above, high, number);
+        self.builder.ins().select(is_below, low, rest)
+    }
+
+    /// Whether one number is less than another, where the kind of both is known. Two whole ones are
+    /// compared as they are, as large ones would be the same as decimals.
+    fn is_less(&mut self, a: Slot, b: Slot) -> ir::Value {
+        if a.kinds == kinds::INTEGER && b.kinds == kinds::INTEGER {
+            let (a, b) = (self.bits(a), self.bits(b));
+            return self.builder.ins().icmp(IntCC::SignedLessThan, a, b);
+        }
+        let (a, b) = (self.as_decimal(a), self.as_decimal(b));
+        self.builder.ins().fcmp(FloatCC::LessThan, a, b)
+    }
+
     /// A method of a list or a string. Answers false if it is none of these.
     fn quick_method(&mut self, at: u32, first: Reg, count: u16, on: u32) -> bool {
         let Op::Site(site) = self.chunk.code[at as usize + 1] else { return false };
@@ -1859,15 +2126,6 @@ impl Making<'_> {
                 self.set(first, kinds::INTEGER, Held::Half(length));
                 return true;
             }
-            (kinds::INTEGER, "toString", 0) => {
-                let number = self.hold(first);
-                let given = [self.engine, self.half(number)];
-                let made = self.help(help::digits as *const () as usize, &given, &[I64])[0];
-                self.forget_from(first);
-                self.set(first, kinds::STRING, Held::Half(made));
-                return true;
-            }
-            (kinds::INTEGER, ..) => return false,
             (kinds::LIST, "push", 1) => {
                 self.push(at, first);
                 return true;
@@ -2023,31 +2281,17 @@ impl Making<'_> {
             self.set(first, kinds::DECIMAL, Held::Decimal(answer));
             return true;
         }
-        if (one("floor()") || one("ceil()") || one("truncate()")) && seen == kinds::INTEGER {
+        let way =
+            [("floor()", Whole::Floor), ("ceil()", Whole::Ceil), ("truncate()", Whole::Truncate)];
+        let way = way.into_iter().find(|(name, _)| one(name)).map(|(_, way)| way);
+        if let Some(way) = way.filter(|_| seen == kinds::INTEGER) {
             self.expect_same(first, Value::Module(module), at);
             if !number(self, argument) {
                 return false;
             }
-            let slot = self.hold(argument);
-            if slot.kinds == kinds::INTEGER {
-                self.forget_from(first);
-                self.slots[first as usize] = Slot { is_new: true, ..slot };
-                return true;
-            }
-            // Something whole stays what it is on the way there and back, if it is small enough.
-            let x = self.as_decimal(slot);
-            let x = match native.name {
-                "math.floor()" => self.builder.ins().floor(x),
-                "math.ceil()" => self.builder.ins().ceil(x),
-                _ => self.builder.ins().trunc(x),
-            };
-            let size = self.builder.ins().fabs(x);
-            let most = self.builder.ins().f64const(9.0e15);
-            let is_fine = self.builder.ins().fcmp(FloatCC::LessThan, size, most);
-            self.check(is_fine, at, Why::Pause);
-            let answer = self.builder.ins().fcvt_to_sint_sat(I64, x);
+            let answer = self.whole(at, argument, way);
             self.forget_from(first);
-            self.set(first, kinds::INTEGER, Held::Half(answer));
+            self.slots[first as usize] = answer;
             return true;
         }
         if one("abs()") {
@@ -2055,14 +2299,11 @@ impl Making<'_> {
             if !number(self, argument) {
                 return false;
             }
-            let slot = self.hold(argument);
-            if slot.kinds == kinds::DECIMAL {
-                let x = self.decimal(slot);
-                let answer = self.builder.ins().fabs(x);
-                self.forget_from(first);
-                self.set(first, kinds::DECIMAL, Held::Decimal(answer));
-                return true;
-            }
+            let answer = self.absolute(at, argument);
+            self.forget_from(first);
+            self.slots[first as usize] = answer;
+            self.expect_answer(at, first, at + 2);
+            return true;
         }
         self.expect_same(first, Value::Module(module), at);
         self.begin_calls(at, first, count, true);

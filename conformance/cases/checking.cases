@@ -1523,3 +1523,41 @@ console.log(new Page("hello").title);
 --- args check main.gs
 --- out
 no problems in 1 file
+
+=== mistakes-with-a-matrix-are-found
+import { Matrix } from "ghost:math";
+import "ghost:math";
+const table = new Matrix(2, 3);
+console.log(table.rows, table.form, table.sumRows(), math.shape(table));
+console.log(table.colums);
+table.read(1);
+new math.Matrix(1, 2).transpose();
+new Matrix();
+--- args check main.gs
+--- out
+4 problems in 1 file
+--- err
+property error: a matrix has no property `colums`
+ --> main.gs:5:19
+  |
+5 | console.log(table.colums);
+  |                   ^^^^^^
+  |
+  = help: did you mean `columns`?
+argument error: `matrix.read()` expects 2 arguments, got 1
+ --> main.gs:6:7
+  |
+6 | table.read(1);
+  |       ^^^^
+property error: a matrix has no method `transpose`
+ --> main.gs:7:23
+  |
+7 | new math.Matrix(1, 2).transpose();
+  |                       ^^^^^^^^^
+  |
+  = help: `ghost:math` does that: `math.transpose(matrix)`
+argument error: `new Matrix()` expects between 1 and 3 arguments, got 0
+ --> main.gs:8:1
+  |
+8 | new Matrix();
+  | ^^^

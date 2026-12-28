@@ -540,6 +540,7 @@ impl Writer<'_> {
                 let message = format!("`{}` can't encode {}", self.name, value.described());
                 let help = match value {
                     Value::Bytes(_) => "JSON is text; `bytes.toList()` makes a list of them",
+                    Value::Matrix(_) => "`matrix.toList()` makes a list of its rows",
                     Value::Instance(_) => "give its class a method `toJson()` that answers a map",
                     _ => "JSON has lists, maps, strings, numbers, booleans and null",
                 };

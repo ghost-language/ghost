@@ -22,7 +22,7 @@ use super::Checker;
 use super::asking::{Meaning, Sort};
 use crate::class::{Member as ClassMember, Promise};
 use crate::host::Own;
-use crate::library::Table;
+use crate::library::{Table, matrix};
 use crate::names::Symbol;
 use crate::value::{Arity, Function, Member, Value};
 use std::collections::{BTreeSet, HashMap};
@@ -44,6 +44,7 @@ pub const PAGES: &[(&str, &str)] = pages![
     "errors.md",
     "types.md",
     "generators.md",
+    "matrices.md",
     "waiting.md",
     "checking.md",
     "testing.md",
@@ -70,6 +71,7 @@ pub const PAGES: &[(&str, &str)] = pages![
     "reference/values/generator.md",
     "reference/modules/console.md",
     "reference/modules/math.md",
+    "reference/modules/matrix.md",
     "reference/modules/random.md",
     "reference/modules/date.md",
     "reference/modules/file.md",
@@ -274,8 +276,17 @@ impl Said {
 
     /// What something of the library's holds or gives back, if a page says so.
     pub fn holds(&self, of: &str, name: &str) -> Option<&str> {
-        let [written, _] = self.0.get(&(of.to_owned(), name.to_owned()))?;
+        let [written, _] = self.find(of, name)?;
         holds_in(written)
+    }
+
+    /// A page about a class is called `Bytes`, and the type of what it makes is `bytes`.
+    fn find(&self, of: &str, name: &str) -> Option<&[String; 2]> {
+        let said = |of: String| self.0.get(&(of, name.to_owned()));
+        said(of.to_owned()).or_else(|| {
+            let mut letters = of.chars();
+            said(letters.next()?.to_uppercase().chain(letters).collect())
+        })
     }
 
     /// Adds to something of the library's what a page says about it.
@@ -283,7 +294,7 @@ impl Said {
         if meaning.at.is_some() || !meaning.about.is_empty() {
             return;
         }
-        let find = |of: &str, name: &str| self.0.get(&(of.to_owned(), name.to_owned()));
+        let find = |of: &str, name: &str| self.find(of, name);
         let own = match meaning.sort {
             Sort::Module => find(&meaning.written, ""),
             Sort::Class if is_call => find(&meaning.name, "new"),
@@ -443,6 +454,13 @@ impl Checker {
             for (_, member) in &module.members {
                 let Member::Class(class) = member else { continue };
                 let make = class.arity().map(|arity| ("new".to_owned(), Some(arity)));
+                if class.own == Some(Own::Matrix) {
+                    let mut all = self.methods(&machine.methods.matrix);
+                    all.extend(make);
+                    all.extend(matrix::PROPERTIES.map(|name| (name.to_owned(), None)));
+                    compare(class.name, all);
+                    continue;
+                }
                 let methods = machine.host_methods(*class).into_iter();
                 let methods = methods.map(|(name, arity)| (name.to_owned(), Some(arity)));
                 let properties = machine.host_names(*class, false).into_iter();

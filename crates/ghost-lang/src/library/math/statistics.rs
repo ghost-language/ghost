@@ -1,7 +1,7 @@
 //! What makes one answer of many numbers. They can be given one by one, in a
 //! list, or in lists of lists.
 
-use super::{TWO, exact, goes_past, is_nan, numbers};
+use super::{TWO, exact, goes_past, in_a_row, is_nan, numbers};
 use crate::display;
 use crate::fault::{Fault, Kind};
 use crate::library::list::sort_numbers;
@@ -25,12 +25,12 @@ pub(super) const METHODS: Functions = &[
     ("cumulativeSum", "math.cumulativeSum()", SOME, |machine, args| {
         let mut running = Vec::new();
         total(&given(machine, args)?, BinaryOp::Add, args, |sum| running.push(sum))?;
-        Ok(machine.heap.list(running))
+        in_a_row(machine, args, running)
     }),
     ("cumulativeProduct", "math.cumulativeProduct()", SOME, |machine, args| {
         let mut running = Vec::new();
         total(&given(machine, args)?, BinaryOp::Multiply, args, |product| running.push(product))?;
-        Ok(machine.heap.list(running))
+        in_a_row(machine, args, running)
     }),
     ("mean", "math.mean()", SOME, |machine, args| Ok(Value::Decimal(mean(&given(machine, args)?)))),
     ("median", "math.median()", SOME, |machine, args| {
@@ -66,7 +66,7 @@ pub(super) const METHODS: Functions = &[
     ("sort", "math.sort()", Arity(1, 2), |machine, args| {
         let given = numbers(machine, args, 0..1)?;
         let is_descending = args.count == 2 && machine.boolean(args, 1)?;
-        Ok(machine.heap.list(sort_numbers(given, is_descending)))
+        in_a_row(machine, args, sort_numbers(given, is_descending))
     }),
     ("unique", "math.unique()", SOME, |machine, args| {
         let mut given = numbers(machine, args, 0..args.count)?;
@@ -79,7 +79,7 @@ pub(super) const METHODS: Functions = &[
             }
             None => !std::mem::replace(&mut has_nan, true),
         });
-        Ok(machine.heap.list(given))
+        in_a_row(machine, args, given)
     }),
 ];
 

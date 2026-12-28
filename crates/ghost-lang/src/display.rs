@@ -2,6 +2,7 @@
 
 use crate::library::Args;
 use crate::machine::Machine;
+use crate::matrix::{Matrix, Numbers};
 use crate::value::{Outcome, Value};
 use std::fmt::Write;
 
@@ -55,6 +56,10 @@ impl Machine {
 
 /// How many of the bytes in a `Bytes` are shown.
 const MOST_BYTES: usize = 32;
+
+/// How many rows and columns of a matrix are written, for the same reason.
+const MOST_ROWS: usize = 6;
+const MOST_COLUMNS: usize = 8;
 
 /// The longest a value in a report is, in characters.
 const BRIEF: usize = 40;
@@ -137,6 +142,34 @@ struct Writer<'a> {
 }
 
 impl Writer<'_> {
+    /// Its size, and the numbers or the first few of them.
+    fn matrix(&mut self, matrix: &Matrix) {
+        self.out.push_str("Matrix ");
+        self.out.push_str(&matrix.size());
+        self.out.push_str(" [");
+        let numbers = matrix.read();
+        for row in 0..matrix.rows.min(MOST_ROWS) {
+            self.separate(row);
+            self.out.push('[');
+            for column in 0..matrix.columns.min(MOST_COLUMNS) {
+                self.separate(column);
+                match &*numbers {
+                    Numbers::Double(numbers) => {
+                        number(self.out, numbers[row * matrix.columns + column]);
+                    }
+                    // As few digits as it takes to tell it from others of its form.
+                    Numbers::Single(numbers) => {
+                        let single = numbers[row * matrix.columns + column];
+                        let short = single.to_string().parse().unwrap_or(f64::from(single));
+                        number(self.out, short);
+                    }
+                }
+            }
+            self.out.push_str(if matrix.columns > MOST_COLUMNS { ", …]" } else { "]" });
+        }
+        self.out.push_str(if matrix.rows > MOST_ROWS { ", …]" } else { "]" });
+    }
+
     /// Writes a value inside a collection, where a string is quoted so that
     /// `"1"` and `1` can be told apart.
     fn nested(&mut self, value: Value) -> Outcome<()> {
@@ -190,6 +223,7 @@ impl Writer<'_> {
                 }
                 self.out.push(']');
             }
+            Value::Matrix(matrix) => self.matrix(&matrix),
             Value::Set(set) => {
                 if !self.enter(value, set.address()) {
                     self.out.push_str("Set [...]");

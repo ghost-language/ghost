@@ -38,7 +38,7 @@ mod tag;
 mod types;
 pub(crate) mod wait;
 
-use crate::broadcast::broadcast;
+use crate::broadcast;
 use crate::bytecode::{Chunk, Handler, Location, NO_REGISTER, Op, Reg, Shared};
 use crate::bytes::MAX_BYTES;
 use crate::class::{Class, Site};
@@ -52,6 +52,7 @@ use crate::host::Host;
 use crate::library::arguments::check_count;
 use crate::library::random::Random;
 use crate::library::{self, Args, Methods, Patterns, Scheme};
+use crate::matrix;
 use crate::names::{Names, Symbol};
 use crate::ops::{self, fault};
 use crate::render::Look;
@@ -1320,12 +1321,12 @@ impl Machine {
                 (BinaryOp::Add, Value::String(a), Value::String(b)) => self.joined(a, &b)?,
                 (_, Value::List(_), Value::List(_) | Value::Integer(_) | Value::Decimal(_))
                 | (_, Value::Integer(_) | Value::Decimal(_), Value::List(_)) => {
-                    let complaint =
-                        format_args!("can't use `{}` on these values:", operator.symbol());
-                    broadcast(&mut self.heap, [left, right], complaint, &mut |[a, b]| {
-                        ops::arithmetic(operator, a, b)
-                            .unwrap_or_else(|| Err(Box::new(ops::unsuited_items(operator, a, b))))
-                    })?
+                    broadcast::operate(&mut self.heap, operator, left, right)?
+                }
+                (_, Value::Matrix(_), Value::Matrix(_) | Value::List(_))
+                | (_, Value::Matrix(_), Value::Integer(_) | Value::Decimal(_))
+                | (_, Value::Integer(_) | Value::Decimal(_) | Value::List(_), Value::Matrix(_)) => {
+                    matrix::operate(&mut self.heap, operator, left, right)?
                 }
                 _ => match self.host_arithmetic(operator, left, right)? {
                     Some(answer) => answer,
@@ -1552,8 +1553,21 @@ impl Machine {
                 self.set(to, answer?);
                 Ok(false)
             }
+            Value::Matrix(matrix) => {
+                let text = self.names.text(name);
+                let own = library::properties_of(object).iter().find(|own| **own == text);
+                let value = own.and_then(|own| library::matrix::property(self, matrix, own));
+                let value = value.ok_or_else(|| self.no_property(object, name))?;
+                self.set(to, value);
+                Ok(false)
+            }
             _ => Err(self.no_property(object, name)),
         }
+    }
+
+    /// Whether a value that is no instance has a property of this name.
+    fn has_property(&self, object: Value, name: Symbol) -> bool {
+        library::properties_of(object).contains(&self.names.text(name))
     }
 
     #[cold]
@@ -1583,9 +1597,11 @@ impl Machine {
         if let Some(meant) = library::known_as(object, name) {
             return Box::new(fault.meaning(&format!("{meant}()")));
         }
-        if let Value::Object(host) = object
-            && let Some(meant) = nearest(name, self.host_names(host.class, false))
-        {
+        let properties = match object {
+            Value::Object(host) => self.host_names(host.class, false),
+            _ => library::properties_of(object).to_vec(),
+        };
+        if let Some(meant) = nearest(name, properties) {
             return Box::new(fault.meaning(meant));
         }
         Box::new(match nearest(name, methods.iter().copied()) {
@@ -1720,7 +1736,10 @@ impl Machine {
             }
             other => {
                 let message = format!("can't loop over {}", other.described());
-                let help = "`for ... in` walks a list, a map, a set, a string or bytes";
+                let help = match other {
+                    Value::Matrix(_) => "`matrix.toList()` makes a list of its rows",
+                    _ => "`for ... in` walks a list, a map, a set, a string or bytes",
+                };
                 let fault = Fault::new(Kind::Type, message).with_help(help);
                 let so = Clue::So("there is nothing to loop over".into());
                 return Err(Box::new(fault.about(Part::Operand, other).with_clue(so)));
@@ -1887,6 +1906,7 @@ impl Machine {
             Value::Duration(duration) => try_method!(duration, duration),
             Value::Set(set) => try_method!(set, set),
             Value::Bytes(bytes) => try_method!(bytes, bytes),
+            Value::Matrix(matrix) => try_method!(matrix, matrix),
             Value::Module(module)
                 if let Some(native) = site.native(module).or_else(|| find_native(module, site)) =>
             {
@@ -1974,6 +1994,15 @@ impl Machine {
         };
         if let Some(meant) = library::known_as(object, name) {
             return Box::new(fault.meaning(&format!("{meant}()")));
+        }
+        if let Value::Matrix(_) = object {
+            if library::properties_of(object).contains(&name) {
+                return Box::new(fault.with_help(format!("it is no method: write `{name}`")));
+            }
+            if library::math::has(name) {
+                let help = format!("`ghost:math` does that: `math.{name}(matrix)`");
+                return Box::new(fault.with_help(help));
+            }
         }
         if let Value::Pattern(_) = object {
             let meant = match name {
@@ -2470,6 +2499,13 @@ fn has(value: Value) -> String {
 
 fn not_indexable(object: Value) -> Box<Fault> {
     let message = format!("can't index {}", object.described());
+    if let Value::Matrix(_) = object {
+        // A row would be a copy, and what is assigned to a place in it would be lost.
+        let help = "`read(row, column)` and `write(row, column, number)` are for one number, and \
+                    `pickRows([row])` answers a row";
+        let fault = Fault::new(Kind::Type, message).with_help(help);
+        return Box::new(fault.about(Part::Object, object));
+    }
     let help = "indexing works on lists, maps, strings and bytes";
     let so = Clue::So("there is nothing to look up in it".into());
     let fault = Fault::new(Kind::Type, message).with_help(help);
