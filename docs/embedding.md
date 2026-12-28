@@ -1,7 +1,7 @@
 # Embedding Ghost
 
 A program written in Rust can run Ghost programs, call their functions, and give them
-modules and classes of its own. [Lumen](https://github.com/ghost-language/studio) does all of
+modules and classes of its own. [Lumen](https://github.com/ghost-language/lumen) does all of
 that: it is a game engine whose games are written in Ghost.
 
 ```rust
