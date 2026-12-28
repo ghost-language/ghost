@@ -1,5 +1,6 @@
 //! Lists of numbers as vectors, and lists of those as matrices.
 
+use super::product::product;
 use super::{ONE, TWO, numbers, too_deep};
 use crate::broadcast::MAX_RANK;
 use crate::fault::Kind;
@@ -42,7 +43,7 @@ pub(super) const METHODS: Functions = &[
         Ok(machine.heap.list(lengths.collect()))
     }),
     ("transpose", "math.transpose()", ONE, |machine, args| {
-        let Matrix { width, items, is_vector, .. } = matrix(machine, args, 0)?;
+        let Matrix { width, items, is_vector, .. } = matrix(machine, args, 0, |number| number)?;
         if is_vector {
             return Ok(machine.heap.list(items));
         }
@@ -125,40 +126,40 @@ pub(super) const METHODS: Functions = &[
     // Matrices
     ("trace", "math.trace()", ONE, |machine, args| {
         let Matrix { width, items, .. } = square(machine, args)?;
-        let diagonal = decimals(&items).into_iter().step_by(width + 1);
+        let diagonal = items.into_iter().step_by(width + 1);
         Ok(Value::Decimal(diagonal.fold(0.0, |sum, value| sum + value)))
     }),
     ("determinant", "math.determinant()", ONE, |machine, args| {
         let Matrix { width, items, .. } = square(machine, args)?;
-        Ok(Value::Decimal(eliminate(decimals(&items), width, &mut [], 0).unwrap_or(0.0)))
+        Ok(Value::Decimal(eliminate(items, width, &mut [], 0).unwrap_or(0.0)))
     }),
     ("inverse", "math.inverse()", ONE, |machine, args| {
         let Matrix { width, items, .. } = square(machine, args)?;
         let mut answer = vec![0.0; items.len()];
         answer.iter_mut().step_by(width + 1).for_each(|value| *value = 1.0);
-        if eliminate(decimals(&items), width, &mut answer, width).is_none() {
+        if eliminate(items, width, &mut answer, width).is_none() {
             let message = format!("`{}` can't invert a singular matrix", args.name);
             return Err(fault(Kind::Value, message));
         }
-        Ok(matrix_list(machine, &answer, width))
+        Ok(matrix_list(machine, &answer, width, width))
     }),
     ("solve", "math.solve()", TWO, |machine, args| {
         let Matrix { width: size, items, .. } = square(machine, args)?;
-        let right = matrix(machine, args, 1)?.standing();
+        let right = matrix(machine, args, 1, decimal)?.standing();
         if right.height != size {
             let expected = format!("expects the right-hand side to have {size} rows");
             let message = format!("`{}` {expected}, got {}", args.name, right.height);
             return Err(fault(Kind::Value, message));
         }
-        let mut answer = decimals(&right.items);
-        if eliminate(decimals(&items), size, &mut answer, right.width).is_none() {
+        let mut answer = right.items;
+        if eliminate(items, size, &mut answer, right.width).is_none() {
             let message = format!("`{}` can't solve a singular system", args.name);
             return Err(fault(Kind::Value, message));
         }
         if right.is_vector {
             return Ok(list(machine, &answer));
         }
-        Ok(matrix_list(machine, &answer, right.width))
+        Ok(matrix_list(machine, &answer, size, right.width))
     }),
 ];
 
@@ -301,22 +302,28 @@ fn shape(args: Args, list: Gc<List>, depth: usize, met: &mut usize) -> Outcome<V
 }
 
 /// The numbers of a matrix, row by row.
-struct Matrix {
+struct Matrix<T> {
     height: usize,
     width: usize,
-    items: Vec<Value>,
+    items: Vec<T>,
     /// It was given as a plain list of numbers, which reads as one row.
     is_vector: bool,
 }
 
-impl Matrix {
+impl<T> Matrix<T> {
     /// A plain list of numbers as a column rather than a row.
-    fn standing(self) -> Matrix {
+    fn standing(self) -> Matrix<T> {
         if self.is_vector { Matrix { height: self.width, width: 1, ..self } } else { self }
     }
 }
 
-fn matrix(machine: &Machine, args: Args, index: usize) -> Outcome<Matrix> {
+/// Reads a matrix, whose numbers are kept as `of` makes them.
+fn matrix<T>(
+    machine: &Machine,
+    args: Args,
+    index: usize,
+    of: impl Fn(Value) -> T,
+) -> Outcome<Matrix<T>> {
     let list = machine.list(args, index)?;
     let height = list.len();
     let (name, number) = (args.name, index + 1);
@@ -326,7 +333,7 @@ fn matrix(machine: &Machine, args: Args, index: usize) -> Outcome<Matrix> {
     };
     let mut items = Vec::new();
     if let Value::Integer(_) | Value::Decimal(_) = first {
-        read_row(args, index, list, &mut items)?;
+        read_row(args, index, list, &mut items, &of)?;
         return Ok(Matrix { height: 1, width: height, items, is_vector: true });
     }
     let mut width = None;
@@ -339,7 +346,7 @@ fn matrix(machine: &Machine, args: Args, index: usize) -> Outcome<Matrix> {
                 return Err(wrong(format!("{wanted}, got {got} at index {position}")));
             }
         };
-        read_row(args, index, row, &mut items)?;
+        read_row(args, index, row, &mut items, &of)?;
         let width = *width.get_or_insert(row.len());
         if width != row.len() {
             let wanted = format!("every row of argument {number} to be the same length");
@@ -349,13 +356,20 @@ fn matrix(machine: &Machine, args: Args, index: usize) -> Outcome<Matrix> {
     Ok(Matrix { height, width: width.unwrap_or(0), items, is_vector: false })
 }
 
-fn read_row(args: Args, index: usize, row: Gc<List>, items: &mut Vec<Value>) -> Outcome<()> {
+fn read_row<T>(
+    args: Args,
+    index: usize,
+    row: Gc<List>,
+    items: &mut Vec<T>,
+    of: impl Fn(Value) -> T,
+) -> Outcome<()> {
     if items.len() + row.len() > MAX_ITEMS {
         return Err(too_long());
     }
+    items.reserve(row.len());
     for position in 0..row.len() {
         match row.get(position).unwrap_or(Value::Null) {
-            number @ (Value::Integer(_) | Value::Decimal(_)) => items.push(number),
+            number @ (Value::Integer(_) | Value::Decimal(_)) => items.push(of(number)),
             other => {
                 let wanted = format!("argument {} to be a list of numbers", index + 1);
                 let got = other.described();
@@ -369,8 +383,8 @@ fn read_row(args: Args, index: usize, row: Gc<List>, items: &mut Vec<Value>) -> 
 }
 
 /// The first argument, which has to have as many rows as columns.
-fn square(machine: &Machine, args: Args) -> Outcome<Matrix> {
-    let matrix = matrix(machine, args, 0)?;
+fn square(machine: &Machine, args: Args) -> Outcome<Matrix<f64>> {
+    let matrix = matrix(machine, args, 0, decimal)?;
     if matrix.is_vector || matrix.height != matrix.width {
         return Err(fault(Kind::Argument, format!("`{}` expects a square matrix", args.name)));
     }
@@ -379,8 +393,8 @@ fn square(machine: &Machine, args: Args) -> Outcome<Matrix> {
 
 fn vector(machine: &Machine, args: Args, index: usize) -> Outcome<Vec<f64>> {
     let mut items = Vec::new();
-    read_row(args, index, machine.list(args, index)?, &mut items)?;
-    Ok(decimals(&items))
+    read_row(args, index, machine.list(args, index)?, &mut items, decimal)?;
+    Ok(items)
 }
 
 fn decimals(values: &[Value]) -> Vec<f64> {
@@ -396,8 +410,9 @@ fn rows(machine: &mut Machine, height: usize, row: impl Fn(usize) -> Vec<Value>)
     machine.heap.list(rows)
 }
 
-fn matrix_list(machine: &mut Machine, values: &[f64], width: usize) -> Value {
-    let rows = values.chunks(width).map(|row| list(machine, row)).collect();
+fn matrix_list(machine: &mut Machine, values: &[f64], height: usize, width: usize) -> Value {
+    // Rows may be empty, and there are as many of them all the same.
+    let rows = (0..height).map(|row| list(machine, &values[row * width..][..width])).collect();
     machine.heap.list(rows)
 }
 
@@ -408,8 +423,8 @@ fn length(values: &[f64]) -> f64 {
 /// `math.dot()` and `math.matmul()`. A plain list on the left is a row, and one
 /// on the right a column.
 fn multiply(machine: &mut Machine, args: Args) -> Outcome {
-    let left = matrix(machine, args, 0)?;
-    let right = matrix(machine, args, 1)?.standing();
+    let left = matrix(machine, args, 0, decimal)?;
+    let right = matrix(machine, args, 1, decimal)?.standing();
     if left.width != right.height {
         let expected = "expects the width of the first operand to match the height of the second";
         let (width, height) = (left.width, right.height);
@@ -417,19 +432,10 @@ fn multiply(machine: &mut Machine, args: Args) -> Outcome {
         return Err(fault(Kind::Value, message));
     }
     check_size(left.height, right.width)?;
-    let (a, b) = (decimals(&left.items), decimals(&right.items));
-    let mut product = vec![0.0; left.height * right.width];
-    // Row by row through both, which is the order they are in memory.
-    for (row, into) in a.chunks(left.width).zip(product.chunks_mut(right.width)) {
-        for (scale, from) in row.iter().zip(b.chunks(right.width)) {
-            for (into, from) in into.iter_mut().zip(from) {
-                *into += scale * from;
-            }
-        }
-    }
+    let product = product(&left.items, &right.items, left.height, right.width);
     Ok(match (left.is_vector, right.is_vector) {
         (true, true) => Value::Decimal(product[0]),
-        (false, false) => matrix_list(machine, &product, right.width),
+        (false, false) => matrix_list(machine, &product, left.height, right.width),
         _ => list(machine, &product),
     })
 }

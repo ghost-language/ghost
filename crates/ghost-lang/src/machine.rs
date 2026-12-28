@@ -38,7 +38,7 @@ mod tag;
 mod types;
 pub(crate) mod wait;
 
-use crate::broadcast::broadcast;
+use crate::broadcast;
 use crate::bytecode::{Chunk, Handler, Location, NO_REGISTER, Op, Reg, Shared};
 use crate::bytes::MAX_BYTES;
 use crate::class::{Class, Site};
@@ -1320,12 +1320,7 @@ impl Machine {
                 (BinaryOp::Add, Value::String(a), Value::String(b)) => self.joined(a, &b)?,
                 (_, Value::List(_), Value::List(_) | Value::Integer(_) | Value::Decimal(_))
                 | (_, Value::Integer(_) | Value::Decimal(_), Value::List(_)) => {
-                    let complaint =
-                        format_args!("can't use `{}` on these values:", operator.symbol());
-                    broadcast(&mut self.heap, [left, right], complaint, &mut |[a, b]| {
-                        ops::arithmetic(operator, a, b)
-                            .unwrap_or_else(|| Err(Box::new(ops::unsuited_items(operator, a, b))))
-                    })?
+                    broadcast::operate(&mut self.heap, operator, left, right)?
                 }
                 _ => match self.host_arithmetic(operator, left, right)? {
                     Some(answer) => answer,

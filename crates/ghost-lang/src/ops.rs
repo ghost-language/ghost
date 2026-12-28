@@ -80,6 +80,9 @@ pub(crate) fn decimal(value: Value) -> f64 {
 }
 
 /// Arithmetic on two numbers, or `None` if they are not both numbers.
+///
+/// Always inlined, as whoever knows the operator beforehand then has code for that one only.
+#[inline(always)]
 pub(crate) fn arithmetic(operator: BinaryOp, left: Value, right: Value) -> Option<Outcome> {
     let (a, b) = decimals(left, right)?;
     if b == 0.0 {

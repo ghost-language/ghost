@@ -1200,6 +1200,13 @@ What the design does to reach them:
 - **A small map that is written out is made in one step.** `{ x: 1, y: 2 }` puts its values
   in registers, and one instruction makes the map of them, whose names were compared when it
   was compiled. It takes half as long as adding them one after another.
+- **Arithmetic on lists is a loop for each operator.** Numbers and plain lists of one length, and
+  the rows of a matrix, are gone through at once. Everything else, and everything that fails,
+  takes the general way, which has the reports (`broadcast.rs`).
+- **`math.dot()` works on a few rows and columns at once** (`library/math/product.rs`), so the sums
+  stay in registers, and with AVX2 where there is one. It adds in the same order either way, and
+  never multiplies and adds in one step, so an answer is the same to the last bit on every computer.
+- **`[a, b] = [b, a]` makes no list.** The values go from register to register.
 - **The host schedules collection.** Lumen calls `ghost.collect_for(budget)`
   after drawing.
 - **`unsafe` is confined** to the machine, value and collector modules, and

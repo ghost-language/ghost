@@ -5,6 +5,7 @@
 //! [`each`]. What reads whole lists is in the files beside this one.
 
 mod arrays;
+mod product;
 mod special;
 mod statistics;
 mod whole;

@@ -332,3 +332,67 @@ type error: can't compare two lists with `<`
   |        ^
   |
   = help: list arithmetic covers `+`, `-`, `*`, `/`, and `%`; to join two lists use `concat`
+
+=== list-arithmetic-of-both-kinds-of-numbers
+console.log([1, 2.5, 3] + [1, 1, 0.5], [7, -7.5] % 4, [1, 2] / [2, 4]);
+console.log([[1, 2.5]] * [[2], [4]], 1 - [[1], [2]]);
+console.log([[], []] + 1, [] * [1], [[]] + [[], []]);
+--- out
+[2, 3.5, 3.5] [3, -3.5] [0.5, 0.5]
+[[2, 5], [4, 10]] [[0], [-1]]
+[[], []] [] [[], []]
+
+=== list-arithmetic-says-what-is-in-the-way-before-what-went-wrong
+console.log([1, "two"] / [0, 1]);
+--- err
+value error: can't use `/` on these values: expected a number or a list of numbers, found a string
+ --> main.gs:1:24
+  |
+1 | console.log([1, "two"] / [0, 1]);
+  |                        ^
+
+=== list-arithmetic-that-divides-by-zero
+console.log([[1, 2], [3, 4]] / [1, 0]);
+--- err
+value error: can't divide by zero
+ --> main.gs:1:30
+  |
+1 | console.log([[1, 2], [3, 4]] / [1, 0]);
+  |                              ^
+
+=== list-arithmetic-that-grows-too-large
+import "ghost:math";
+console.log([1, math.largestInteger] + 1);
+--- err
+value error: the result of `+` is outside the range of whole numbers
+ --> main.gs:2:38
+  |
+2 | console.log([1, math.largestInteger] + 1);
+  |                                      ^
+  |
+  = help: the largest whole number is 9223372036854775807; a decimal, such as `1.0`, goes further but is not exact
+
+=== a-product-of-any-size
+import "ghost:math";
+let [a, b] = [[], []];
+for (let row in 1..9) { a.push(math.arange(row, row + 6)); }
+for (let row in 1..6) { b.push(math.arange(row, row + 10) * 0.5); }
+let answer = math.dot(a, b);
+let is_right = true;
+for (let row in 0..<9) {
+    for (let column in 0..<10) {
+        let sum = 0.0;
+        for (let index in 0..<6) { sum += a[row][index] * b[index][column]; }
+        is_right = is_right and answer[row][column] == sum;
+        is_right = is_right and math.dot(a[row], b)[column] == sum;
+    }
+}
+console.log(math.shape(answer), is_right);
+--- out
+[9, 10] true
+
+=== a-product-with-empty-rows
+import "ghost:math";
+console.log(math.dot([1], [[]]), math.dot([[1], [2]], [[]]), math.solve([[2]], [[]]));
+--- out
+[] [[], []] [[]]
