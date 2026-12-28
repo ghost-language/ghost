@@ -29,9 +29,10 @@ while [ $# -gt 0 ]; do
 	shift
 done
 case "$url" in
-	*/releases/latest) printf 'https://github.com/ghost-language/ghost/releases/tag/v1.2.3' ;;
+	*/releases/latest) printf 'https://github.com/ghost-language/ghost/releases/tag/v%s' "${LATEST:-1.2.3}" ;;
+	*/releases.atom) printf '%b' "${FEED:-}" ;;
 	*/download/v1.2.3/*) cp "$FILES/${url##*/}" "$to" 2>/dev/null || exit 22 ;;
-	*) exit 22 ;;
+	*) echo "curl: (22) The requested URL returned error: ${ERROR:-404}" >&2; exit 22 ;;
 esac
 FAKE
 cat >"$folder/fake/uname" <<'FAKE'
@@ -89,6 +90,19 @@ installs linux_amd64 GHOST_VERSION=1.2.3
 
 install GHOST_HOME="$folder/else where"
 [ "$("$folder/else where/bin/ghost")" = linux_amd64 ] || wrong "another folder"
+
+# The downloads of a release come some minutes after it. Until then it is the one before, but not a beta.
+feed='<link rel="self" href="https://github.com/ghost-language/ghost/releases.atom"/>\n'
+one='<link rel="alternate" type="text/html" href="https://github.com/ghost-language/ghost/releases/tag/v%s"/>\n'
+# shellcheck disable=SC2059 # `$one` is a format.
+feed="$feed$(printf "$one$one$one$one" 1.4.0-beta.1 1.3.0 1.3.0-beta.1 1.2.3)"
+installs linux_amd64 LATEST=1.3.0 FEED="$feed"
+case "$said" in *"Installed Ghost 1.2.3"*"Ghost 1.3.0 is on its way"*) ;; *) wrong "saying what is on its way" ;; esac
+refuses "could not download version 1.3.0" LATEST=1.3.0
+refuses "could not download version 1.3.0" LATEST=1.3.0 FEED="$feed" ERROR=503
+refuses "could not download version 1.3.0" GHOST_VERSION=1.3.0 FEED="$feed"
+installs linux_amd64
+case "$said" in *"on its way"*) wrong "nothing is on its way" ;; esac
 
 refuses "no installer for MINGW64_NT" SYSTEM=MINGW64_NT
 refuses "no build of Ghost for riscv64" MACHINE=riscv64
@@ -156,6 +170,9 @@ for shell in sh bash; do
 	case "$said" in *"▀▀████▄██▄███▄"*"▄████ ██ ██▄█"*"start the prompt"*) ;; *) wrong "Wisp with $shell" ;; esac
 	case "${said%%100%*}" in *"▄████ ██ ██▄█"*) wrong "waving too early with $shell" ;; esac
 done
+draws "Ghost 1.3.0 is on its way" SHELL_TO_TRY=sh LATEST=1.3.0 FEED="$feed"
+[ "$status" = 0 ] || wrong "drawing what is on its way"
+[ "$("$home/.ghost/bin/ghost")" = linux_amd64 ] || wrong "installing the one before while it draws"
 draws "could not download version 9.9.9" SHELL_TO_TRY=sh GHOST_VERSION=9.9.9
 [ "$status" = 1 ] || wrong "drawing a failure"
 case "$said" in *"▄████ ██ ██▄█"*) wrong "waving at a failure" ;; esac
