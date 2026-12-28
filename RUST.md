@@ -1298,13 +1298,15 @@ What keeps it right:
 
 What a real game showed: a battle in Lumen's `examples/70_rts` was only a sixth faster with machine
 code than without. Its code asked for help in Rust some 40,000 times in a frame, and more than half
-of that was for methods of numbers. So two things that games are full of no longer do:
+of that was for methods of numbers. So three things that games are full of no longer do:
 
 - **Methods of numbers.** `floor()`, `ceil()`, `round()`, `abs()` and `clamp()` are a few
   instructions in place. The others are called without being looked up. What would be a fault, or is
   too large to be a whole number, is left to the interpreter as ever.
 - **Getters** are called like methods, for up to four classes at one place, where some of them may
   have a plain field of that name.
+- **`%`** where some of the numbers are whole and others are decimals has code for both, as `+`, `-`
+  and `*` have.
 
 `GHOST_MACHINE_CODE=off` runs a program without, and `eager` makes code of everything the first time
 that it runs, which finds the most mistakes. `make suite-all` runs the suite in all three ways.

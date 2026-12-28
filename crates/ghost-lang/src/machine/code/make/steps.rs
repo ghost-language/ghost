@@ -577,18 +577,8 @@ impl Making<'_> {
             return;
         }
         if left.is(kinds::DECIMAL) || right.is(kinds::DECIMAL) {
-            if sum == Sum::Remainder {
-                let (left, right) = (self.as_decimal(left), self.as_decimal(right));
-                let nought = self.builder.ins().f64const(0.0);
-                let is_fine = self.builder.ins().fcmp(FloatCC::NotEqual, right, nought);
-                self.check(is_fine, at, Why::Pause);
-                let function = help::remainder as *const () as usize;
-                let answer = self.help(function, &[left, right], &[F64])[0];
-                self.set(to, kinds::DECIMAL, Held::Decimal(answer));
-                return;
-            }
             let (left, right) = (self.as_decimal(left), self.as_decimal(right));
-            let answer = self.sum_of_decimals(sum, left, right);
+            let answer = self.sum_of_decimals(at, sum, left, right);
             self.set(to, kinds::DECIMAL, Held::Decimal(answer));
             return;
         }
@@ -598,10 +588,6 @@ impl Making<'_> {
             self.set(to, kinds::INTEGER, Held::Half(answer));
             return;
         }
-        if sum == Sum::Remainder {
-            self.slow_into(at, to, 1);
-            return;
-        }
         let (left_kind, right_kind) = (self.kind(left), self.kind(right));
         // The number for a decimal has a bit that the one for an integer has not.
         let either = self.builder.ins().bor(left_kind, right_kind);
@@ -609,7 +595,7 @@ impl Making<'_> {
         if gives == kinds::DECIMAL {
             self.check(has_decimal, at, Why::Wrong);
             let (left, right) = (self.as_decimal(left), self.as_decimal(right));
-            let answer = self.sum_of_decimals(sum, left, right);
+            let answer = self.sum_of_decimals(at, sum, left, right);
             self.set(to, kinds::DECIMAL, Held::Decimal(answer));
             return;
         }
@@ -630,7 +616,7 @@ impl Making<'_> {
         self.builder.ins().jump(on, &[three.into(), answer.into()]);
         self.builder.switch_to_block(decimal);
         let (left, right) = (self.as_decimal(left), self.as_decimal(right));
-        let answer = self.sum_of_decimals(sum, left, right);
+        let answer = self.sum_of_decimals(at, sum, left, right);
         let (four, answer) =
             (self.number(4), self.builder.ins().bitcast(I64, MemFlagsData::new(), answer));
         self.builder.ins().jump(on, &[four.into(), answer.into()]);
@@ -638,12 +624,24 @@ impl Making<'_> {
         self.set(to, kinds::NUMBER, Held::Both(kind, bits));
     }
 
-    fn sum_of_decimals(&mut self, sum: Sum, left: ir::Value, right: ir::Value) -> ir::Value {
+    fn sum_of_decimals(
+        &mut self,
+        at: u32,
+        sum: Sum,
+        left: ir::Value,
+        right: ir::Value,
+    ) -> ir::Value {
         match sum {
             Sum::Add => self.builder.ins().fadd(left, right),
             Sum::Subtract => self.builder.ins().fsub(left, right),
             Sum::Multiply => self.builder.ins().fmul(left, right),
-            Sum::Divide | Sum::Remainder => unreachable!("they are made elsewhere"),
+            Sum::Remainder => {
+                let nought = self.builder.ins().f64const(0.0);
+                let is_fine = self.builder.ins().fcmp(FloatCC::NotEqual, right, nought);
+                self.check(is_fine, at, Why::Pause);
+                self.help(help::remainder as *const () as usize, &[left, right], &[F64])[0]
+            }
+            Sum::Divide => unreachable!("it is made elsewhere"),
         }
     }
 

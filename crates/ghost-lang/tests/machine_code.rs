@@ -412,3 +412,59 @@ fn a_getter_that_begins_to_fail_is_told_of_where_it_was_read() {
     program.is("tries()", "can't divide null by a number, null");
     program.is("tries()", "can't divide null by a number, null");
 }
+
+#[test]
+fn remainders_of_any_two_numbers_are_as_ever() {
+    // Each is trained with other numbers, so that each is made in another way.
+    let trained = [
+        ("whole", "i", "64"),
+        ("split", "i * 0.5", "2.5"),
+        ("left", "i % 2 == 0 ? i : i * 0.25", "64"),
+        ("right", "i", "i % 2 == 0 ? 7 : 2.5"),
+        ("both", "i % 2 == 0 ? i : i * 0.25", "i % 3 == 0 ? 7 : 2.5"),
+    ];
+    let mut text =
+        String::from("import \"ghost:math\";\nlet nan = math.infinity - math.infinity;\n");
+    for (name, left, right) in trained {
+        text += &format!("function {name}(a, b) {{ return a % b; }}\n");
+        text += &format!("function {name}By(a) {{ return a % 8; }}\n");
+        text +=
+            &format!("for (let i in 0..OFTEN) {{ {name}({left}, {right}); {name}By({left}); }}\n");
+    }
+    let mut program = Program::run(&text);
+    let lowest = "(-9223372036854775807 - 1)";
+    let numbers = [
+        "0",
+        "7",
+        "-7",
+        "0.0",
+        "-0.0",
+        "5.5",
+        "-5.5",
+        "1",
+        "-1",
+        "9007199254740993",
+        lowest,
+        "1e300",
+        "math.infinity",
+        "nan",
+        "null",
+        "\"a\"",
+        "[1, 2]",
+    ];
+    for (name, ..) in trained {
+        for a in numbers {
+            let expected = program.answer(&format!("[({a}) % 8]"));
+            let call = format!("{name}By({a})");
+            let found = program.answer(&format!("[{call}]"));
+            assert_same(&found, &expected, &call);
+            for b in numbers {
+                let expected = program.answer(&format!("[({a}) % ({b})]"));
+                let call = format!("{name}({a}, {b})");
+                let found = program.answer(&format!("[{call}]"));
+                assert_same(&found, &expected, &call);
+            }
+        }
+    }
+    program.is("both(5, 0)", "can't take the remainder of a division by zero");
+}
