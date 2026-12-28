@@ -1016,8 +1016,8 @@ a line.
   `new Set(set)`, which copies.
 - **Bytes** are `new Bytes()`, `new Bytes(size)` with zeros, `new Bytes(list)` or `new Bytes(bytes)`, which copies. What is put
   in has to be a whole number from 0 to 255: nothing is cut to fit. Writing past the end makes room.
-- **Matrices** are rows and columns of decimals, and come from `ghost:math` as `Matrix`: `new Matrix(rows, columns)` with zeros,
-  `new Matrix(list)` or `new Matrix(matrix)`, which copies. The last argument is the form, `float64` if there is none, or
+- **Matrices** *(since 1.1)* are rows and columns of decimals, and come from `ghost:math` as `Matrix`:
+  `new Matrix(rows, columns)` with zeros, `new Matrix(list)` or `new Matrix(matrix)`, which copies. The last argument is the form, `float64` if there is none, or
   `float32`. Operators and the functions of `math` go by the rules of lists, and one of the sides may be a list or a number.
   The answer has the form of the matrices in it, and two forms together are a type error. A boolean becomes 1 or 0. A matrix
   never grows, `matrix[row]` is a type error, and two are equal if their size and numbers are.
