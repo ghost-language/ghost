@@ -61,8 +61,8 @@ jobs:
   # Each is built on a system of its own, all at the same time, and tried there unless that is a
   # Mac: those take several times as long as the others. The names are
   # those that `install.sh` looks for. What runs on Linux is built against musl, so that it
-  # needs nothing of the distribution. A Mac with an Intel processor builds for both kinds: GitHub
-  # has too few of the others, and gives up on a job that waits for one.
+  # needs nothing of the distribution. The Macs are those of Blacksmith, which have an Apple processor
+  # and build for both kinds: GitHub has too few, and gives up on a job that waits for one.
   build:
     name: Build ${{ matrix.name }}
     needs: verify
@@ -70,8 +70,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: darwin_arm64, os: macos-15-intel, target: aarch64-apple-darwin }
-          - { name: darwin_amd64, os: macos-15-intel, target: x86_64-apple-darwin }
+          - { name: darwin_arm64, os: blacksmith-6vcpu-macos-15, target: aarch64-apple-darwin }
+          - { name: darwin_amd64, os: blacksmith-6vcpu-macos-15, target: x86_64-apple-darwin }
           - { name: linux_amd64, os: ubuntu-latest, target: x86_64-unknown-linux-musl, needs: musl-tools }
           - { name: linux_arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, needs: musl-tools }
           - { name: linux_386, os: ubuntu-latest, target: i686-unknown-linux-musl, needs: gcc-i686-linux-gnu libc6-dev-i386-cross, may_fail: true }
@@ -105,6 +105,9 @@ jobs:
         NEEDS: ${{ matrix.needs }}
         TARGET: ${{ matrix.target }}
       run: |
+        # The one that a system comes with can be older than Ghost needs.
+        rustup update stable --no-self-update
+        rustup default stable
         rustup target add "$TARGET"
         if [ -n "$NEEDS" ]; then
           sudo apt-get update
