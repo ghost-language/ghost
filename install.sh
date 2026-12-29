@@ -344,6 +344,27 @@ fetch() {
 	"$@" --proto '=https' --tlsv1.2 --connect-timeout 30 --retry 3 -fsSL
 }
 
+fetch_sums() {
+	during fetch -o "$folder/checksums.txt" "$releases/download/v$1/checksums.txt"
+}
+
+# A release is there for some minutes before its downloads are, and the checksums are the last of
+# them. Until then the one before it is installed, and `$coming` is the one that isn't ready.
+find_ready() {
+	fetch_sums "$version" && return
+	grep -q 'error: 404' "$folder/why" || return
+	during fetch "$releases.atom" || return
+	older=$(sed -n 's|.*href="[^"]*/releases/tag/v\([^"]*\)".*|\1|p' "$folder/said" |
+		awk -v newest="$version" 'found && !/-/ { print } $0 == newest { found = 1 }' | head -n 3)
+	for one in $older; do
+		if fetch_sums "$one"; then
+			coming=$version version=$one
+			return
+		fi
+	done
+	return 1
+}
+
 clean_up() {
 	# A command that runs beside a script doesn't hear Ctrl-C.
 	[ -z "$job" ] || kill "$job" 2>/dev/null || true
@@ -405,6 +426,7 @@ main() {
 	wanted=
 	found=Using
 	amount=
+	coming=
 	if [ -z "$version" ]; then wanted="latest " found=Found; fi
 	mkdir -p "$home/bin"
 	# Next to where it goes, so that moving it there happens all at once.
@@ -434,11 +456,16 @@ main() {
 			;;
 	esac
 
+	if [ -n "$wanted" ]; then
+		find_ready || fail "could not download version $version; see $releases"
+	fi
+
 	step=2
 	archive="ghost_${version}_$platform.tar.gz"
 	$draws || echo "Downloading Ghost $version"
-	during fetch -o "$folder/checksums.txt" "$releases/download/v$version/checksums.txt" ||
-		fail "could not download version $version; see $releases"
+	if [ -z "$wanted" ]; then
+		fetch_sums "$version" || fail "could not download version $version; see $releases"
+	fi
 	during fetch -D "$folder/headers" -o "$folder/archive" "$releases/download/v$version/$archive" ||
 		fail "could not download $archive; see $releases"
 	if $draws; then
@@ -472,6 +499,10 @@ main() {
 	else
 		echo "Installed Ghost $version in $home/bin"
 		accent='' rest=''
+	fi
+
+	if [ -n "$coming" ]; then
+		printf '\n%sGhost %s is on its way. Run this again in a few minutes to get it.\n' "$margin" "$coming"
 	fi
 
 	first=$(command -v ghost || true)
