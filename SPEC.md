@@ -1226,7 +1226,7 @@ has the cases.
   Ghost ends, whatever it started is stopped too, and has one second for it. What such a
   program has started in turn is its own to stop.
 - **Output is read as it comes** and kept. Of a `Process`, no more than 16 MiB that nobody has read; the program waits
-  then until some of it is.
+  then until some of it is. A line that `readLine()` waits for may be longer.
 - **With `terminal: true`** it has the terminal of this program, and `output` and `errors` are empty. An app lends it,
   everything in it stands still meanwhile, and Ctrl-C is for the other program alone.
 

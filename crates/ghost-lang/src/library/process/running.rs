@@ -63,6 +63,12 @@ impl Printed {
         self.bytes.len() - self.start
     }
 
+    /// Whether somebody has asked for a line and all that is there is the beginning of it. Then
+    /// nothing is read before more of it comes, however much there is.
+    fn is_unfinished(&self) -> bool {
+        self.seen == self.bytes.len()
+    }
+
     /// The next line, if all of it is there. `is_over` says that there is nothing to come.
     fn line(&mut self, is_over: bool) -> Option<Vec<u8>> {
         let end = self.bytes[self.seen..].iter().position(|byte| *byte == b'\n');
@@ -144,6 +150,7 @@ impl Running {
                 && !state.is_wanted
                 && state.reason.is_none()
                 && state.output.len() >= KEPT
+                && !state.output.is_unfinished()
             {
                 state = self.changed.wait(state).unwrap_or_else(PoisonError::into_inner);
             }
@@ -269,8 +276,10 @@ impl Running {
         let mut state = lock(&self.state);
         let is_over = state.end.is_some() || state.open == 0;
         let line = state.output.line(is_over);
+        // Either there is room again, or the rest of a long line is needed.
+        let goes_on = line.is_some() || state.output.len() >= KEPT;
         drop(state);
-        if line.is_some() {
+        if goes_on {
             self.changed.notify_all();
         }
         if line.is_some() || is_over { Some(line) } else { None }
@@ -286,7 +295,7 @@ impl Running {
                 return None;
             }
             let state = lock(&self.state);
-            if state.output.seen == state.output.bytes.len() && state.open > 0 {
+            if state.output.is_unfinished() && state.open > 0 {
                 drop(self.changed.wait_timeout(state, Duration::from_millis(100)));
             }
         }

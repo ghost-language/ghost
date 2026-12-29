@@ -106,6 +106,18 @@ for (let i in 1..3000) { console.log("x".repeat(i % 50)); }
 --- out
 3000 73500 true
 
+=== a-line-longer-than-what-is-kept
+import { start } from "ghost:process";
+const child = start("ghost", ["child.gs"]);
+console.log((await child.readLine()).length(), await child.readLine(), await child.readLine());
+console.log((await child.finish()).isOk());
++++ child.gs
+console.log("x".repeat(20_000_000));
+console.log("after");
+--- out
+20000000 after null
+true
+
 === what-is-left-is-in-the-result
 import { start } from "ghost:process";
 const child = start("ghost", ["child.gs"]);
