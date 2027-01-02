@@ -74,7 +74,7 @@ use crate::machine::wait::Promise;
 use crate::names::{Symbol, Symbols};
 use crate::ops::MAX_ITEMS;
 use crate::suggest;
-use crate::value::{self, Arity, Key, Map, Member, Native, Outcome, Run};
+use crate::value::{self, Arity, Globals, Key, Map, Member, Native, Outcome, Run};
 use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -252,10 +252,23 @@ pub(crate) struct Host {
     /// The values the host keeps.
     shelf: Rc<RefCell<Shelf>>,
     classes: HashMap<TypeId, Gc<HostClass>>,
+    /// What it has written in Ghost, for each module that has something.
+    written: Vec<Written>,
+}
+
+/// A part of a module that is written in Ghost.
+struct Written {
+    module: &'static str,
+    code: &'static str,
+    /// The functions that only it can call.
+    inside: Vec<(Symbol, Gc<Native>)>,
+    /// What it declares, once a program has asked for any of it.
+    globals: Option<Gc<Globals>>,
 }
 
 impl Host {
     pub fn trace(&self, marker: &mut Marker) {
+        marker.mark_all(self.written.iter().filter_map(|written| written.globals.as_ref()));
         let shelf = self.shelf.borrow();
         marker.values(&shelf.values);
         marker.values(&shelf.dropped);
@@ -339,13 +352,22 @@ pub struct Module {
     properties: Vec<(&'static str, Function)>,
     classes: Vec<Parts>,
     repeated: Vec<&'static str>,
+    written: Option<(&'static str, &'static [&'static str])>,
+    inside: Vec<(&'static str, Takes, Function)>,
 }
 
 impl Module {
     /// A module with nothing in it.
     pub fn new(name: &'static str) -> Module {
-        let (functions, properties) = (Vec::new(), Vec::new());
-        Module { name, functions, properties, classes: Vec::new(), repeated: Vec::new() }
+        Module {
+            name,
+            functions: Vec::new(),
+            properties: Vec::new(),
+            classes: Vec::new(),
+            repeated: Vec::new(),
+            written: None,
+            inside: Vec::new(),
+        }
     }
 
     /// Adds a function.
@@ -383,12 +405,39 @@ impl Module {
         self.classes.push(class.parts);
         self
     }
+
+    /// Adds what is written in Ghost: the functions, classes and constants in `code` that are
+    /// named in `names`. A program can extend such a class, which it can't do with a [`Class`].
+    ///
+    /// The code is run once, when a program first asks for any of it. It can import what has a
+    /// scheme, such as `ghost:math` and other modules of the host, but no files. Reports never
+    /// show it, and a mistake in it is an internal error, so a host tries all of it in its tests.
+    ///
+    /// # Panics
+    ///
+    /// If the module has such code already.
+    pub fn written(mut self, code: &'static str, names: &'static [&'static str]) -> Module {
+        assert!(self.written.is_none(), "`{}` has code in Ghost already", self.name);
+        self.written = Some((code, names));
+        self
+    }
+
+    /// Adds a function that only the code of [`Module::written`] can call.
+    pub fn inside(
+        mut self,
+        name: &'static str,
+        takes: impl Into<Takes>,
+        run: impl Fn(&mut Call) -> Answer + 'static,
+    ) -> Module {
+        self.inside.push((name, takes.into(), Box::new(run)));
+        self
+    }
 }
 
 /// A class whose instances are Rust values.
 ///
 /// A program makes them with `new`, calls their methods and reads their properties.
-/// It cannot set a property, nor extend the class.
+/// It cannot set a property, nor extend the class. [`Module::written`] is for classes that it can.
 pub struct Class<T> {
     parts: Parts,
     of: std::marker::PhantomData<fn(&T)>,
@@ -931,7 +980,7 @@ impl Machine {
     /// Makes a module of the host's something that can be imported.
     pub fn add_module(&mut self, scheme: &'static str, module: Module) {
         assert!(scheme != library::SCHEME, "`{scheme}:` is for Ghost's own modules");
-        let Module { name, functions, properties, classes, repeated } = module;
+        let Module { name, functions, properties, classes, repeated, written, inside } = module;
         let mut members = Vec::new();
         for (short, takes, run) in functions {
             let native = self.host_native(permanent(format!("{name}.{short}()")), takes, run);
@@ -946,6 +995,19 @@ impl Machine {
             let short = self.names.intern(parts.name);
             members.push((short, Member::Class(self.add_class(parts))));
         }
+        if let Some((code, names)) = written {
+            let inside = inside.into_iter().map(|(short, takes, run)| {
+                let full = permanent(format!("{name}.{short}()"));
+                (self.names.intern(short), self.host_native(full, takes, run))
+            });
+            let inside = inside.collect();
+            let which = self.host.written.len();
+            self.host.written.push(Written { module: name, code, inside, globals: None });
+            for short in names {
+                let short = self.names.intern(short);
+                members.push((short, Member::Part(value::Part::Host(which, short))));
+            }
+        }
         let module = self.heap.add_permanent(value::Module::new(name, members));
         let scheme = match self.schemes.iter_mut().find(|known| known.name == scheme) {
             Some(known) => known,
@@ -957,6 +1019,43 @@ impl Machine {
         let is_there = scheme.entries.iter().any(|entry| entry.0 == name);
         assert!(!is_there, "there is a module `{}:{name}` already", scheme.name);
         scheme.entries.push((name, value::Value::Module(module)));
+    }
+
+    /// What the host has written in Ghost for a module, which is run the first time.
+    fn load_host_part(&mut self, which: usize) -> Outcome<Gc<Globals>> {
+        let written = &self.host.written[which];
+        if let Some(globals) = written.globals {
+            return Ok(globals);
+        }
+        let (module, code) = (written.module, written.code);
+        let mut helpers = self.builtins.clone();
+        let inside = written.inside.iter();
+        helpers.extend(inside.map(|(name, native)| (*name, value::Value::Native(*native))));
+        let globals = self.run_written(module, code, &helpers)?;
+        Ok(*self.host.written[which].globals.insert(globals))
+    }
+
+    pub fn load_host_parts(&mut self) -> Outcome<()> {
+        (0..self.host.written.len()).try_for_each(|which| self.load_host_part(which).map(drop))
+    }
+
+    /// One of the parts that the host has written in Ghost.
+    pub fn host_part(&mut self, which: usize, name: Symbol) -> Outcome {
+        let globals = self.load_host_part(which)?;
+        let place = globals.find(name).filter(|place| globals.is_set(*place));
+        let place = place.unwrap_or_else(|| {
+            panic!(
+                "`{}` doesn't declare `{}`",
+                self.host.written[which].module,
+                self.names.text(name)
+            )
+        });
+        Ok(globals.get(place))
+    }
+
+    /// The same, if it has been loaded.
+    pub fn known_host_part(&self, which: usize, name: Symbol) -> Option<value::Value> {
+        self.host.written[which].globals?.known(name)
     }
 
     fn host_native(&mut self, name: &'static str, takes: Takes, run: Function) -> Gc<Native> {
@@ -1258,6 +1357,39 @@ impl Call<'_> {
         let given: Vec<_> = given.collect::<Outcome<_>>()?;
         let answer = self.machine.call(self.args, function, &given)?;
         self.machine.hand_over(answer, 0)
+    }
+
+    /// Imports a file of the program, as `import { name } from "path"` does in the folder of the
+    /// program, and answers what that gives. The file runs if nothing has imported it before.
+    pub fn import(&mut self, path: &str, name: &str) -> Answer {
+        let found = self.machine.import_for_host(self.args, path, name)?;
+        self.machine.hand_over(found, 0)
+    }
+
+    /// Sets a property of an instance that is kept, as `instance.name = value` does outside of
+    /// its class: a private or a readonly one can't be set, and one with a type takes only
+    /// values of that.
+    pub fn set(&mut self, instance: &Kept, name: &str, value: Value) -> Answer<()> {
+        let object = self.machine.host.kept(instance)?;
+        let value = self.machine.take_in(value, 0)?;
+        self.machine.held.push(value);
+        let name = self.machine.names.intern(name);
+        self.machine.assign_for_host(self.args, object, name, value)
+    }
+
+    /// The class of an instance that is kept, and after it each one that it extends, with their
+    /// names. There are none for anything else that can be kept.
+    pub fn classes_of(&self, instance: &Kept) -> Vec<(String, Value)> {
+        let class = match self.machine.host.kept(instance) {
+            Ok(value::Value::Instance(instance)) => Some(instance.class),
+            _ => None,
+        };
+        let all = std::iter::successors(class, |class| class.parent);
+        all.map(|class| {
+            let kept = self.machine.host.keep(value::Value::Class(class));
+            (class.body.name.to_string(), Value::Kept(kept))
+        })
+        .collect()
     }
 
     /// A promise for the program to wait for, which the host settles later with

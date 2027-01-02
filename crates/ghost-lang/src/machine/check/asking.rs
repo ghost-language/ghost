@@ -22,7 +22,7 @@ use crate::tree::{
     ExprId, ExprKind, Function, Import, MapKey, Member, MemberKind, Name, Place, Sort as Kind,
     Stmt, Target, Type,
 };
-use crate::value::{Arity, Gc, Native, Value};
+use crate::value::{Arity, Gc, Native, Part, Value};
 use std::collections::HashSet;
 use std::mem;
 use std::ops::Range;
@@ -616,9 +616,21 @@ impl<'a> Asked<'_, 'a> {
                             native_function(text, native, Sort::Function, &of)
                         }
                         ModuleMember::Class(class) => self.maker(text, *class, of.clone()),
-                        ModuleMember::Part(_) => {
+                        ModuleMember::Part(part) => {
                             let is_class = text.starts_with(char::is_uppercase);
-                            plain(text, if is_class { Sort::Class } else { Sort::Function }, &of)
+                            let sort = match part {
+                                _ if is_class => Sort::Class,
+                                Part::Host(which, name)
+                                    if matches!(
+                                        self.machine.known_host_part(*which, *name),
+                                        Some(Value::Instance(_))
+                                    ) =>
+                                {
+                                    Sort::Property
+                                }
+                                _ => Sort::Function,
+                            };
+                            plain(text, sort, &of)
                         }
                         _ => plain(text, Sort::Property, &of),
                     });

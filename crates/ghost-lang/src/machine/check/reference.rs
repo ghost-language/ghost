@@ -23,8 +23,9 @@ use super::asking::{Meaning, Sort};
 use crate::class::{Member as ClassMember, Promise};
 use crate::host::Own;
 use crate::library::{Table, matrix};
+use crate::machine::Machine;
 use crate::names::Symbol;
-use crate::value::{Arity, Function, Member, Value};
+use crate::value::{Arity, Function, Member, Part as ModulePart, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
@@ -323,6 +324,15 @@ fn arity_of(function: &Function) -> Arity {
     Arity(chunk.required as u8, if chunk.rest { u8::MAX } else { chunk.parameters as u8 })
 }
 
+/// What a part of a module is. What the library has in Ghost is loaded in `own`, as nobody has
+/// asked for it in the machine that the modules are in.
+fn load(part: ModulePart, machine: &Machine, own: &mut Machine) -> Option<Value> {
+    match part {
+        ModulePart::Own(get) => get(own).ok(),
+        ModulePart::Host(which, name) => machine.known_host_part(which, name),
+    }
+}
+
 /// What a page has to say of a member of a class that is written in Ghost.
 fn entry(
     name_of: impl Fn(Symbol) -> String,
@@ -346,7 +356,7 @@ impl Checker {
     /// Compares pages with everything that a scheme such as `"ghost"` has: what is missing, what
     /// there is none of, and where the number of arguments is wrong. Each is a sentence. It is
     /// for a test that keeps pages true.
-    pub fn untrue(&self, pages: &[Page], scheme: &str) -> Vec<String> {
+    pub fn untrue(&mut self, pages: &[Page], scheme: &str) -> Vec<String> {
         let mut found = Vec::new();
         let mut compare = |title: &str, has: Vec<(String, Option<Arity>)>| {
             let Some(page) = pages.iter().find(|page| page.title == title) else {
@@ -391,9 +401,11 @@ impl Checker {
                 found.push(format!("{path}: there is no `{name}`"));
             }
         };
-        let machine = &self.machine;
-        // Another one, because what is written in Ghost has to be loaded.
         let mut own = Checker::new();
+        if let Err(fault) = self.machine.load_host_parts() {
+            return vec![fault.message];
+        }
+        let machine = &self.machine;
         let name_of = |name| machine.names.text(name).to_owned();
         let entries = machine.schemes.iter().filter(|it| it.name == scheme);
         for (name, value) in entries.flat_map(|it| &it.entries) {
@@ -401,8 +413,8 @@ impl Checker {
             let mut members = Vec::new();
             // The classes that have a page.
             let parts = module.members.iter().filter_map(|(_, member)| match member {
-                Member::Part(get) => match get(&mut own.machine) {
-                    Ok(Value::Class(class)) => Some(class.body),
+                Member::Part(part) => match load(*part, machine, &mut own.machine) {
+                    Some(Value::Class(class)) => Some(class.body),
                     _ => None,
                 },
                 _ => None,
@@ -416,10 +428,20 @@ impl Checker {
                 let arity = match member {
                     Member::Method(native) => Some(native.arity),
                     Member::Class(_) => continue,
-                    Member::Part(get) => match get(&mut own.machine) {
-                        Ok(Value::Function(function)) => Some(arity_of(&function)),
-                        Ok(Value::Class(class)) => {
-                            let text = |name| own.machine.names.text(name).to_owned();
+                    Member::Part(part) => match load(*part, machine, &mut own.machine) {
+                        Some(Value::Function(function)) => Some(arity_of(&function)),
+                        Some(value @ (Value::Class(_) | Value::Instance(_))) => {
+                            // The only one of its class is about that one, and has an entry.
+                            let (class, is_only) = match value {
+                                Value::Class(class) => (class, false),
+                                Value::Instance(only) => (only.class, true),
+                                _ => unreachable!("it is one of these"),
+                            };
+                            let names = match part {
+                                ModulePart::Own(_) => &own.machine.names,
+                                ModulePart::Host(..) => &machine.names,
+                            };
+                            let text = |name| names.text(name).to_owned();
                             // Those of a class that it extends are on the page about that, if
                             // there is one.
                             let is_own = |(_, member): &(&Symbol, &ClassMember)| {
@@ -431,7 +453,7 @@ impl Checker {
                             // Only `listen()` makes a server, and only `start()` a process.
                             let made_here =
                                 ["Server", "Stream", "EventStream", "Socket", "Process", "Result"];
-                            let is_made = !made_here.contains(&&*class.body.name);
+                            let is_made = !is_only && !made_here.contains(&&*class.body.name);
                             let shown = all.filter(is_own);
                             let shown =
                                 shown.filter(|(name, _)| is_made || **name != Symbol::CONSTRUCTOR);
@@ -442,7 +464,10 @@ impl Checker {
                                 |it: &Promise| (text(it.name), Some(arity_of(&it.function)));
                             shown.extend(promises.map(promised));
                             compare(&class.body.name, shown);
-                            continue;
+                            if !is_only {
+                                continue;
+                            }
+                            None
                         }
                         _ => None,
                     },

@@ -178,6 +178,74 @@ and `a += b` is `a = a + b`.
 something to a collection is a method. `==`, `<` and the others that compare can't be
 changed, `a++` is for numbers only, and lists of instances can't be added item by item.
 
+## What is written in Ghost
+
+A program can't extend a class whose instances are Rust values. If it should, write the class in
+Ghost and give it to the module. The program sees no difference:
+
+```rust
+use ghost_lang::Interpreter;
+use ghost_lang::host::{Module, Value};
+
+let code = r#"
+    abstract class Actor {
+        x = 0;
+        begin() {}
+    }
+
+    const actors = [];
+
+    // Makes an actor of a class in a file of the program.
+    function place(name, values = {}) {
+        const Kind = find(name);
+        let actor = new Kind();
+        for (let key, value in values) { set(actor, key, value); }
+        actor.begin();
+        actors.push(actor);
+
+        return actor;
+    }
+"#;
+
+let stage = Module::new("stage")
+    .written(code, &["Actor", "place"])
+    .inside("find", 1, |call| {
+        let name = call.string(0)?.to_owned();
+        call.import(&format!("actors/{}", name.to_lowercase()), &name)
+    })
+    .inside("set", 3, |call| {
+        let Value::Kept(actor) = call.value(0)? else { return Err(call.refuse(0, "an actor")) };
+        let (name, value) = (call.string(1)?.to_owned(), call.value(2)?);
+        call.set(&actor, &name, value)?;
+        Ok(Value::Null)
+    });
+
+let mut ghost = Interpreter::new(std::io::stdout());
+ghost.add_module("app", stage);
+ghost.run("main.gs", "
+    import { Actor } from \"app:stage\";
+
+    class Cat extends Actor { begin() { this.x += 1; } }
+").unwrap();
+assert_eq!(ghost.evaluate("main.gs", "new Cat().x").unwrap().unwrap(), "0");
+```
+
+`written` takes the code and the names in it that programs can import: functions, classes, and values such
+as the one instance of a class. Everything else in there stays in there. `inside` adds a function that only
+this code can call, for what has to be done in Rust. The code runs when a program first asks for
+any of it. It can import other modules of the host and of Ghost, but no files. Reports never show it, and a mistake
+in it is reported as an internal error.
+
+Three methods of `call` are for a host that puts a program together from its files:
+
+| Method | What it does |
+|---|---|
+| `import(path, name)` | What `import { name } from "path"` gives in the folder of the program. The file runs once, whoever imports it. |
+| `set(instance, name, value)` | `instance.name = value`, as if it were written outside of the class: with its types and setters, and not for what is private. |
+| `classes_of(instance)` | The class of an instance and those that it extends, each with its name. |
+
+An instance and a class come as a `Value::Kept`, as everything does that can't be copied.
+
 ## When something fails
 
 `run` and `call` answer with a `Fault`. It is data: what kind of failure it is, a message, where,

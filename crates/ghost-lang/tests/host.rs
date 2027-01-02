@@ -2,8 +2,8 @@
 
 use ghost_lang::color::Profile;
 use ghost_lang::fault::{Fault, Kind};
-use ghost_lang::host::{Answer, BinaryOp, Class, Kept, Module, Value};
-use ghost_lang::render::Call;
+use ghost_lang::host::{Answer, BinaryOp, Call, Class, Kept, Module, Value};
+use ghost_lang::render;
 use ghost_lang::{Checker, Interpreter};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -239,7 +239,7 @@ fn a_host_can_draw_a_report_itself() {
     let code = parts.code.expect("it happened somewhere");
     assert_eq!((code.file.as_str(), code.line), ("main.gs", 2));
 
-    let [Call::Made { name, place, code: Some(call) }] = &parts.calls[..] else {
+    let [render::Call::Made { name, place, code: Some(call) }] = &parts.calls[..] else {
         panic!("{:?}", parts.calls);
     };
     assert_eq!((name.as_str(), place.as_str(), call.line), ("grow()", "main.gs:5", 5));
@@ -718,4 +718,155 @@ fn an_editor_knows_what_arithmetic_makes() {
         let known = checker.suggest("main.gs", &text, text.len());
         assert!(known.iter().any(|entry| entry.name == "length"), "{asked}");
     }
+}
+
+/// Classes that a program can extend, which only Ghost itself can have.
+const ACTORS: &str = r#"
+import "ghost:math";
+
+class Keeper {
+    private things = [];
+    get count() { return this.things.length(); }
+    add(thing) { this.things.push(thing); return thing; }
+}
+
+abstract class Actor {
+    static look = null;
+    x: number = 0;
+    readonly kind = nameOf(this);
+    private secret = 1;
+    begin() {}
+    step(by) { this.x = math.round(this.x + by); }
+}
+
+const stage = new Keeper();
+
+function place(path, name, values = {}) {
+    const Kind = find(path, name);
+    let it = new Kind();
+    for (let key, value in values) { give(it, key, value); }
+    it.begin();
+    return stage.add(it);
+}
+"#;
+
+fn with_actors(name: &str) -> Interpreter {
+    let folder = std::env::temp_dir().join(format!("ghost-host-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(folder.join("actors")).unwrap();
+    let cat = "import { Actor } from \"app:actors\";\n\
+               export class Cat extends Actor {\n\
+               \x20   static look = \"cat\";\n    health: number = 9;\n    private mood = 0;\n\
+               \x20   readonly legs = 4;\n    set tail(it) { this.health = it * 2; }\n\
+               \x20   begin() { this.step(0.6); }\n}\nclass Kitten extends Cat {}\n";
+    std::fs::write(folder.join("actors/cat.gs"), cat).unwrap();
+    std::fs::write(folder.join("actors/bad.gs"), "export const Bad = nothing;\n").unwrap();
+    let mut ghost = Interpreter::new(std::io::sink());
+    ghost.set_directory(&folder);
+    ghost.add_module("app", actors());
+    ghost
+}
+
+fn actors() -> Module {
+    let kept = |call: &Call, index| match call.value(index)? {
+        Value::Kept(kept) => Ok(kept),
+        _ => Err(call.refuse(index, "an instance")),
+    };
+    Module::new("actors")
+        .written(ACTORS, &["Actor", "stage", "place"])
+        .inside("nameOf", 1, move |call| {
+            let names = call.classes_of(&kept(call, 0)?).into_iter().map(|(name, _)| name);
+            Ok(names.collect::<Vec<_>>().join(" < ").into())
+        })
+        .inside("find", 2, |call| {
+            let (path, name) = (call.string(0)?.to_owned(), call.string(1)?.to_owned());
+            call.import(&path, &name)
+        })
+        .inside("give", 3, move |call| {
+            let (it, name, value) = (kept(call, 0)?, call.string(1)?.to_owned(), call.value(2)?);
+            call.set(&it, &name, value)?;
+            Ok(Value::Null)
+        })
+}
+
+#[test]
+fn a_host_has_classes_that_programs_extend() {
+    let mut ghost = with_actors("extend");
+    let program = "import { Actor, place, stage } from \"app:actors\";\n\
+                   import \"app:actors\" as all;\n\
+                   class Dog extends Actor { step(by) { super.step(by * 2); } }\n\
+                   let cat = place(\"actors/cat\", \"Cat\", { health: 3, x: 10 });\n\
+                   let dog = all.stage.add(new Dog());\n\
+                   dog.step(2);";
+    ghost.run("main.gs", program).unwrap();
+    let mut answer = |text: &str| match ghost.evaluate("main.gs", text) {
+        Ok(answer) => answer.unwrap_or_default(),
+        Err(faults) => faults[0].message.clone(),
+    };
+    for (text, expected) in [
+        ("[cat.health, cat.x, cat.kind, cat is Actor]", "[3, 11, \"Cat < Actor\", true]"),
+        ("[dog.x, dog.kind, stage.count, all.stage == stage]", "[4, \"Dog < Actor\", 2, true]"),
+        // A file runs once, whoever imports it.
+        ("import { Cat } from \"./actors/cat\"; cat is Cat", "true"),
+        // As from outside of the class.
+        ("place(\"actors/cat\", \"Cat\", { tail: 4 }).health", "8"),
+        ("place(\"actors/cat\", \"Cat\", { helth: 4 })", "class `Cat` has no property `helth`"),
+        ("place(\"actors/cat\", \"Cat\", { mood: 4 })", "`mood` is private to `Cat`"),
+        ("place(\"actors/cat\", \"Cat\", { secret: 4 })", "`secret` is private to `Actor`"),
+        ("place(\"actors/cat\", \"Cat\", { legs: 3 })", "`legs` is readonly"),
+        ("place(\"actors/cat\", \"Cat\", { health: \"a\" })", "`health` has to be a number"),
+        ("place(\"actors/cat\", \"Dog\")", "module `actors/cat` does not define `Dog`"),
+        ("place(\"actors/cat\", \"Kitten\")", "module `actors/cat` does not export `Kitten`"),
+        ("place(\"actors/cow\", \"Cow\")", "no module found at `actors/cow.gs`"),
+        ("place(\"actors/bad\", \"Bad\")", "there is no variable called `nothing`"),
+        // It can be tried again.
+        ("place(\"actors/bad\", \"Bad\")", "there is no variable called `nothing`"),
+        ("nameOf(cat)", "there is no variable called `nameOf`"),
+    ] {
+        let found = answer(text);
+        assert!(found.starts_with(expected), "{text}: {found}");
+    }
+}
+
+#[test]
+fn what_a_host_has_in_ghost_is_checked() {
+    let mut checker = Checker::new();
+    checker.add_module("app", actors());
+    let program = "import { Actor, stage } from \"app:actors\";\n\
+                   export class Cow extends Actor {\n\
+                   \x20   begin() { this.step(1, 2); this.stop(); }\n    step(a, b) { this.y = a; }\n}\n\
+                   stage.ad(new Cow());\nconsole.log(stage.count);";
+    checker.add_text("main.gs", program);
+    let found: Vec<String> = checker.finish().into_iter().map(|fault| fault.message).collect();
+    assert_eq!(found.len(), 3, "{found:?}");
+    for (message, name) in found.iter().zip(["stop", "y", "ad"]) {
+        assert!(message.contains(&format!("`{name}`")), "{found:?}");
+    }
+}
+
+#[test]
+fn pages_are_held_to_what_a_host_has_in_ghost() {
+    use ghost_lang::reference::Page;
+    let mut checker = Checker::new();
+    checker.add_module("app", actors());
+    let pages = [
+        Page::read(
+            "actors.md",
+            "# app:actors\n\n### `place(path, name, values = {})`\n\nPuts it there.\n\n### `stage: Keeper`\n\nAll.\n",
+        ),
+        Page::read(
+            "actor.md",
+            "# Actor\n\n### `x: number`\n\nWhere.\n\n### `kind: string`\n\nWhat.\n\n### `begin()`\n\nFirst.\n\n### `step(by)`\n\nGoes.\n",
+        ),
+        Page::read(
+            "keeper.md",
+            "# Keeper\n\n### `count: number`\n\nHow many.\n\n### `add()`\n\nAdds.\n\n### `gone()`\n\nNo.\n",
+        ),
+    ];
+    let found = checker.untrue(&pages, "app");
+    let expected = [
+        "actor.md says nothing about `look`",
+        "keeper.md: `add` takes 1 to 1 arguments",
+        "keeper.md: there is no `gone`",
+    ];
+    assert_eq!(found, expected);
 }

@@ -596,6 +596,44 @@ impl Machine {
         Ok(false)
     }
 
+    /// Assigns to a property of an instance for a function of the host's. That is never inside
+    /// of its class, whoever calls it.
+    pub fn assign_for_host(
+        &mut self,
+        caller: Args,
+        object: Value,
+        name: Symbol,
+        value: Value,
+    ) -> Outcome<()> {
+        let Value::Instance(instance) = object else {
+            let message = format!("can't set a property on {}", object.described());
+            return Err(Box::new(Fault::new(Kind::Type, message)));
+        };
+        let class = instance.class;
+        let found = class.members.get(&name).copied();
+        if let Some(member) = found
+            && member.by().private
+        {
+            return Err(self.private(name, member.by()));
+        }
+        self.check_assigned(class, object, found, name, false)?;
+        match found {
+            Some(Member::Accessor { set: Some((setter, _)), .. }) => {
+                let setter = self.bind(setter, object);
+                self.hold(vec![setter, value]);
+                self.call(caller, setter, &[value])?;
+            }
+            Some(Member::Field { place, wanted, .. }) => {
+                if let Some(wanted) = wanted {
+                    self.check_field(name, wanted, value)?;
+                }
+                instance.set(&mut self.heap, place, value);
+            }
+            _ => unreachable!("nothing else can be assigned to"),
+        }
+        Ok(())
+    }
+
     /// Checks that the code here can assign to a member that was `found`.
     pub(super) fn check_assigned(
         &self,

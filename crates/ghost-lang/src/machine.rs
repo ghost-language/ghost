@@ -1540,7 +1540,8 @@ impl Machine {
                 if let Some(member) = module.member(name) {
                     let value = match member {
                         Member::Method(native) => Value::Native(native),
-                        Member::Property(get) | Member::Part(get) => get(self)?,
+                        Member::Property(get) => get(self)?,
+                        Member::Part(part) => part.get(self)?,
                         Member::Host(get) => self.read_from_host(get)?,
                         Member::Class(class) => Value::Maker(class),
                     };
@@ -1915,12 +1916,12 @@ impl Machine {
                 self.set(first, answer);
                 return Ok(Called::Done);
             }
-            Value::Module(module) if let Some(Member::Part(get)) = module.member(name) => {
+            Value::Module(module) if let Some(Member::Part(part)) = module.member(name) => {
                 // Loading it runs code, which could write over what is past the registers.
                 let held = self.held.len();
                 let given = self.stack[start..start + count].to_vec();
                 let given = self.hold(given);
-                let part = get(self);
+                let part = part.get(self);
                 self.stack[start..start + count].copy_from_slice(&given.snapshot());
                 self.held.truncate(held);
                 let part = part?;

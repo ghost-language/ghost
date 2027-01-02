@@ -57,7 +57,8 @@ a value inside an object has to tell `Heap::lose`, and code in Rust that calls
 back into the program keeps what it needs in `Machine::hold`.
 `host.rs` is what programs in Rust use to add modules and classes and to call programs:
 `docs/embedding.md` is its page, whose examples run as tests, and Lumen is its largest
-user. `crates/ghost-lang/tests/host.rs` tests it.
+user. `crates/ghost-lang/tests/host.rs` tests it. What a host has written in Ghost (`Module::written`) is a
+`Member::Part` as the library's own is, but it is loaded from a `Written` in `Host`.
 `machine/reload.rs` is `Interpreter::reload`, which changes a program while it runs: it
 goes through a file one statement at a time, runs what is written differently, and puts a
 class or function in the place in memory where the old one was. Whatever keeps something it

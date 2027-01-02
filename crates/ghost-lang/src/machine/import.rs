@@ -270,6 +270,66 @@ impl Machine {
         Ok(self.hidden(name, globals))
     }
 
+    /// Runs what a host has written in Ghost, and answers what that declares.
+    pub fn run_written(
+        &mut self,
+        name: &str,
+        text: &str,
+        builtins: &HashMap<Symbol, Value>,
+    ) -> Outcome<Gc<Globals>> {
+        let (chunk, globals) = self.compile_hidden(name, text, builtins);
+        let file = self.file(chunk, globals);
+        let nothing = Args { name: "import", start: self.above(), count: 0 };
+        self.call(nothing, Value::Function(file), &[])?;
+        Ok(globals)
+    }
+
+    /// Imports a file for a function of the host's, and answers what it offers as `name`.
+    pub fn import_for_host(&mut self, caller: Args, path: &str, name: &str) -> Outcome {
+        let file = self.files.find(None, path).ok_or_else(|| not_found(path))?;
+        let asked = self.names.intern(path);
+        let globals = match self.files.all[file].state {
+            State::Done(globals) => globals,
+            State::Running(_) => {
+                let message = format!("module `{path}` is still being imported");
+                return Err(fault(Kind::Import, message));
+            }
+            State::New | State::Read(_) => self.run_for_host(caller, file, asked)?,
+        };
+        let exports = self.files.all[file].exports.clone();
+        let value = |name: Symbol| {
+            let place = globals.find(name)?;
+            globals.is_set(place).then(|| globals.get(place))
+        };
+        let wanted = self.names.intern(name);
+        let found = exports.iter().find(|export| export.0 == wanted);
+        found.and_then(|export| value(export.1)).ok_or_else(|| match value(wanted) {
+            Some(_) => kept_private(&self.names, asked, wanted),
+            None => self.not_offered(asked, wanted, exports.iter().map(|export| export.0)),
+        })
+    }
+
+    fn run_for_host(&mut self, caller: Args, file: usize, asked: Symbol) -> Outcome<Gc<Globals>> {
+        self.read_file(file, &self.names.shared(asked))?;
+        let State::Read(tree) = mem::replace(&mut self.files.all[file].state, State::New) else {
+            unreachable!("it was read just now")
+        };
+        let globals = self.heap.add(Globals::default());
+        let chunk = self.compile_file(&tree, globals)?;
+        let function = self.file(chunk, globals);
+        self.files.all[file].state = State::Running(globals);
+        self.files.running.push((file, asked));
+        let outcome = self.call(caller, Value::Function(function), &[]);
+        let outcome = outcome.and_then(|answer| self.wait_here(caller, answer));
+        if outcome.is_err() {
+            self.files.give_up();
+        }
+        outcome?;
+        self.files.running.pop();
+        self.files.all[file].state = State::Done(globals);
+        Ok(globals)
+    }
+
     fn hidden(&self, name: &str, globals: Gc<Globals>) -> Value {
         let place = self.names.find(name).and_then(|name| globals.find(name));
         // SAFETY: that is one of its places.
@@ -515,7 +575,8 @@ impl Machine {
         for (index, name) in plan.names.iter().enumerate() {
             let value = match module.member(*name) {
                 Some(Member::Method(native)) => Value::Native(native),
-                Some(Member::Property(get) | Member::Part(get)) => get(self)?,
+                Some(Member::Property(get)) => get(self)?,
+                Some(Member::Part(part)) => part.get(self)?,
                 Some(Member::Host(get)) => self.read_from_host(get)?,
                 Some(Member::Class(class)) => Value::Maker(class),
                 None => {

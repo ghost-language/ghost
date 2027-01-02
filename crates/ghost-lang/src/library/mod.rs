@@ -48,8 +48,8 @@ use crate::machine::Machine;
 use crate::names::{Names, Symbol};
 use crate::ops::{self, fault};
 use crate::value::{
-    Arity, Bytes, Gc, Heap, Key, List, Map, Matrix, Member, Module, Native, Outcome, Run, Str,
-    Value,
+    Arity, Bytes, Gc, Heap, Key, List, Map, Matrix, Member, Module, Native, Outcome, Part, Run,
+    Str, Value,
 };
 use std::collections::HashMap;
 
@@ -406,7 +406,7 @@ fn module(
         "process" => process::PARTS,
         _ => &[],
     };
-    let parts = parts.iter().map(|&(name, get)| (name, Member::Part(get)));
+    let parts = parts.iter().map(|&(name, get)| (name, Member::Part(Part::Own(get))));
     let members = methods.chain(parts).chain(properties).chain(classes);
     let members = members.map(|(name, member)| (names.intern(name), member)).collect();
     Value::Module(heap.add_permanent(Module::new(name, members)))
