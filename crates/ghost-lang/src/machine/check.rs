@@ -450,8 +450,8 @@ impl Checker {
                             globals.fill(here.symbol, Value::Native(native));
                         }
                         // A class or a function that the library has in Ghost.
-                        Some(ModuleMember::Part(get)) if at_top => {
-                            if let Ok(value) = get(&mut self.machine) {
+                        Some(ModuleMember::Part(part)) if at_top => {
+                            if let Ok(value) = part.get(&mut self.machine) {
                                 globals.fill(here.symbol, value);
                             }
                         }
@@ -940,6 +940,7 @@ impl<'a> Code<'a> {
         match self.parts.get(&(module.name, name))? {
             Value::Function(function) => Some(Known::Part(*function)),
             Value::Class(class) => Some(Known::Class(*class)),
+            Value::Instance(instance) => Some(Known::Instance(instance.class)),
             _ => None,
         }
     }
@@ -963,8 +964,8 @@ fn parts_used(checker: &mut Checker, files: &[Declared]) -> HashMap<(&'static st
             };
             let ExprKind::Name(module) = file.tree[*object].kind else { continue };
             let Some(Value::Module(module)) = file.globals.known(module) else { continue };
-            if let Some(ModuleMember::Part(get)) = module.member(name.symbol)
-                && let Ok(value) = get(&mut checker.machine)
+            if let Some(ModuleMember::Part(part)) = module.member(name.symbol)
+                && let Ok(value) = part.get(&mut checker.machine)
             {
                 parts.insert((module.name, name.symbol), value);
             }
@@ -1284,6 +1285,7 @@ impl<'a> Declared<'a> {
             Value::Module(module) => Some(Known::Module(module)),
             Value::Native(native) => Some(Known::Native(native)),
             Value::Function(function) => Some(Known::Part(function)),
+            Value::Instance(instance) => Some(Known::Instance(instance.class)),
             Value::Maker(class) if code.is_asking || class.own.is_some() => {
                 Some(Known::Host(class))
             }

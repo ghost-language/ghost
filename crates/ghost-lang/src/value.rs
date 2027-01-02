@@ -795,11 +795,29 @@ pub(crate) enum Member {
     /// Worked out each time it is read.
     Property(fn(&mut Machine) -> Outcome),
     /// A function or a class that is written in Ghost, which is loaded once it is asked for.
-    Part(fn(&mut Machine) -> Outcome),
+    Part(Part),
     /// The same, by something of the host's.
     Host(Gc<Native>),
     /// A class of the host's.
     Class(Gc<HostClass>),
+}
+
+/// Where a part is that is written in Ghost.
+#[derive(Clone, Copy)]
+pub(crate) enum Part {
+    /// In the library, which says itself how to get it.
+    Own(fn(&mut Machine) -> Outcome),
+    /// In what a host has added: which of those, and what it is called there.
+    Host(usize, Symbol),
+}
+
+impl Part {
+    pub fn get(self, machine: &mut Machine) -> Outcome {
+        match self {
+            Part::Own(get) => get(machine),
+            Part::Host(which, name) => machine.host_part(which, name),
+        }
+    }
 }
 
 impl Module {
